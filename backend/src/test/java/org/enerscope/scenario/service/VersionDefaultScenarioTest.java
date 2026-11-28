@@ -120,12 +120,15 @@ class VersionDefaultScenarioTest {
 
     @Test
     void severalVersionsEachGetTheirOwnSingleScenario() {
+        // The PostgreSQL run shares its database with other ITs, so only what this test adds can be counted.
+        long before = scenarios.count();
+
         Version first = projects.saveVersion(project.getId(), new VersionDTO("Primera", null));
         Version second = projects.saveVersion(project.getId(), new VersionDTO("Segunda", null));
         Version branch = projects.saveVersion(project.getId(), new VersionDTO("Rama", first.getId()));
 
         for (Version created : List.of(first, second, branch)) assertExactlyTheEmptyBaseScenario(created.getId());
-        assertEquals(3, scenarios.count());
+        assertEquals(before + 3, scenarios.count());
     }
 
     @Test

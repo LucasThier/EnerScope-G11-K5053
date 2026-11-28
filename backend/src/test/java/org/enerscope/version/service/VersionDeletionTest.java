@@ -136,6 +136,7 @@ class VersionDeletionTest {
 
     @Test
     void aVersionWithASimulationJobIsRefusedAndNothingIsDeleted() {
+        long jobsBefore = jobs.count();
         Version version = create("Con job", null);
         var job = new EconomicJob(version, "{}", 1, "1");
         job.assignScenario(baseOf(version));
@@ -143,11 +144,12 @@ class VersionDeletionTest {
         detach();
 
         assertRefusedAndNothingDeleted(version.getId());
-        assertEquals(1, jobs.count());
+        assertEquals(jobsBefore + 1, jobs.count());
     }
 
     @Test
     void aVersionInASavedComparisonIsRefusedAndTheComparisonIsKept() {
+        long comparisonsBefore = comparisons.count();
         Version compared = create("Comparada", null);
         Version other = create("Otra", null);
         var otherEvaluation = evaluation(other);
@@ -160,11 +162,12 @@ class VersionDeletionTest {
 
         // `compared` has no evaluation or job of its own: only the saved comparison holds on to it.
         assertRefusedAndNothingDeleted(compared.getId(), other.getId());
-        assertEquals(1, comparisons.count());
+        assertEquals(comparisonsBefore + 1, comparisons.count());
     }
 
     @Test
     void anEmptyVersionIsDeletedWithAllItsScenariosAndTheRestIsUntouched() {
+        long evaluationsBefore = evaluations.count();
         Version empty = create("Vacía", null);
         Version keep = create("Queda", null);
         scenarioService.create(project.getId(), empty.getId(), new ScenarioNameRequest("Ampliación"));
@@ -180,7 +183,7 @@ class VersionDeletionTest {
         assertEquals(0, scenarios.findByVersionIdAndActiveTrueOrderByCreatedAtAscIdAsc(empty.getId()).size(), "its scenarios went with it");
         assertTrue(exists(keep.getId()));
         assertEquals(1, scenariosOf(keep.getId()));
-        assertEquals(1, evaluations.count());
+        assertEquals(evaluationsBefore + 1, evaluations.count());
     }
 
     @Test

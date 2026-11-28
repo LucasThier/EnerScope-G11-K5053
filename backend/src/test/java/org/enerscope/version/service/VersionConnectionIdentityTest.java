@@ -76,6 +76,63 @@ class VersionConnectionIdentityTest {
     @AfterEach
     void clear() {
         SecurityContextHolder.clearContext();
+        deleteCreatedData();
+    }
+
+    /**
+     * Nothing rolls back here and the PostgreSQL run shares its database with other ITs, so every row hanging from this
+     * test's own project is deleted, children first. Native SQL, so the cleanup does not rely on the code under test.
+     */
+    private void deleteCreatedData() {
+        tx.executeWithoutResult(status -> {
+            String versionIds = "(select id from version where versions_id = :project)";
+            List<?> connections = ids("select connection_id from versionxconnection where version_id in " + versionIds
+                    + " union select changed_connection_id from connection_change where connection_changes_id in " + versionIds
+                    + " union select result_connection_id from connection_change where connection_changes_id in " + versionIds);
+            List<?> nodes = ids("select node_id from versionxnode where version_id in " + versionIds
+                    + " union select changed_node_id from node_change where node_changes_id in " + versionIds
+                    + " union select result_node_id from node_change where node_changes_id in " + versionIds);
+            List<?> organizations = ids("select organization_id from project where id = :project");
+
+            for (String sql : List.of(
+                    "delete from connection_change where connection_changes_id in " + versionIds,
+                    "delete from node_change where node_changes_id in " + versionIds,
+                    "delete from versionxconnection where version_id in " + versionIds,
+                    "delete from versionxnode where version_id in " + versionIds,
+                    "delete from scenario where version_id in " + versionIds,
+                    "update version set parent_version_id = null where versions_id = :project",
+                    "delete from version where versions_id = :project",
+                    "delete from project where id = :project")) {
+                em.createNativeQuery(sql).setParameter("project", projectId).executeUpdate();
+            }
+
+            delete("delete from node_connection where id in (:ids)", connections);
+            if (!nodes.isEmpty()) {
+                // Read before the nodes go: each node points at its own type, investment cost and graph data rows.
+                var owned = new LinkedHashMap<String, List<?>>();
+                owned.put("node_type_data", ownedBy("type_id", nodes));
+                owned.put("investment_cost", ownedBy("investment_cost_id", nodes));
+                owned.put("node_graph_data", ownedBy("graph_data_id", nodes));
+                delete("delete from pipeline where id in (:ids)", nodes);   // the only node kind this class creates
+                delete("delete from base_node where id in (:ids)", nodes);
+                owned.forEach((table, rows) -> delete("delete from " + table + " where id in (:ids)", rows));
+            }
+            delete("delete from organization where id in (:ids)", organizations);
+        });
+    }
+
+    private List<?> ids(String sql) {
+        return em.createNativeQuery(sql, UUID.class).setParameter("project", projectId).getResultList()
+                .stream().filter(java.util.Objects::nonNull).toList();
+    }
+
+    private List<?> ownedBy(String column, List<?> nodes) {
+        return em.createNativeQuery("select " + column + " from base_node where id in (:ids)", UUID.class)
+                .setParameter("ids", nodes).getResultList();
+    }
+
+    private void delete(String sql, List<?> ids) {
+        if (!ids.isEmpty()) em.createNativeQuery(sql).setParameter("ids", ids).executeUpdate();
     }
 
     // ---- CSV helpers: three pipelines A, B, C (or the given names) plus the given extra records
