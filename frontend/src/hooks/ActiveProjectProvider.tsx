@@ -3,6 +3,7 @@ import { resolveActiveProject } from '../utils/activeProject';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
 import { projectsApi } from '../api/projects';
+import { createLeaveGuardRegistry } from '../components/editor/unsavedChanges';
 import { getErrorMessage } from '../api/errors';
 import type { ProjectSummary } from '../types/project';
 import { useLocalPreference } from './useLocalPreference';
@@ -62,15 +63,23 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     }
   }, [activeProject, lastProjectId, setLastProjectId]);
 
+  const [leaveGuards] = useState(createLeaveGuardRegistry);
+  const activeProjectId = activeProject?.id;
+
   const selectProject = useCallback(
     (projectId: string) => {
-      setLastProjectId(projectId);
-      if (routeMatch) {
-        const previous = routeMatch.params['*'] ?? '';
-        navigate(projectDestination(projectId, previous));
-      }
+      const select = () => {
+        setLastProjectId(projectId);
+        if (routeMatch) {
+          const previous = routeMatch.params['*'] ?? '';
+          navigate(projectDestination(projectId, previous));
+        }
+      };
+      // Picking the project already in use drops nothing, so there is nothing to ask.
+      if (projectId === activeProjectId) select();
+      else leaveGuards.run(select);
     },
-    [routeMatch, navigate, setLastProjectId],
+    [routeMatch, navigate, setLastProjectId, leaveGuards, activeProjectId],
   );
 
   const value: ActiveProjectContextValue = {
@@ -80,6 +89,8 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     isLoading,
     error,
     selectProject,
+    registerLeaveGuard: leaveGuards.register,
+    guardLeave: leaveGuards.run,
     reload,
   };
 

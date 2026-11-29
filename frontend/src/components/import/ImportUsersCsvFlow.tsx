@@ -8,6 +8,7 @@ import { ImportPreviewTable } from './ImportPreviewTable';
 import { countAlreadyExisting, type CsvUserImport } from '../../hooks/useCsvUserImport';
 import { translateBackendMessage } from '../../api/errors';
 import { MAX_ROWS } from '../../utils/csvImport';
+import { subHeading } from '../ui/headingClasses';
 
 interface ImportUsersCsvFlowProps {
   flow: CsvUserImport;
@@ -115,7 +116,7 @@ export function ImportUsersCsvFlow({ flow, organizationName }: ImportUsersCsvFlo
 
         {flow.outcome && flow.outcome.notSentRows.length + flow.outcome.uncertainRows.length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold text-ink-800">Filas sin confirmar</h3>
+            <h3 className={subHeading}>Filas sin confirmar</h3>
             <ul className="mt-2 flex max-h-40 flex-col gap-1 overflow-auto">
               {[...flow.outcome.uncertainRows, ...flow.outcome.notSentRows].map((row) => (
                 <li key={`${row.line}-${row.mail}`} className="text-sm text-ink-700">
@@ -157,7 +158,7 @@ export function ImportUsersCsvFlow({ flow, organizationName }: ImportUsersCsvFlo
 
         {otherFailures.length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold text-ink-800">Filas rechazadas</h3>
+            <h3 className={subHeading}>Filas rechazadas</h3>
             <ul className="mt-2 flex flex-col gap-1">
               {otherFailures.map((failure) => (
                 <li key={`${failure.line}-${failure.mail}`} className="text-sm text-ink-700">

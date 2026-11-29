@@ -7,6 +7,7 @@ import { useActiveProject } from '../../hooks/useActiveProject';
 import type { ProjectSummary } from '../../types/project';
 import { formatDateShort } from '../../utils/date';
 import { hasReliableRecency, sortByRecency } from '../../utils/recentProjects';
+import { blockHeading } from '../ui/headingClasses';
 
 interface RecentProjectHeroProps {
   canCreateProject: boolean;
@@ -24,7 +25,7 @@ export function RecentProjectHero({ canCreateProject, onNewProject }: RecentProj
   if (error) {
     return (
       <Card>
-        <h2 className="text-lg font-semibold text-ink-800">Proyecto reciente</h2>
+        <h2 className={blockHeading}>Proyecto reciente</h2>
         <Alert tone="error" className="mt-4">
           {error}
         </Alert>
@@ -38,7 +39,7 @@ export function RecentProjectHero({ canCreateProject, onNewProject }: RecentProj
   if (projects.length === 0) {
     return (
       <Card>
-        <h2 className="text-lg font-semibold text-ink-800">Proyecto reciente</h2>
+        <h2 className={blockHeading}>Proyecto reciente</h2>
         <p className="mt-2 text-sm text-ink-500">
           {canCreateProject
             ? 'Todavía no tenés proyectos accesibles. Creá el primero para empezar a trabajar.'
@@ -57,7 +58,7 @@ export function RecentProjectHero({ canCreateProject, onNewProject }: RecentProj
   if (!hasReliableRecency(projects)) {
     return (
       <Card>
-        <h2 className="text-lg font-semibold text-ink-800">Proyecto reciente</h2>
+        <h2 className={blockHeading}>Proyecto reciente</h2>
         <p className="mt-2 text-sm text-ink-500">
           Los proyectos no traen fecha de modificación, así que no se puede saber cuál es el más
           reciente. Elegí uno desde la lista de proyectos.

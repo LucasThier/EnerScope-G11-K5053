@@ -128,7 +128,7 @@ const nav = (flags = {}) => {
   const { compare = true, users = true, organizations = true, mine = true } = flags;
   const leaf = (label, extra) => ({ label, ...extra });
   return [
-    { title: 'Análisis', items: [leaf('Comparaciones', compare ? { requires: 'scenarioComparison', to: '/projects/p1/comparisons', fullLabel: 'Comparación de Escenarios' } : { requires: 'scenarioComparison' })] },
+    { title: 'Análisis', items: [leaf('Comparaciones', compare ? { requires: 'scenarioComparison', to: '/projects/p1/comparisons', fullLabel: 'Comparación de escenarios' } : { requires: 'scenarioComparison' })] },
     {
       title: 'Administración',
       items: [

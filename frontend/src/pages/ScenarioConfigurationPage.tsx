@@ -9,16 +9,19 @@ import { useActiveProject } from '../hooks/useActiveProject';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { initialScenario, prepareScenario, scenarioConflict } from '../utils/scenarioConfiguration';
 import { OUTDATED_DETAIL, OUTDATED_NOTICE, IGNORED_OPERATIONS_NOTICE, scenarioPermissions, scenarioStatusView } from '../utils/scenarioRules';
-import { scenarioConfigurationPath, scenarioHistoryPath, versionOperationPath, versionScenariosPath } from '../utils/scenarioRoutes';
+import { scenarioConfigurationPath, scenarioHistoryPath, versionOperationPath, projectVersionsPath } from '../utils/scenarioRoutes';
 import type { ScenarioConfiguration, ScenarioSave } from '../types/scenarioConfiguration';
 import type { ScenarioSummary } from '../types/scenario';
 import { EconomicEditor } from '../components/economics/EconomicEditor';
+import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
+import { sessionEndGuard } from '../components/editor/unsavedChanges';
 import { createSimpleCopyDraft } from '../utils/economicDraft';
 import { ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Alert } from '../components/ui/Alert';
+import { blockHeading } from '../components/ui/headingClasses';
 
 export function ScenarioConfigurationPage() {
  const {projectId='',versionId='',scenarioId=''}=useParams();
@@ -30,7 +33,7 @@ export function ScenarioConfigurationPage() {
  * node, so this screen links to the version's editor instead of editing them.
  */
 function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:string;scenarioId:string}) {
- const {reload:reloadProjects}=useActiveProject();
+ const {reload:reloadProjects,registerLeaveGuard}=useActiveProject();
  const navigate=useNavigate();
  const [snapshot,setSnapshot]=useState<ScenarioConfiguration|null>(null),[form,setForm]=useState<ScenarioSave|null>(null);
  const [baseline,setBaseline]=useState(''),[scenario,setScenario]=useState<ScenarioSummary|null>(null),[versionName,setVersionName]=useState('');
@@ -82,6 +85,10 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   if(!dirty&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
   window.addEventListener('beforeunload',warn);return ()=>window.removeEventListener('beforeunload',warn);
  },[dirty,busy]);
+ // Closing the session unmounts the page without a navigation the blocker can hold, so it asks here.
+ const [pendingLogout,setPendingLogout]=useState<(()=>void)|null>(null);
+ useEffect(()=>registerLeaveGuard(sessionEndGuard(dirty||busy,action=>setPendingLogout(()=>action))),[registerLeaveGuard,dirty,busy]);
+ function discardAndLogout(){const action=pendingLogout;navigatingAway.current=true;setPendingLogout(null);action?.();}
  const nodes=snapshot?.nodes.map(n=>({id:n.id,name:n.name,type:n.type})) ?? [];
  async function save() {
   if(!form||!canEdit||inFlight.current||conflict)return;inFlight.current=true;setBusy(true);setError('');
@@ -117,14 +124,17 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   catch(e){setError(getErrorMessage(e,'No se pudieron descartar los cambios.'));}
   finally{inFlight.current=false;setBusy(false);}
  }
- if(!snapshot||!form||!scenario)return error?<Alert tone="error">{error}</Alert>:<p role="status">Cargando configuración…</p>;
+ if(!snapshot||!form||!scenario)return <div className="space-y-6">
+  <PageHeader spaced={false} back={{to:projectVersionsPath(projectId),label:'← Escenarios'}} title="Configuración de escenario"/>
+  {error?<Alert tone="error">{error}</Alert>:<p role="status">Cargando configuración…</p>}
+ </div>;
  const disabled=!canEdit||conflict;
  const status=scenarioStatusView(scenario.status);
  return <div className="space-y-6">
  <PageHeader spaced={false}
-  back={{to:versionScenariosPath(projectId,versionId),label:<>← Versión (base física){versionName?` / ${versionName}`:''} / {scenario.name}</>}}
-  title={`Configuración del Escenario: ${scenario.name}`}
-  description={`Versión (base física): ${versionName || '—'}. Acá se configura la parte económica y de simulación; la ejecución se inicia desde Simulación de Escenarios.`}
+  back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}
+  title={`Configuración de escenario: ${scenario.name}`}
+  description={`Versión (base física): ${versionName || '—'}. Acá se configura la parte económica y de simulación; la ejecución se inicia desde Simulación de escenarios.`}
   actions={<div className="flex flex-col items-end gap-1"><span role="status">{busy?'Guardando…':dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
    <span className="text-sm text-ink-600">Estado: <strong>{status.label}</strong></span>
    <Link className="text-sm text-brand-800 underline" to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Historial y resultados</Link></div>}/>
@@ -132,18 +142,20 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  {!canEdit&&!accessFailure&&permissions.reasons.edit&&<Alert>{permissions.reasons.edit}</Alert>}
  {scenario.status==='OUTDATED'&&<Alert tone="error"><strong>{OUTDATED_NOTICE}</strong> {OUTDATED_DETAIL}</Alert>}
  <section aria-labelledby="operation-title"><Card padded={false} className="p-4">
-  <h2 id="operation-title" className="text-base font-semibold">Operación</h2>
+  <h2 id="operation-title" className={blockHeading}>Operación</h2>
   <p className="mt-1 text-sm text-ink-600">Los valores de operación de los nodos (capacidades, pérdidas, fechas de puesta en marcha, mantenimiento…) pertenecen a la versión, no al escenario: se editan en cada nodo.</p>
   <Link className="mt-2 inline-block text-sm font-semibold text-brand-800 underline" to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
  </Card></section>
  {error&&<Alert tone="error">{error}</Alert>}{notice&&<Alert>{notice}{snapshot.draftOperationsIgnored&&<Button variant="ghost" disabled={!canEdit||busy} onClick={()=>void discard()}>Descartar borrador</Button>}</Alert>}
  {snapshot.errors.length>0&&<Alert tone="error"><ul>{snapshot.errors.map((e,i)=><li key={i}>{e}</li>)}</ul></Alert>}
  {conflict&&<Alert tone="error">El escenario cambió desde otra pantalla. Tus cambios se conservan; para evitar sobrescribir datos, recargá descartando los cambios afectados.<Button variant="ghost" disabled={busy||!canEdit} onClick={()=>void discard()}>Descartar y recargar</Button></Alert>}
+ <DiscardChangesDialog open={pendingLogout!==null} onKeepEditing={()=>setPendingLogout(null)} onDiscard={discardAndLogout}
+  description="Los cambios de la configuración del escenario todavía no se guardaron. Si seguís, se pierden."/>
  {blocker.state==='blocked'&&<Alert>Hay cambios sin guardar.<Button variant="ghost" onClick={()=>blocker.reset()}>Seguir editando</Button><Button variant="ghost" disabled={busy} onClick={()=>blocker.proceed()}>Salir sin guardar</Button></Alert>}
  {form.editor.mode==='simple' ?
  <EconomicEditor saveOnly draft={form.editor.value} nodes={nodes} disabled={disabled} busy={busy} dirty={dirty||!!snapshot.draft||!!snapshot.legacyDraft} onChange={value=>setForm({...form,editor:{mode:'simple',value}})} save={()=>void save()} discard={()=>void discard()}/> :
  <Card padded={false} className="space-y-4 p-5">
-  <h2 className="text-lg font-semibold">Configuración original conservada</h2>
+  <h2 className={blockHeading}>Configuración original conservada</h2>
   <p>Este escenario contiene reglas que el formulario simple no representa. Sus datos y resultados se conservan intactos. Podés crear un escenario nuevo, copia de este, para editarlo con el formulario simple.</p>
   <dl className="grid gap-3 sm:grid-cols-2"><div><dt>Año de inversión</dt><dd>{form.editor.value.startYear}</dd></div><div><dt>Años operativos</dt><dd>{form.editor.value.years}</dd></div><div><dt>Moneda</dt><dd>{form.editor.value.currency}</dd></div><div><dt>Entidades fiscales</dt><dd>{form.editor.value.taxEntities.length}</dd></div></dl>
   <p className="text-sm text-ink-500">La copia usa una entidad al 100 %, ingresos gravados y costos deducibles. Debés revisar importes y vigencias: no reproduce participaciones, quebrantos, transferencias internas ni cobros diferidos.</p>

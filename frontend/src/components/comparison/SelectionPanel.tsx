@@ -3,6 +3,7 @@ import { MAX_SCENARIOS, MIN_SCENARIOS, scenarioLabel, selectionCheck, seriesColo
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CloseIcon } from '../ui/icons';
+import { blockHeading } from '../ui/headingClasses';
 
 interface SelectionPanelProps {
   selected: ComparableScenario[];
@@ -19,7 +20,7 @@ export function SelectionPanel({ selected, starting, comparing, onRemove, onSimu
   const check = selectionCheck(selected.map(s => starting[s.scenarioId] ? { ...s, status: 'SIMULATING' as const } : s));
   return <Card className="flex flex-col gap-4">
     <div>
-      <h2 className="text-lg font-semibold text-ink-800">Tu comparación</h2>
+      <h2 className={blockHeading}>Tu comparación</h2>
       <p className="mt-1 text-sm text-ink-500">
         {selected.length ? `${selected.length} de hasta ${MAX_SCENARIOS} escenarios, comparados entre sí.`
           : `Elegí entre ${MIN_SCENARIOS} y ${MAX_SCENARIOS} escenarios de la lista.`}

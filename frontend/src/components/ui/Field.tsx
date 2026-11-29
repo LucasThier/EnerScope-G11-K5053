@@ -4,6 +4,11 @@ import type { FieldMessages, FieldWiring } from './useField';
 
 interface FieldProps extends FieldMessages, Omit<FieldWiring, 'controlProps'> {
   label: string;
+  /**
+   * Draws the required asterisk beside the label. It stays outside the <label> and is hidden from assistive
+   * technology, so the control's accessible name is still exactly `label`; the control says it is required itself.
+   */
+  requiredMark?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -15,14 +20,27 @@ export function Field({
   fieldId,
   hintId,
   errorId,
+  requiredMark = false,
   className = '',
   children,
 }: FieldProps) {
+  const labelElement = (
+    <label htmlFor={fieldId} className="text-sm font-medium text-ink-600">
+      {label}
+    </label>
+  );
   return (
     <div className={`flex flex-col gap-2 ${className}`}>
-      <label htmlFor={fieldId} className="text-sm font-medium text-ink-600">
-        {label}
-      </label>
+      {requiredMark ? (
+        <div className="flex items-baseline gap-1">
+          {labelElement}
+          <span aria-hidden="true" className="text-sm font-medium text-ink-600">
+            *
+          </span>
+        </div>
+      ) : (
+        labelElement
+      )}
       {children}
       {hint && (
         <p id={hintId} className="text-xs text-ink-500">

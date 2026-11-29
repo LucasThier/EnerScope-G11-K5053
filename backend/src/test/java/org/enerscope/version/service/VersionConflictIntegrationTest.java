@@ -238,13 +238,16 @@ class VersionConflictIntegrationTest {
         Version childB = versionService.saveVersion(new VersionDTO("ConnChildB", parent.getId()));
 
         ConnectionDTO editDTO = new ConnectionDTO();
-        editDTO.setFromNodeId(nodeA.getId());
-        editDTO.setToNodeId(nodeC.getId());
+        // The branch has its own node rows: an edit must name them, the parent's ids are not nodes of the branch.
+        UUID childNodeAId = nodeIdByIdentity(childA.getId(), nodeA.getIdentityId());
+        UUID childNodeCId = nodeIdByIdentity(childA.getId(), nodeC.getIdentityId());
+        editDTO.setFromNodeId(childNodeAId);
+        editDTO.setToNodeId(childNodeCId);
         NodeConnection editedInA = versionService.editConnectionInVersion(childA.getId(), addedConnection.getId(), editDTO);
 
         assertNotEquals(addedConnection.getId(), editedInA.getId());
         assertEquals(identity, editedInA.getIdentityId());
-        assertEquals(nodeC.getId(), editedInA.getToNodeId());
+        assertEquals(childNodeCId, editedInA.getToNodeId());
 
         Version reloadedParent = versionRepository.findById(parent.getId()).orElseThrow();
         Version reloadedChildB = versionRepository.findById(childB.getId()).orElseThrow();
@@ -360,6 +363,14 @@ class VersionConflictIntegrationTest {
         assertTrue(versionConflictService.getAllConflicts().stream()
                 .noneMatch(c -> parent.getId().equals(c.getMergedVersionId())),
                 "deleting the merged parent must cascade-delete its conflicts");
+    }
+
+    private UUID nodeIdByIdentity(UUID versionId, UUID identity) {
+        return versionRepository.findById(versionId).orElseThrow().getNodeSnapshot().stream()
+                .filter(n -> identity.equals(n.getIdentityId()))
+                .findFirst()
+                .orElseThrow()
+                .getId();
     }
 
     private UUID toNodeOfIdentity(Version version, UUID identity) {

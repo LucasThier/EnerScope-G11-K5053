@@ -6,15 +6,18 @@ change a test, update the matching entry here (see `AGENTS.md` → Definition of
 done).
 
 Run the backend with `cd backend && mvn test` (H2, no database), and with `cd backend && mvn -B verify` to also run the
-thirteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
+fifteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. Current totals (2026-11-28, see
-[*Identity de conexión y grafo inválido*](#identity-de-conexión-y-grafo-inválido--2026-11-28)): Surefire
-**112 classes / 1863 executions** (`mvn -o -B test`, 0 failures, errors and skips); failsafe **13 classes / 124
-executions**, of which the changes of that date were not run on PostgreSQL locally. Frontend **458 tests in 48 files**
-(`npm test`), 0 failures and skips.
+skips. Current totals (2026-11-29, see
+[*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29)): Surefire
+**115 classes / 1918 executions** (`mvn -o clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
+executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
+Frontend **711 tests in 68 files** (`npm test`, 2026-11-29, see
+[*Editor como Inicio y 320 px*](#editor-como-inicio-y-320-px--2026-11-29)), 0 failures and
+skips. The browser scripts
+are not part of `npm test`: see [*Browser scripts: current state*](#browser-scripts-current-state).
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
 failsafe 113 run / 0 failures / 0 errors / 0 skipped, `BUILD SUCCESS`.
 
@@ -36,12 +39,636 @@ with no server, plus 2 integration tests that need a backend on a disposable dat
 What neither suite covers — layout, focus, keyboard and the screens as a user
 sees them — stands on the by-hand checklist at the end of the backend catalog,
 [*Manual verification (frontend)*](#manual-verification-frontend), plus the
-Playwright scripts `frontend/tests/*-browser.mjs` (not part of `npm test`; they
-need a local Vite server and a Playwright install, see
-[`frontend/README.md`](../frontend/README.md)). **Those scripts are out of date**: they still mock the old
-version-level endpoints (`/versions/:v/economics/...`) and were not run or updated for the scenario flow
-(`considerations.md`, *Deuda de escenarios*). Update them before relying on them, and keep them in sync when a screen
-changes.
+Playwright scripts `frontend/tests/*-browser.mjs` (`npm run test:browser`, not part of `npm test`; see
+[*Browser scripts: current state*](#browser-scripts-current-state)).
+
+## Cadena de valor, tanda 1 — 2026-11-28
+
+Frontend **502 tests in 51 files** (`npm test`), 502 pass, 0 fail, 0 skipped (was 479 in 49; these figures supersede
+the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and its static scan now allows
+`EditorPage` exactly one `<h1 className="sr-only">`.
+
+### `valueChainEditor.test.mjs` — unit / component / static (19; 14 since paso 2a, see below)
+
+| Case | What it verifies |
+| --- | --- |
+| both Backspace and Delete are delete keys | The keys handed to React Flow. |
+| deleting a node does not also delete the connections React Flow attaches to it | Attached edges are left out of the request. |
+| a connection selected on its own, or unrelated to the deleted nodes, is deleted | Standalone edges are kept; an empty selection asks nothing. |
+| a deletion keeps only what the permissions allow | Nodes need `canEdit`, connections `canEditConnections`. |
+| a deletion of something no longer in the diagram is dropped | No dialog for stale ids or without a diagram. |
+| the node confirmation names the node and mentions its connections only when it has them | Title and text. |
+| the connection confirmation names both ends | Title and text. |
+| a multiple selection states how much is deleted and which nodes | Title and text. |
+| the dialog is closed without a description and puts Cancel before the destructive button | Cancel is the first control of the `Modal` body, which takes the initial focus; `Modal` closes on Escape. |
+| the canvas never deletes on its own and never uses a browser confirm | `onBeforeDelete` returns `false`; the panel button goes through the dialog. |
+| a node is announced with its name, type and state | The node's `aria-label`. |
+| the screen reader help describes both delete keys, the confirmation and the arrow step | The text matches the behaviour. |
+| without permission the help does not offer to move or delete | Read-only wording. |
+| the node form focuses its first editable field when it opens | Static guard; the behaviour is in the browser script. |
+
+### `nodeColorContrast.test.mjs` — unit (4)
+
+| Case | What it verifies |
+| --- | --- |
+| every light category colour clears 3:1 against the canvas (`page`) | `VERTICAL_COLORS.light` and the fallback. |
+| every light category colour clears 3:1 against the node card (`surface`) | Same colours. |
+| every light category colour clears 3:1 against its icon (`on-accent`) | Same colours. |
+| each light category keeps its own colour | No two categories share a value. |
+
+### Browser scripts
+
+`valueChainEditor-browser.mjs` (new, fully mocked API, run on 2026-11-28 against Vite on port 5199: **PASS**): cancel
+and confirm by keyboard and mouse for nodes and connections, focus on *Cancelar*, Enter, held and Shift arrows with a
+single save per release, form focus, the 24px *Cerrar* target, the organization without projects and a read-only
+regular user. Not part of `npm test`. In the same run `formInputs-browser.mjs` passed after mocking
+`/projects/:id/access`. `projectScoping-browser.mjs` and `startup-browser.mjs` got that mock too and **still fail**
+further on: the first looks for a top-bar button named by the bare project name, the second waits for
+*Buscar escenario* on a later screen. Before this change both stopped even earlier, on the missing mock.
+`startup` and `formInputs` now honour `APP_URL`.
+
+## Cadena de valor, paso 2a (layout «Lienzo») — 2026-11-28
+
+Frontend **510 tests in 52 files** (`npm test`), 510 pass, 0 fail, 0 skipped (was 502 in 51). Five cases of
+`valueChainEditor.test.mjs` were removed with what they checked (the control row, the organization selector and the
+"empty organization" screen state, `selectedOrganizationId`): **19 → 14**. 13 new cases in `canvasTools.test.mjs`.
+`uiLegibility.test.mjs` keeps its count; its pixel-size table no longer lists `EditorPage.tsx` (the 10px caption is gone).
+
+### `canvasTools.test.mjs` — unit / component / static (15; 13 until 2026-11-29)
+
+| Case | What it verifies |
+| --- | --- |
+| the switcher groups projects by organization, alphabetically, and lists empty organizations | `projectSwitcherGroups`: order, empty groups, `canCreateProject` only for the person's organizations. |
+| the switcher only opens a menu when it has something to offer | `switcherHasMenu`: one project alone is a label; another project or an empty organization opens a menu. |
+| the trigger names the organization and the project | `ProjectSwitcher` as a label and as a menu trigger (*Proyecto activo: Demo, de YPF*). |
+| an organization without projects says so and links to Proyectos for who may create one | Open menu: one `group` per organization, the empty text and one *Ir a Proyectos* link (`/projects`, `menuitem`, focus ring, described by the organization's heading); no *Crear* or *Nuevo proyecto*; the active project checked. |
+| without permission to create, an organization without projects only says so | The menu given a group with `canCreateProject: false`: the empty text, no link. |
+| the switcher only picks: it creates no projects or organizations, and its link is a keyboard menu item | Static: no modal, portal, projects API or `reload`; the arrows walk any `menuitem`; space activates the link; no `prompt`, no organization creation in editor or switcher (it stays in `AdminOrganizationsPage`). |
+| Proyectos creates projects and reloads the list the switcher reads | Static: `ProjectsPage` renders `NewProjectModal` with the provider's `reload`. |
+| a reload of the project list keeps the editor mounted | Static: `isLoading && !activeProject`; without it a `403` on `/access` reloads the list in a loop. |
+| the editor has no control row: organization and project selectors are gone | Static: no row, no 10px uppercase captions, no 8px alert gap, no `emptyOrganizationId` in the context. |
+| the view switch is a named group of pressed buttons, not wrapped in a label | `SegmentedControl`: `role="group"` named *Vista*, `aria-pressed`, 40px, 14px text, no `<label>`. |
+| a tool card has the look of the home cards and receives clicks over a click-through row | `ToolCard` is a `Card` with `pointer-events-auto`; the row is `pointer-events-none`. |
+| «Agregar nodo» is a 40px button shown only to who may edit, in the diagram | Static gate `canAddNode` and `size="compact"`. |
+| «Nueva versión» is offered only with permission to create one | Static gate `canCreateVersion` (root, or branch of some version). |
+| the node panel and the first fit of the diagram start below the tool row | `CANVAS_TOOLS_CLEARANCE` = 72, `FIT_VIEW_OPTIONS`, panel and alert positions; since paso 2b the canvas uses `fitViewOptions(palette)` and `ZOOM_CONTROLS_CLASS`, and the alerts start at `ALERTS_LEFT[palette]`. |
+| the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint | Static accessibility guards (moved from `valueChainEditor.test.mjs`). |
+
+### Browser scripts (paso 2a)
+
+Run on 2026-11-28 against Vite on port 5199 with a fully mocked API:
+
+- `canvasLayout-browser.mjs` (new): **PASS**. At 1440×800, 1280×720 and 1024×768 the two tool cards cover no node of
+  the first fit, the help card, the palette, the minimap, the zoom controls or the node data panel. It prints the canvas
+  area: 64 % of the window at 1440×800, 60 % at 1280×720, 74 % at 1024×768 (the sidebar is a drawer there); with the
+  palette rail, 77 %, 74 % and 92 %.
+- `valueChainEditor-browser.mjs`: **PASS**. The empty-organization part now goes through the top bar: grouped menu,
+  `End` to *Crear proyecto en Org vacía*, `NewProjectModal` preset to it, the new project becomes active and `/editor`
+  stays. New: tab order and focus ring of the floating tools, *Agregar nodo* 40px tall, no organization button for
+  anyone, no *Agregar nodo* or *Nueva versión* for a read-only user.
+- `formInputs-browser.mjs`: **PASS** (*Agregar nodo* renamed).
+- `projectScoping-browser.mjs`: **PASS** (it failed before): the project is switched in the top bar, the version
+  select is found by its label, and *Agregar nodo* is absent instead of disabled.
+- `startup-browser.mjs`: its editor steps now use the top bar and pass; it **still fails** later, waiting for
+  *Buscar escenario* on the Escenarios screen (unrelated to this change, as before).
+
+## Cadena de valor, paso 2b (paleta de nodos) — 2026-11-28
+
+Frontend **523 tests in 53 files** (`npm test`), 523 pass, 0 fail, 0 skipped (was 510 in 52). 13 new cases in
+`nodePalette.test.mjs`. `canvasTools.test.mjs` keeps its 13 (one case now checks the palette-aware fit, zoom and alert
+classes). `uiLegibility.test.mjs` keeps its count; its pixel-size table no longer lists `NodePalette.tsx` (the 11px
+caption is gone).
+
+### `nodePalette.test.mjs` — unit / component / static (13; file removed in paso 2e, see below)
+
+| Case | What it verifies |
+| --- | --- |
+| the palette groups hold all 12 node types once each, in the order of the value chain | `NODE_PALETTE_GROUPS`: the four groups and their types; no type repeated or missing. |
+| every category belongs to exactly one group, so a new node type cannot be left out | Every vertical once; no empty group. |
+| open, the palette shows the full names under short headings, with nothing truncated | Rendered `NodePalette`: `aside` *Paleta de nodos*, `aria-expanded="true"`, four named groups, 12 draggable tiles, no `truncate`, `w-56`. |
+| collapsed, it shows only 36px icons named by the full type name | `aria-expanded="false"`, `aria-label` per tile, `h-9 w-9`, headings `sr-only`, hint as description, `w-14`. |
+| the collapsed tooltip opens on hover and on keyboard focus and closes with Escape | Static: mouse enter/leave, focus/blur, Escape; rendered outside the scrolling list. |
+| tiles keep the drag, the click and the keyboard of the old palette | `NODE_DRAG_TYPE` on drag, `onPick` on click, native `<button>` (Enter/space), drop opens the form at the drop point. |
+| the palette shows only with permission to edit, and never while the permissions load | `paletteState` with `editorGates` loading, failed, read-only and allowed. |
+| the folded state is remembered per person through the existing local preference | `paletteCollapsedKey` differs per user; `useLocalPreference`. |
+| the tab order is floating tools, then the palette, then the canvas | DOM order in `EditorPage`. |
+| what sits beside the palette clears it: alerts, zoom controls and the first fit | `ALERTS_LEFT`, `ZOOM_CONTROLS_CLASS`, `fitViewOptions` match the palette's right edge (236px open, 68px folded). |
+| a new node goes to the middle of the visible canvas when that spot is free | `placeNewNode` centres the 172×55 node. |
+| new nodes never land on top of another node, however many are added | 25 placements keep a 24px gap to every node; the inputs are not moved; the nearest free cell comes first. |
+| click and «Agregar nodo» use the visible middle; the six-step diagonal is gone | Static: `newNodePosition()` for both, region between palette and panel, the canvas's placer. |
+
+### Browser scripts (paso 2b)
+
+Run on 2026-11-28 against Vite on port 5199 with a fully mocked API:
+
+- `canvasLayout-browser.mjs`: **PASS**. Now with the palette open and folded at each size: the palette card covers no
+  tool, node of the first fit, help card, data panel, minimap or zoom control, and does not scroll. Canvas area
+  (the whole canvas / the part not under the palette): 1440×800 77 % / 66 % open, 74 % folded; 1280×720 74 % / 60 %
+  open, 71 % folded; 1024×768 92 % / 76 % open, 88 % folded. Before: 64 % canvas alone and 77 % with the palette
+  column at 1440×800, 60 % / 74 % at 1280×720.
+- `valueChainEditor-browser.mjs`: **PASS**. New: tab order *Agregar nodo* → *Plegar paleta de nodos* → *Pozo* with a
+  focus ring; full names without clipping; Enter, space and click on a tile open the form on that type; three nodes
+  created that way land apart from each other and from the existing ones, the first in the visible middle; dragging a
+  tile opens the form on that type; folded tiles are 36×36, named by the type, with a tooltip on focus (Escape closes
+  it) and on hover, and still add by click; the folded state survives a reload; no palette for a read-only user.
+- `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
+
+## Cadena de valor, paso 2c (panel acoplado, ayuda y minimapa) — 2026-11-29
+
+Frontend **537 tests in 54 files** (`npm test`), 537 pass, 0 fail, 0 skipped (was 523 in 53). 14 new cases in
+`canvasPanel.test.mjs`. Counts kept, assertions updated: `canvasTools.test.mjs` (13: the right tool card now holds
+«Agregar nodo» and «?»; no floating panel under the tool row; alerts clear of the open help; zoom controls with
+`showInteractive={false}`) and `nodePalette.test.mjs` (13: a drop opens the form with `openCreateAt(flowX, flowY, type)`;
+the click/button position comes from `newNodeArea`).
+
+### `canvasPanel.test.mjs` — unit / component / static (14)
+
+| Case | What it verifies |
+| --- | --- |
+| the node panel docks beside the canvas at the three window sizes and floats over it only when too narrow | `nodePanelPlacement`: docked for editor bodies of 1200, 1040 and 1024px, overlay under 1000px; `canvasRightInset` only for an open overlay. |
+| a node added by click or button lands left of the panel as it will be once the form opens | `newNodeArea`: docked and closed takes the 360px column, docked and open does not, overlay always does; full canvas when too narrow. |
+| revealing a node moves the view as little as needed, and not at all when it is visible | `revealArea` / `revealOffset`: zero inside; minimal shift from the right, left (palette), top (tools) and bottom; alignment when bigger; overlay inset. |
+| the panel opens only with a form or a selected node, and closes when there is neither | `nodePanelContent` with and without permission, diagram and selection; `NODE_PANEL_LABEL`. |
+| the docked panel is a full-height card column that scrolls inside; the overlay floats under the tool row | Rendered `NodeSidePanel`: `aside` named by its content, `w-90`, Card tokens, `overflow-y-auto`; overlay `absolute`, `top:60px`, `z-20`. |
+| the panel comes after the canvas, in the diagram and on the map, so the tab order ends with it | DOM order tools → palette → diagram → map → panel; not gated by the view; `key` per node; map `ResizeObserver` → `resize()` + reveal; MapLibre zoom at the bottom right. |
+| the data panel has a named close button and still offers the same actions | Rendered `NodeDataPanel`: *Cerrar panel* (40px) only with `onClose`; Guardar, Editar, Conectar, Eliminar. |
+| unsaved panel edits are asked about before a selection change, a close or another form | Dirty rules of both panels; saving clears it before closing; every way out goes through `guardPanel`; `DiscardChangesDialog`; `selectionEpoch` re-applies the kept selection. |
+| the help only describes what the person may do | `canvasHelpItems` per mode and permission: no add/move/connect/delete for read-only; footnote *solo lectura*; map items. |
+| the «?» button is a named 40px toggle whose popover closes with Escape (focus back) or a click outside | Rendered `CanvasHelp` closed and open (`aria-expanded`, `aria-controls`, `hidden`); Escape returns the focus; outside click; the old help card is gone. |
+| an empty diagram says so, with the main action only for who may edit | `emptyDiagramMessage`; *Agregar el primer nodo* only with a hint. |
+| the minimap is folded by default behind a named button, remembered per person | `minimapOpenKey` per user; `useLocalPreference(…, false)`; `MiniMap` only when open; `aria-expanded`; `MINIMAP_MARGIN`. |
+| the zoom controls keep zoom in, zoom out and fit, without the lock | `showInteractive={false}`; no `controls.interactive` label; nothing uses React Flow's interactivity toggle. |
+| a node focused with the keyboard or selected is brought clear of the floating tools | Reveal on selection, on `:focus-visible` and on resize; closing the data panel focuses the node. |
+
+### Browser scripts (paso 2c)
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API:
+
+- `canvasLayout-browser.mjs`: **PASS**. At 1440×800, 1280×720 and 1024×768, palette open and folded: tool cards on one
+  row (≤ 54px) with the panel closed and open; no minimap and no help card at first; tools, palette, zoom, minimap
+  button, open help, connect hint, open minimap and docked panel never meet; the panel is 360px, full height, right of
+  the canvas; the selected rightmost node stays fully visible. Canvas / free of the palette (palette open), panel
+  closed → open: 1440×800 77 % / 66 % → 54 % / 43 %; 1280×720 74 % / 60 % → 48 % / 35 %; 1024×768 92 % / 76 % →
+  59 % / 44 %. Folded palette: 74 % → 51 %, 71 % → 45 %, 88 % → 56 % free. At 960×700 the panel floats under the tool
+  row without meeting anything and without covering the selected node.
+- `valueChainEditor-browser.mjs`: **PASS**. New: «Ayuda» after «Agregar nodo» in the tab order (≥ 32px); the
+  unsaved-name question (opening the form, another node, «Seguir editando», Escape, «Descartar cambios»); the panel
+  docks (canvas 360px narrower) only with a selection; *Minimapa* → *Cerrar panel* in the tab order; the close button
+  returns the focus to the node; the map opens the same panel, editable; minimap folded by default, kept on reload;
+  zoom controls without the lock; help popover (Escape with focus back, outside click); a node pushed out of view is
+  brought back when focused with the keyboard; read-only help without add/move/connect/delete. The second keyboard
+  move now waits for its request instead of a fixed 300ms.
+- `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
+
+## Cadena de valor, paso 2d (nodos del diagrama) — 2026-11-29
+
+Frontend **550 tests in 55 files** (`npm test`), 550 pass, 0 fail, 0 skipped (was 537 in 54): 9 new cases in
+`nodeCard.test.mjs` and 4 in `nodeColorContrast.test.mjs` (4 → 8). Counts kept, assertions updated:
+`nodePalette.test.mjs` (13: a new node is centred as a 218×96 card, at 391/252 instead of 414/273),
+`canvasPanel.test.mjs` (14: the reveal case uses `NODE_SIZE`, so the right/bottom shifts are −190/−72),
+`canvasTools.test.mjs` (13: the first fit uses `initialFitOptions`, the zoom controls keep `fitOptions`),
+`valueChainEditor.test.mjs` (14: the accessible name carries a long name whole and comes from `nodeAriaLabel`) and
+`uiLegibility.test.mjs` (8: its pixel-size table no longer lists `EnerNode.tsx`, the 10px text is gone).
+`tsc -b`, `eslint .` and `npm run build` clean.
+
+### `nodeCard.test.mjs` — unit / component / static (9)
+
+| Case | What it verifies |
+| --- | --- |
+| the card is 216 to 220px wide and EnerNode takes its width and minimum height from canvasLayout | `NODE_SIZE.width` (218) in range; rendered `EnerNode` has `width:218px` and `min-height:78px`; no `w-[…px]` of its own. |
+| the name shows whole on up to two lines, with the full name in its title | `line-clamp-2` + `title` with the whole name, no `truncate`; *(sin nombre)* when empty. |
+| type and state read in 12px text, not 10px capitals, and the state label does not squeeze the type | No `text-[10px]`, `uppercase` or `tracking-wide`; one wrapping `text-xs` row: type (`max-w-full truncate`, `title`), then the label with `NODE_STATE_STYLES` colours. |
+| state borders and colours per theme are kept: dashed until the node runs | Light and dark: `RUNNING` solid, `PROPOSED`/`PENDING` dashed, label text colour per theme. |
+| the keyboard focus on a node shows as an outline in the focus colour | `in-focus-visible:outline-2 outline-offset-2 outline-focus` on the card (React Flow drops the wrapper's outline). |
+| each connection point is a HANDLE_HIT_SIZE square around a 12px dot | `in` and `out` are 32×32 transparent areas with a `size-3` dot; the body handle exists only while not selected. |
+| the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there | `INITIAL_FIT_MIN_ZOOM` = 9 / 12 = 0.75; `HANDLE_HIT_SIZE` = 32 (≥ 24 at 0.75); `initialFitViewOptions` = same padding + `minZoom`; `fitViewOptions` has none; no `minZoom` prop (manual 0.5). |
+| new nodes keep the pointer areas of neighbours apart: the gap is wider than two half handles | `NEW_NODE_GAP` = 32 + 8; 12 placements keep the gap; nearest free cell is one card + gap away; 8px between neighbouring handle areas. |
+| nodes without a position fall on a grid of whole cards that never meet | `FALLBACK_GRID` = card + 48 / card + 42 (266 × 138); 13 positions keep the gap; `DiagramCanvas` uses `fallbackPosition` only without a saved position. |
+
+### Added to `nodeColorContrast.test.mjs` (4)
+
+| Case | What it verifies |
+| --- | --- |
+| every light state label on a node clears 4.5:1 on its own ground | `NODE_STATE_STYLES.light`: 5.55, 4.99, 5.58, 5.44 :1. |
+| the light node name and type clear 4.5:1 on the card | `ink-700` 11.91:1 and `ink-500` 5.69:1 on `surface`. |
+| every dark state label on a node clears 4.5:1 on its own ground | `NODE_STATE_STYLES.dark`: 7.36, 7.29, 8.01, 6.54 :1. |
+| the dark node name and type clear 4.5:1 on the card | `ink-700` 11.42:1 and `ink-500` 7.17:1 on `surface`. |
+
+### Browser scripts (paso 2d)
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API:
+
+- `nodeCard-browser.mjs` (new): **PASS**. Demo diagram of the mock-up (11 nodes, one 68-character name), light and
+  dark: every card 218px wide, 78 or 95px tall; **0** overlapping pairs at 1440×800 and 1280×720; no text under 12px
+  and none in capitals; the long name takes two lines, **42 of 68** characters show before the ellipsis (15 before),
+  and the node's `aria-label` carries all of it; first fit 0.932 (1440×800) and 0.769 (1280×720); connection points
+  30×30 and 25×25 on screen with a 12px dot; the keyboard focus outlines that one card; the open minimap draws 11
+  nodes at 218 × 78–95. Three nodes 40px apart (`NEW_NODE_GAP`): the pointer areas of neighbours stay 10px apart on
+  screen; a mouse drag connects a → b (not its neighbour d) and «Conectar con otro nodo…» + click connects b → c without
+  dragging. A 48-node network at 1280×720 opens at 0.750, the buttons zoom out to 0.500 and in to 2.000, and «Ajustar
+  la vista» goes to 0.500.
+- `canvasLayout-browser.mjs`: **PASS**, unchanged (the wider cards still clear the tools, palette, zoom and minimap at
+  the three sizes).
+- `valueChainEditor-browser.mjs`: **PASS** (5 of 5 runs). Changed: the unsaved-changes step clicks «b» near its top
+  left corner, since with the wider card its middle lies under the docked panel, and reads the selection after a
+  settle — it was asserted as the question closed, a race the new card size exposed (unchanged, it failed 3 of 3 runs
+  with the new card; at HEAD it passed 4 of 4).
+- `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
+
+## Cadena de valor, paso 2e (menú «Agregar nodo», layout C) — 2026-11-29
+
+Frontend **553 tests in 55 files** (`npm test`), 553 pass, 0 fail, 0 skipped (was 550 in 55). `nodePalette.test.mjs`
+is **removed** (13 cases): 9 retired with what they checked — the open and folded palette markup, the folded
+tooltip, the tiles' drag/click/keyboard, `paletteState`, the folded preference, the tab order through the palette,
+the space kept beside it and the click/button position through `paletteRightEdge` — and 4 moved, unchanged in
+substance, to the new `nodeTypeMenu.test.mjs` (the 12 types in four groups, one group per category, the free middle
+spot, never landing on another node). Counts kept, assertions updated: `canvasPanel.test.mjs` (14: `newNodeArea` and
+`revealArea` without the palette and with the bottom row — renamed *a node added from the menu lands left of the
+panel…* and *an empty diagram says so, pointing who may edit to «Agregar nodo»*; tab order through `<NodeTypeMenu`;
+map zoom at `CANVAS_CONTROL_SLOTS.mapZoom`; `cancelCreate`/`handlePickType` behind `guardPanel`),
+`canvasTools.test.mjs` (13: grid tool rows, «Agregar nodo» in the bottom card, alerts at `left-3`, one fit options,
+zoom at `CANVAS_CONTROL_SLOTS.zoom`; *the screen keeps its hidden h1…* became *the screen's h1 is the top bar title
+and the rejected-connection hint has a 24px close target*), `nodeCard.test.mjs` (9: a single `initialFitViewOptions()`)
+and `pageHeader.test.mjs` (10: the allowed h1 outside `PageHeader` moved from `EditorPage` to `TopBar`, only for the
+routes `topBarTitleFor` names). `tsc -b`, `eslint .` and `npm run build` clean.
+
+### `nodeTypeMenu.test.mjs` — unit / component / static (16)
+
+| Case | What it verifies |
+| --- | --- |
+| the menu groups hold all 12 node types once each, in the order of the value chain | `NODE_TYPE_GROUPS`: four groups and their types; none repeated, none missing. |
+| every category belongs to exactly one group, so a new node type cannot be left out | Verticals of the groups = `VERTICAL_LABELS`, each once; no empty group. |
+| the open menu lists the 12 types once each, with icon and full name, in named groups | Rendered `NodeTypeMenuList`: `role="menu"` named *Tipo de nodo*; 12 `menuitem`s, no repeats or gaps; full names; one `group` per stretch, `aria-labelledby` its heading; 12 decorative coloured icons; no truncation, nothing draggable. |
+| the items are 32px targets with a visible focus ring, in theme tokens only, and the menu scrolls inside | `min-h-8`, `focus-visible:ring-focus`, `bg-raised`/`shadow-float`/`overflow-y-auto`; opens above, centred; no hex or pixel classes in the source; `maxHeight` applied. |
+| the «Agregar nodo» button is a closed 40px menu button until it is used | Rendered `NodeTypeMenu`: `h-control-compact`, `aria-haspopup="menu"`, `aria-expanded="false"`, no menu or `aria-controls` while closed; `disabled`. |
+| the menu walks with the arrows, Home and End, and closes with Escape (focus back), Tab or a click outside | Source: open on first/last, wrapping arrows, Home/End, Escape (stopped, focus back), Tab, capture-phase outside click; choosing does not refocus the button. |
+| choosing a type opens the create form on it, in the docked panel, with the focus on its first field | `handlePickType` → `guardPanel` → position, type, `create`; `initialType`; node created only on submit at `createPos`; the form focuses its first field. |
+| «Cancelar» and closing the panel drop the form without creating, asking first if something was typed | «Cancelar» while creating → `cancelCreate` → `guardPanel(closePanel)`, focus back to the button; the form's close goes through `guardPanel`; no `toggleCreate`. |
+| the double click keeps its point and opens the form on the type selector; the palette and its drag are gone | `openCreateAt(flowX, flowY)` with no type; `NodePalette.tsx` gone; no drag/drop handler or palette key anywhere in `src`. |
+| the menu shows only to who may edit, in the diagram, and never while the permissions load | `canAddNode` gate; one `<NodeTypeMenu>`. |
+| a node chosen from the menu lands in the middle of the canvas between the two tool rows, clear of the panel | `newNodeArea` at 1440×800 = 252–1068 × 136–728, `areaCenter` (660, 432); `placeNewNode` centres a 218×96 card. |
+| new nodes never land on top of another node, however many are added | 25 placements keep `NEW_NODE_GAP`; saved positions untouched; nearest free cell first. |
+| the open menu grows up to the top tool row and scrolls inside past it | `addMenuMaxHeight` (513 at 1280×720; min 160); the canvas marks `data-canvas-bounds`. |
+| every canvas control sits where option C of the mock-up puts it | `CANVAS_CONTROL_SLOTS`; `data-slot` order version → view → help; bottom row addNode/projection left of an overlaying panel; React Flow and MapLibre zoom at the bottom left; *Minimapa* at the bottom right. |
+| the side columns of a tool row never shrink below their content, so the middle moves aside instead of overlapping | `TOOL_ROW_GRID`; DOM order top row → menu → canvas → panel; 72px bottom clearance in the fit padding. |
+| the title is the top bar's h1 on this screen, and the editor has no hidden one | `topBarTitleFor('/editor')` = *Cadena de valor*, `null` elsewhere; rendered `TopBar` has one h1 there (no upper levels) and none on `/projects`; `EditorPage` has no h1. |
+
+### Browser scripts (paso 2e)
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API (`consumption-browser.mjs`, fixed to port
+5173, not run):
+
+- `canvasLayout-browser.mjs` (rewritten): **PASS**. At 1440×800, 1280×720 and 1024×768: no palette; version top left,
+  view top middle (centred with the panel closed), «?» top right, zoom bottom left, «Agregar nodo» bottom middle
+  (centred), *Minimapa* bottom right; the title is the top bar's h1. None of them, the open menu (12 items, inside
+  the canvas, 288×509, no scroll at any size), the open help, the connect hint, the open minimap and the docked panel
+  meet, nor cover a node of the first fit; with the panel open every card stays inside the narrower canvas and the
+  selected node between the rows. On the map (panel open) the projection is centred at the bottom, MapLibre's zoom
+  at the bottom left, and nothing meets the compact attribution. At 960×700 the floating panel meets nothing and the
+  bottom row is centred left of it. Canvas, panel closed: **77 %** of the window at 1440×800 (73 % free of every
+  floating card), **74 %** at 1280×720 (70 %), **92 %** at 1024×768 (87 %); before, free of the palette: 66 % open /
+  74 % folded at 1440×800, 60 % / 71 % at 1280×720.
+- `valueChainEditor-browser.mjs`: **PASS**. Palette steps replaced: tab order … Mapa → «?» → «Agregar nodo»; nothing
+  `draggable`; Enter opens on *Pozo* with a focus ring, four groups of 3/3/4/2; ArrowDown, End, wrapping ArrowDown and
+  ArrowUp, Home; every item ≥ 24px and uncut; Escape closes with the focus back; space opens, a click outside closes;
+  one type of each group created with Enter, space and clicks (form on that type, focus on *Tipo*, «Cancelar» shown,
+  four distinct positions, no two nodes meet, the first with its middle between the rows); «Cancelar» with nothing
+  typed closes at once and refocuses «Agregar nodo»; with a name typed «Cancelar» and «Cerrar» ask, «Seguir
+  editando» keeps it, «Descartar cambios» drops it, no POST; a double click opens the form on *Tipo* and creates the
+  node at that point; the reader has no menu and nothing in the bottom row.
+- `nodeCard-browser.mjs`: **PASS** after one change: the 12-unit dot is checked against 12 × the zoom (the first
+  fit now reaches 1.128 at 1440×800 and 0.975 at 1280×720, so the dot is 13.5px there).
+- `formInputs-browser.mjs`: **PASS** after choosing *Pozo* in the menu (the form used to open on its default).
+  `projectScoping-browser.mjs`: **PASS**, unchanged.
+
+## Importación CSV sin duplicar nodos — 2026-11-29
+
+Frontend **574 tests in 55 files** (`npm test`), 574 pass, 0 fail, 0 skipped (was 553 in 55): 10 new cases in
+`versionCsvImport.test.mjs` (54 → 64), 6 in `importVersionCsvModal.test.mjs` (9 → 15) and 5 in `nodeCard.test.mjs`
+(9 → 14). Counts kept, assertions updated: `nodeCard.test.mjs` *nodes without a position fall on a grid of whole cards
+that never meet* (the canvas now takes the grid from `reuseFallbackLayout`, not from `fallbackPosition(index)`) and
+`canvasPanel.test.mjs` *unsaved panel edits are asked about…* (the node effect also depends on `fallbackSlots`).
+`tsc -b`, `eslint .` and `npm run build` clean. No backend change.
+
+### Added to `versionCsvImport.test.mjs` (10)
+
+| Case | What it verifies |
+| --- | --- |
+| the analysis keeps each NODE row with its name and the backend spelling of its type | `analysis.nodes` for the connections template; `LNG_CARRIER` → `LNG_CAMER`; an unknown kind keeps a null type. |
+| names match without regard to case or extra spaces, and only with the same type | `normalizeNodeName`, `nodeMatchKey`; a same-named node of another type does not match. |
+| REMOVED nodes do not count as existing nor as nodes the economics would leave without a profile | All-REMOVED version: no match, no economics warning, no confirmation, `existingNodesWarning` null. |
+| the duplicate warning says how many already exist, lists the first five names and that copies are added | Exact text for 2 matches; 8 rows over 7 names → «…«Pozo E» y 2 más»; singular for 1. |
+| a file with a SCENARIO row over a version with nodes also warns that the base economics is replaced | Exact economics paragraph; both paragraphs when there are also repeats; nothing without SCENARIO or on an empty version. |
+| when the version could not be read, the import still asks before sending | `known: false` needs confirmation; exact text. |
+| a canceled or lost import reads the version again and says whether the nodes are already there | `attemptImport` with an uncertain failure reloads once; the three `uncertainReloadMessage` texts (landed, not yet, unreadable). |
+| a rejected file is not re-read, and a finished import returns the server count | No reload after a rejection or a success; `{ ok: true, importedCount }`. |
+| cancel and network failures are the uncertain ones that trigger the reload | `classifyImportFailure`: canceled, no status and 5xx are `uncertain`; 400 is `rejected`. |
+| the templates help says they are alternatives, that importing twice duplicates and that the importer only adds | `TEMPLATES_HELP`. |
+
+### Added to `importVersionCsvModal.test.mjs` (6)
+
+| Case | What it verifies |
+| --- | --- |
+| the templates help says they are alternatives and that importing twice duplicates, next to the examples | `TEMPLATES_HELP` rendered under the example links. |
+| repeated nodes stop the import on a warning with «Cancelar» first and «Importar igual» | `confirm` stage: warning `role="alert"`, the names, the question; footer «Cancelar», «Importar igual»; the usual button gone; checkbox disabled. |
+| the confirm step moves the focus to «Cancelar» and wires both buttons to the flow | Source: the focus effect, `dismissConfirm`, `confirmImport`. |
+| while the version is being checked the confirm button spins and nothing can be changed | `checking` stage: status text, `aria-busy`, checkbox disabled. |
+| after a canceled import the window shows the uncertain result and what reading the version again found | «Resultado incierto.» followed by `reloadNote`. |
+| the flow reads the version right before sending, asks when needed, and re-reads it after an uncertain result | Source of `useVersionCsvImport`: `diagramApi.get`, check → `confirm` or send, `confirmImport`, `attemptImport` with `loadDiagram`, `reloadNote`. |
+
+### Added to `nodeCard.test.mjs` (5)
+
+| Case | What it verifies |
+| --- | --- |
+| with no placed node, the fallback grid starts at its origin in the server order | `fallbackLayout` with no saved position. |
+| nodes without a position go one grid step under the lowest placed node, aligned with the leftmost | Origin = (min x, max y + `stepY`); every slot below the placed bottom; saved positions not in the result. |
+| two equal batches land in different rows, each copy under its original | Planta/Gasoducto ×2 → two rows, same columns; a full row wraps inside its block before the next block. |
+| the fallback layout is stable: the same input gives the same slots, and no two slots meet | Deterministic output; no two slots closer than `NEW_NODE_GAP`. |
+| moving one node out of the grid keeps the others in their slots; a new node lays the grid out again | `reuseFallbackLayout` reuses while the ids are the same; recomputes when a node is added. |
+
+### Browser scripts
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API (`consumption-browser.mjs`, fixed to port 5173,
+not run): `canvasLayout-browser.mjs`, `nodeCard-browser.mjs` and `valueChainEditor-browser.mjs` **PASS**, unchanged.
+New `csvImportDuplicates-browser.mjs`: **PASS**. The connections template over a version that has both nodes (one
+named « gasoducto  1») asks; the focus is on «Cancelar», with its ring; Enter on it sends nothing; «Importar igual»
+sends once. With only REMOVED copies it sends without asking. The economics template over a version with a well shows
+the «Escenario base» paragraph. «Cancelar importación» during a slow import shows «Resultado incierto.» and the reload
+note, with the version read again. In the editor, two placed nodes (bottom at y = 396) and two unplaced batches: the
+batches at y = 438 and y = 576, aligned with the leftmost node, saved positions untouched.
+
+## Importador CSV: 409 por nodos repetidos — 2026-11-29
+
+Backend: `mvn -o -B test` **113 classes / 1878 executions** (was 112 / 1863), 0 failures, errors and skips;
+`mvn -o -B verify` with `ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` container on port 55432
+(removed afterwards): failsafe **14 classes / 131 executions** (was 13 / 124), 0 failures, errors and skips; the new
+IT left no row of its project behind. Frontend **583 tests in 55 files** (was 574), 0 failures and skips; `tsc -b`,
+`eslint .` and `npm run build` clean.
+
+### `version.service.VersionNodeCsvImportDuplicatesTest` — Integration, H2, **no test transaction** (7); `VersionNodeCsvImportDuplicatesPostgreSqlIT` runs the same 7 on PostgreSQL
+
+Shares the Spring configuration of `VersionConnectionIdentityTest` (same cached context, see `considerations.md`);
+deletes every row of its own project after each test with native SQL.
+
+| Case | What it verifies |
+| --- | --- |
+| `rowsRepeatingVisibleNodesRefuseTheWholeImportWithTheirCountAndNamesAndWriteNothing` | 2 of 3 rows repeat: `DuplicateNodesInVersionException` with count 2, both names, the exact Spanish message; the version, its changes and the table-wide row counts are unchanged (the third row was not saved either). |
+| `namesAreComparedIgnoringCaseAndExtraSpaces` | «  GASODUCTO   norte » and «gasoducto⇥sur» repeat; names listed as written, spaces collapsed; nothing written. |
+| `withoutRepeatsTheImportGoesOnAsBefore` | Other names (one a prefix match) import without the parameter. |
+| `allowDuplicatesTrueImportsTheCopiesAsBefore` | `importNodes(…, true)` adds the copy. |
+| `removedNodesDoNotCountAsRepeats` | A node set `REMOVED` does not block its name. |
+| `anIdentityAlreadyInTheVersionIsStillRefusedByTheIdentityCheckNotCountedAsARepeat` | Same name, type and existing identity: the identity `400` message, with and without `allowDuplicates`; a new identity on a repeated name is a repeat (409); nothing written. |
+| `theTemplateImportsIntoAnEmptyVersionWithoutTheParameterAndAnImmediateRetryIsRefused` | `plantilla-nodos-y-conexiones.csv` imports into an empty version; the same file again (a retry after a canceled import that landed) is refused with both names and writes neither nodes nor the connection; with `allowDuplicates` it adds the copies. |
+
+### Added to `version.service.VersionNodeCsvImportServiceTest` — Unit, mocks (5; 41 cases / 53 executions)
+
+| Case | What it verifies |
+| --- | --- |
+| `aRowWithTheNameOfANodeOfAnotherTypeIsNotARepeat` | Same name, other `nodeType`: imported. |
+| `namesMatchAcrossCaseAndAnyKindOfSpaceAndNothingIsSaved` | A no-break space and a tab around «SAMPLE» still match; `addNodeToVersion` never called; `normalizeNodeName` (null → ""). |
+| `theRefusalCountsEveryRepeatedRowButListsAtMostFiveNamesOnce` | 7 repeated rows («a» repeats «A»): count 7, 5 names, «… y 1 más.» in the message. |
+| `allowDuplicatesTrueNeverLooksForRepeats` | With `true`, `visibleNodes` is never read. |
+| `aFileWithErrorsIsRefusedForThemBeforeRepeatsAreLookedFor` | An unknown `nodeKind` fails first; `visibleNodes` never read. |
+
+### Added to `version.controller.VersionControllerTest` — Web (3; 31 in the class)
+
+| Case | What it verifies |
+| --- | --- |
+| `importNodesFromCsvPassesAllowDuplicatesTrueOnlyWhenAsked` | `?allowDuplicates=true` reaches the service as `true`; never `false`. |
+| `importNodesFromCsvAnswersRepeatedNodesWith409TheCodeAndTheRepeats` | `409`, `success: false`, the Spanish message, `data.code = DUPLICATE_NODES_IN_VERSION`, `duplicateCount` 7, five `duplicateNames`. |
+| `importNodesFromCsvRejectsAnAllowDuplicatesValueThatIsNotABoolean` | `allowDuplicates=maybe` → `400` *Invalid argument for parameter 'allowDuplicates'*; service not called. |
+
+The other import cases of the class now stub and verify the three-argument `importNodes(…, false)` (counts kept).
+
+### Frontend (9 new)
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `versionCsvImport.test.mjs` | errors.ts reads the repeats only from a 409 that carries the importer code | `getDuplicateNodesConflict`: code constant; 409 + code → `{count, names}`; other 409, null data, 400 or plain errors → null; non-string names dropped. |
+| `versionCsvImport.test.mjs` | the 409 is its own failure kind, never a generic error | `classifyImportFailure` → `duplicates` with the data; another 409 stays `rejected`. |
+| `versionCsvImport.test.mjs` | the server repeats open the same «Importar igual» step, and confirming it resends with allowDuplicates | `importStepAfter` → `confirm`, `allowDuplicates: true`, exact text, equal to the screen's own warning. |
+| `versionCsvImport.test.mjs` | the server list says "entre otros" only when it may have cut names | 5 names of 7 rows; 2 names of 3 rows; no names. |
+| `versionCsvImport.test.mjs` | «Importar igual» carries allowDuplicates only when the step was about repeated nodes | `confirmAllowsDuplicates`: economics only → false; repeats or unreadable → true. |
+| `versionCsvImport.test.mjs` | after an import, an uncertain one and a success map to their steps as before | `result`; `review` with the reload note; rejected without a note. |
+| `versionCsvImport.test.mjs` | a retry after a canceled import that did finish gets the 409 and the confirmation, then imports with allowDuplicates | Fake server: cancel (landed, not yet visible) → retry without the parameter → 409 → confirm → resend with it; calls `[false, false, true]`, 2 then 4 nodes. |
+| `accessInvalidationApi.test.mjs` | the node CSV import sends allowDuplicates only when asked, as a query parameter | No `params` by default or with `false`; `{ allowDuplicates: true }` with `true`. |
+| `importVersionCsvModal.test.mjs` | the flow sends allowDuplicates only on «Importar igual», and a 409 for repeats opens that step | Source of the hook: the parameter passed to the API, two `send(` calls, `getDuplicateNodesConflict`, the `confirm` step from the server. The older *the flow reads the version…* case now expects `send(false)` / `send(allowOnConfirmRef.current)` and `importStepAfter`. |
+
+Browser: `csvImportDuplicates-browser.mjs` (Vite on port 5199, mocked API that answers the 409 like the backend):
+**PASS**. Adds: the normal send has no `allowDuplicates` and «Importar igual» is the one request with it; a 409 the
+window could not foresee opens the same step with the server's names, focus on «Cancelar», no generic error, and
+resends with `allowDuplicates=true`; a retry after a cancel that landed gets the 409 and «Cancelar» sends nothing
+more. `valueChainEditor-browser.mjs`: **PASS**, unchanged.
+
+## Cadena de valor, paso 3a (formulario de nodos) — 2026-11-29
+
+Frontend only. **598 tests in 56 files** (was 583 in 55), 0 failures and skips.
+
+### `nodeForm.test.mjs` — unit / component / static (15, new)
+
+| Case | What it verifies |
+| --- | --- |
+| every type keeps its full labels in order: basics, type fields, curve, then operation and maintenance | The 12 types, create and edit: exact labels, none shortened; *Tipo* only on create. |
+| each block is a group named by its title | *Parámetros de Pozo*, *Curva de declinación*, *Operación y mantenimiento* as `role="group"` with `aria-labelledby`. |
+| the form uses 40px controls, and the shared field keeps 48px for the screens that do not ask for compact | Every input and select is `h-control-compact`; a plain `TextField` (even `required`) renders as before. |
+| required fields show an asterisk outside the label, so their accessible name stays exact | *Nombre* and the curve value; `aria-required`; *\* Obligatorio*. |
+| long type labels take the whole row; short ones share it | `wide` in the catalogue and the `col-span-2` it draws. |
+| edit shows the type under the title instead of a disabled selector | Subtitle on edit; selector only on create. |
+| the close button is a named icon button and the actions sit outside the scrolling fields | ✕ named *Cerrar*, 40px, no underline; one scroll area; footer after it with *Cancelar* and a submit button. |
+| the start-up date hint is only on edit, tied to its field, and the economics note has no link yet | `aria-describedby`; no `<a>`. |
+| a new well opens without the curve error, with «Crear nodo» disabled only for the missing name | No error on open; an invalid curve does not disable the button. |
+| the curve rules stay as they were | `declineValid` for constant, uniform and normal. |
+| the curve error waits for an interaction or an attempt to send | `showDeclineError`, including leaving a good minimum. |
+| the new node is found among the ones the reload added | `findCreatedNode`: by name and type, renamed, none, ambiguous. |
+| the page remembers the create request, selects its node and drops the request if it fails | Source of `EditorPage`. |
+| Enter sends through the form, Escape closes it without reaching the canvas, and a change of type keeps what was typed | Source of `NodeFormPanel`. |
+| the empty data panel points to «Agregar nodo» and the double click, only for who may edit | No mention of the palette. |
+
+### Updated cases (counts kept)
+
+- `canvasPanel.test.mjs`: *unsaved panel edits are asked about…* expects `onClose={closeForm}` and `closeForm` through
+  `guardPanel` instead of `cancelCreate`.
+- `canvasTools.test.mjs`: *«Agregar nodo» is a 40px button…* — the bottom card always holds the menu.
+- `nodeTypeMenu.test.mjs`: *«Cancelar» and closing the panel…* is now *closing the form drops it without creating,
+  asking first, and gives the focus back to «Agregar nodo»* (no bottom *Cancelar*, a new form per request); the
+  permissions case follows the bottom card.
+- `valueChainEditor.test.mjs`: the focus case expects a `<form>`.
+- `nodeOperationalEditor.test.mjs`: unchanged, passes.
+
+### Browser scripts (paso 3a)
+
+Vite on port 5299, mocked API. `consumption-browser.mjs` not run (fixed to port 5173).
+
+- `formInputs-browser.mjs`: an invalid curve is no longer a disabled button: pressing *Guardar nodo* shows the
+  error, focuses the input and sends nothing.
+- `valueChainEditor-browser.mjs`: focus after closing and saving (create → *Agregar nodo*; edit → node, map marker,
+  and a node saved back under another id); a new node selected, fully visible and in the data panel (also from a
+  double click at the right edge); Enter (nothing without a name, once when valid); Escape with and without the
+  unsaved question, leaving the canvas selection alone; curve error after leaving the input; footer still while
+  scrolling, targets ≥ 24px; change of type keeps values; choosing another type over a typed form asks; a failed save
+  keeps the form.
+- `canvasLayout-browser.mjs`: at the three sizes, with the create form open, tools do not meet the panel, the
+  header and footer buttons stay inside it and do not move on scroll, no sideways scroll, 40px controls, one-line
+  labels (well form). Well form: content 1109px; scroll 545 / 625 / 577px at 1440×800 / 1280×720 / 1024×768.
+
+## Cadena de valor, paso 3b: validación, errores y cambios sin guardar — 2026-11-29
+
+Frontend only. **616 tests in 57 files** (was 598 in 56), 0 failures and skips.
+
+### `nodeFormValidation.test.mjs` — unit / component / static (18, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the name is required, spaces included | `nodeFormErrors`. |
+| gas richness accepts empty and 0 to 1, as the Well entity does | Limits and message; reads `Well.java` so the source of the range cannot drift unnoticed. |
+| no other numeric field gets a range | Negative, large and decimal values pass elsewhere. |
+| text that is not a number is an error everywhere, while empty is still accepted (it is sent as 0) | Type, curve and operation fields, in form order; the form reads `validity.badInput`. |
+| an error shows only for a touched field or after trying to send, and server errors show at once | `visibleErrors`; *Revisá 1 campo* / *Revisá N campos*. |
+| a blocked send shows the summary, unfolds the section and moves to the first invalid field | Source of `NodeFormPanel`. |
+| the folded summary names every field with a value in full | Full labels, date as DD/MM/YYYY, *Sin datos cargados*. |
+| the section counts as holding data only beyond empty and default values | `operationsHaveData`. |
+| «Operación y mantenimiento» is folded on create and on an edit without data, and open with data | `aria-expanded`, `aria-controls`, hidden content that stays mounted; one toggle only. |
+| the note links to the Escenarios screen of the active project | `href` and the page passing the path to both forms. |
+| any server error gets the plain message | 500, 502, 503. |
+| 400, 403 and 409 say why in the footer, and a request without answer uses the fallback | `describeNodeSaveError`. |
+| errors by field go to their fields, and the rest stay in the footer | DTO names to form keys; unknown ones appended. |
+| a failed save is told only in the panel, which stays open | `useDiagram` does not set the canvas alert; `role="alert"` in the form; message kept if the form was closed. |
+| navigation is blocked only with unsaved changes and a different place, the query included | `shouldBlockNavigation`. |
+| reloading or closing the tab asks only with unsaved changes | `warnBeforeUnload`. |
+| a change of project goes through the guard of the screen, while it is registered | `createLeaveGuardRegistry`. |
+| the editor wires the router, the project change and the tab to the same question | Source of `EditorPage` and `ActiveProjectProvider`. |
+
+### Updated cases
+
+- `nodeForm.test.mjs` (15, kept): *each block is a group…* finds titles by id; *the start-up date hint…* no longer
+  states that there is no link; *a new well opens without the curve error, with «Crear nodo» disabled…* is now *a new
+  well opens without errors or summary, and the submit button can be pressed to see them*; the two curve cases use
+  `declineErrors` and `visibleErrors` (replacing `declineValid` and `showDeclineError`, removed); the Enter case
+  follows the new `submit`.
+- `canvasPanel.test.mjs`: the dialog also opens for a blocked navigation.
+- `nodeOperationalEditor.test.mjs` and `valueChainEditor.test.mjs`: unchanged, pass.
+
+### Browser scripts (paso 3b)
+
+Vite on port 5231, mocked API; all **PASS**: `formInputs`, `valueChainEditor`, `canvasLayout`, `projectScoping`,
+`nodeCard`. `consumption-browser.mjs` not run (fixed to port 5173).
+
+- `formInputs-browser.mjs`: unfolds the section; per-field curve messages.
+- `valueChainEditor-browser.mjs`: Enter without a name shows it; one friendly alert, only in the panel, for a 500;
+  new block: nothing asks without changes; summary and folding; richness 2; non-numeric text kept, marked and
+  clearable; error and server field error inside the section; 403, 409 and no answer; *Seguir editando* (initial
+  focus) from sidebar, *Escenarios* link, back button and project switcher; native `beforeunload`; *Descartar
+  cambios* goes on.
+- `canvasLayout-browser.mjs`: measures the create well form folded and unfolded. Content / scroll folded:
+  815 / 251, 331, 283px at 1440×800, 1280×720, 1024×768; unfolded: 1125 / 561, 641, 593px.
+
+## Selector de proyecto sin creación de proyectos — 2026-11-29
+
+Frontend only. **618 tests in 57 files** (was 616), 0 failures and skips. All in `canvasTools.test.mjs` (13 → 15,
+catalogued under *paso 2a*): **1 retired** (*the new-project modal opens on the organization it was given*: the
+preset organization was only used by the top bar and is gone), **2 replaced** (*…offers to create one where allowed*
+→ *…links to Proyectos…*; *the switcher creates projects with NewProjectModal…* → *the switcher only picks…*) and
+**3 new** (no permission, Proyectos creates and reloads, the editor stays mounted on a reload).
+
+Browser scripts, Vite on port 5231, mocked API:
+
+- `valueChainEditor-browser.mjs`: **PASS**. Replaces the creation from the top bar: no *Crear proyecto* in the menu;
+  End, Home, wrapping arrows, Escape and Tab with *Ir a Proyectos*; visible focus ring; Enter and space follow it and
+  the focus returns to the trigger; a project created in Proyectos is picked in the switcher; with the node form half
+  filled, the link asks before leaving.
+- `formInputs`, `projectScoping`, `canvasLayout`, `nodeCard`, `sidebarLayout`, `homeLayout`: **PASS**, unchanged
+  (`formInputs` creates its project from Proyectos).
+- `startup-browser.mjs` **still fails** waiting for *Buscar escenario*, as already noted under *paso 2a*.
+- One-off check, not kept as a script: with `/access` answering `403` on `/editor`, `GET /projects` was requested
+  3 times in 4s; with the former condition `if (isLoading)` in `EditorPage`, 83 times.
+
+## Pendientes cortos, tanda A: nombre, duración e «Inversión» — 2026-11-29
+
+Frontend only. **622 tests in 58 files** (was 618 in 57), 0 failures and skips. No browser script was run.
+
+### `nodeFormValidation.test.mjs` (18 → 21)
+
+| Case | What it verifies |
+| --- | --- |
+| the name accepts up to 320 characters, as the BaseNode column does | New. 320 passes and 321 does not; spaces count, an emoji is one character, a blank name stays *required*; reads `BaseNode.java` and `V2__create_nodes.sql`. |
+| the maintenance duration cannot be negative, as NodeService requires | New. −1 and −0.5 fail; empty, 0, −0 and positives pass; unreadable text keeps the number message; reads `NodeService.java`. |
+| a negative duration is an error of the folding section, which is what unfolds it | New. The error is keyed `base.maintenanceDuration`, shown after leaving the field or trying to send, and the source of the form unfolds on a shown `base.` error. It does not mount the form: there is no DOM in `npm test`. |
+| no other numeric field gets a range | Updated: the duration is no longer in the list of fields that accept negatives. |
+
+### `economicSectionLabels.test.mjs` — component (1, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the scenario form calls the section «Inversión» in the menu, the summary and the accessible names | Renders `EconomicEditor` with an incomplete asset: section menu, *Resumen* line, pending list and its `aria-label`; no unaccented *Inversion* in the markup. |
+
+## Browser scripts repair, tanda B — 2026-11-29
+
+Frontend and docs only. **627 tests in 59 files** (was 622 in 58), 0 failures and skips. Browser scripts:
+[*current state*](#browser-scripts-current-state).
+
+What changed in the repaired scripts: the scenario endpoints (`/projects/:p/scenarios/:s/...`) and `/access` instead of
+the version-level ones. `economic` no longer edits node values in the scenario (it checks the link to the version and
+that saving sends them back untouched) and creates the simple copy as a named scenario of the same version.
+`scenarioPresentation` checks the five section tabs instead of the removed *Economía* / *Operación* switch. `startup`
+checks *Configuración de escenarios*, *Buscar versión* and the redirect of old routes, and waits for the other
+project's list. `consumption` uses «Agregar nodo» and the delete dialog. `results` uses the `bg-danger-600` token and
+brings a bar on screen before the keyboard steps.
+
+### `browserHarness.test.mjs` — unit (5, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the browser scripts take the port from the argument, then BROWSER_PORT, then a default that is not reserved | Order of the three sources, both argument forms, default 5231. |
+| the development server, database and backend ports are refused from both sources | 5173, 5432 and 8080, by variable and by argument. |
+| a port that is not a usable number is refused | Text, below 1024, above 65535, decimals, empty, `--port` with no value. |
+| the retired APP_URL is refused, so a script is never pointed at a server it did not start | The message says what to use instead. |
+| a port with a server listening is reported as busy, and as free once it closes | With a throwaway server on a port the system picks. |
+
+## Editor short fixes, tanda E — 2026-11-29
+
+Frontend and docs only. **643 tests in 61 files** (was 627 in 59), 0 failures and skips.
+
+### `nodeFormValidation.test.mjs` — component / static (4 added)
+
+| Case | What it verifies |
+| --- | --- |
+| the data panel refuses a name with the node form rule and message, tied to its input | 321 characters, empty and spaces only: the form's message, `aria-invalid` and `aria-describedby` on the input; no `maxlength`. |
+| the data panel accepts a name of 320 characters, counted as the column counts them | 320 letters, 320 emoji and a normal name show no error. |
+| without permission to edit the data panel complains about no name | The read-only panel marks nothing. |
+| the data panel cannot save a refused name and repeats neither the limit nor its text | Static: *Guardar* is disabled by the shared rule. The click is in `valueChainEditor-browser.mjs`. |
+
+### `chartTooltip.test.mjs` — unit / static (6, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the tooltip of a focused bar hangs from its top right corner | Position taken from the bar. |
+| a scroll moves the keyboard tooltip with its bar instead of closing it | The position is recalculated. |
+| the tooltip is held back while its bar is out of the window, and comes back with it | The four edges, and one pixel inside each. |
+| a scroll closes the tooltip of a bar the mouse left focused, as before | No `:focus-visible`, no tooltip. |
+| a scroll does not bring back a tooltip that was closed | After Escape or blur. |
+| both charts take their tooltip from the shared hook, with no listener of their own | Static, `CashFlowChart` and `OperationalResults`. |
+
+### `sessionEnd.test.mjs` — unit / component / static (6, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the leave guard is told when the session is what is being closed | The registry passes the reason on; with no guard the action runs. |
+| a screen guarded by the router only asks before the session ends, and only with something to lose | `sessionEndGuard` in its four combinations. |
+| closing the session goes through the guard of the screen on show | Static: user menu, provider and scenario configuration page. |
+| the discard dialog keeps the node panel text unless a screen gives its own | Default and own `description`. |
+| the sign-in screen announces an expired session, and only then | *Tu sesión venció* as a `status`. |
+| only a session that could not be renewed counts as expired | Static: set by `sessionLost` only; closing the session clears it. |
+
+### Browser scripts (tanda E)
+
+- `results`: the case marked as a known app bug now requires the tooltip. For both charts, reached with real `Tab`
+  presses while the bar is off screen: it shows, follows later scrolls, hides while the bar is out of the window,
+  closes with Escape and on blur, and a scroll still closes what a mouse click opened. Run before the fix, it failed
+  on the operational chart.
+- `valueChainEditor`: name limit in the data panel (321, spaces, empty, 320; focus and attributes); closing the
+  session with the panel or the node form unsaved (*Seguir editando*, Escape, *Descartar cambios*); closing it with
+  nothing unsaved and a failing request; an expired session ends on the sign-in screen with its notice.
+- `economic`: closing the session with the scenario configuration unsaved.
 
 ## Conventions
 
@@ -173,7 +800,7 @@ executions differ; for every other class they are the same number. No class uses
 | `version.controller.VersionAccessHttpTest` | Integration | 15 | 15 |
 | `version.controller.VersionBranchAccessHttpTest` | Integration | 25 | 29 |
 | `version.controller.VersionConflictsListAccessHttpTest` | Integration | 8 | 8 |
-| `version.controller.VersionControllerTest` | Web | 28 | 28 |
+| `version.controller.VersionControllerTest` | Web | 31 | 31 |
 | `version.controller.VersionGetJsonOpenInViewHttpTest` | Integration | 1 | 1 |
 | `version.controller.VersionGetJsonWithoutOpenInViewHttpTest` | Integration | 3 | 3 |
 | `version.controller.VersionInactiveAccessHttpTest` | Integration | 5 | 5 |
@@ -197,8 +824,9 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionLineageTest` | Unit | 10 | 10 |
 | `version.service.VersionMemberServiceTest` | Unit | 39 | 39 |
 | `version.service.VersionNodeCsvImportAllKindsTest` | Integration | 2 | 2 |
+| `version.service.VersionNodeCsvImportDuplicatesTest` | Integration | 7 | 7 |
 | `version.service.VersionNodeCsvImportIdentityTest` | Integration | 7 | 7 |
-| `version.service.VersionNodeCsvImportServiceTest` | Unit | 36 | 48 |
+| `version.service.VersionNodeCsvImportServiceTest` | Unit | 41 | 53 |
 | `version.service.VersionNodeCsvImportTemplatesTest` | Integration | 3 | 3 |
 | `version.service.VersionQueryServiceTest` | Unit | 10 | 10 |
 | `version.service.VersionServiceTest` | Unit | 70 | 70 |
@@ -270,7 +898,8 @@ Counts below treat each JUnit test method as one case; parameterized methods
 are counted once in the table, with their extra executions explained below.
 
 Not run by `mvn test`; they need a PostgreSQL the test connects to (see each
-class). **Today: 11 classes, 111 executions** (table below), read on 2026-11-22 from the eleven
+class). **Today: 15 classes, 162 executions** (table below; `mvn -o -B verify`, 2026-11-29). An earlier count of 11
+classes and 111 executions was read on 2026-11-22 from the eleven
 `TEST-*IT.xml` failsafe reports in `backend/target/failsafe-reports` (written that day by
 `mvn -B verify`, 0 failures, 0 errors, 0 skipped). The first version of this section counted **49 executions in
 five classes** from a manual run on 2026-11-15; that figure is history and no longer applies.
@@ -334,12 +963,14 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `scenario.service.ScenarioLifecyclePostgreSqlIT` | 20 inherited from `ScenarioLifecycleTest` | 20 |
 | `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 6 inherited from `VersionDefaultScenarioTest` | 6 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
+| `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
 | `version.service.VersionNodeCsvImportAllKindsPostgreSqlIT` | 2 inherited from `VersionNodeCsvImportAllKindsTest` | 2 |
+| `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
 | `version.service.VersionNodeCsvImportIdentityPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportIdentityTest` | 7 |
 | `version.service.VersionNodeCsvImportTemplatesPostgreSqlIT` | 3 inherited from `VersionNodeCsvImportTemplatesTest` | 3 |
 | `version.repository.VersionMemberRepositoryPostgreSqlIT` | 16 | 16 |
-| **Total (13 classes)** | | **124** |
+| **Total (15 classes)** | | **162** |
 
 `ProjectRepositoryPostgreSqlIT` and `ProjectVersionCreationPostgreSqlIT` are new
 in the 2026-11-15 section; the two new `VersionMemberRepositoryPostgreSqlIT`
@@ -1564,7 +2195,8 @@ checks below therefore run **against a real backend** (`cd backend && docker
 compose up --build`, then `cd frontend && npm run dev`) and cover what the unit
 tests cannot: what the screen looks and behaves like. The Playwright scripts
 `frontend/tests/*-browser.mjs` use isolated HTTP fixtures instead of a backend;
-they are not part of `npm test` and were not run for this catalog.
+they are not part of `npm test` (current state:
+[*Browser scripts: current state*](#browser-scripts-current-state)).
 
 So the honest answer to "what is tested against the real backend and what only
 with mocks" is:
@@ -1615,7 +2247,7 @@ do not infer a pass from the fact that the feature was built.
 | M29 | The sign-in hero's subtitle contrast | Measure it in the **light** theme at 1440px and wider; it currently reads 4.21:1 against a 4.5:1 bar (known debt) | None | Pendiente de verificación |
 | M30 | A dropped connection mid-import is survivable | Start an import of more than 50 rows (so it goes out in several batches of 50), kill the backend halfway, and check: the progress stopped, the warning about possibly partial writes appears, the credentials of the batches already confirmed are downloadable, and the member list reflects whatever was created. Also press *Cancelar* mid-import and check the same | Real backend | Pendiente de verificación |
 | M31 | Scenario comparison against real evaluations | Simulate two scenarios of a project (one deterministic, one probabilistic), open *Comparaciones*, compare them, save, reopen by URL and delete; the values must match each scenario's results screen and nothing may show `0` where the results screen says unavailable | Real backend (PostgreSQL, V25 applied) | API verified 2026-11-12 on PostgreSQL 16 with `seed-comparison-demo.mjs --simulate` (preview, save, read, delete, cross-project 404; that script was replaced by `seed-local-demo.mjs` on 2026-11-22); the screen itself was only checked against a mock API — UI pass on the real backend pending |
-| M32 | The green sidebar, in both themes | In the light and the dark theme: rail `#114636`, white labels, section titles slightly dimmer, current row on a light-green pill with dark-green text and no side marker, its module (e.g. *Proyectos*) on the soft hover fill in semi-bold white, never a second pill; hover lightens the row; `Tab` shows a white ring on the rail and on a hovered row; *Proyectos* opened shows its children with a faint guide line; locked rows keep a white label with a dimmer icon and padlock. At ≥ `80rem` (always), the rail runs the full height with the logo, centred horizontally, in a cell as tall as the top bar, sitting 6px below that cell's centre (16px above it, 4px below) so it reads level between the top edge and *TRABAJO* without touching it and the top bar starts to its right; below `80rem` (the drawer, M18–M20) the logo is in the top bar | None | Pendiente de verificación |
+| M32 | The green sidebar, in both themes | In the light and the dark theme: rail `#114636`, white labels, section titles slightly dimmer, current row on a light-green pill with dark-green text and no side marker, its module (e.g. *Proyectos*) on the soft hover fill in semi-bold white, never a second pill; hover lightens the row; `Tab` shows a white ring on the rail and on a hovered row; *Proyectos* opened shows its children with a faint guide line; locked rows keep a white label with a dimmer icon and padlock. At ≥ `80rem` (always), the rail runs the full height with the logo, centred horizontally, in a cell as tall as the top bar, with the 36px mark 20px below the top edge and 8px above the cell's bottom, and the top bar starts to its right; below `80rem` (the drawer, M18–M20) the logo is in the top bar | None | Pendiente de verificación |
 
 ## `economic.controller.EconomicControllerTest` — Web
 
@@ -2914,6 +3546,59 @@ superseded by the *Summary* table (1272 executions in 73 classes on
 reading the sources (methods and `@EnumSource` expansion), so if a run reports
 a different number, trust the run and reconcile again.
 
+## Browser scripts: current state
+
+Playwright scripts for what `npm test` cannot see (layout, focus, keyboard, whole flows). **Not part of `npm test` nor
+of CI.** One command runs them all, one after the other, from `frontend/`:
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser
+npm run test:browser -- formInputs projectScoping   # only those
+npm run test:browser -- --bail                      # stop at the first failure
+```
+
+(set `PLAYWRIGHT_MODULE` in the last two as well). It prints pass/fail per script and exits non-zero if any fails. A
+single script also runs on its own with `node tests/<name>-browser.mjs`.
+
+- **Requirements:** Playwright (**not** a project dependency; last run with 1.64.1, and `PLAYWRIGHT_MODULE` is only
+  needed if `playwright` does not resolve) and an installed Chrome (`PW_CHANNEL=chromium` uses Playwright's own).
+- **Server:** each script starts its own Vite and headless Chrome (`tests/browserHarness.mjs`) and closes both. Do not
+  start one for it. `APP_URL` is refused.
+- **Port:** `--port` or `BROWSER_PORT`, default **5231**. `5173`, `5432` and `8080` are refused, and so is a busy port.
+- **No backend, database or seed:** each script mocks the API with its own fixtures, and the `/api` proxy points at a
+  dead port, so an unmocked request fails instead of reaching the local backend.
+- **Other variables:** `BROWSER_TIMEOUT_MS` (limit per script, default 180000), `BROWSER_CPU_THROTTLE=4` (CPU four
+  times slower), `SHOT_DIR` (`homeLayout`, `configurationLayout`, `topBarHeadings`), `RESULTS_SCREENSHOTS` (`results`).
+
+State on **2026-11-29**: *before* is each script as it was, one run; *now* is three full runs in a row plus one with
+`BROWSER_CPU_THROTTLE=4`. Times are from a local, unthrottled run. After tanda E (same day): one full run, 16 of 16
+pass; `economic`, `results` and `valueChainEditor`, the three it changed, then passed once more unthrottled and once
+with `BROWSER_CPU_THROTTLE=4` (their times below are from the full run).
+
+| Script (`*-browser.mjs`) | Before | Now | Time | Covers |
+| --- | --- | --- | --- | --- |
+| `canvasLayout` | pass | pass 4/4 | 13 s | Floating controls and docked panel at three sizes, canvas area. |
+| `configurationLayout` | pass | pass 4/4 | 16 s | *Configuración de escenarios* index: layout, rows, «⋯» menu, permissions. |
+| `consumption` | fail (fixed to port 5173; no `/access` mock) | pass 4/4 | 5 s | Both consumer nodes: «Agregar nodo», create, edit, map switch, delete, reload. |
+| `csvImportDuplicates` | pass | pass 4/4 | 9 s | CSV import confirmation of repeated nodes. |
+| `economic` | fail (version-level API) | pass 4/4 | 7 s | Scenario configuration: save, conflict, draft, leaving, closing the session with unsaved changes, simulation dialog, simple copy, read-only. |
+| `formInputs` | pass | pass 4/4 | 4 s | Optional project description, numeric inputs, per-field curve errors. |
+| `homeLayout` | pass | pass 4/4 | 23 s | *Inicio* fits without scroll. |
+| `nodeCard` | pass | pass 4/4 | 14 s | Node cards, handles, zoom. |
+| `probabilistic` | fail (version-level API) | pass 4/4 | 8 s | Job progress and polling, summary, rounds, retry. |
+| `projectScoping` | pass | pass 4/4 | 4 s | Nothing of one project shows in another. |
+| `results` | fail (version-level API) | pass 4/4 | 10 s | Economic and operational results, chart tooltips by mouse and by keyboard with an off-screen bar, legacy route, read-only. |
+| `scenarioPresentation` | fail (timeout on a removed link) | pass 4/4 | 3 s | Index → form, section tabs, keyboard, mobile, no writes. |
+| `sidebarLayout` | pass | pass 4/4 | 5 s | Fixed sidebar and drawer. |
+| `startup` | fail (*Buscar escenario* no longer exists) | pass 4/4 | 5 s | Login, sidebar, project switcher, old routes, admin routes refused. |
+| `topBarHeadings` | new (tanda 1 of the top bar) | pass 1/1 | 57 s | Top bar with very long names (320 and 640px); one h1 on every screen; upper levels in the bar at 768 and 1280px, «volver» under 768px; the editor's h1 and a comparison with a very long name (tandas 1 to 4). |
+| `summaryVisuals` | fail (version-level API) | pass 4/4 | 4 s | Probabilistic summary: charts, missing values, CSV. |
+| `valueChainEditor` | pass | pass 4/4 | 40 s | Editor: delete, keyboard, focus, add menu, panel, name limit, unsaved changes (closing the session too), expired session notice, read-only. |
+| `routes-live` | not run | **not run**, excluded from the command | — | Read-only against a **real** API: needs `APP_URL`, `TEST_EMAIL`, `TEST_PASSWORD`. Only its port rule changed. |
+
+When a screen changes, update its script in the same change. The dated *Browser scripts* notes further down are the
+history of each run.
+
 ## Frontend unit tests (`npm test`)
 
 `cd frontend && npm test` runs `node --test tests/*.test.mjs`: the built-in
@@ -2949,21 +3634,21 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `buttonLink.test.mjs` | 6 | New 2026-11-23. `ButtonLink` is an anchor to its `to` with the label inside; for every variant and size it wears exactly the classes a `Button` of the same variant and size renders (both read `buttonClasses`); the default is the primary button at control height; `compact` is the 40px control and the `link` variant has no box; every variant keeps the standard focus ring and `secondary` is the neutral fill; a custom class and the router props (`replace`) go through. |
 | `economicsControls.test.mjs` | 6 | New 2026-11-23. Static scan of the economic module: the scan reaches it; no hand-written `<select>` (use `SelectField` / `FilterSelect`); no hand-written `<button>` beyond an exact, documented list (the two section menus and the Operación / Económico segmented tablist; the count is exact, so removing one without updating the list also fails); no card drawn by hand (rounded border + `bg-surface`) in the economic components and `ScenarioConfigurationPage`; no native `<dialog>` / `showModal()` anywhere in `src/`; and `SimulationDialog` is a `Modal` that ignores close requests while it submits. |
 | `emptyState.test.mjs` | 5 | New 2026-11-23. `EmptyState` is the centred `px-4 py-8 text-sm text-ink-500` block; its action goes in a `mt-4` wrapper and only when given; `LoadingState` is a `role="status"` paragraph with the same look; a custom class is appended to both; and a static scan: no screen under `src/` writes `px-4 py-8 text-center` itself. |
-| `pageHeader.test.mjs` | 10 | New 2026-11-23. `PageHeader`: the title is the only `h1` and carries `text-2xl font-semibold text-ink-800`; description, back link, eyebrow and actions are absent unless given; the description and back link use the standard classes and sit in the right order (back link, eyebrow, title); actions stack below the title under `sm` (`flex-col sm:flex-row`); children render under the description; `mb-6` by default and none with `spaced={false}`; a long title and a custom class are kept; and a static scan: no file under `src/` writes an `<h1>` except `PageHeader` and the sign-in page. |
+| `pageHeader.test.mjs` | 13 | New 2026-11-23. `PageHeader`: the title is the only `h1` and carries `text-2xl font-semibold text-ink-800`; description, back link, eyebrow and actions are absent unless given; the description and back link use the standard classes and sit in the right order (back link, eyebrow, title); actions stack below the title under `sm` (`flex-col sm:flex-row`); children render under the description; `mb-6` by default and none with `spaced={false}`; a long title and a custom class are kept; and a static scan: no file under `src/` writes an `<h1>` except `PageHeader` and the sign-in page. Since 2026-11-29: the h1 breaks long words (`break-words` inside a `min-w-0` column) and the back link has the app focus ring. |
 | `resultsCsv.test.mjs` | 4 | Results CSV export. |
 | `scenarioConfiguration.test.mjs` | 8 | Scenario configuration adapter. |
 | `sidebarMode.test.mjs` | 5 | New 2026-11-23. The sidebar's two modes (fixed ≥ `80rem`, drawer below), the layout of each, the one-off removal of the retired `sidebarPinned` key (also with a throwing or missing storage), and that `SidebarProvider` asks only `FIXED_QUERY`. |
-| `sidebarTheme.test.mjs` | 26 | New 2026-11-23; per-theme since the dark sidebar entry. Every `--color-sidebar-*` token is declared in both themes; the light values are frozen exactly; the dark rail is its own (`#0e2f26`, 1.3–1.5:1 above the dark page, pill different from the light one); the same WCAG ratios on each theme's own tokens (text ≥ 4.5:1 on the rail, the hover and the active pill, the parent of the current row included; the current pill ≥ 1.8:1 against the rail; focus ring and locked icons ≥ 3:1); every opaque pixel of `logo-mark-sidebar.png` / `logo-full-sidebar.png` ≥ 3:1 on each theme's rail. |
-| `sidebarActive.test.mjs` | 6 | At most one current sidebar leaf on every route, with and without a project; *Proyectos* current on `/projects`; the route → current item matrix; *Versionado* as a single entry; analysis items without a project; the short and full label of *Configuración*. |
+| `sidebarTheme.test.mjs` | 27 | New 2026-11-23; per-theme since the dark sidebar entry. Every `--color-sidebar-*` token is declared in both themes; the light values are frozen exactly; the dark rail is its own (`#0e2f26`, 1.3–1.5:1 above the dark page, pill different from the light one); the same WCAG ratios on each theme's own tokens (text ≥ 4.5:1 on the rail, the hover and the active pill, the parent of the current row included; the current pill ≥ 1.8:1 against the rail; focus ring and locked icons ≥ 3:1); every opaque pixel of `logo-mark-sidebar.png` / `logo-full-sidebar.png` ≥ 3:1 on each theme's rail. 2026-11-28: the logo cell is `h-16` like the top bar, with the 36px mark 20px from the top (`pt-5`). |
+| `sidebarActive.test.mjs` | 6 | At most one current sidebar leaf on every route, with and without a project; *Proyectos* current on `/projects`; the route → current item matrix; *Versionado* as a single entry; analysis items without a project; the *Escenarios* entry (no other accessible name, layers icon). |
 | `tableClasses.test.mjs` | 4 | New 2026-11-23. Both header densities are the small uppercase `ink-500` label; the two densities differ only in padding (`px-4 py-3` standard, `px-3 py-2` compact); the body cell is `text-sm text-ink-700` and leaves vertical alignment to the table; and a static scan: no table defines its own `headerCell`/`bodyCell` literal or repeats the header classes outside `tableClasses.ts`. |
 | `darkThemeContrast.test.mjs` | 26 | New 2026-11-23. Reads the `html[data-theme='dark']` block of `index.css` and measures it: the tokens the contracts read are declared; `ink-500`…`ink-900` clear 4.5:1 on `surface`, `raised` and the hover fill `ink-50` (15 cases); a `brand-800` link clears 4.5:1 on `page`, `surface` and `raised` (3); the primary label `on-accent` clears 4.5:1 on `brand-800` and its hover `brand-900`, and on the neutral fills (secondary button, avatar, tooltips); every status tint keeps its text at 4.5:1 (`brand`, `danger`, `warn`, `info`); the focus ring and `control-border` clear 3:1 on `surface` and `raised` (2); the layers separate (`surface`/`page` ≥ 1.2:1, `raised`/`surface` ≥ 1.15:1); the inner highlight rule exists only under the dark selector. |
 | `themeTokens.test.mjs` | 5 | New 2026-11-23. Static scan of every `src/**/*.tsx`: the scan reaches the app and both patterns match what they should (and not `bg-surface`, `text-white`, `danger-*`, `warn-*`); no component paints a surface with the literal `bg-white` (use `bg-surface`, which follows the theme); no component uses `red-*` or `amber-*` (use `danger-*` and `warn-*`). Exceptions go in the `EXCEPTIONS` map of the file with a reason; it is empty. 2026-11-23 (dark theme, phase 2A): the same scan also rejects a literal `fill-white`, `stroke-white` or `text-white` outside `WHITE_INK_EXCEPTIONS` (today only `RecentProjectHero.tsx`, with its reason: the spotlight plate is the same in both themes), and a second case fails when an exception no longer needs to be one. |
 | `summaryVisuals.test.mjs` | 9 | Summary charts. |
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
-| `importVersionCsvModal.test.mjs` | 9 | Import window markup: Spanish file picker, templates, collapsed help, economic permission, confirm button. |
+| `importVersionCsvModal.test.mjs` | 24 (was 9; duplicate-node confirmation 6, the 409 flow 1, import warnings 3 and the default scenario name 5, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
 | `scenarioReadiness.test.mjs` | 6 | Reasons a scenario cannot be simulated, and the comparison tile. |
-| `versionCsvImport.test.mjs` | 54 (was 27; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
+| `versionCsvImport.test.mjs` | 79 (was 27; separator and import warnings 8; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
 | `versionRoles.test.mjs` | 18 | `utils/versionRoles.ts`: role labels, grant ordering, "project administrator administers every version", explicit versus inherited access, `canManageRoles` (not `canManage`) deciding who manages roles, assignable people, role choices, one request per vertical, last-role detection, the version tree and its filters, default version, sorting. |
@@ -2993,16 +3678,8 @@ difference. When the menu changes **on purpose**, regenerate it with
 `RECORD_PERMISSIONS_GOLDEN=1 npm test`, read the diff of the JSON and commit it
 with the change — never regenerate it to silence a failure you did not expect.
 
-**Playwright scripts (not run for this catalog).** `tests/*-browser.mjs`
-(`sidebarLayout`, `startup`, `routes-live`, `projectScoping`, `economic`,
-`results`, `probabilistic`, `consumption`, `formInputs`, `scenarioPresentation`,
-`summaryVisuals`) drive a local Vite server with isolated HTTP fixtures; set
-`APP_URL` and `PLAYWRIGHT_MODULE`. `sidebarLayout-browser.mjs` (2026-11-23,
-replacing `sidebarPin-browser.mjs`) covers the fixed column at ≥ `80rem`, the
-drawer at 1100 and 390px, the logo's placement, `Ctrl`/`Cmd`+`B` and the
-retired `sidebarPinned` key. **It has never been run and, like every other
-`*-browser.mjs`, is not part of `npm test` and must be treated as out of
-date** until someone runs it against a local Vite server.
+**Playwright scripts.** `tests/*-browser.mjs` are not part of `npm test`; how to run them and what each one covers is
+in [*Browser scripts: current state*](#browser-scripts-current-state).
 
 ## Version roles, cascade delete, root versions and CSV limit — 2026-11-15
 
@@ -4151,8 +4828,7 @@ the *Se necesitan al menos 2 escenarios* title only below 2; at **1024×768, 768
 port except 8080/5432/5173:
 
 ```
-cd frontend && npx vite --port 5199 --strictPort &
-APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/homeLayout-browser.mjs
+cd frontend && PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- homeLayout
 ```
 
 `PW_CHANNEL=chrome` uses an installed Chrome instead of Playwright's Chromium; `SHOT_DIR=/some/dir` also saves a screenshot per
@@ -4262,3 +4938,380 @@ Real services. Cases marked ×2 run for a wrong predecessor (`WELL → TREATMENT
 | an outdated simulation on a broken graph shows the reason instead of the simulate button | Rendered tile. |
 | other tiles keep their behaviour: configuration link, no link when unchecked, the button when ready | Rendered tile. |
 | the shared status chip is unaffected: no new status, and a broken scenario renders with the existing ones | `ScenarioStatusChip`. |
+
+## Índice de Configuración — 2026-11-28
+
+Frontend total after this change: **467 tests in 49 files** (`npm test`, 458 before plus the 9 below), 0 failures and
+skips; `tsc -b`, `eslint .` and `npm run build` clean. No backend change.
+
+### `frontend/tests/configurationIndex.test.mjs` — pure logic (`utils/configurationIndex.ts`), **9 cases**
+
+The components are not rendered here.
+
+| Case | Verification |
+| --- | --- |
+| the default scenario goes first and the rest keep the API order, without touching the input | `orderScenarios`, including an empty list. |
+| each version gets its own scenarios, asked for by project and version | `loadVersionScenarios` per version, each result ordered. |
+| a version that fails keeps its own error and the others still load | One of three lists fails: it carries a message, the other two are ready. |
+| the index says why it is empty: no versions, or none the person may view | `emptyIndexReason`, `showsScenarios` with one version hidden. |
+| without access data the lists are still asked for, and nothing can be created | Failed access check: lists shown, no *Nuevo escenario*. |
+| Nuevo escenario is offered only to who may edit that version | Per version; hidden for the read-only Ejecutivo. |
+| at 20 scenarios Nuevo escenario is disabled with the reason, and it waits for the list | 19 / 20, and disabled while the count is unknown. |
+| the scenario count reads in singular and plural | 0, 1 and 4. |
+| the form goes back to the Configuración index | The index path, and (read from the source) the form's back link and label. |
+
+### Browser: `frontend/tests/configurationLayout-browser.mjs` (manual, not part of `npm test`)
+
+Mocks the API (3 versions, 6 scenarios, long names, one empty version) and checks in light **and** dark: no vertical
+scroll in `<main>` at **1440×800** and **1280×720**, no horizontal overflow there or at **1024×768**, the default scenario
+first, two tab stops per row (the link and «⋯», height ≥ 24 px, nothing nested in the link), Tab moving through them,
+Enter opening the form, no page error, and the menu checks listed under *Menú «⋯» del índice de Configuración*. Same
+variables as `homeLayout-browser.mjs`:
+
+```
+cd frontend && PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- configurationLayout
+```
+
+Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless): PASS. It does not cover the create dialog or a failed list. `scenarioPresentation-browser.mjs` had its first steps moved to the new index, but it still
+mocks the old version-level endpoints (see the note at the top) and was **not run**.
+
+## Menú «⋯» del índice de Configuración — 2026-11-28
+
+Frontend total after this change: **475 tests in 49 files** (`npm test`, 467 before plus the 8 below), 0 failures and
+skips; `tsc -b`, `eslint .` and `npm run build` clean. No backend change. No existing case changed.
+
+### `frontend/tests/configurationIndex.test.mjs` — pure logic (`utils/configurationIndex.ts`), **8 new cases** (17 in the file)
+
+| Case | Verification |
+| --- | --- |
+| the menu offers Duplicar, Renombrar and Eliminar, all usable by who administers the version | `scenarioMenuItems`: actions, labels, no reason. |
+| there is no menu for who cannot edit the version | No edit right, the read-only Ejecutivo, and no access data. |
+| an editor who does not administer the version sees Eliminar disabled with the reason | Same reason as `scenarioPermissions`. |
+| at 20 scenarios only Duplicar is disabled, with the limit as reason | 19 / 20. |
+| the only scenario of a version keeps Eliminar enabled, as in the version list: the backend refuses it | `scenarioMenuItems` with a count of 1. |
+| deleting counts a scenario that is already gone as deleted, and passes any other failure on | `removeScenario`: 404 resolves; 403, 409 and 500 reject with the same error. |
+| arrows, Home and End move through the menu and wrap around | `menuFocusIndex`; other keys are ignored. |
+| the menu opens under its button, and above it when it would not fit below | `menuPosition`, including the clamp to the viewport. |
+
+### Browser: `frontend/tests/configurationLayout-browser.mjs` (manual), added checks
+
+At every size and theme, on the last row: «⋯» at least 24 × 24 px; Enter and Space open the menu on its first item; the
+three items in order; the menu inside the viewport, not covered, adding no scroll; arrows wrap; Esc returns the focus;
+cancelling the duplicate and delete dialogs returns it too; the row link is never followed. Against a stateful mock at
+1280×720: empty and repeated name (no request), a server 409 inside the dialog with the blocks still on screen, each
+action followed by one list request for that version only, focus back on «⋯» after renaming and on the version title
+after deleting, the default-scenario note, the 409 for the only scenario, both disabled items at 20 for a non
+administrator, scroll closing the menu, the menu opening above a row at the bottom edge, and no «⋯» without edit rights
+or for the Ejecutivo. Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless): PASS. The API is mocked: no real backend
+was exercised.
+
+## Sidebar logo size (2026-11-28)
+
+One case added to `sidebarTheme.test.mjs`: it reads the sources and holds the logo cell to `h-16 … items-start … pt-5`
+(the top bar is `lg:h-16`), without the old `translate-y-1.5`, and `<Logo size="md">` to `h-9` (36px) for the mark. It
+checks classes, not rendered positions. `sidebarLayout-browser.mjs` now also measures them at 1440 and 1280px (cell
+64px ending on the top bar's bottom line, mark 20px from the top, 36px tall, 640×332 proportion).
+
+Frontend total after this change: **476 tests in 49 files** (`npm test`, 475 before plus this one).
+
+## Título «Configuración de escenarios» (2026-11-28)
+
+The index title, its breadcrumb (and so the tab title) and the full name of the sidebar item (tooltip and accessible
+name) now read **Configuración de escenarios**; the visible sidebar label is still *Configuración*. One case added to
+`configurationIndex.test.mjs` (18 in the file): it reads the source and holds the page title. The breadcrumb and sidebar
+name are held by the existing cases of `economicNavigation.test.mjs` and `sidebarActive.test.mjs`, whose expected text
+changed, as did `nodeOperationalEditor.test.mjs` (the node form's note) and `permissionsNav.golden.json` (that string
+only). `scenarioReadiness.test.mjs` is unchanged: it mirrors a backend message that still uses the old name.
+
+The expected text was also changed in the manual browser scripts `configurationLayout-browser.mjs`,
+`scenarioPresentation-browser.mjs`, `economic-browser.mjs`, `projectScoping-browser.mjs` and `startup-browser.mjs`;
+none of them was **run** for this change.
+
+Frontend total after this change: **477 tests in 49 files** (`npm test`, 476 before plus this one), 0 failures and
+skips; `tsc -b`, `eslint .` and `npm run build` clean (the build keeps its chunk-size warning). No backend change.
+
+## Filas del índice «Configurar ›» y título del formulario (2026-11-28)
+
+Two cases added to `configurationIndex.test.mjs` (20 in the file). Frontend total: **479 tests in 49 files**
+(`npm test`, 477 before plus these two), 0 failures and skips; `tsc -b`, `eslint .` and `npm run build` clean (the build
+keeps its chunk-size warning). No backend change.
+
+| Case | Verification |
+| --- | --- |
+| the row paints hover and focus, stretches its one link and keeps «⋯» and the name above it | Reads the sources: the classes of the row, the link, the name, the cue with its hidden chevron and «⋯». It does not render. |
+| the row cue clears AA on the card and on the row hover, in both themes | `brand-800` on `surface` and `ink-50`, ≥ 4.5:1, from the tokens in `index.css`. |
+
+The existing back-link case now also holds the form's title, and expects both new texts.
+
+### Browser: `configurationLayout-browser.mjs` (manual), added checks
+
+Now asserts no vertical scroll at **1024×768** too, and runs read-only rows (Ejecutivo) at 1280×720 and 1024×768, in
+light and dark. Cue, in a 160px column, on one line: *Configurar ›* **95px**, *Ver configuración ›* **142px** (they were
+measured with the test browser's system font). On an editable row: the `li` alone paints the hover, also under «⋯» and
+while its menu is open; points at the row's edges hit the link, «⋯» and the name stay on top; no later row paints over
+the first row's menu; the keyboard ring is on the row for the link and on the button alone for «⋯». On a read-only row,
+a click on its corner opens the form. Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless) against Vite on port 5199:
+PASS. The API is mocked.
+
+## Ítem «Escenarios» del sidebar (2026-11-28)
+
+The sidebar entry is *Escenarios*, with `LayersIcon`; page title, breadcrumb and route are unchanged. No case added:
+`sidebarActive.test.mjs` (label, no `fullLabel`, icon), `nodeOperationalEditor.test.mjs` (the node form's note) and
+`permissionsNav.golden.json` (that entry only, edited by hand) changed what they expect. `sidebarTheme.test.mjs` is
+unchanged: the icon inherits `currentColor` from the `sidebar-*` tokens it already holds. Frontend total: **479 tests in
+49 files** (`npm test`), 0 failures and skips; `tsc -b`, `eslint .` and `npm run build` clean (the build keeps its
+chunk-size warning). No backend change.
+
+The sidebar locator in `economic-browser.mjs`, `projectScoping-browser.mjs` and `startup-browser.mjs` now asks for
+*Escenarios* inside `aside`; they were **not run** (syntax check only). A temporary script, not kept in the repository,
+captured the entry at 1440px with a mocked API (Vite on port 5199), at rest, hovered and current, in light and dark: its
+tooltip is *Escenarios*, it has no `aria-label`, and it is `aria-current="page"` on the index.
+
+## Validaciones de conexiones (tanda F) — 2026-11-29
+
+Backend: `mvn -o clean test` **115 classes / 1918 executions** (was 113 / 1878), 0 failures, errors and skips;
+`mvn -o -B verify` with `ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` container on port 55432
+(removed afterwards): failsafe **15 classes / 162 executions** (was 14 / 131), 0 failures, errors and skips.
+Frontend **658 tests in 63 files** (was 643 in 61), 0 failures and skips; `tsc -b`, `eslint .` and `npm run build`
+clean. `npm run test:browser`: 16 of 16 pass (`routes-live` excluded, as always). These totals supersede the ones in
+the header table above and in earlier sections.
+
+Two existing tests changed because they relied on writes that are now refused:
+`VersionConflictIntegrationTest.editingAnInheritedConnectionInOneChildDoesNotMutateTheParentOrSiblingRows` edited a
+branch connection with the **parent's** node ids (it now uses the branch's), and
+`VersionConnectionIdentityTest.addingConnectionsWithoutAnIdentityStillGeneratesOneForEach` added the same edge twice
+(it now adds two different edges).
+
+### `version.service.VersionConnectionRulesTest` — Integration, H2, **no test transaction** (31 executions); `VersionConnectionRulesPostgreSqlIT` runs the same 31 on PostgreSQL
+
+Shares the Spring configuration of `VersionConnectionIdentityTest`; deletes every row of its own project.
+
+| Case | What it verifies |
+| --- | --- |
+| `addingAnInvalidConnectionIsRefusedAndWritesNothing` (×8) | Self-loop, repeated edge, node of another version, parent id used in a branch, `REMOVED` node, deleted node, unknown node, missing endpoint: reason and message; nothing written. |
+| `editingAConnectionIntoAnInvalidOneIsRefusedAndWritesNothing` (×8) | The same eight through edit. |
+| `refusingTheEditOfAnInheritedConnectionLeavesTheBranchUntouched` | The clone-on-write path neither clones nor drops it. |
+| `aConnectionMayKeepItsOwnEndpointsWhenEdited` | A connection is not a duplicate of itself. |
+| `theReverseEdgeIsNotADuplicateAndADeletedEdgeCanBeAddedAgain` | Direction matters; deleted edges do not count. |
+| `aBranchCopiesTheEdgesOntoItsOwnNodesAndChecksDuplicatesAgainstThem` | Branching copies edges onto the new node ids; the parent is untouched. |
+| `afterEditingAnInheritedNodeItsOldIdIsRefusedAndItsEdgesFollowTheNewOne` | Clone-on-write of a node: edges are remapped; the old id is refused; duplicates are found on the new id. |
+| `mergingABranchThatAddedAConnectionStillWorks` | Merge succeeds and the parent gets the connection (by identity; see the merge debt in `considerations.md`). |
+| `aCsvSelfLoopIsRefusedNamingItsRecordAndNothingIsImported` | Reason, record 5, full message; nothing imported. |
+| `aRepeatedCsvEdgeIsRefusedNamingTheSecondRecordAndNothingIsImported` | The same for a repeated edge. |
+| `aCsvEdgeToARemovedNodeIsRefusedNamingItsRecordAndNothingIsImported` | The same for a `REMOVED` endpoint. |
+| `aForbiddenTypePairIsImportedWithAWarningNamingBothNodesAndTheRecord` | Saved, with the exact warning. |
+| `aCycleIsImportedWithOneWarningAtTheRecordThatClosesIt` | One warning for a file with two cycles; all edges saved. |
+| `forbiddenPairsComeInFileOrderBeforeTheCycleWarning` | Order of the list. |
+| `allowedPairsWithoutACycleCarryNoWarning` | Empty list. |
+| `aSemicolonSeparatedFileIsRefusedWithAClearMessageAndWritesNothing` | With BOM and a quoted JSON cell. |
+| `semicolonsInsideACommaSeparatedFileAreOrdinaryText` | A name with `;` imports. |
+
+### Other backend cases
+
+| Class | Cases (new) | What they verify |
+| --- | --- | --- |
+| `version.service.ConnectionRulesTest` (new, unit) | 5 | `ConnectionRules` equals `connection-rules.json`; direction; no cycle in a chain or diamond; the first closing edge; a 5,000-edge chain. |
+| `common.CsvUtilTest` | 1 | `looksSemicolonSeparated`. |
+| `version.controller.VersionControllerTest` | 3 | `400` with `data.code` on add and edit; `warnings` in the import answer. The existing success case now also checks that `warnings` is absent when empty, and the import stubs moved to `importNodesWithWarnings`. |
+
+`comparison.service.BrokenGraphScenarioTest` (15 executions) passes unchanged: forbidden pairs and cycles are still
+saved.
+
+### Frontend
+
+| File | New cases | What they verify |
+| --- | --- | --- |
+| `versionCsvImport.test.mjs` (now 79) | 8 | `;` stopped before sending, and the header-only rule; the server's `;` and connection-row messages; warnings from attempt to result step, none added when absent or empty; warning text; the hook passes them on. |
+| `importVersionCsvModal.test.mjs` (now 19) | 3 | Warnings in a polite live region (no `alert`), buttons enabled; no block without warnings; at most 10, cycle included, plus the count. |
+| `connectionRulesParity.test.mjs` (new) | 1 | `ALLOWED_CONNECTIONS` equals the backend's fixture. |
+| `graphCycle.test.mjs` (new) | 3 | `wouldCloseCycle`. |
+
+Browser: `csvImportDuplicates-browser.mjs` adds the `;` file and the server warnings (live region, cycle first);
+`valueChainEditor-browser.mjs` adds a connection that closes a cycle (saved, then announced) and one that does not.
+
+## Nombre del escenario en el modal de CSV — 2026-11-29
+
+Frontend **663 tests in 63 files** (`npm test`), 663 pass, 0 fail, 0 skipped (was 658 in 63).
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `importVersionCsvModal.test.mjs` | the window names the real default scenario in every text, not «Escenario base» | Introduction, warning and success message with «Demo - Costos altos»; «Escenario base» nowhere. |
+| `importVersionCsvModal.test.mjs` | a default scenario called «Escenario base» is named like any other | The same three texts with that name. |
+| `importVersionCsvModal.test.mjs` | without the name the texts are neutral and the import stays available | The three texts say «escenario por defecto de esta versión», no name; the import button is enabled. |
+| `importVersionCsvModal.test.mjs` | the name comes from the scenario marked as default, and the confirmation step uses it | `defaultScenarioName`: the `defaultScenario` one; empty list or none marked → null. Title and paragraph of the *Importar igual* step. |
+| `importVersionCsvModal.test.mjs` | the flow reads the scenarios once, passes the name on and ignores a failed read | Source of the hook: one `scenariosApi.list` call, a `catch` that does nothing, the name passed to both warnings. |
+
+Two older cases of `versionCsvImport.test.mjs` (still 79) now expect the neutral text instead of «Escenario base».
+
+Browser: `csvImportDuplicates-browser.mjs` **PASS**. Case 3 runs twice, with a default scenario «Demo - Costos altos»
+(not the first of the list) and with the scenario list answering `500`: introduction, warning, *Importar igual* step
+and success message; the neutral run still imports.
+
+## Top bar y encabezados, tanda 1 — 2026-11-29
+
+Frontend **675 tests in 64 files** (`npm test`), 675 pass, 0 fail, 0 skipped (was 663 in 63). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `pageHeader.test.mjs` (now 11) | a long name without spaces breaks instead of overflowing… | The h1 has `break-words` and its column `min-w-0`. The back-link and description cases now expect the focus ring and `break-words`. |
+| `headingStates.test.mjs` (new, 11) | the scenario configuration has its h1 while it loads and when it fails | One `PageHeader` titled «Configuración de escenario», with the loading text or the error. |
+| `headingStates.test.mjs` | the comparison result has its h1 while it loads and when it fails, and keeps the way back | «Resultado de la comparación» in both; the error keeps *← Volver a elegir escenarios*. |
+| `headingStates.test.mjs` | an unsaved comparison that is gone has its h1 too | Same title on the read-only result that is no longer available. |
+| `headingStates.test.mjs` | versioning keeps its header over the loader… | Title, project name and back link while loading; the loader is not full screen height. |
+| `headingStates.test.mjs` | versioning with a failed list keeps the same h1 | «Versionado». |
+| `headingStates.test.mjs` | the project team is titled with the screen until the project name is known | «Equipo del proyecto», or the name when the project list already has it. |
+| `headingStates.test.mjs` | a failed project team has its h1… | The same two titles, with the error. |
+| `headingStates.test.mjs` | a loaded project team without a known project name keeps its previous title | «Integrantes del proyecto», unchanged. |
+| `headingStates.test.mjs` | the «volver» of a version’s scenarios names the module list it goes to | Both modes: text equals `moduleTitleFor` of the destination; destinations unchanged. |
+| `headingStates.test.mjs` | the «volver» of a scenario’s evaluations goes to the scenarios of the version and says so | *← Escenarios de la versión* to the version's simulation list. |
+| `headingStates.test.mjs` | the links inside the scenario tables use the app focus ring | Static: every `<Link>` in the tables of `VersionScenariosPage`, `EconomicsPage` and `ScenariosPage` uses `linkFocus`. |
+
+`canvasTools.test.mjs` keeps its cases: one expects the switcher's organization heading to wrap (`break-words`).
+
+`headingStates` runs each page with a minimal hook runtime and a stubbed API; it does not mount a DOM.
+
+Browser: `topBarHeadings-browser.mjs` (new, fully mocked API). At **320×720** and **640×720** (a 1280px window at 200%
+zoom), with organization and project names of 88 and 106 characters without spaces: the five states of the project
+switcher (menu, single project, loading, unavailable, no projects) and 15 screens (loading, failed and loaded). It
+checks that neither the bar nor the document is wider than the viewport; menu button, switcher and user menu are whole
+on screen; both menus open on screen without being cut sideways; the full name is the tooltip and accessible name; one
+h1, inside the screen, and no sideways scroll of `<main>`; the three «volver» texts, targets and focus ring.
+`startup` now follows *← Escenarios de la versión* and `scenarioPresentation` counts one h1. Run on 2026-11-29:
+`configurationLayout`, `homeLayout`, `projectScoping`, `scenarioPresentation`, `sidebarLayout`, `startup` and
+`topBarHeadings`, plus `canvasLayout` and `valueChainEditor` (the editor draws the same bar), **PASS** (9 of 9, one
+unthrottled run). The other scripts were not run.
+
+## Top bar y niveles, tanda 2 — 2026-11-29
+
+Frontend **689 tests in 65 files** (`npm test`), 689 pass, 0 fail, 0 skipped (was 675 in 64). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `topBarLevels.test.mjs` (new, 9) | each nested route gets its upper levels… | `upperLevelsFor` for the 11 nested route shapes, with and without a trailing slash: labels, order and destinations. |
+| `topBarLevels.test.mjs` | the levels never include the current page | No level points to the route itself, repeats, or carries the page's module title. |
+| `topBarLevels.test.mjs` | first-level and unknown routes have no upper level | Empty list for 11 first-level and 8 unknown or redirected routes, without throwing. |
+| `topBarLevels.test.mjs` | ids in the destinations are kept as the address writes them | Encoded ids are not decoded nor encoded twice. |
+| `topBarLevels.test.mjs` | the module levels are named as the sidebar writes them | Equal to the sidebar rows' visible `label`s and to *Mis organizaciones*. |
+| `topBarLevels.test.mjs` | the tab title keeps coming from breadcrumbsFor… | Still *Proyectos / project / page*. |
+| `topBarLevels.test.mjs` | on a nested screen the bar links to the upper levels… | Rendered `TopBar`: nav *Ubicación* with only the links, each followed by «/», their classes and focus ring; no `aria-current`, no h1, no read of the projects. |
+| `topBarLevels.test.mjs` | the levels are drawn only from md… | `hidden md:flex shrink-0`. Real widths are measured in the browser script. |
+| `topBarLevels.test.mjs` | the middle of the bar is empty on a first-level screen… | No nav and no h1; the editor keeps *Cadena de valor* and has no levels. |
+| `pageHeader.test.mjs` (now 13) | the back link is only for narrow screens… | `md:hidden` on the link; the h1's gap is `mt-2 md:mt-0`. |
+| `pageHeader.test.mjs` | the step line shows at every width… | The eyebrow is never hidden; `mt-3 md:mt-0` under a back link. |
+| `headingStates.test.mjs` (now 14) | the project team is titled with the screen while it loads… | *Equipo del proyecto*, with the project name as subtitle once known; *← Proyectos*. |
+| `headingStates.test.mjs` | a failed project team keeps the same h1 and subtitle | Same, with the error. |
+| `headingStates.test.mjs` | a loaded project team keeps the explanation under the project name… | The explanatory text moved under the subtitle; *Integrantes del proyecto* is gone. |
+| `headingStates.test.mjs` | every «volver» of a PageHeader goes to the last level the top bar links to… | For 8 screens, `back.to` equals the last `upperLevelsFor` level, so hiding it from `md` loses no destination. |
+| `headingStates.test.mjs` | the «volver» of an organization’s team names the module it goes to | New *← Mis organizaciones* link to `/organizations`. |
+| `headingStates.test.mjs` | the loaded screens write the same «volver» as their loading states… | Scenario configuration and comparison result have it while loading too; the comparisons list has none. |
+
+The three project-team cases replace the three of tanda 1 that held the project name as title and *Integrantes del
+proyecto* as fallback. No other case changed: the ones that call `breadcrumbsFor` still hold the tab title.
+
+Browser: `topBarHeadings-browser.mjs` now covers 17 nested screens at 320, 640, 768 and 1280px (plus *Resultados* at
+767px and, with the system asking for a dark scheme, at 1280px; that run is drawn in light, see tanda 4) and 9
+first-level screens at 320, 640 and 1280px. Under 768px: no levels in
+the bar, the «volver» is above everything else in the page, with its target and focus ring (the failed comparison keeps
+only its link under the message). From 768px: the exact levels and targets, nothing else in the nav, no `aria-current`
+or h1 in the bar, levels whole and clear of the switcher, bar height and no overflow, no «volver» in the page, keyboard
+focus ring on the first level. One h1 everywhere. One state of tanda 1 was timing-dependent and is now stable: *sin
+proyectos* mocked an organization, which gives the switcher a menu (*Elegí un proyecto*) once organizations load; it
+now mocks none.
+
+`startup` runs at 1440px: it now goes back through the *Escenarios de la versión* level of the top bar, checks that the
+page's «volver» is hidden there, and then follows that «volver» at 640px, where the level is gone.
+
+Full battery on 2026-11-29 (`npm run test:browser`, one unthrottled run): **17 of 17 PASS**; `routes-live` excluded. A
+first full run was 16 of 17: `startup` still looked for the «volver» at 1440px; it passed after the change above.
+
+## Jerarquía y ritmo, tanda 3 — 2026-11-29
+
+Frontend **696 tests in 66 files** (`npm test`), 696 pass, 0 fail, 0 skipped (was 689 in 65). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `headingHierarchy.test.mjs` (new, 7) | the shared heading classes are 18px and 16px, semibold and ink-800 | The two constants of `ui/headingClasses.ts`. |
+| `headingHierarchy.test.mjs` | every h2 and h3 uses its shared class, apart from the listed ones | Static over every `.tsx`: exact count of exceptions per file, and no `h2`/`h3` without a class. |
+| `headingHierarchy.test.mjs` | a shared heading adds only layout classes… | No size, weight or colour added at a call site. |
+| `headingHierarchy.test.mjs` | on the regular screens no h2 or h3 is bigger than the 24px h1 | By classes; the sign-in screen and the hero of *Inicio* are left out. |
+| `headingHierarchy.test.mjs` | the VAN badge and the TIR label are not headings and look as before | Rendered `EconomicSummary`, four NPV states: both are `p`, same badge classes, no `h3`. |
+| `headingHierarchy.test.mjs` | route tabs are a nav of links… | Rendered `RouteTabs`: label, targets, `aria-current` on the active link only, no `role`, focus ring. |
+| `headingHierarchy.test.mjs` | Historial and Resultados use the route tabs… | Static: same routes and active condition in `EconomicsPage`. |
+
+Changed: `uiLegibility.test.mjs`, the tabs' 44px case now reads `ui/tabClasses.ts` (same measurement) and also checks
+that `Tabs` and `RouteTabs` take their classes from it.
+
+Browser: `homeLayout` adds 320px (light and dark) with a long project name: the text of the *Escenarios* title does
+not overlap *Comparar*, stays on one line, and the button is on screen. `topBarHeadings` adds the comparison result at
+320 and 1280px in both themes (no `h2`/`h3` bigger than the `h1`, biggest `h2` 18px, same colour as the `h1`) and, on
+the same runs, the *Historial / Resultados* tabs (`aria-current`, underline, no `role="tab"`, focus ring). `results`
+and `probabilistic` find the VAN badge by its text, since it is no longer a heading. `configurationLayout` is
+unchanged.
+
+Full battery on 2026-11-29 (`npm run test:browser`): **17 of 17 PASS**; `routes-live` excluded.
+
+## Editor y nombres, tanda 4 — 2026-11-29
+
+Frontend **704 tests in 68 files** (`npm test`), 704 pass, 0 fail, 0 skipped (was 696 in 66). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `moduleNames.test.mjs` (new, 4) | for each module the bar, the tab and the «volver» use the sidebar name, and the h1 its own | Table of the families *Escenarios*, *Simulaciones*, *Comparaciones*, *Proyectos*: sidebar label, tab name and `documentSectionFor` on every route of the module, upper levels of the nested ones, and (static) the «volver» and `h1` as each page writes them. |
+| `moduleNames.test.mjs` | the other tab titles follow the sidebar too, organizations included | *Cadena de valor*, *Mis organizaciones* (also an organization's team), *Usuarios*, *Organizaciones*, *Versionado*, *Equipo del proyecto*, *Inicio*. |
+| `moduleNames.test.mjs` | the module is written in one case everywhere… | Static: no «de Escenarios» with a capital E in the files that name those modules. |
+| `moduleNames.test.mjs` | every sidebar row is named by its visible text… | Rendered `Sidebar`: no `aria-label` on a link or button; the long descriptions are the `title`. |
+| `editorHeadings.test.mjs` (new, 4) | the editor's h1 is 18px semibold from md and for screen readers only below it | Rendered `TopBar` on `/editor`. *Replaced the same day: see* Editor como Inicio y 320 px. |
+| `editorHeadings.test.mjs` | with the help and either node panel open, the headings go h1, h2, h3 without skipping a level | Rendered bar, canvas help, data panel and the form for every node type, create and edit: one `h1`, no skipped level, each panel starts at `h2`. |
+| `editorHeadings.test.mjs` | each editor heading wears its shared class | `popoverHeading` in the help, `blockHeading` for the panels' titles, `subHeading` for the form's three sections. |
+| `editorHeadings.test.mjs` | the folded section's summary keeps its weight under the heading | The summary line stays `font-normal`, 12px. |
+
+Changed, with the same coverage: the editor's `h1` classes (`canvasTools`, `nodeTypeMenu`, `pageHeader`, which also
+holds its container, now `shrink-0 grow`); the node form's title is an `h2` (`nodeForm`); the editor's three
+exceptions left `headingHierarchy` and its shared-class check now takes `popoverHeading`, only in `CanvasHelp`; the new
+module names (`economicNavigation`, `headingStates`, `configurationIndex`) and the recased `fullLabel`s
+(`sidebarActive`, `homeScenarios`, `permissionsNav.golden.json`). In `topBarLevels`, «a level is never named like the
+current page» now covers only the team and the versions: a screen nested in a module has the module's name in its tab.
+
+Browser: `topBarHeadings-browser.mjs` adds the editor with long names at 320, 640, 767, 768, 900, 1024 and 1280px (from
+768px the `h1` is one 18px/600 line, uncut and clear of the switcher, and the bar does not overflow; below, 1px for
+screen readers) and a comparison result at 320 and 1280px with a 100-character name without spaces (the name wraps, no
+sideways scroll, and *Modificar la selección* is as wide as with a short name, one 48px line, not under the title).
+Without the fix that case fails at 1280px (121px instead of 175px). `startup` and `economic` follow the sidebar by its
+visible names (*Simulaciones*, scoped to the sidebar), as `routes-live` (not run) does with the «volver».
+
+**Known pending: the browser scripts do not test the dark theme through the system preference.** The app takes its theme
+from `localStorage`, so the one `visit(…, 'dark')` of `topBarHeadings` (tanda 2) only emulates the system's preference
+and is drawn in light; it is commented as such. The comparison and tab checks of tanda 3 do set the stored theme and
+check that it applied.
+
+## Editor como Inicio y 320 px — 2026-11-29
+
+Frontend **711 tests in 68 files** (`npm test`), 711 pass, 0 fail, 0 skipped (was 704 in 68). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `editorHeadings.test.mjs` (now 6) | the editor's h1 is the same as Inicio's, 24px, and visible at every width | The `PageHeader` as `EditorPage` writes it: `text-2xl`, no `sr-only` nor breakpoint classes; its padding adds up to `EDITOR_HEADER_HEIGHT` (72) with the same 32px on top as `PaddedMain`; no «volver». Replaces the 18px / `sr-only` case. |
+| `editorHeadings.test.mjs` | the top bar of the editor has no title | Rendered `TopBar` on `/editor`: no `h1`, no *Cadena de valor*. |
+| `editorHeadings.test.mjs` | the editor has one main, named by its h1… | Static: one `<main aria-labelledby>` around header and canvas, the node panel after it; neither the shell nor an editor component has another. |
+| `editorHeadings.test.mjs` | «Datos» is an h3 under the data panel's h2, and its text and controls are 14px and 40px | Rendered `NodeDataPanel` with detail: levels 1, 2, 2, 3; both lists `text-sm`; every input, select and button is the compact (40px) one; no 12px or uppercase text. |
+| `nodeCard.test.mjs` (+1) | the card is lifted like the cards on Inicio, its name in ink-800… | `shadow-raise`, `text-ink-800`; the vertical's colour and the state's border style stay. |
+| `nodeTypeMenu.test.mjs` (+2) | under 600px of canvas the top row takes two lines… | The threshold and the classes that repeat it; `topClearance` at seven widths, and fit, reveal and menu height following it; a docked panel never leaves a canvas that narrow. |
+| `nodeTypeMenu.test.mjs` | on a narrow canvas «Minimapa» is only its icon… | Static: the label is `sr-only` there and the button at least 40×40. |
+| `pageHeader.test.mjs` (+1) | titleId names the h1… | The id reaches the `h1`; none without it. |
+
+Changed because the title left the top bar (the intent of these cases changed, as asked): *the screen's h1 is…*
+(`canvasTools`), *the top bar has no title on this screen* (`nodeTypeMenu`), the static `h1` scan (`pageHeader`: the
+`TopBar` is no longer allowed one) and *the middle of the bar is empty…* (`topBarLevels`, now the editor too). Values
+only: tool row and slot classes, fit padding (68px), alerts' `top`, `Controls` props, *Minimapa*'s markup, the side
+panel's `max-w-full` and floating offsets, and `newNodeArea` on a 360px canvas.
+
+Browser (17 of 17 pass): `canvasLayout-browser.mjs` checks the header (h1 24px from the left and 32px under the bar,
+72px high, none in the bar), the panel at full height, the zoom controls (32px buttons, same radius, border, shadow and
+fill as a tool card) and prints the first fit; at **320, 375, 768 and 1280px**, with a short and a very long version
+name, that the h1 sits where *Inicio*'s does, one `h1`, one `<main>` named by it, no floating control cut off, covered
+or (tool rows) under 36px, one or two tool lines by canvas width, help, form and map controls inside the window and no
+sideways overflow. An open *Agregar nodo* menu is only required to clear the top row there. `topBarHeadings-browser.mjs`
+compares the editor's bar and h1 with *Inicio*'s at seven widths (264, 96 at 1280px).
+
+First fit of the 11-node reference diagram (`canvasLayout` fixtures), before → after: 1440×900 1.172 → 1.172;
+1440×800 1.128 → 1.006; 1280×720 0.975 → 0.853; 1024×768 0.993 → 0.945; 768, 375 and 320px stay at the 0.75 floor.

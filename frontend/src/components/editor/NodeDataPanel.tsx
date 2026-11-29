@@ -1,9 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
+import { blockHeading, subHeading } from '../ui/headingClasses';
+import { CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { useTheme } from '../../hooks/useTheme';
 import { DECLINE_LABELS, NODE_STATES, NODE_STATE_LABELS, ROLE_LABELS, VERTICAL_LABELS, nodeTypeLabel, specForType, verticalColor, operationalFields } from './nodeCatalog';
+import { nameError } from './nodeFormRules';
 import type { DiagramNode, NodeDetail, NodeState } from '../../types/diagram';
 
 interface NodeDataPanelProps {
@@ -20,6 +23,10 @@ interface NodeDataPanelProps {
   canEdit?: boolean;
   /** Start a connection from this node. Deny by default. */
   canEditConnections?: boolean;
+  /** The panel's close button: clears the selection. */
+  onClose?: () => void;
+  /** Told whether the name or state were changed and not saved yet, so the page can ask before losing them. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 function fmt(n: number | null | undefined): string {
@@ -38,9 +45,12 @@ export function NodeDataPanel({
   onDelete,
   canEdit = false,
   canEditConnections = false,
+  onClose,
+  onDirtyChange,
 }: NodeDataPanelProps) {
-  const [name, setName] = useState('');
-  const [state, setState] = useState<NodeState>('PROPOSED');
+  // The page keys this panel by node, so a new selection starts from that node's values.
+  const [name, setName] = useState(node?.name ?? '');
+  const [state, setState] = useState<NodeState>(node?.state ?? 'PROPOSED');
   const { resolved } = useTheme();
 
   useEffect(() => {
@@ -48,15 +58,25 @@ export function NodeDataPanel({
     setState(node?.state ?? 'PROPOSED');
   }, [node]);
 
+  const dirty = Boolean(node) && canEdit && (name !== node?.name || state !== node?.state);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  // Closing the panel leaves nothing unsaved behind.
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
   if (!node) {
     return (
       <div className="p-4 text-sm text-ink-500">
-        Elegí un nodo para ver sus datos, o agregá uno desde la paleta.
+        {canEdit
+          ? 'Elegí un nodo para ver sus datos, o agregá uno con «Agregar nodo» o con doble clic en el lienzo.'
+          : 'Elegí un nodo para ver sus datos.'}
       </div>
     );
   }
 
-  const dirty = canEdit && name !== node.name || state !== node.state;
+  // The node form's rule: a name it would refuse cannot be saved from here either.
+  const invalidName = canEdit ? nameError(name) : null;
   const removed = node.state === 'REMOVED';
   // REMOVED is not a manual choice, so it only appears while the node is removed
   // (so the current value renders) and never as a fresh option to pick.
@@ -68,19 +88,39 @@ export function NodeDataPanel({
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <div className="flex items-center gap-2">
+      <div className="-my-1 flex items-center gap-2">
         <span
           className="inline-block h-3 w-3 rounded-full"
           style={{ background: verticalColor(resolved, node.type.vertical) }}
         />
-        <h3 className="text-sm font-semibold text-ink-700">Datos del nodo</h3>
+        <h2 className={`${blockHeading} min-w-0 flex-1`}>Datos del nodo</h2>
+        {onClose && (
+          <Button
+            variant="ghost"
+            size="compact"
+            className="-mr-2 w-10 shrink-0 px-0!"
+            onClick={onClose}
+            aria-label="Cerrar panel"
+            title="Cerrar panel"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
-      <TextField label="Nombre" value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} />
+      <TextField
+        label="Nombre"
+        density="compact"
+        value={name}
+        error={invalidName ?? undefined}
+        disabled={!canEdit}
+        onChange={(e) => setName(e.target.value)}
+      />
 
       <SelectField
         id="node-state"
         label="Estado"
+        density="compact"
         value={state}
         disabled={!canEdit}
         onChange={(e) => setState(e.target.value as NodeState)}
@@ -95,8 +135,9 @@ export function NodeDataPanel({
       <div className="flex gap-2">
         <Button
           variant="primary"
+          size="compact"
           loading={busy}
-          disabled={!dirty || !name.trim()}
+          disabled={!dirty || invalidName !== null}
           onClick={() => {
             if (canEdit) onUpdateBasics(node.id, { name: name.trim(), state });
           }}
@@ -106,6 +147,7 @@ export function NodeDataPanel({
         </Button>
         <Button
           variant="secondary"
+          size="compact"
           disabled={!canEdit}
           onClick={() => {
             if (canEdit) onEditData(node.id);
@@ -116,7 +158,7 @@ export function NodeDataPanel({
         </Button>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-ink-100 pt-3 text-xs">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-ink-100 pt-3 text-sm">
         <dt className="text-ink-500">Tipo</dt>
         <dd className="text-ink-700">{nodeTypeLabel(node.type.nodeType)}</dd>
         <dt className="text-ink-500">Vertical</dt>
@@ -139,8 +181,8 @@ export function NodeDataPanel({
 
       {showDetail && (
         <div className="border-t border-ink-100 pt-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-ink-500">Datos</span>
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+          <h3 className={subHeading}>Datos</h3>
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
             <dt className="text-ink-500">Vida útil (meses)</dt>
             <dd className="text-ink-700">{fmt(detail.lifespanInMonths)}</dd>
             <dt className="text-ink-500">Intervalo de mantenimiento (días)</dt>
@@ -159,6 +201,7 @@ export function NodeDataPanel({
 
       <Button
         variant="secondary"
+        size="compact"
         disabled={!canEditConnections}
         onClick={() => {
           if (canEditConnections) onStartConnect(node.id);
@@ -170,6 +213,7 @@ export function NodeDataPanel({
       {removed ? (
         <Button
           variant="secondary"
+          size="compact"
           disabled={!canEdit}
           onClick={() => {
             if (canEdit) onRestore(node.id);
@@ -180,6 +224,7 @@ export function NodeDataPanel({
       ) : (
         <Button
           variant="ghost"
+          size="compact"
           className="text-danger-600!"
           disabled={!canEdit}
           onClick={() => {

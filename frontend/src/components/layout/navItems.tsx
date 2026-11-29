@@ -8,8 +8,8 @@ import {
   FlaskIcon,
   FolderIcon,
   HomeIcon,
+  LayersIcon,
   ReportIcon,
-  SettingsIcon,
   UsersIcon,
   ValueChainIcon,
 } from '../ui/icons';
@@ -103,22 +103,21 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Análisis',
     items: [
       {
-        label: 'Configuración',
-        fullLabel: 'Configuración del Escenario',
-        icon: <SettingsIcon />,
+        label: 'Escenarios',
+        icon: <LayersIcon />,
         matchPattern: CONFIGURATION_PATTERN,
         requires: 'scenarioConfiguration',
       },
       {
         label: 'Simulaciones',
-        fullLabel: 'Simulación de Escenarios',
+        fullLabel: 'Simulación de escenarios',
         icon: <FlaskIcon />,
         matchPattern: SIMULATION_PATTERN,
         requires: 'scenarioSimulation',
       },
       {
         label: 'Comparaciones',
-        fullLabel: 'Comparación de Escenarios',
+        fullLabel: 'Comparación de escenarios',
         icon: <CompareIcon />,
         matchPattern: COMPARISON_PATTERN,
         requires: 'scenarioComparison',
@@ -188,20 +187,25 @@ export function activeLeaf(groups: NavGroup[], pathname: string): NavItem | null
   return best;
 }
 
+/**
+ * The name of each route's module, as the sidebar writes it: what the browser tab says and what a «volver» to a module
+ * names. The longer, descriptive name of a screen is its `h1`. The team of one organization belongs to «Mis
+ * organizaciones»; «Mi perfil» is not in the sidebar.
+ */
 const MODULE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/app\/?$/, title: 'Inicio' },
-  { pattern: CONFIGURATION_PATTERN, title: 'Configuración del Escenario' },
-  { pattern: SIMULATION_PATTERN, title: 'Simulación de Escenarios' },
-  { pattern: COMPARISON_PATTERN, title: 'Comparación de Escenarios' },
+  { pattern: CONFIGURATION_PATTERN, title: 'Escenarios' },
+  { pattern: SIMULATION_PATTERN, title: 'Simulaciones' },
+  { pattern: COMPARISON_PATTERN, title: 'Comparaciones' },
   { pattern: VERSIONS_PATH_PATTERN, title: 'Versionado' },
   { pattern: /^\/projects\/[^/]+\/team(\/|$)/, title: 'Equipo del proyecto' },
   { pattern: /^\/projects\/?$/, title: 'Proyectos' },
   { pattern: /^\/versions\/?$/, title: 'Versionado' },
-  { pattern: /^\/editor(\/|$)/, title: 'Mapa de la Cadena de Valor' },
+  { pattern: /^\/editor(\/|$)/, title: 'Cadena de valor' },
   { pattern: /^\/organizations\/?$/, title: 'Mis organizaciones' },
-  { pattern: /^\/organizations\/[^/]+/, title: 'Gestión de organización' },
-  { pattern: /^\/admin\/users(\/|$)/, title: 'Gestión de usuarios' },
-  { pattern: /^\/admin\/organizations(\/|$)/, title: 'Gestión de organizaciones' },
+  { pattern: /^\/organizations\/[^/]+/, title: 'Mis organizaciones' },
+  { pattern: /^\/admin\/users(\/|$)/, title: 'Usuarios' },
+  { pattern: /^\/admin\/organizations(\/|$)/, title: 'Organizaciones' },
   { pattern: /^\/profile\/?$/, title: 'Mi perfil' },
 ];
 
@@ -235,6 +239,62 @@ export function breadcrumbsFor(pathname: string, projectName: string | null): Cr
     return [{ label: 'Administración' }, { label: title }];
   }
   return [{ label: title }];
+}
+
+export interface UpperLevel {
+  label: string;
+  to: string;
+}
+
+/** A module's name as the sidebar writes it (the row's visible `label`, not its longer `fullLabel`). */
+const moduleLabel = (requires: NavRequirement) => leavesOf(NAV_GROUPS).find((item) => item.requires === requires)!.label;
+const PROJECTS_LABEL = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === 'projects')!.label;
+
+const UPPER_LEVELS: { pattern: RegExp; levels: (match: RegExpExecArray) => UpperLevel[] }[] = [
+  {
+    pattern: /^\/projects\/([^/]+)\/(?:versions|team)\/?$/,
+    levels: () => [{ label: PROJECTS_LABEL, to: '/projects' }],
+  },
+  {
+    pattern: /^\/projects\/([^/]+)\/versions\/[^/]+\/scenarios(?:\/[^/]+\/configuration)?\/?$/,
+    levels: ([, project]) => [
+      { label: moduleLabel('scenarioConfiguration'), to: `/projects/${project}/scenario-configurations` },
+    ],
+  },
+  {
+    pattern: /^\/projects\/([^/]+)\/versions\/[^/]+\/simulations\/?$/,
+    levels: ([, project]) => [{ label: moduleLabel('scenarioSimulation'), to: `/projects/${project}/simulations` }],
+  },
+  {
+    pattern: /^\/projects\/([^/]+)\/versions\/([^/]+)\/scenarios\/[^/]+\/(?:history|results)(?:\/[^/]+)?\/?$/,
+    levels: ([, project, version]) => [
+      { label: moduleLabel('scenarioSimulation'), to: `/projects/${project}/simulations` },
+      { label: 'Escenarios de la versión', to: `/projects/${project}/versions/${version}/simulations` },
+    ],
+  },
+  {
+    pattern: /^\/projects\/([^/]+)\/comparisons\/[^/]+\/?$/,
+    levels: ([, project]) => [{ label: moduleLabel('scenarioComparison'), to: `/projects/${project}/comparisons` }],
+  },
+  {
+    pattern: /^\/organizations\/[^/]+\/?$/,
+    levels: () => [{ label: MY_ORGANIZATIONS.label, to: MY_ORGANIZATIONS.to }],
+  },
+];
+
+/**
+ * The levels above a nested screen, outermost first and without the screen itself: what the top bar links to. Empty on
+ * a first-level screen and on a route it does not know. The page names where one is (its h1), the bar where one comes
+ * from; under `md`, where the bar shows none, `PageHeader`'s «volver» goes to the last of them.
+ */
+export function upperLevelsFor(pathname: string): UpperLevel[] {
+  for (const { pattern, levels } of UPPER_LEVELS) {
+    const match = pattern.exec(pathname);
+    if (match) {
+      return levels(match);
+    }
+  }
+  return [];
 }
 
 export function documentSectionFor(

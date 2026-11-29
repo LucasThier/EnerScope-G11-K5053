@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { SelectField } from '../ui/SelectField';
 import { getErrorMessage } from '../../api/errors';
+import { blockHeading } from '../ui/headingClasses';
 
 export interface SelectedUser {
   id: string;
@@ -69,7 +70,7 @@ export function AddMemberCard<T extends string>({
   const body = (
     <>
       {variant === 'card' && (
-        <h2 className="text-lg font-semibold text-ink-800">Agregar integrante</h2>
+        <h2 className={blockHeading}>Agregar integrante</h2>
       )}
       <p className={`text-sm text-ink-500 ${variant === 'card' ? 'mt-1' : ''}`}>{description}</p>
 

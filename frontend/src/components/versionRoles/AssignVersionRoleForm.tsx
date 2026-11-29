@@ -19,6 +19,7 @@ import {
 import type { Vertical } from '../../types/diagram';
 import type { ProjectMember } from '../../types/project';
 import type { VersionMember, VersionRoleType } from '../../types/versionAccess';
+import { subHeading } from '../ui/headingClasses';
 
 interface AssignVersionRoleFormProps {
   versionId: string;
@@ -109,7 +110,7 @@ export function AssignVersionRoleForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
       <div>
-        <h3 className="text-base font-semibold text-ink-800">Asignar un rol</h3>
+        <h3 className={subHeading}>Asignar un rol</h3>
         <p className="mt-1 text-sm text-ink-500">
           Al asignar el primer rol de versión, la persona deja de usar su rol en el proyecto en esta
           versión: valen solo sus roles de versión. Las versiones hijas que ya existen no se

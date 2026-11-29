@@ -22,6 +22,7 @@ import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
 import { ArrowRightIcon } from '../ui/icons';
 import { LoadingState } from '../ui/LoadingState';
+import { blockHeading } from '../ui/headingClasses';
 
 interface ScenariosPanelProps {
   project: ProjectSummary;
@@ -62,9 +63,9 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
 
   return (
     <Card padded={false} className={`@container flex min-h-52 min-w-0 flex-col ${className}`}>
-      <div className="flex items-center justify-between gap-3 px-6 pb-2 pt-5 [@media(max-height:760px)]:pt-4">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-ink-800">Escenarios</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-2 pt-5 [@media(max-height:760px)]:pt-4">
+        <div className="min-w-0 flex-1 basis-32">
+          <h2 className={`${blockHeading} break-words`}>Escenarios</h2>
           <p className="truncate text-sm text-ink-500" title={project.name}>
             {project.name}
           </p>

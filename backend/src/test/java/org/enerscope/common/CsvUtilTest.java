@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -72,5 +73,16 @@ class CsvUtilTest {
         assertTrue(assertThrows(IllegalArgumentException.class,
                 () -> CsvUtil.parseStrict("name\none\ntwo\n", 2))
                 .getMessage().contains("maximum of 1 rows"));
+    }
+
+    @Test
+    void onlyAHeaderWithSemicolonsAndNoCommaLooksSemicolonSeparated() {
+        assertTrue(CsvUtil.looksSemicolonSeparated("\uFEFFnodeKind;name\r\nWELL;a,b\r\n"));
+        assertTrue(CsvUtil.looksSemicolonSeparated("\n  \nnodeKind;name\n"));
+        assertFalse(CsvUtil.looksSemicolonSeparated("nodeKind,name\nWELL,a;b\n"));
+        assertFalse(CsvUtil.looksSemicolonSeparated("nodeKind,na;me\n"));
+        assertFalse(CsvUtil.looksSemicolonSeparated("nodeKind\nWELL;x\n"));
+        assertFalse(CsvUtil.looksSemicolonSeparated(""));
+        assertFalse(CsvUtil.looksSemicolonSeparated(null));
     }
 }

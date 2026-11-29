@@ -106,15 +106,13 @@ export function Sidebar() {
       {isFixed && (
         /* Same 64px as the top bar (h-16 at lg+, and fixed implies >= 80rem), so the
            cell ends on the bar's bottom line; centred horizontally in the rail.
-           The 44px art fills its PNG edge to edge (no transparent margin to
-           correct), but centred it read high against the first section title,
-           so the link is nudged 6px down: 16px above, 4px below in the cell.
-           translate-y leaves layout and focus order alone; the ring moves with it. */
-        <div className="flex h-16 shrink-0 items-center justify-center px-3">
+           The 36px art fills its PNG edge to edge (no transparent margin to
+           correct) and hangs from the top: 20px above, 8px below. */
+        <div className="flex h-16 shrink-0 items-start justify-center px-3 pt-5">
           <Link
             to="/app"
             aria-label="EnerScope, ir al inicio"
-            className="flex shrink-0 translate-y-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-focus"
+            className="flex shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-focus"
           >
             <Logo variant="mark" size="md" tone="sidebar" />
           </Link>
@@ -216,7 +214,6 @@ function NavModuleRow({ item, active, expandedState, onToggle, onNavigate }: Mod
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={item.fullLabel}
         title={item.fullLabel ?? item.label}
         className={`${itemBase} w-full text-left ${containsActive ? parentTone : restingTone}`}
       >
@@ -286,10 +283,10 @@ function NavItemRow({
     );
   }
 
+  /* The accessible name is the visible label; the longer description is only the tooltip. */
   const linkProps = {
     to: item.to,
     onClick: onNavigate,
-    'aria-label': item.fullLabel,
     title: fullName,
   };
 

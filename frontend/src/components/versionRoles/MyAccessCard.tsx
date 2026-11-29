@@ -9,6 +9,7 @@ import {
   summarizeAccess,
 } from '../../utils/versionRoles';
 import type { ProjectAccess } from '../../types/versionAccess';
+import { blockHeading } from '../ui/headingClasses';
 
 interface MyAccessCardProps {
   access: ProjectAccess;
@@ -23,7 +24,7 @@ export function MyAccessCard({ access, onOpenVersion }: MyAccessCardProps) {
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold text-ink-800">Mis accesos</h2>
+      <h2 className={blockHeading}>Mis accesos</h2>
 
       {summary.administersAll ? (
         <div className="mt-3 flex flex-col gap-3">

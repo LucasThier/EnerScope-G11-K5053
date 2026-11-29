@@ -9,6 +9,7 @@ import { scenarioResultsPath } from '../../utils/scenarioRoutes';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Alert } from '../ui/Alert';
+import { blockHeading } from '../ui/headingClasses';
 
 export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refreshToken }: {
   projectId: string; versionId: string; scenarioId: string; canEdit: boolean; refreshToken: number;
@@ -45,7 +46,7 @@ export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refres
   }
   if (!jobs.length && !error) return null;
   return <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-    <h2 className="text-lg font-semibold">Ejecuciones de simulación</h2>
+    <h2 className={blockHeading}>Ejecuciones de simulación</h2>
     <div className="flex items-center gap-2">
       <Button variant="ghost" onClick={() => setRefresh(n => n + 1)}>Actualizar avance</Button>
       <Button variant="ghost" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mostrar ejecuciones' : 'Minimizar'}</Button>

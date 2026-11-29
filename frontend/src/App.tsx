@@ -14,6 +14,7 @@ import { WorkspacePage } from './pages/WorkspacePage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ScenarioConfigurationPage } from './pages/ScenarioConfigurationPage';
 import { ScenariosPage } from './pages/ScenariosPage';
+import { ConfigurationPage } from './pages/ConfigurationPage';
 import { EconomicsPage } from './pages/EconomicsPage';
 import { ComparisonsPage } from './pages/ComparisonsPage';
 import { ComparisonResultPage } from './pages/ComparisonResultPage';
@@ -42,7 +43,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route element={<ProjectRouteGuard />}>
                     <Route path="/projects/:projectId/team" element={<ProjectTeamPage />} />
-                    <Route path="/projects/:projectId/scenario-configurations" element={<ScenariosPage configuration />} />
+                    <Route path="/projects/:projectId/scenario-configurations" element={<ConfigurationPage />} />
                     <Route path="/projects/:projectId/simulations" element={<ScenariosPage />} />
                     <Route path="/projects/:projectId/versions" element={<VersionsPage />} />
                     <Route path="/projects/:projectId/comparisons" element={<ComparisonsPage />} />

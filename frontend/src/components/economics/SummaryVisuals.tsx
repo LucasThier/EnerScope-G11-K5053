@@ -4,6 +4,7 @@ import type { NumericStatistics } from '../../types/economics';
 import { bandSegments, finite, noDispersion, plotScale } from '../../utils/summaryVisuals';
 import type { BandPoint } from '../../utils/summaryVisuals';
 import { Card } from '../ui/Card';
+import { subHeading } from '../ui/headingClasses';
 
 type Format = (value: number | null) => string;
 export function SummaryCard({ title, value, caption }: { title: string; value: string; caption: string }) {
@@ -15,7 +16,7 @@ export function StatisticalDetail({ children }: { children: ReactNode }) {
 export function PercentileRange({ title, values, format }: { title: string; values: NumericStatistics; format: Format }) {
   const valid = values.count > 0 && [values.p10, values.p50, values.p90].every(finite);
   const scale = valid ? plotScale([values.p10, values.p50, values.p90]) : null;
-  return <div className="min-w-0 space-y-2"><h3 className="font-semibold">{title}</h3>{scale ? <>
+  return <div className="min-w-0 space-y-2"><h3 className={subHeading}>{title}</h3>{scale ? <>
     <svg viewBox="0 0 500 50" className="h-14 w-full" role="img" aria-label={`${title}: P10 ${format(values.p10)}, P50 ${format(values.p50)}, P90 ${format(values.p90)}`}>
       <line x1="0" x2="500" y1="25" y2="25" className="stroke-ink-200" />
       {values.p10! <= 0 && values.p90! >= 0 && <g><line x1={500 * scale.position(0)} x2={500 * scale.position(0)} y1="4" y2="45" strokeDasharray="3 3" className="stroke-ink-500" /><text x={500 * scale.position(0)} y="12" textAnchor="middle" className="fill-ink-600 text-xs">0</text></g>}

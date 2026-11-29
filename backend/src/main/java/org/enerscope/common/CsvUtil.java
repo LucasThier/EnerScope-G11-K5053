@@ -18,6 +18,21 @@ public final class CsvUtil {
     private CsvUtil() {}
 
     /**
+     * Whether the header, the first line that is not blank, has {@code ;} and no {@code ,}: the file was most likely
+     * saved with {@code ;} as its separator, which this helper does not read.
+     */
+    public static boolean looksSemicolonSeparated(String content) {
+        if (content == null) {
+            return false;
+        }
+        return content.lines()
+                .filter(line -> !line.replace("\uFEFF", "").isBlank())
+                .findFirst()
+                .map(header -> header.indexOf(';') >= 0 && header.indexOf(DELIMITER) < 0)
+                .orElse(false);
+    }
+
+    /**
      * Parses CSV text into a list of rows, each row a list of trimmed fields.
      * Fully empty lines are skipped.
      */

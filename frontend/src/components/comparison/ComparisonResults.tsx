@@ -23,6 +23,7 @@ import { ComparisonChart } from './ComparisonChart';
 import { ExecutiveSummary } from './ExecutiveSummary';
 import { KeyFindings } from './KeyFindings';
 import { MetricBars } from './MetricBars';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 
 /**
  * A comparison result, densest at the bottom: the conclusion, the four headline
@@ -33,7 +34,7 @@ import { MetricBars } from './MetricBars';
 export function ComparisonResults({ result }: { result: ComparisonResult }) {
   const names = scenarioNames(result);
   const gone = deletedCount(result);
-  return <div className="space-y-8">
+  return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
       <p className="font-semibold">{gone === 1 ? '1 escenario eliminado' : `${gone} escenarios eliminados`}</p>
       <p className="mt-1">Se {DELETED_NOTE} Los marcados «(eliminado)» ya no existen, pero la comparación conserva su simulación.</p>
@@ -48,7 +49,7 @@ export function ComparisonResults({ result }: { result: ComparisonResult }) {
     </Alert>}
 
     <section aria-labelledby="key-indicators" className="space-y-4">
-      <h2 id="key-indicators" className="text-lg font-semibold text-ink-800">Indicadores clave</h2>
+      <h2 id="key-indicators" className={blockHeading}>Indicadores clave</h2>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {KEY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} />)}
       </div>
@@ -60,7 +61,7 @@ export function ComparisonResults({ result }: { result: ComparisonResult }) {
     </div>
 
     <section aria-labelledby="more-indicators" className="space-y-4">
-      <h2 id="more-indicators" className="text-lg font-semibold text-ink-800">Más indicadores</h2>
+      <h2 id="more-indicators" className={blockHeading}>Más indicadores</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {SECONDARY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} size="sm" />)}
       </div>
@@ -102,7 +103,7 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
       <span className="text-sm font-semibold text-brand-800 group-open:hidden">Mostrar</span>
       <span className="hidden text-sm font-semibold text-brand-800 group-open:inline">Ocultar</span>
     </summary>
-    <div className="space-y-8 border-t border-ink-100 pb-6">
+    <div className="space-y-6 border-t border-ink-100 pb-6">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>{header}</thead>
@@ -131,7 +132,7 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 px-6">
-          <h3 className="text-base font-semibold text-ink-800">Flujos por nodo</h3>
+          <h3 className={subHeading}>Flujos por nodo</h3>
           <label className="flex items-center gap-2 text-sm text-ink-700">
             <input type="checkbox" className="h-4 w-4 accent-brand-800" checked={relevantNodesOnly}
               onChange={event => setRelevantNodesOnly(event.target.checked)} />

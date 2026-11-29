@@ -14,6 +14,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { canManageProject, isPlatformAdmin } from '../../permissions/access';
 import { formatDate } from '../../utils/date';
 import type { ProjectMember, ProjectSummary } from '../../types/project';
+import { subHeading } from '../ui/headingClasses';
 
 interface ProjectMembersModalProps {
   project: ProjectSummary | null;
@@ -78,7 +79,7 @@ export function ProjectMembersModal({ project, onClose }: ProjectMembersModalPro
       </dl>
 
       <div className="mt-6 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink-800">
+        <h3 className={subHeading}>
           Integrantes
           {!loading && !error && members.length > 0 && (
             <span className="ml-2 font-normal text-ink-500">{members.length}</span>

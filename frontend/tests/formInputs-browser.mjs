@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import { startBrowserApp } from './browserHarness.mjs';
+const { browser, APP } = await startBrowserApp();
 try {
  const context=await browser.newContext();
  const user={id:'u1',mail:'test@example.com',firstName:'Test',lastName:'User',platformRole:'ADMIN'};
@@ -15,6 +14,7 @@ try {
   if(path==='/projects')return ok([{id:'p1',name:'Demo',organizationId:'o1',organizationName:'Org'}]);
   if(path==='/organizations')return ok([{id:'o1',name:'Org'}]);
   if(path.endsWith('/owned')||path.endsWith('/members'))return ok([]);
+  if(path.endsWith('/access'))return ok({projectId:'p1',canCreateRootVersions:true,versions:[{versionId:'v1',canEdit:true,canEditConnections:true}]});
   if(path.endsWith('/versions'))return ok([{id:'v1',name:'Scenario',nodes:[]}]);
   if(path.endsWith('/diagram'))return ok({versionId:'v1',nodes:nodePayload?[{id:'n1',identity:'identity',...nodePayload}]:[],connections:[]});
   if(path==='/version/v1/node/n1'){
@@ -24,7 +24,7 @@ try {
   if(path==='/version/v1/node'){nodePayload=route.request().postDataJSON();return ok({id:'n1',...nodePayload});}
   throw new Error('Unexpected API '+path);
  });
- await page.goto('http://localhost:5173/projects');
+ await page.goto(APP + '/projects');
  await page.getByRole('button',{name:'Nuevo proyecto',exact:true}).click();
  await page.getByLabel('Nombre del proyecto').fill('Optional description');
  await page.getByLabel('Organización',{exact:true}).selectOption('o1');
@@ -32,9 +32,11 @@ try {
  await page.getByRole('button',{name:'Crear proyecto',exact:true}).click();
  await page.getByRole('dialog').waitFor({state:'hidden'});
  assert.equal(projectPayload.description,'');
- await page.goto('http://localhost:5173/editor');
+ await page.goto(APP + '/editor');
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
- await page.getByRole('button',{name:'+ Agregar nodo',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar nodo',exact:true}).click();
+ await page.getByRole('menuitem',{name:'Pozo',exact:true}).click();
+ await page.getByRole('button',{name:'Operación y mantenimiento',exact:true}).click();
  const lifespan=page.getByLabel('Vida útil (meses)',{exact:true});
  assert.equal(await lifespan.inputValue(),'');
  const capacity=page.getByLabel('Capacidad máxima de recolección',{exact:true});
@@ -47,7 +49,7 @@ try {
  await page.getByLabel('Declinación anual (puntos porcentuales)',{exact:true}).fill('1.45');
  await page.getByLabel('Nombre',{exact:true}).fill('Keyboard test');
  await page.getByRole('button',{name:'Crear nodo',exact:true}).click();
- await page.getByRole('button',{name:'+ Agregar nodo',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Agregar nodo',exact:true}).waitFor();
  assert.equal(nodePayload.maxCollectionCapacity,42.5);assert.equal(nodePayload.lifespanInMonths,60);assert.equal(nodePayload.gasRichness,.25);
  assert.deepEqual(nodePayload.declineCurve,{type:'CONSTANT',val_a:1.45,val_b:null});
  for(const distribution of [{type:'NORMAL',val_a:2,val_b:.5},{type:'UNIFORM',val_a:1,val_b:3}]){
@@ -56,7 +58,12 @@ try {
   const first=page.getByLabel(distribution.type==='NORMAL'?'Media anual (puntos porcentuales)':'Mínimo anual (puntos porcentuales)',{exact:true});
   const second=page.getByLabel(distribution.type==='NORMAL'?'Desviación estándar':'Máximo anual (puntos porcentuales)',{exact:true});
   await first.fill(String(distribution.val_a));await second.fill('0');
-  assert.equal(await page.getByRole('button',{name:'Guardar nodo',exact:true}).isDisabled(),true);
+  // An invalid curve is sent nowhere: saving shows why and takes the focus to the input to fix.
+  const stored=nodePayload;
+  await page.getByRole('button',{name:'Guardar nodo',exact:true}).click();
+  await page.getByText(distribution.type==='NORMAL'?'La desviación estándar tiene que ser mayor que 0.':'El máximo tiene que ser mayor que el mínimo y de hasta 100.',{exact:true}).waitFor();
+  assert.equal(await second.evaluate(el=>el===document.activeElement),true);
+  assert.equal(nodePayload,stored);
   await second.fill(String(distribution.val_b));
   await page.getByRole('button',{name:'Guardar nodo',exact:true}).click();
   await page.getByRole('button',{name:'Guardar nodo',exact:true}).waitFor({state:'hidden'});

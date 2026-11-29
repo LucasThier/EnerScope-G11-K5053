@@ -16,6 +16,7 @@ import {
 } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 import { CheckIcon } from '../ui/icons';
+import { subHeading } from '../ui/headingClasses';
 
 interface MetricBarsProps {
   result: ComparisonResult;
@@ -43,7 +44,7 @@ export function MetricBars({ result, metric, names, size = 'lg' }: MetricBarsPro
 
   return <Card className="flex h-full flex-col gap-4">
     <div>
-      <h3 className={`${large ? 'text-lg' : 'text-base'} font-semibold text-ink-800`}>{copy.title}</h3>
+      <h3 className={subHeading}>{copy.title}</h3>
       {copy.meaning && <p className="mt-1 text-sm text-ink-500">{copy.meaning}</p>}
     </div>
     <ol className={`flex flex-col ${large ? 'gap-4' : 'gap-3'}`}>

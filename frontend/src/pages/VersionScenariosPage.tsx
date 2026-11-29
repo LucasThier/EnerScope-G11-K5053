@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { economicsApi } from '../api/economics';
 import { getErrorMessage, getErrorStatus } from '../api/errors';
 import { scenariosApi } from '../api/scenarios';
+import { moduleTitleFor } from '../components/layout/navItems';
+import { linkFocus } from '../components/ui/focusClasses';
 import { AccessFailureAlert } from '../components/versionRoles/AccessFailureAlert';
 import { SimulationDialog } from '../components/economics/SimulationDialog';
 import { DeleteScenarioDialog, ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
@@ -94,10 +96,8 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
   return <div className="space-y-6">
     <PageHeader
       spaced={false}
-      back={{
-        to: backPath,
-        label: <>← Versión (base física){versionName ? ` / ${versionName}` : ''}</>,
-      }}
+      /* It goes to the module's list of versions, so it is named after the module (navItems). */
+      back={{ to: backPath, label: `← ${moduleTitleFor(backPath)}` }}
       title={`${title}${versionName ? `: ${versionName}` : ''}`}
       description={
         <span className="block max-w-3xl">
@@ -136,7 +136,7 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
                 const simulateBlock = simulateBlockedReason(permissions, scenario);
                 return <tr key={scenario.id} className="border-b border-ink-100 align-top">
                   <td className={`${tableBodyCell} font-medium`}>
-                    <Link className="text-brand-800 underline" to={mode === 'configuration'
+                    <Link className={`text-brand-800 underline ${linkFocus}`} to={mode === 'configuration'
                       ? scenarioConfigurationPath(projectId, versionId, scenario.id) : scenarioHistoryPath(projectId, versionId, scenario.id)}>{scenario.name}</Link>
                     {scenario.defaultScenario && <span className="ml-2 rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-600">Por defecto</span>}
                     {scenario.draftPending && <p className="mt-1 text-xs text-warn-800">Tiene un borrador pendiente.</p>}
@@ -150,7 +150,7 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
                   <td className={tableBodyCell}>{formatDate(scenario.lastModified)}</td>
                   <td className={tableBodyCell}><div className="flex flex-wrap gap-2">
                     {mode === 'configuration' ? <>
-                      <Link className="text-brand-800 underline" to={scenarioConfigurationPath(projectId, versionId, scenario.id)}>
+                      <Link className={`text-brand-800 underline ${linkFocus}`} to={scenarioConfigurationPath(projectId, versionId, scenario.id)}>
                         {permissions.canEdit ? 'Configurar' : 'Ver configuración'}
                       </Link>
                       <Button variant="ghost" size="compact" disabled={createBlock !== null} title={createBlock ?? undefined}
@@ -161,8 +161,8 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
                         onClick={() => setDeleting(scenario)}>Eliminar</Button>
                     </> : <>
                       <Button size="compact" disabled={simulateBlock !== null} title={simulateBlock ?? undefined} onClick={() => setSimulating(scenario)}>Simular</Button>
-                      <Link className="self-center text-brand-800 underline" to={scenarioHistoryPath(projectId, versionId, scenario.id)}>Historial</Link>
-                      <Link className="self-center text-brand-800 underline" to={scenarioResultsPath(projectId, versionId, scenario.id)}>Resultados</Link>
+                      <Link className={`self-center text-brand-800 underline ${linkFocus}`} to={scenarioHistoryPath(projectId, versionId, scenario.id)}>Historial</Link>
+                      <Link className={`self-center text-brand-800 underline ${linkFocus}`} to={scenarioResultsPath(projectId, versionId, scenario.id)}>Resultados</Link>
                     </>}
                   </div>
                   {mode === 'simulation' && simulateBlock && <p className="mt-1 max-w-xs text-xs text-ink-500">{simulateBlock}</p>}
