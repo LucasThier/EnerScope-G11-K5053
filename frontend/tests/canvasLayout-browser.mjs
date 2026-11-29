@@ -1,10 +1,13 @@
 /*
  * Value chain editor, «Lienzo» layout, in a real browser with a fully mocked
- * API: at 1440×800, 1280×720 and 1024×768 the floating tools cover no node of
- * the first fit, nor the help card, the palette, the node data panel, the
- * minimap or the zoom controls; the floating palette, open and collapsed,
- * covers none of those either nor any node of the first fit, and needs no
- * scroll of its own; prints how much of the window the canvas gets.
+ * API: at 1440×800, 1280×720 and 1024×768, with the palette open and folded,
+ * the floating tools («?» included), the palette, the zoom controls, the
+ * minimap button, the open minimap, the open help and the connect hint never
+ * cover each other nor a node of the first fit; the palette needs no scroll of
+ * its own; the node panel docks beside the canvas (never over it), keeps the
+ * selected node in view and fits its tools on one row. Prints how much of the
+ * window the canvas gets, and how much of it is free of the palette, with the
+ * node panel closed and open.
  *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/canvasLayout-browser.mjs
  */
 import assert from 'node:assert/strict';
@@ -67,64 +70,138 @@ const percent = (value) => `${Math.round(value * 100)} %`;
 
 const paletteCard = (page) => page.getByRole('complementary', { name: 'Paleta de nodos' }).locator('.rounded-card');
 
+const toolCards = async (page) => ({
+  'version and view': await box(page.getByLabel('Versión', { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]')),
+  'Agregar nodo and help': await box(page.getByRole('button', { name: 'Ayuda', exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]')),
+});
+const noneMeet = (label, groups) => {
+  const entries = Object.entries(groups).filter(([, b]) => b);
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      assert.ok(!overlaps(entries[i][1], entries[j][1]), `${label}: ${entries[i][0]} meets ${entries[j][0]}`);
+    }
+  }
+};
+const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5
+  && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
+
 try {
   for (const [width, height] of [[1440, 800], [1280, 720], [1024, 768]]) {
     for (const collapsed of [false, true]) {
       const { context, page, errors } = await open(width, height, collapsed);
       const label = `${width}×${height} ${collapsed ? 'collapsed' : 'open'}`;
-      const left = await box(page.getByLabel('Versión', { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]'));
-      const right = await box(page.getByRole('button', { name: 'Agregar nodo', exact: true }).locator('xpath=..'));
-      const tools = { 'version and view': left, 'Agregar nodo': right };
-      const help = await box(page.getByText('Hacé doble clic en un espacio vacío', { exact: false }).locator('xpath=..'));
+      const tools = await toolCards(page);
+      for (const [name, tool] of Object.entries(tools)) {
+        assert.ok(tool, `${label}: ${name} not found`);
+        assert.ok(Math.round(tool.height) <= 54, `${label}: ${name} wraps (${tool.height}px)`);
+      }
       const palette = await box(paletteCard(page));
       assert.ok(palette, `${label}: palette not found`);
-      const others = {
-        help,
+      // Closed by default: no minimap, only its button; no help card.
+      assert.equal(await page.locator('.react-flow__minimap').count(), 0, `${label}: the minimap starts open`);
+      assert.equal(await page.getByText('Hacé doble clic en un espacio vacío', { exact: false }).count(), 0);
+      assert.equal(await page.getByRole('complementary', { name: 'Datos del nodo' }).count(), 0, `${label}: the panel opens with nothing selected`);
+      const minimapButton = page.getByRole('button', { name: 'Minimapa', exact: true });
+      const floating = {
+        ...tools,
         palette,
-        minimap: await box(page.locator('.react-flow__minimap')),
         zoom: await box(page.locator('.react-flow__controls')),
+        'minimap button': await box(minimapButton),
       };
+      noneMeet(label, floating);
       const nodes = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
         const r = el.getBoundingClientRect();
         return { id: el.dataset.id, x: r.x, y: r.y, width: r.width, height: r.height };
       }));
       assert.equal(nodes.length, NODES.length);
-      assert.ok(!overlaps(left, right), `${label}: the two tool cards meet`);
-      for (const [toolName, tool] of Object.entries(tools)) {
-        assert.ok(tool, `${label}: ${toolName} not found`);
-        for (const [name, other] of Object.entries(others)) {
-          assert.ok(!overlaps(tool, other), `${label}: ${toolName} covers ${name}`);
-        }
-        for (const node of nodes) assert.ok(!overlaps(tool, node), `${label}: ${toolName} covers node ${node.id}`);
+      for (const [name, other] of Object.entries(floating)) {
+        for (const node of nodes) assert.ok(!overlaps(other, node), `${label}: ${name} covers node ${node.id}`);
       }
-      for (const [name, other] of Object.entries(others)) {
-        if (name !== 'palette') assert.ok(!overlaps(palette, other), `${label}: the palette covers ${name}`);
-      }
-      for (const node of nodes) assert.ok(!overlaps(palette, node), `${label}: the palette covers node ${node.id}`);
       // Everything fits: no scroll inside the palette.
       const scroll = await paletteCard(page).locator('.overflow-y-auto').evaluate((el) => el.scrollHeight - el.clientHeight);
       assert.ok(scroll <= 0, `${label}: the palette scrolls ${scroll}px`);
-      // The node data panel opens under the tools and clear of the palette too.
-      await page.locator('.react-flow__node[data-id="n5"]').click();
-      await page.getByRole('heading', { name: 'Datos del nodo' }).waitFor();
-      const data = await box(page.getByRole('heading', { name: 'Datos del nodo' }).locator('xpath=ancestor::div[contains(@class,"absolute z-20")][1]'));
-      assert.ok(data, `${label}: data panel not found`);
-      for (const [toolName, tool] of Object.entries({ ...tools, palette })) {
-        assert.ok(!overlaps(tool, data), `${label}: ${toolName} covers the data panel`);
+
+      // The open help covers none of the tools, the palette or the zoom; it is a popover, nodes may sit under it.
+      await page.getByRole('button', { name: 'Ayuda', exact: true }).click();
+      const popover = await box(page.getByRole('region', { name: 'Cómo usar el diagrama' }).locator('xpath=..'));
+      assert.ok(popover, `${label}: help popover not found`);
+      noneMeet(`${label} help`, { 'version and view': tools['version and view'], palette, zoom: floating.zoom, 'minimap button': floating['minimap button'], help: popover });
+      await page.keyboard.press('Escape');
+
+      const canvasClosed = await box(page.locator('.react-flow'));
+      // The node panel: docked, to the right of the canvas, which gets narrower; the selected node stays in view.
+      await page.locator('.react-flow__node[data-id="n9"]').click();
+      const panelLocator = page.getByRole('complementary', { name: 'Datos del nodo' });
+      await panelLocator.waitFor();
+      await page.waitForTimeout(400);
+      assert.equal(await panelLocator.getAttribute('data-placement'), 'docked', `${label}: the panel is not docked`);
+      const panel = await box(panelLocator);
+      const canvasOpen = await box(page.locator('.react-flow'));
+      assert.ok(Math.round(canvasOpen.x + canvasOpen.width) <= Math.round(panel.x), `${label}: the panel covers the canvas`);
+      assert.ok(panel.width >= 320 && panel.width <= 360, `${label}: panel ${panel.width}px wide`);
+      assert.ok(Math.round(panel.height) >= Math.round(canvasOpen.height), `${label}: the panel is not full height`);
+      const toolsOpen = await toolCards(page);
+      for (const [name, tool] of Object.entries(toolsOpen)) {
+        assert.ok(Math.round(tool.height) <= 54, `${label} panel open: ${name} wraps (${tool.height}px)`);
+        assert.ok(inside(tool, canvasOpen), `${label} panel open: ${name} leaves the canvas`);
       }
-      const canvas = await box(page.locator('.react-flow'));
+      const selected = await box(page.locator('.react-flow__node[data-id="n9"]'));
+      const visible = { x: palette.x + palette.width, y: toolsOpen['version and view'].y + toolsOpen['version and view'].height, width: 0, height: 0 };
+      visible.width = canvasOpen.x + canvasOpen.width - visible.x;
+      visible.height = canvasOpen.y + canvasOpen.height - visible.y;
+      assert.ok(inside(selected, visible), `${label}: the selected node is not fully visible ${JSON.stringify(selected)}`);
+      // The connect hint (an alert of the canvas) and the open minimap cover no tool, the palette or each other.
+      await page.getByRole('button', { name: 'Conectar con otro nodo…', exact: true }).click();
+      const hint = await box(page.getByText('Conectando desde', { exact: false }).locator('xpath=..'));
+      await minimapButton.click();
+      assert.equal(await minimapButton.getAttribute('aria-expanded'), 'true');
+      const minimap = await box(page.locator('.react-flow__minimap'));
+      assert.ok(minimap && inside(minimap, canvasOpen), `${label}: the minimap leaves the canvas`);
+      noneMeet(`${label} panel open`, {
+        ...toolsOpen, palette, hint, minimap,
+        zoom: await box(page.locator('.react-flow__controls')),
+        'minimap button': await box(minimapButton),
+        panel,
+      });
+      await page.keyboard.press('Escape');
+
       const viewport = width * height;
-      const free = canvas.width * canvas.height - palette.width * palette.height;
+      const free = (c) => c.width * c.height - palette.width * palette.height;
       console.log(
-        `${label}: canvas ${Math.round(canvas.width)}×${Math.round(canvas.height)} = ${percent((canvas.width * canvas.height) / viewport)} of the window, ` +
-        `${percent(free / viewport)} free of the palette (${Math.round(palette.width)}×${Math.round(palette.height)}); ` +
-        `tools at y ${Math.round(left.y)}–${Math.round(left.y + left.height)}, first node at y ${Math.round(Math.min(...nodes.map((n) => n.y)))}`,
+        `${label}: canvas ${Math.round(canvasClosed.width)}×${Math.round(canvasClosed.height)} = ${percent((canvasClosed.width * canvasClosed.height) / viewport)} of the window, ` +
+        `${percent(free(canvasClosed) / viewport)} free of the palette (${Math.round(palette.width)}×${Math.round(palette.height)}); ` +
+        `panel open: canvas ${Math.round(canvasOpen.width)}×${Math.round(canvasOpen.height)} = ${percent((canvasOpen.width * canvasOpen.height) / viewport)}, ` +
+        `${percent(free(canvasOpen) / viewport)} free; panel ${Math.round(panel.width)}px`,
       );
       assert.deepEqual(errors, []);
       await context.close();
     }
   }
-  console.log('PASS: floating tools and palette (open and collapsed) clear of nodes, help, data panel, minimap and zoom, with no palette scroll, at three window sizes.');
+  // Narrower than the three sizes (editor body under 1000px): the panel floats over the canvas, with what
+  // floats on the canvas's right side moved left of it.
+  {
+    const { context, page, errors } = await open(960, 700, false);
+    await page.locator('.react-flow__node[data-id="n9"]').click();
+    const panelLocator = page.getByRole('complementary', { name: 'Datos del nodo' });
+    await panelLocator.waitFor();
+    await page.waitForTimeout(400);
+    assert.equal(await panelLocator.getAttribute('data-placement'), 'overlay');
+    const panel = await box(panelLocator.locator('.rounded-card'));
+    await page.getByRole('button', { name: 'Minimapa', exact: true }).click();
+    noneMeet('960×700 overlay', {
+      ...(await toolCards(page)),
+      palette: await box(paletteCard(page)),
+      zoom: await box(page.locator('.react-flow__controls')),
+      minimap: await box(page.locator('.react-flow__minimap')),
+      'minimap button': await box(page.getByRole('button', { name: 'Minimapa', exact: true })),
+      panel,
+    });
+    const selected = await box(page.locator('.react-flow__node[data-id="n9"]'));
+    assert.ok(selected.x + selected.width <= panel.x, `960×700: the panel covers the selected node ${JSON.stringify(selected)}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  console.log('PASS: tools, help, palette (open and folded), zoom, minimap and its button, the connect hint and the docked node panel never meet, the selected node stays visible, the palette does not scroll, at three window sizes; overlay below them.');
 } finally {
   await browser.close();
 }

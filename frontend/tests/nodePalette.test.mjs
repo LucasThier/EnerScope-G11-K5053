@@ -18,6 +18,7 @@ const root = fileURLToPath(new URL('../src/', import.meta.url));
 const source = (name) => readFileSync(resolve(root, name), 'utf8');
 const editor = source('pages/EditorPage.tsx');
 const paletteSource = source('components/editor/NodePalette.tsx');
+const layoutSource = source('components/editor/canvasLayout.ts');
 
 const load = createLoader((name) => {
   if (name.endsWith('/useTheme')) return { useTheme: () => ({ resolved: 'light' }) };
@@ -98,8 +99,8 @@ test('tiles keep the drag, the click and the keyboard of the old palette', () =>
   assert.match(paletteSource, /<button\s+key=\{spec\.type\}\s+type="button"/);
   assert.equal(NODE_DRAG_TYPE, 'application/enerscope-node');
   assert.match(source('components/editor/DiagramCanvas.tsx'), /getData\(NODE_DRAG_TYPE\)/);
-  // A drop still opens the form at the drop point.
-  assert.match(editor, /openCreateAt\(flowX, flowY, localX, localY, type\)/);
+  // A drop still opens the form for a node at the drop point (the form now opens in the docked panel).
+  assert.match(editor, /openCreateAt\(flowX, flowY, type\)/);
 });
 
 test('the palette shows only with permission to edit, and never while the permissions load', () => {
@@ -175,7 +176,8 @@ test('click and «Agregar nodo» use the visible middle; the six-step diagonal i
   assert.doesNotMatch(editor, /count % 6/);
   assert.match(editor, /const handlePickFromPalette = useCallback\([\s\S]*?setCreatePos\(newNodePosition\(\)\)/);
   assert.match(editor, /function toggleCreate\(\)[\s\S]*?setCreatePos\(newNodePosition\(\)\)/);
-  assert.match(editor, /let left = rect\.left \+ paletteRightEdge\(palette\) \+ CANVAS_TOOLS_INSET;/);
-  assert.match(editor, /let right = rect\.right - PANEL_WIDTH - PANEL_RIGHT;/);
+  // Between the palette and the node panel as it will be once the form opens (newNodeArea, canvasPanel.test.mjs).
+  assert.match(editor, /const area = newNodeArea\(rect, palette, \{ placement: panelPlacement, open: panelOpen \}\);/);
+  assert.match(layoutSource, /let left = canvas\.left \+ paletteRightEdge\(palette\) \+ CANVAS_TOOLS_INSET;/);
   assert.match(source('components/editor/DiagramCanvas.tsx'), /placeNewNode\(instance\.screenToFlowPosition\(screenPoint\), occupied\)/);
 });

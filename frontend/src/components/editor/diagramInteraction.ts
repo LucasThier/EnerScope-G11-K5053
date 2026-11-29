@@ -133,7 +133,6 @@ export function flowAriaLabels(
     'controls.zoomIn.ariaLabel': 'Acercar',
     'controls.zoomOut.ariaLabel': 'Alejar',
     'controls.fitView.ariaLabel': 'Ajustar la vista',
-    'controls.interactive.ariaLabel': 'Activar o desactivar la edición',
     'minimap.ariaLabel': 'Minimapa',
     'handle.ariaLabel': 'Punto de conexión',
   };

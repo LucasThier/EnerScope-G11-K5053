@@ -27,13 +27,17 @@ import {
   type DeletionRequest,
 } from './diagramInteraction';
 import {
+  MINIMAP_MARGIN,
   NODE_SIZE,
   ZOOM_CONTROLS_CLASS,
   fitViewOptions,
   placeNewNode,
+  revealArea,
+  revealOffset,
   type PaletteState,
   type Point,
 } from './canvasLayout';
+import { LayersIcon } from '../ui/icons';
 
 /** Turns a point on screen into where a new node should go, clear of the others (diagram units). */
 export type NewNodePlacer = (screenPoint: Point) => Point | null;
@@ -48,8 +52,7 @@ interface DiagramCanvasProps {
   onRequestDelete: (request: DeletionRequest) => void;
   /**
    * Double-click on empty canvas: create a node. `flowX/flowY` is the diagram
-   * position for the new node; `localX/localY` is where to anchor the floating
-   * menu, relative to the canvas.
+   * position for the new node; `localX/localY` is the click, relative to the canvas.
    */
   onCreateAt: (flowX: number, flowY: number, localX: number, localY: number) => void;
   /** A node type was dropped from the palette at the given canvas position. */
@@ -72,6 +75,13 @@ interface DiagramCanvasProps {
   palette?: PaletteState;
   /** Filled with a {@link NewNodePlacer} while the canvas is mounted. */
   placerRef?: MutableRefObject<NewNodePlacer | null>;
+  /** The minimap is folded behind a button; the page remembers the choice. */
+  minimapOpen?: boolean;
+  onToggleMinimap?: () => void;
+  /** Width covered at the right by a node panel floating over the canvas (0 when it is docked or closed). */
+  rightInset?: number;
+  /** Changes when the page refused a selection change, so the canvas shows the page's selection again. */
+  selectionEpoch?: number;
 }
 
 const nodeTypes = { ener: EnerNode };
@@ -144,6 +154,10 @@ export function DiagramCanvas({
   canEditConnections = false,
   palette = 'hidden',
   placerRef,
+  minimapOpen = false,
+  onToggleMinimap,
+  rightInset = 0,
+  selectionEpoch = 0,
 }: DiagramCanvasProps) {
   const { resolved } = useTheme();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -156,6 +170,51 @@ export function DiagramCanvas({
   // Where a node stood before the arrow keys started moving it.
   const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
   const fitOptions = useMemo(() => fitViewOptions(palette), [palette]);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  // Keeps a node inside the part of the canvas nothing floats over, moving the
+  // view as little as needed: when it is selected, when it gets the keyboard
+  // focus and when the canvas changes size (the node panel opening or closing).
+  const reveal = useCallback(
+    (nodeId: string | null) => {
+      const instance = instanceRef.current;
+      const wrap = wrapRef.current;
+      const node = nodeId ? instance?.getInternalNode(nodeId) : undefined;
+      if (!instance || !wrap || !node) return;
+      const { x, y, zoom } = instance.getViewport();
+      const target = {
+        x: node.internals.positionAbsolute.x * zoom + x,
+        y: node.internals.positionAbsolute.y * zoom + y,
+        width: (node.measured.width ?? NODE_SIZE.width) * zoom,
+        height: (node.measured.height ?? NODE_SIZE.height) * zoom,
+      };
+      const area = revealArea({ width: wrap.clientWidth, height: wrap.clientHeight }, palette, rightInset);
+      const offset = revealOffset(target, area);
+      if (offset.x || offset.y) void instance.setViewport({ x: x + offset.x, y: y + offset.y, zoom });
+    },
+    [palette, rightInset],
+  );
+  const revealRef = useRef(reveal);
+  const selectedRef = useRef(selectedNodeId);
+  revealRef.current = reveal;
+  selectedRef.current = selectedNodeId;
+
+  useEffect(() => {
+    reveal(selectedNodeId);
+  }, [selectedNodeId, reveal]);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    let width = wrap.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (wrap.clientWidth === width) return;
+      width = wrap.clientWidth;
+      revealRef.current(selectedRef.current);
+    });
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!placerRef) return;
@@ -180,9 +239,10 @@ export function DiagramCanvas({
     [canEdit, canEditConnections],
   );
 
+  // `selectionEpoch` re-applies the page's selection when it refused a change React Flow had already shown.
   useEffect(() => {
     setNodes(diagram.nodes.map((n, i) => toRfNode(n, i, n.id === selectedNodeId, canEdit)));
-  }, [diagram.nodes, selectedNodeId, canEdit, setNodes]);
+  }, [diagram.nodes, selectedNodeId, canEdit, setNodes, selectionEpoch]);
 
   useEffect(() => {
     setEdges(
@@ -293,8 +353,9 @@ export function DiagramCanvas({
 
   return (
     <div
+      ref={wrapRef}
       className={
-        'h-full w-full ' +
+        'relative h-full w-full ' +
         (connecting ? '[&_.react-flow__pane]:!cursor-crosshair' : '')
       }
       onDoubleClick={handleWrapperDoubleClick}
@@ -304,6 +365,13 @@ export function DiagramCanvas({
         if (event.key.startsWith('Arrow')) saveKeyboardMove();
       }}
       onBlur={saveKeyboardMove}
+      onFocus={(event) => {
+        // Keyboard focus only: a click selects, and selecting already reveals the node.
+        const nodeId = focusedNodeId(event.target);
+        if (nodeId && (event.target as HTMLElement).matches(':focus-visible')) {
+          requestAnimationFrame(() => revealRef.current(nodeId));
+        }
+      }}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
@@ -353,13 +421,35 @@ export function DiagramCanvas({
         ariaLabelConfig={ariaLabels}
       >
         <Background />
-        <Controls fitViewOptions={fitOptions} className={ZOOM_CONTROLS_CLASS[palette]} />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(n) => verticalColor(resolved, (n.data as EnerNodeData).vertical)}
-        />
+        {/* Zoom in, zoom out and fit only: no lock, so nothing switches the editing off from here. */}
+        <Controls fitViewOptions={fitOptions} showInteractive={false} className={ZOOM_CONTROLS_CLASS[palette]} />
+        {minimapOpen && (
+          <MiniMap
+            pannable
+            zoomable
+            className="overflow-hidden rounded-control border border-ink-100 shadow-raise"
+            style={{ margin: 0, right: MINIMAP_MARGIN.right + rightInset, bottom: MINIMAP_MARGIN.bottom }}
+            nodeColor={(n) => verticalColor(resolved, (n.data as EnerNodeData).vertical)}
+          />
+        )}
       </ReactFlow>
+      {onToggleMinimap && (
+        <button
+          type="button"
+          onClick={onToggleMinimap}
+          aria-expanded={minimapOpen}
+          title={minimapOpen ? 'Ocultar minimapa' : 'Mostrar minimapa'}
+          style={{ right: MINIMAP_MARGIN.right + rightInset }}
+          className={
+            'absolute bottom-3 z-10 inline-flex h-10 items-center gap-2 rounded-control border border-ink-100 ' +
+            'bg-surface px-3 text-sm font-semibold text-ink-700 shadow-raise transition-colors hover:bg-ink-50 ' +
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none'
+          }
+        >
+          <LayersIcon className="h-4 w-4" />
+          Minimapa
+        </button>
+      )}
     </div>
   );
 }

@@ -3544,3 +3544,41 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   spots 40px apart (they landed on each other): `placeNewNode` centres it in the visible canvas (right of the palette,
   left of the 320px node panel, under the tool row) or on the nearest free cell of a grid one node + 24px apart, so it
   never overlaps a node. Saved and imported positions are untouched. The 11px caption is gone (`uiLegibility` table).
+- 2026-11-29 — **Frontend: Cadena de valor, paso 2c (node panel, help and minimap of the «Lienzo» layout).**
+  **(1)** The node panel is no longer a 320px card floating over the canvas: it is a 360px column docked to its
+  right (`NodeSidePanel`, a 336px `Card` with a 12px inset, full height, scrolling inside), open only while a node is
+  selected or a node form is open (`nodePanelContent`). The canvas gets narrower while it is open. It works the same
+  in the diagram and **on the map** (before, the map could select a node but never showed its data); the create form
+  opened by a double click or a drop now opens there too, no longer anchored at the click (`createAnchor` and
+  `panelStyle` are gone). **(2)** Keeping the node in view: when the canvas changes width (panel opening or closing),
+  when a node is selected and when one gets keyboard focus (`:focus-visible` only, so a click does not pan under the
+  pointer), the view moves the least needed to keep it clear of the tool row, the palette and the panel
+  (`revealArea`/`revealOffset`). Consequence seen in the tests: with few nodes at zoom 2, revealing one node can push
+  another out of view; it comes back when focused or selected. The map resizes itself on the width change
+  (`map.resize()` from a `ResizeObserver`, MapLibre also observes its container) and pans to keep the selected
+  marker in view. MapLibre's zoom control moved from the top right (where the «?» now is) to the bottom right.
+  **(3)** Unsaved changes: **there was no warning before this step** (the request assumed one); it was added here.
+  Both panels report what differs from how they opened (`onDirtyChange`); another node, clearing the selection, the
+  close buttons, another form and the version select ask through `DiscardChangesDialog` (*Seguir editando* first and
+  focused, *Descartar cambios*). Project changes (which remount the editor) and the browser's own unload do not ask.
+  A refused selection change bumps `selectionEpoch` so React Flow shows the kept selection again. Side fix:
+  `NodeDataPanel`'s `dirty` had an operator-precedence slip (`canEdit && a || b`); it is now `canEdit && (a || b)`.
+  **(4)** The always-visible help card is gone. A 40px «?» (`CanvasHelp`, outline button) sits in the right tool
+  card after *Agregar nodo* (alone for who cannot edit, and on the map); its popover lists only what the person may
+  do (`canvasHelpItems`, *solo lectura* footnote) and closes on Escape (focus back to «?») or a pointer-down outside,
+  listened to in the **capture** phase because React Flow's pan handler stops the event. Alerts move left of the
+  open popover. An empty diagram shows *Este diagrama todavía no tiene nodos.*, with *Agregar el primer nodo* only for
+  who may edit (a different name from *Agregar nodo*, so tests and screen readers can tell them apart).
+  **(5)** The minimap is folded by default behind a *Minimapa* button at the bottom right (`aria-expanded`), and
+  stands 12px above it when open; the choice is kept per person in this browser (`valueChainMinimapOpen:<userId>`,
+  `useLocalPreference`). The zoom controls lost the lock (`showInteractive={false}`); nothing depended on it (no
+  `onInteractiveChange`, the editing permissions come from `editorGates`), and its label was removed from
+  `flowAriaLabels`. **(6)** 1024×768 keeps the docked panel: the sidebar is a drawer there, so the canvas keeps 664px,
+  about the same as 1280×720 (680px), and the tool row fits on one line at both (402px + 196px cards). Only where the
+  editor body is under 1000px (`MIN_DOCKED_CANVAS` 640 + 360) does the panel float over the canvas, starting **under**
+  the tool row so the row keeps its full width, at `z-20` (under the tool row and its popover, under the drawer's
+  scrim); alerts, the minimap, its button and the empty message move left of it. The editor root is deliberately not
+  `isolate`d: `Modal` has no portal, and isolating would put dialogs under the top bar. **(7)** Measured
+  (`canvasLayout-browser.mjs`, palette open, share of the window free of the palette, panel closed → open):
+  1440×800 66 % → 43 %, 1280×720 60 % → 35 %, 1024×768 76 % → 44 %; folded palette 74 % → 51 %, 71 % → 45 %,
+  88 % → 56 %. The open panel costs 360px of canvas by design (it used to cover 336px of it).

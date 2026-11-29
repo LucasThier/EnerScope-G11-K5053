@@ -424,10 +424,30 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   **+** (`NewVersionModal`, only with permission to create a version) and the
   *Vista* segmented control (*Diagrama*/*Mapa*, plus *Proyección* on the map);
   at the top right **Agregar nodo**, a 40px button shown only to who may edit,
-  in the diagram. The tool row is click-through except for its cards. Alerts and
-  hints float under it (`top-18`) and, in the diagram, clear of the node panel
-  (`right-88`); the node panel and the first fit of the diagram start below it
-  (`CANVAS_TOOLS_CLEARANCE` and `fitViewOptions` in `canvasLayout.ts`).
+  in the diagram, and the **«?»** help (`CanvasHelp.tsx`, 40px, `aria-expanded`;
+  a popover that Escape closes, giving the focus back, as does a click outside;
+  its text, in `canvasHelpText.ts`, only lists what the person may do). The tool
+  row is click-through except for its cards. Alerts and hints float under it
+  (`top-18`), clear of the open help; the first fit of the diagram starts below
+  it (`CANVAS_TOOLS_CLEARANCE` and `fitViewOptions` in `canvasLayout.ts`). An
+  empty diagram shows a short message in the canvas, with *Agregar el primer
+  nodo* only for who may edit.
+  The **node panel** (`NodeSidePanel.tsx`, `nodePanel.ts`) is a 360px column
+  docked to the right of the canvas — a full-height card that scrolls inside —
+  open only while a node is selected or a node form is open, in the diagram
+  **and on the map** (same data, same permissions). The canvas gets narrower
+  while it is open; the selected node, and a node focused with the keyboard, is
+  kept clear of the tools, the palette and the panel by moving the view as
+  little as needed (`revealOffset`); the map resizes and pans the same way.
+  Where the editor is narrower than 1000px (`nodePanelPlacement`) the panel
+  floats over the canvas under the tool row instead. Its close button clears
+  the selection and returns the focus to the node. Picking another node,
+  clearing the selection, closing or opening another form with unsaved edits
+  in the panel asks first (`DiscardChangesDialog`). The diagram's **minimap**
+  is folded behind a *Minimapa* button (bottom right, `aria-expanded`), kept per
+  person in this browser (`valueChainMinimapOpen:<userId>`); the zoom controls
+  are zoom in, zoom out and fit (no lock). On the map, MapLibre's zoom is at
+  the bottom right.
   The **node palette** (`NodePalette.tsx`) floats at the left under the tool
   row, only for who may edit and only in the diagram: types grouped along the
   value chain (`NODE_PALETTE_GROUPS` in `nodeCatalog.ts`), full names, foldable
@@ -438,7 +458,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   middle of the visible canvas, clear of other nodes (`placeNewNode`). Alerts,
   zoom controls and the first fit keep clear of the palette.
   `tests/canvasLayout-browser.mjs` checks the overlaps at 1440×800, 1280×720 and
-  1024×768, with the palette open and folded.
+  1024×768, with the palette open and folded and the node panel closed and
+  open (and the floating panel at 960×700).
 - **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
   The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from

@@ -3,6 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import { useTheme, type ResolvedTheme } from '../../hooks/useTheme';
 import type { Diagram } from '../../types/diagram';
 import { verticalColor } from './nodeCatalog';
+import { revealArea, revealOffset } from './canvasLayout';
 
 interface MapViewProps {
   diagram: Diagram;
@@ -13,7 +14,12 @@ interface MapViewProps {
   onMoveGeo: (nodeId: string, longitude: number, latitude: number) => void;
   /** Markers can be dragged only with edit permission. Deny by default. */
   canEdit?: boolean;
+  /** Width covered at the right by a node panel floating over the map (0 when it is docked or closed). */
+  rightInset?: number;
 }
+
+/** MapLibre's default marker: 27×41px, its tip on the point. */
+const MARKER_SIZE = { width: 27, height: 41 };
 
 const CONNECTIONS_SOURCE = 'diagram-connections';
 
@@ -77,6 +83,7 @@ export function MapView({
   onSelectNode,
   onMoveGeo,
   canEdit = false,
+  rightInset = 0,
 }: MapViewProps) {
   const { resolved } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -92,6 +99,8 @@ export function MapView({
   const onSelectRef = useRef(onSelectNode);
   const diagramRef = useRef(diagram);
   const canEditRef = useRef(canEdit);
+  const rightInsetRef = useRef(rightInset);
+  rightInsetRef.current = rightInset;
   themeRef.current = resolved;
   selectedRef.current = selectedNodeId;
   onMoveGeoRef.current = onMoveGeo;
@@ -111,7 +120,20 @@ export function MapView({
       locale: MAP_LOCALE,
     });
     mapRef.current = map;
-    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    // Bottom right: the top right holds the canvas tools («?»).
+    map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+
+    // The node panel opening or closing changes the map's width: resize it
+    // right away and keep the selected marker in view.
+    let width = containerRef.current.clientWidth;
+    const container = containerRef.current;
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (container.clientWidth === width) return;
+      width = container.clientWidth;
+      map.resize();
+      revealSelected();
+    });
+    observer?.observe(container);
 
     map.on('load', () => {
       loadedRef.current = true;
@@ -144,6 +166,7 @@ export function MapView({
     });
 
     return () => {
+      observer?.disconnect();
       map.remove();
       mapRef.current = null;
       loadedRef.current = false;
@@ -170,6 +193,23 @@ export function MapView({
     syncMarkers();
     syncConnections();
   }, [diagram, selectedNodeId, canEdit]);
+
+  useEffect(() => {
+    if (loadedRef.current) revealSelected();
+  }, [selectedNodeId]);
+
+  /** Pans as little as needed so the selected node's marker is clear of the tools and the map's edges. */
+  function revealSelected() {
+    const map = mapRef.current;
+    const container = containerRef.current;
+    const geo = diagramRef.current.nodes.find((n) => n.id === selectedRef.current)?.graphData?.geographicalPosition;
+    if (!map || !container || !geo || geo.longitude == null || geo.latitude == null) return;
+    const tip = map.project([geo.longitude, geo.latitude]);
+    const target = { x: tip.x - MARKER_SIZE.width / 2, y: tip.y - MARKER_SIZE.height, ...MARKER_SIZE };
+    const area = revealArea({ width: container.clientWidth, height: container.clientHeight }, 'hidden', rightInsetRef.current);
+    const offset = revealOffset(target, area);
+    if (offset.x || offset.y) map.panBy([-offset.x, -offset.y], { duration: 0 });
+  }
 
   useEffect(() => {
     const map = mapRef.current;

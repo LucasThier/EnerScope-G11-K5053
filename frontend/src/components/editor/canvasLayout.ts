@@ -1,8 +1,8 @@
 /*
  * Geometry of the controls that float over the value-chain canvas («Lienzo»
  * layout). The tool row has a fixed height so everything else on the canvas —
- * the node palette, the node panel, the alerts, the fitted diagram — can start
- * below it.
+ * the node palette, the alerts, the fitted diagram — can start below it. The
+ * node panel is not on the canvas: it is a column docked to its right.
  */
 
 /** Inset of the tool row from the canvas edge, in px (Tailwind `p-3`). */
@@ -61,6 +61,100 @@ export const ZOOM_CONTROLS_CLASS: Record<PaletteState, string> = {
   collapsed: 'left-17!',
   hidden: '',
 };
+
+/** Per person, in this browser: whether the diagram's minimap is open. Closed by default. */
+export function minimapOpenKey(userId: string | undefined): string {
+  return `valueChainMinimapOpen:${userId ?? 'anonymous'}`;
+}
+
+/**
+ * The minimap button sits at the bottom right (`right-3 bottom-3`, 40px tall);
+ * the open minimap stands above it, 12px apart. These are margins of React
+ * Flow's bottom-right panel, which has none of its own once they are set.
+ */
+export const MINIMAP_MARGIN = { right: CANVAS_TOOLS_INSET, bottom: CANVAS_TOOLS_INSET + 40 + CANVAS_TOOLS_INSET } as const;
+
+/**
+ * The node panel: a column docked to the right of the canvas (`w-90`, 360px:
+ * a 336px card with a 12px inset all round), so the canvas gets narrower while
+ * it is open instead of being covered. Where docking would leave the canvas
+ * narrower than `MIN_DOCKED_CANVAS` — too narrow for the tool row on one line —
+ * the same column floats over the canvas instead, under the tool row (which
+ * keeps the full width), and what floats on the canvas's right side below the
+ * tool row (alerts, minimap, empty-state message) moves left of it.
+ */
+export const NODE_PANEL_COLUMN = 360;
+export const MIN_DOCKED_CANVAS = 640;
+export type NodePanelPlacement = 'docked' | 'overlay';
+
+/** Docked when the editor body (canvas + panel) is wide enough for both, else over the canvas. */
+export function nodePanelPlacement(bodyWidth: number): NodePanelPlacement {
+  return bodyWidth - NODE_PANEL_COLUMN >= MIN_DOCKED_CANVAS ? 'docked' : 'overlay';
+}
+
+/** How far from the canvas's right edge the things floating on its right must stay (0 unless the panel overlays it). */
+export function canvasRightInset(placement: NodePanelPlacement, panelOpen: boolean): number {
+  return placement === 'overlay' && panelOpen ? NODE_PANEL_COLUMN : 0;
+}
+
+export interface ScreenArea {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The part of the canvas a node added by click or button should land in, in
+ * screen pixels: right of the palette, under the tool row and left of the node
+ * panel **as it will be once the form opens** — a docked panel that is not open
+ * yet will take its column out of `canvas`, an overlaying one covers it.
+ */
+export function newNodeArea(
+  canvas: ScreenArea,
+  palette: PaletteState,
+  panel: { placement: NodePanelPlacement; open: boolean },
+): ScreenArea {
+  const takesColumn = panel.placement === 'overlay' || !panel.open;
+  let left = canvas.left + paletteRightEdge(palette) + CANVAS_TOOLS_INSET;
+  let right = canvas.right - (takesColumn ? NODE_PANEL_COLUMN : 0);
+  if (right <= left) {
+    left = canvas.left;
+    right = canvas.right;
+  }
+  return { left, right, top: Math.min(canvas.top + CANVAS_TOOLS_CLEARANCE, canvas.bottom), bottom: canvas.bottom };
+}
+
+/**
+ * Where a selected or focused node must stay visible on the canvas, relative
+ * to the canvas: under the tool row, right of the palette, left of an
+ * overlaying panel, `CANVAS_TOOLS_INSET` from the other edges.
+ */
+export function revealArea(size: { width: number; height: number }, palette: PaletteState, rightInset = 0): ScreenArea {
+  return {
+    left: paletteRightEdge(palette) + CANVAS_TOOLS_INSET,
+    top: CANVAS_TOOLS_CLEARANCE,
+    right: size.width - rightInset - CANVAS_TOOLS_INSET,
+    bottom: size.height - CANVAS_TOOLS_INSET,
+  };
+}
+
+/**
+ * The smallest shift, in screen pixels, that brings `target` inside `area`
+ * (zero when it already is). When the target is bigger than the area it is
+ * aligned to the area's left or top edge. Add it to the view's translation.
+ */
+export function revealOffset(target: Rect, area: ScreenArea): Point {
+  const axis = (start: number, size: number, min: number, max: number) => {
+    if (start < min || size > max - min) return min - start;
+    if (start + size > max) return max - (start + size);
+    return 0;
+  };
+  return {
+    x: axis(target.x, target.width, area.left, area.right),
+    y: axis(target.y, target.height, area.top, area.bottom),
+  };
+}
 
 /** Fitting the diagram leaves the tool row clear, and the palette when it is shown. */
 export function fitViewOptions(palette: PaletteState = 'hidden') {

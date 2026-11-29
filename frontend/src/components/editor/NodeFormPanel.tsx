@@ -35,6 +35,8 @@ interface NodeFormPanelProps {
     typeFields: Record<string, number>,
   ) => Promise<void>;
   onClose: () => void;
+  /** Told whether anything differs from how the form opened, so the page can ask before losing it. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Create or edit a node. On edit the type is fixed; on create it is chosen. */
@@ -45,6 +47,7 @@ export function NodeFormPanel({
   initialType,
   onSubmit,
   onClose,
+  onDirtyChange,
 }: NodeFormPanelProps) {
   const [type, setType] = useState<NodeType>(initial?.type ?? initialType ?? 'WELL');
   const [base, setBase] = useState<NodeBaseValues>(initial?.base ?? { ...defaultBaseValues() });
@@ -78,6 +81,15 @@ export function NodeFormPanel({
     && (declineType === 'CONSTANT' || (declineB.trim() !== '' && Number.isFinite(b)
       && (declineType === 'NORMAL' ? b > 0 : b > a && b <= 100))));
 
+  // Unsaved changes: anything that differs from the values the form opened with.
+  const snapshot = JSON.stringify([type, base, numericBase, startupDay, typeFields, declineType, declineA, declineB]);
+  const [openedWith] = useState(snapshot);
+  const dirty = snapshot !== openedWith;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
   const spec = useMemo(() => specForType(type), [type]);
   const color = verticalColor(resolved, spec?.vertical);
   // REMOVED is set by deleting a node, not chosen here; only expose it so an
@@ -102,6 +114,8 @@ export function NodeFormPanel({
         ? startupDay + 'T00:00:00Z'
         : initial?.base.startupDate ?? null,
     }, Object.fromEntries(Object.entries(typeFields).map(([key,value]) => [key,num(value)])));
+    // Saved: nothing is left to lose, so closing must not ask.
+    onDirtyChange?.(false);
     onClose();
   }
 

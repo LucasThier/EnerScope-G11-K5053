@@ -147,7 +147,8 @@ test('a tool card has the look of the home cards and receives clicks over a clic
 
 test('«Agregar nodo» is a 40px button shown only to who may edit, in the diagram', () => {
   assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit && mode === 'diagram';/);
-  assert.match(editor, /\{canAddNode && \(\s*<ToolCard[^>]*>\s*<Button size="compact"/);
+  // The right tool card holds «Agregar nodo» (only with permission, in the diagram) and the «?» help.
+  assert.match(editor, /<ToolCard className="shrink-0">\s*\{canAddNode && \(\s*<Button size="compact"/);
   assert.doesNotMatch(editor, /\+ Agregar nodo/);
 });
 
@@ -157,19 +158,19 @@ test('«Nueva versión» is offered only with permission to create one', () => {
   assert.match(editor, /<NewVersionModal/);
 });
 
-test('the node panel and the first fit of the diagram start below the tool row', () => {
+test('the first fit of the diagram and the alerts start below the tool row; the node panel is beside the canvas', () => {
   assert.equal(CANVAS_TOOLS_CLEARANCE, 72);
   assert.equal(FIT_VIEW_OPTIONS.padding.top, '72px');
-  assert.match(editor, /return \{ right: 16, top: CANVAS_TOOLS_CLEARANCE,/);
-  assert.match(editor, /const top = Math\.max\(CANVAS_TOOLS_CLEARANCE, createAnchor\.y\);/);
-  // Alerts and hints float under the row (top-18 = 72px), right of the palette (ALERTS_LEFT) and clear of
-  // the 320px panel (right-88 = 352px).
+  // Paso 2c: the node panel no longer floats under the row; it is a column after the canvas (canvasPanel.test.mjs).
+  assert.doesNotMatch(editor, /FloatingPanel|panelStyle|createAnchor/);
+  // Alerts and hints float under the row (top-18 = 72px), right of the palette (ALERTS_LEFT), clear of the
+  // open help and of a panel floating over the canvas.
   assert.match(editor, /absolute \$\{ALERTS_LEFT\[palette\]\} top-18 z-30/);
-  assert.match(editor, /mode === 'diagram' \? 'right-88' : 'right-3'/);
+  assert.match(editor, /style=\{\{ right: rightInset \+ \(helpOpen \? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET\) \}\}/);
   const canvas = source('components/editor/DiagramCanvas.tsx');
   assert.match(canvas, /const fitOptions = useMemo\(\(\) => fitViewOptions\(palette\), \[palette\]\);/);
   assert.match(canvas, /fitViewOptions=\{fitOptions\}/);
-  assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\} className=\{ZOOM_CONTROLS_CLASS\[palette\]\} \/>/);
+  assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\} showInteractive=\{false\} className=\{ZOOM_CONTROLS_CLASS\[palette\]\} \/>/);
 });
 
 test('the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint', () => {

@@ -1,6 +1,6 @@
 import { useActiveProject } from '../hooks/useActiveProject';
 import { useSearchParams } from 'react-router-dom';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectsApi } from '../api/projects';
 import { getErrorMessage } from '../api/errors';
 import { useDiagram } from '../hooks/useDiagram';
@@ -12,6 +12,11 @@ import { NodeDataPanel } from '../components/editor/NodeDataPanel';
 import { NodeFormPanel, type NodeFormInitial } from '../components/editor/NodeFormPanel';
 import { NodePalette } from '../components/editor/NodePalette';
 import { DeleteElementsDialog } from '../components/editor/DeleteElementsDialog';
+import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
+import { NodeSidePanel } from '../components/editor/NodeSidePanel';
+import { nodePanelContent } from '../components/editor/nodePanel';
+import { CanvasHelp } from '../components/editor/CanvasHelp';
+import { emptyDiagramMessage } from '../components/editor/canvasHelpText';
 import {
   allowedDeletion,
   describeDeletion,
@@ -21,6 +26,10 @@ import {
   ALERTS_LEFT,
   CANVAS_TOOLS_CLEARANCE,
   CANVAS_TOOLS_INSET,
+  canvasRightInset,
+  minimapOpenKey,
+  newNodeArea,
+  nodePanelPlacement,
   paletteCollapsedKey,
   paletteRightEdge,
   paletteState,
@@ -47,6 +56,7 @@ import {
 } from '../components/editor/nodeCatalog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
 import { controlCompact } from '../components/ui/controlClasses';
 import { PlusIcon } from '../components/ui/icons';
 import { Spinner } from '../components/ui/Spinner';
@@ -84,26 +94,14 @@ function editStateFromDetail(detail: NodeDetail): EditState {
   };
 }
 
-const PANEL_WIDTH = 320;
-/** The node panel's gap to the canvas's right edge (`right: 16`). */
-const PANEL_RIGHT = 16;
-
-/** A floating card overlaying the canvas. */
-function FloatingPanel({ style, children }: { style: CSSProperties; children: ReactNode }) {
-  return (
-    <div
-      className="absolute z-20 flex w-80 flex-col overflow-hidden rounded-card border border-ink-100 bg-raised shadow-float"
-      style={style}
-    >
-      {children}
-    </div>
-  );
-}
+/** The help popover's width (`w-80`) plus the 12px gaps either side: alerts keep clear of it while it is open. */
+const HELP_POPOVER_CLEARANCE = 320 + 2 * CANVAS_TOOLS_INSET;
 
 /**
  * The visual editor of the active project (picked in the top bar): choose a version on the
  * canvas, then edit the diagram on a canvas or a map. The canvas fills everything under the
- * top bar; its tools, alerts and hints float over it.
+ * top bar; its tools, alerts and hints float over it. The node panel is a column docked to
+ * its right, open only while a node is selected or a node form is open.
  */
 export function EditorPage() {
   const { activeProject, isLoading } = useActiveProject();
@@ -142,7 +140,6 @@ function EditorWorkspace() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [panelMode, setPanelMode] = useState<PanelMode>('data');
   const [createPos, setCreatePos] = useState<{ x: number; y: number }>({ x: 120, y: 120 });
-  const [createAnchor, setCreateAnchor] = useState<{ x: number; y: number } | null>(null);
   const [createType, setCreateType] = useState<NodeType | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
   const [isNewVersionModalOpen, setIsNewVersionModalOpen] = useState(false);
@@ -154,7 +151,51 @@ function EditorWorkspace() {
   const placerRef = useRef<NewNodePlacer | null>(null);
   const { user } = useAuth();
   const [paletteCollapsed, setPaletteCollapsed] = useLocalPreference<boolean>(paletteCollapsedKey(user?.id), false);
+  const [minimapOpen, setMinimapOpen] = useLocalPreference<boolean>(minimapOpenKey(user?.id), false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const selectedIdentityRef = useRef<string | null>(null);
+
+  // The editor body's width decides whether the node panel docks beside the canvas or floats over it.
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [bodyWidth, setBodyWidth] = useState(() => (typeof window === 'undefined' ? 1280 : window.innerWidth));
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const update = () => setBodyWidth(body.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
+  const panelPlacement = nodePanelPlacement(bodyWidth);
+
+  // Unsaved edits in the node panel: the panels report them, and whatever would
+  // drop them (another node, no selection, closing, another form) asks first.
+  const panelDirtyRef = useRef(false);
+  const setPanelDirty = useCallback((dirty: boolean) => {
+    panelDirtyRef.current = dirty;
+  }, []);
+  const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
+  // Bumped when a selection change is refused, so the canvas shows the kept selection again.
+  const [selectionEpoch, setSelectionEpoch] = useState(0);
+  const guardPanel = useCallback((action: () => void) => {
+    if (!panelDirtyRef.current) {
+      action();
+      return;
+    }
+    setPendingDiscard(() => action);
+  }, []);
+  const discardAndContinue = () => {
+    const action = pendingDiscard;
+    panelDirtyRef.current = false;
+    setPendingDiscard(null);
+    action?.();
+  };
+  const keepEditing = () => {
+    setPendingDiscard(null);
+    setSelectionEpoch((epoch) => epoch + 1);
+  };
 
   const {
     diagram,
@@ -261,7 +302,6 @@ function EditorWorkspace() {
 
   const closePanel = useCallback(() => {
     setPanelMode('data');
-    setCreateAnchor(null);
     setCreateType(null);
     setEditState(null);
   }, []);
@@ -280,7 +320,7 @@ function EditorWorkspace() {
   }, [closePanel]);
 
   // Selecting a node shows its data panel — or completes a pending connection.
-  const selectNode = useCallback(
+  const selectNodeNow = useCallback(
     (id: string | null) => {
       if (id === null) {
         setConnectingFrom(null);
@@ -295,6 +335,16 @@ function EditorWorkspace() {
       setPanelMode('data');
     },
     [connectingFrom, handleConnect],
+  );
+  // What the canvas and the map call: asks first when the change would drop unsaved panel edits.
+  const selectNode = useCallback(
+    (id: string | null) => {
+      const dropsPanel =
+        id === null ? panelMode === 'data' && selectedNodeId !== null : id !== selectedNodeId || panelMode !== 'data';
+      if (dropsPanel) guardPanel(() => selectNodeNow(id));
+      else selectNodeNow(id);
+    },
+    [panelMode, selectedNodeId, guardPanel, selectNodeNow],
   );
 
   // Checked again at render time, so losing a permission closes the dialog.
@@ -315,22 +365,24 @@ function EditorWorkspace() {
     }
   }
 
+  // A double click on empty canvas opens the create form (in the node panel) for a node at that point.
   const openCreateAt = useCallback(
-    (flowX: number, flowY: number, localX: number, localY: number, type?: NodeType | null) => {
+    (flowX: number, flowY: number, type?: NodeType | null) => {
       if (!canEdit) return;
-      setCreatePos({ x: flowX, y: flowY });
-      setCreateAnchor({ x: localX, y: localY });
-      setCreateType(type ?? null);
-      setPanelMode('create');
+      guardPanel(() => {
+        setCreatePos({ x: flowX, y: flowY });
+        setCreateType(type ?? null);
+        setPanelMode('create');
+      });
     },
-    [canEdit],
+    [canEdit, guardPanel],
   );
 
-  // Dropping a palette tile onto the canvas opens the create form at the drop
+  // Dropping a palette tile onto the canvas opens the create form for the drop
   // point, pre-selected to the dropped node type (the user still names it).
   const handleDropNode = useCallback(
-    (type: NodeType, flowX: number, flowY: number, localX: number, localY: number) => {
-      openCreateAt(flowX, flowY, localX, localY, type);
+    (type: NodeType, flowX: number, flowY: number) => {
+      openCreateAt(flowX, flowY, type);
     },
     [openCreateAt],
   );
@@ -363,10 +415,13 @@ function EditorWorkspace() {
   // its full editable form.
   const openEditNode = useCallback(
     (nodeId: string) => {
-      setSelectedNodeId(nodeId);
-      if (canEdit) void handleEditData(nodeId);
+      if (panelMode === 'edit' && editState?.nodeId === nodeId) return;
+      guardPanel(() => {
+        setSelectedNodeId(nodeId);
+        if (canEdit) void handleEditData(nodeId);
+      });
     },
-    [canEdit, handleEditData],
+    [canEdit, handleEditData, guardPanel, panelMode, editState],
   );
 
   const startConnect = useCallback(
@@ -476,70 +531,76 @@ function EditorWorkspace() {
     paletteCollapsed,
   );
 
+  const panelContent = nodePanelContent({
+    hasDiagram: Boolean(versionId && diagram),
+    panelMode,
+    canEdit,
+    hasEditState: editState !== null,
+    hasSelectedNode: selectedNode !== null,
+  });
+  const panelOpen = panelContent !== null;
+  // Only a panel floating over the canvas (under the tool row) pushes what floats on the canvas's right side below the row.
+  const rightInset = canvasRightInset(panelPlacement, panelOpen);
+
   // A node added by click or button goes in the middle of what is visible of the
-  // canvas — right of the palette, left of the node panel, under the tool row —
-  // clear of every other node. Drops and double clicks keep their own point.
+  // canvas — right of the palette, left of the node panel as it will be once the
+  // form opens, under the tool row — clear of every other node. Drops and double
+  // clicks keep their own point.
   const newNodePosition = useCallback(() => {
     const rect = canvasWrapRef.current?.getBoundingClientRect();
     const fallback = { x: 120, y: 120 };
     if (!rect || !placerRef.current) return fallback;
-    let left = rect.left + paletteRightEdge(palette) + CANVAS_TOOLS_INSET;
-    let right = rect.right - PANEL_WIDTH - PANEL_RIGHT;
-    if (right <= left) {
-      left = rect.left;
-      right = rect.right;
-    }
-    const top = Math.min(rect.top + CANVAS_TOOLS_CLEARANCE, rect.bottom);
-    return placerRef.current({ x: (left + right) / 2, y: (top + rect.bottom) / 2 }) ?? fallback;
-  }, [palette]);
+    const area = newNodeArea(rect, palette, { placement: panelPlacement, open: panelOpen });
+    return placerRef.current({ x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 }) ?? fallback;
+  }, [palette, panelPlacement, panelOpen]);
 
   // Clicking a palette tile (or Enter/space on it) adds that node type in the visible middle.
   const handlePickFromPalette = useCallback(
     (type: NodeType) => {
       if (!canEdit) return;
-      setCreatePos(newNodePosition());
-      setCreateAnchor(null);
-      setCreateType(type);
-      setPanelMode('create');
+      guardPanel(() => {
+        setCreatePos(newNodePosition());
+        setCreateType(type);
+        setPanelMode('create');
+      });
     },
-    [canEdit, newNodePosition],
+    [canEdit, newNodePosition, guardPanel],
   );
-
-  function panelStyle(): CSSProperties {
-    if (panelMode === 'create' && createAnchor) {
-      const w = canvasWrapRef.current?.clientWidth ?? 1000;
-      const h = canvasWrapRef.current?.clientHeight ?? 700;
-      const left = Math.max(8, Math.min(createAnchor.x, w - PANEL_WIDTH - 8));
-      // Never above the tool row's bottom edge, which floats over the panel.
-      const top = Math.max(CANVAS_TOOLS_CLEARANCE, createAnchor.y);
-      const spaceBelow = h - top - 8;
-      const spaceAbove = createAnchor.y - CANVAS_TOOLS_CLEARANCE;
-      // Anchor to whichever side has more room and cap the height to it, so the
-      // panel always stays on-screen (it scrolls internally if it needs to).
-      if (spaceBelow >= spaceAbove) {
-        return { left, top, maxHeight: Math.max(120, spaceBelow) };
-      }
-      return { left, bottom: Math.max(8, h - createAnchor.y), maxHeight: Math.max(120, spaceAbove) };
-    }
-    // Under the tool row, so «Agregar nodo» never covers the help or the node's data.
-    return { right: 16, top: CANVAS_TOOLS_CLEARANCE, maxHeight: `calc(100% - ${CANVAS_TOOLS_CLEARANCE + 16}px)` };
-  }
 
   function toggleCreate() {
     if (!canEdit) return;
-    if (panelMode === 'create') {
-      closePanel();
-    } else {
-      setCreatePos(newNodePosition());
-      setCreateAnchor(null);
-      setCreateType(null);
-      setPanelMode('create');
-    }
+    guardPanel(() => {
+      if (panelMode === 'create') {
+        closePanel();
+      } else {
+        setCreatePos(newNodePosition());
+        setCreateType(null);
+        setPanelMode('create');
+      }
+    });
+  }
+
+  // The data panel's close button clears the selection; the focus goes back to the node.
+  function closeDataPanel() {
+    const nodeId = selectedNodeId;
+    guardPanel(() => {
+      selectNodeNow(null);
+      if (nodeId && mode === 'diagram') {
+        requestAnimationFrame(() => {
+          canvasWrapRef.current
+            ?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`)
+            ?.focus();
+        });
+      }
+    });
   }
 
   // Same rule as NewVersionModal: a root version, or a branch of some version this person may branch.
   const canCreateVersion = canCreateRoot || versions.some((v) => canBranchFrom(v.id));
   const canAddNode = Boolean(versionId && diagram) && canEdit && mode === 'diagram';
+  const empty = mode === 'diagram' && diagram !== null && Boolean(versionId) && diagram.nodes.length === 0
+    ? emptyDiagramMessage(canEdit)
+    : null;
   const showFirstVersionMessage =
     versions.length === 0 && !canCreateRoot && projectId && !accessLoading && !accessFailed;
   const canvasMessage = !projectId
@@ -553,9 +614,9 @@ function EditorWorkspace() {
       <h1 className="sr-only">Cadena de valor</h1>
       {/* Editor body — the canvas/map, with its tools, palette, alerts and hints floating on top.
           In the DOM the tools and the palette come first, so the tab order is tools → palette → canvas. */}
-      <div className="relative flex min-h-0 flex-1">
-        <div ref={canvasWrapRef} className="relative min-h-0 flex-1">
-          {/* Tool row: version and view at the top left, «Agregar nodo» at the top right */}
+      <div ref={bodyRef} className="relative flex min-h-0 flex-1">
+        <div ref={canvasWrapRef} className="relative min-h-0 min-w-0 flex-1">
+          {/* Tool row: version and view at the top left, «Agregar nodo» and the help at the top right */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-3">
             <ToolCard className="min-w-0 flex-wrap">
               <div className="flex min-w-0 items-center gap-2 pl-1.5">
@@ -567,8 +628,11 @@ function EditorWorkspace() {
                   className={`${controlCompact} min-w-0 max-w-48`}
                   value={versionId}
                   onChange={(e) => {
-                    clearNodeSelection();
-                    setVersionId(e.target.value);
+                    const next = e.target.value;
+                    guardPanel(() => {
+                      clearNodeSelection();
+                      setVersionId(next);
+                    });
                   }}
                   disabled={versions.length === 0}
                 >
@@ -607,18 +671,27 @@ function EditorWorkspace() {
                 <Spinner className="mx-1 h-4 w-4 text-brand-600" />
               )}
             </ToolCard>
-            {canAddNode && (
+            {versionId && diagram && (
               <ToolCard className="shrink-0">
-                <Button size="compact" onClick={toggleCreate} disabled={busy}>
-                  {panelMode === 'create' ? (
-                    'Cancelar'
-                  ) : (
-                    <>
-                      <PlusIcon className="h-4 w-4" />
-                      Agregar nodo
-                    </>
-                  )}
-                </Button>
+                {canAddNode && (
+                  <Button size="compact" onClick={toggleCreate} disabled={busy}>
+                    {panelMode === 'create' ? (
+                      'Cancelar'
+                    ) : (
+                      <>
+                        <PlusIcon className="h-4 w-4" />
+                        Agregar nodo
+                      </>
+                    )}
+                  </Button>
+                )}
+                <CanvasHelp
+                  open={helpOpen}
+                  onOpenChange={setHelpOpen}
+                  mode={mode}
+                  canEdit={canEdit}
+                  canEditConnections={canEditConnections}
+                />
               </ToolCard>
             )}
           </div>
@@ -632,12 +705,11 @@ function EditorWorkspace() {
             />
           )}
 
-          {/* Alerts and hints, under the tool row, right of the palette and clear of the node panel on the right */}
+          {/* Alerts and hints, under the tool row, right of the palette, clear of the open help and of a
+              node panel floating over the canvas */}
           <div
-            className={
-              `pointer-events-none absolute ${ALERTS_LEFT[palette]} top-18 z-30 flex flex-col items-start gap-2 ` +
-              (mode === 'diagram' ? 'right-88' : 'right-3')
-            }
+            className={`pointer-events-none absolute ${ALERTS_LEFT[palette]} top-18 z-30 flex flex-col items-start gap-2`}
+            style={{ right: rightInset + (helpOpen ? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET) }}
           >
             {showFirstVersionMessage && (
               <p className="pointer-events-auto rounded-control border border-ink-100 bg-surface px-3 py-2 text-sm text-ink-600 shadow-raise">
@@ -704,7 +776,7 @@ function EditorWorkspace() {
                   onMoveNode={moveNodeGraph}
                   onConnect={handleConnect}
                   onRequestDelete={setPendingDeletion}
-                  onCreateAt={openCreateAt}
+                  onCreateAt={(flowX, flowY) => openCreateAt(flowX, flowY)}
                   onDropNode={handleDropNode}
                   onEditNode={openEditNode}
                   connecting={!!connectingFrom}
@@ -712,6 +784,10 @@ function EditorWorkspace() {
                   canEditConnections={canEditConnections}
                   palette={palette}
                   placerRef={placerRef}
+                  minimapOpen={minimapOpen}
+                  onToggleMinimap={() => setMinimapOpen(!minimapOpen)}
+                  rightInset={rightInset}
+                  selectionEpoch={selectionEpoch}
                 />
               ) : (
                 <MapView
@@ -722,71 +798,97 @@ function EditorWorkspace() {
                   onSelectNode={selectNode}
                   onMoveGeo={moveNodeGeo}
                   canEdit={canEdit}
+                  rightInset={rightInset}
                 />
               )}
             </div>
           )}
 
-          {/* Floating menu */}
-          {versionId && diagram && mode === 'diagram' && (
-            <FloatingPanel style={panelStyle()}>
-              {panelMode === 'create' && canEdit ? (
+          {/* An empty diagram says so in the free part of the canvas, with the main action for who may edit. */}
+          {empty && (
+            <div
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-3"
+              style={{ paddingLeft: paletteRightEdge(palette) + CANVAS_TOOLS_INSET, paddingTop: CANVAS_TOOLS_CLEARANCE, paddingRight: rightInset + CANVAS_TOOLS_INSET }}
+            >
+              <Card className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 text-center">
+                <p className="text-sm font-semibold text-ink-800">{empty.title}</p>
+                {empty.hint && (
+                  <>
+                    <p className="text-sm text-ink-600">{empty.hint}</p>
+                    <Button size="compact" onClick={toggleCreate} disabled={busy || panelMode === 'create'}>
+                      <PlusIcon className="h-4 w-4" />
+                      Agregar el primer nodo
+                    </Button>
+                  </>
+                )}
+              </Card>
+            </div>
+          )}
+
+        </div>
+
+        {/* The node panel: docked to the right of the canvas, in the diagram and on the map alike. */}
+        {panelContent && (
+          <NodeSidePanel content={panelContent} placement={panelPlacement}>
+            {panelContent === 'create' ? (
+              <NodeFormPanel
+                mode="create"
+                busy={busy}
+                initialType={createType ?? undefined}
+                onClose={() => guardPanel(closePanel)}
+                onDirtyChange={setPanelDirty}
+                onSubmit={(spec, base, typeFields) =>
+                  addNode(spec, base, typeFields, createPos.x, createPos.y)
+                }
+              />
+            ) : panelContent === 'edit' && editState ? (
+              editState.initial ? (
                 <NodeFormPanel
-                  mode="create"
+                  mode="edit"
                   busy={busy}
-                  initialType={createType ?? undefined}
-                  onClose={closePanel}
+                  initial={editState.initial}
+                  onClose={() => guardPanel(closePanel)}
+                  onDirtyChange={setPanelDirty}
                   onSubmit={(spec, base, typeFields) =>
-                    addNode(spec, base, typeFields, createPos.x, createPos.y)
+                    editNodeData(
+                      editState.nodeId,
+                      spec,
+                      base,
+                      typeFields,
+                      editState.graphData,
+                      editState.identity,
+                    )
                   }
                 />
-              ) : panelMode === 'edit' && editState && canEdit ? (
-                editState.initial ? (
-                  <NodeFormPanel
-                    mode="edit"
-                    busy={busy}
-                    initial={editState.initial}
-                    onClose={closePanel}
-                    onSubmit={(spec, base, typeFields) =>
-                      editNodeData(
-                        editState.nodeId,
-                        spec,
-                        base,
-                        typeFields,
-                        editState.graphData,
-                        editState.identity,
-                      )
-                    }
-                  />
-                ) : (
-                  <div className="flex items-center justify-center p-8">
-                    <Spinner className="h-6 w-6 text-brand-600" />
-                  </div>
-                )
-              ) : selectedNode ? (
-                <NodeDataPanel
-                  node={selectedNode}
-                  detail={selectedDetail}
-                  busy={busy}
-                  canEdit={canEdit}
-                  canEditConnections={canEditConnections}
-                  onUpdateBasics={updateNodeBasics}
-                  onEditData={handleEditData}
-                  onStartConnect={startConnect}
-                  onRestore={(id) => {
-                    void restoreNode(id);
-                  }}
-                  onDelete={(id) => setPendingDeletion({ nodeIds: [id], connectionIds: [] })}
-                />
               ) : (
-                <div className="p-4 text-sm text-ink-500">
-                  Hacé doble clic en un espacio vacío del lienzo para agregar un nodo, o hacé clic en un nodo para ver sus datos.
+                <div className="flex items-center justify-center p-8">
+                  <Spinner className="h-6 w-6 text-brand-600" />
                 </div>
-              )}
-            </FloatingPanel>
-          )}
-        </div>
+              )
+            ) : selectedNode ? (
+              <NodeDataPanel
+                key={selectedNode.id}
+                node={selectedNode}
+                detail={selectedDetail}
+                busy={busy}
+                canEdit={canEdit}
+                canEditConnections={canEditConnections}
+                onUpdateBasics={updateNodeBasics}
+                onEditData={(id) => guardPanel(() => void handleEditData(id))}
+                onStartConnect={startConnect}
+                onRestore={(id) => {
+                  void restoreNode(id);
+                }}
+                onDelete={(id) => setPendingDeletion({ nodeIds: [id], connectionIds: [] })}
+                onClose={closeDataPanel}
+                onDirtyChange={setPanelDirty}
+              />
+            ) : null}
+          </NodeSidePanel>
+        )}
       </div>
+
+      <DiscardChangesDialog open={pendingDiscard !== null} onKeepEditing={keepEditing} onDiscard={discardAndContinue} />
 
       <DeleteElementsDialog
         description={deletion && diagram ? describeDeletion(deletion, diagram) : null}

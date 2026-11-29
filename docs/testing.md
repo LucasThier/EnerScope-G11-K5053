@@ -172,6 +172,53 @@ Run on 2026-11-28 against Vite on port 5199 with a fully mocked API:
   it) and on hover, and still add by click; the folded state survives a reload; no palette for a read-only user.
 - `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
 
+## Cadena de valor, paso 2c (panel acoplado, ayuda y minimapa) — 2026-11-29
+
+Frontend **537 tests in 54 files** (`npm test`), 537 pass, 0 fail, 0 skipped (was 523 in 53). 14 new cases in
+`canvasPanel.test.mjs`. Counts kept, assertions updated: `canvasTools.test.mjs` (13: the right tool card now holds
+«Agregar nodo» and «?»; no floating panel under the tool row; alerts clear of the open help; zoom controls with
+`showInteractive={false}`) and `nodePalette.test.mjs` (13: a drop opens the form with `openCreateAt(flowX, flowY, type)`;
+the click/button position comes from `newNodeArea`).
+
+### `canvasPanel.test.mjs` — unit / component / static (14)
+
+| Case | What it verifies |
+| --- | --- |
+| the node panel docks beside the canvas at the three window sizes and floats over it only when too narrow | `nodePanelPlacement`: docked for editor bodies of 1200, 1040 and 1024px, overlay under 1000px; `canvasRightInset` only for an open overlay. |
+| a node added by click or button lands left of the panel as it will be once the form opens | `newNodeArea`: docked and closed takes the 360px column, docked and open does not, overlay always does; full canvas when too narrow. |
+| revealing a node moves the view as little as needed, and not at all when it is visible | `revealArea` / `revealOffset`: zero inside; minimal shift from the right, left (palette), top (tools) and bottom; alignment when bigger; overlay inset. |
+| the panel opens only with a form or a selected node, and closes when there is neither | `nodePanelContent` with and without permission, diagram and selection; `NODE_PANEL_LABEL`. |
+| the docked panel is a full-height card column that scrolls inside; the overlay floats under the tool row | Rendered `NodeSidePanel`: `aside` named by its content, `w-90`, Card tokens, `overflow-y-auto`; overlay `absolute`, `top:60px`, `z-20`. |
+| the panel comes after the canvas, in the diagram and on the map, so the tab order ends with it | DOM order tools → palette → diagram → map → panel; not gated by the view; `key` per node; map `ResizeObserver` → `resize()` + reveal; MapLibre zoom at the bottom right. |
+| the data panel has a named close button and still offers the same actions | Rendered `NodeDataPanel`: *Cerrar panel* (40px) only with `onClose`; Guardar, Editar, Conectar, Eliminar. |
+| unsaved panel edits are asked about before a selection change, a close or another form | Dirty rules of both panels; saving clears it before closing; every way out goes through `guardPanel`; `DiscardChangesDialog`; `selectionEpoch` re-applies the kept selection. |
+| the help only describes what the person may do | `canvasHelpItems` per mode and permission: no add/move/connect/delete for read-only; footnote *solo lectura*; map items. |
+| the «?» button is a named 40px toggle whose popover closes with Escape (focus back) or a click outside | Rendered `CanvasHelp` closed and open (`aria-expanded`, `aria-controls`, `hidden`); Escape returns the focus; outside click; the old help card is gone. |
+| an empty diagram says so, with the main action only for who may edit | `emptyDiagramMessage`; *Agregar el primer nodo* only with a hint. |
+| the minimap is folded by default behind a named button, remembered per person | `minimapOpenKey` per user; `useLocalPreference(…, false)`; `MiniMap` only when open; `aria-expanded`; `MINIMAP_MARGIN`. |
+| the zoom controls keep zoom in, zoom out and fit, without the lock | `showInteractive={false}`; no `controls.interactive` label; nothing uses React Flow's interactivity toggle. |
+| a node focused with the keyboard or selected is brought clear of the floating tools | Reveal on selection, on `:focus-visible` and on resize; closing the data panel focuses the node. |
+
+### Browser scripts (paso 2c)
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API:
+
+- `canvasLayout-browser.mjs`: **PASS**. At 1440×800, 1280×720 and 1024×768, palette open and folded: tool cards on one
+  row (≤ 54px) with the panel closed and open; no minimap and no help card at first; tools, palette, zoom, minimap
+  button, open help, connect hint, open minimap and docked panel never meet; the panel is 360px, full height, right of
+  the canvas; the selected rightmost node stays fully visible. Canvas / free of the palette (palette open), panel
+  closed → open: 1440×800 77 % / 66 % → 54 % / 43 %; 1280×720 74 % / 60 % → 48 % / 35 %; 1024×768 92 % / 76 % →
+  59 % / 44 %. Folded palette: 74 % → 51 %, 71 % → 45 %, 88 % → 56 % free. At 960×700 the panel floats under the tool
+  row without meeting anything and without covering the selected node.
+- `valueChainEditor-browser.mjs`: **PASS**. New: «Ayuda» after «Agregar nodo» in the tab order (≥ 32px); the
+  unsaved-name question (opening the form, another node, «Seguir editando», Escape, «Descartar cambios»); the panel
+  docks (canvas 360px narrower) only with a selection; *Minimapa* → *Cerrar panel* in the tab order; the close button
+  returns the focus to the node; the map opens the same panel, editable; minimap folded by default, kept on reload;
+  zoom controls without the lock; help popover (Escape with focus back, outside click); a node pushed out of view is
+  brought back when focused with the keyboard; read-only help without add/move/connect/delete. The second keyboard
+  move now waits for its request instead of a fixed 300ms.
+- `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
+
 ## Conventions
 
 - Tests live next to the code under `backend/src/test/java`, mirroring the class

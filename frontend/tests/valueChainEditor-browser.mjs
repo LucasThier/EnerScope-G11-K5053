@@ -5,7 +5,10 @@
  * organization, with «Crear proyecto» for an organization without projects)
  * and the floating node palette: tab order, Enter/space/click/drag, folding,
  * tooltips on focus and hover, the folded state kept on reload, and new nodes
- * placed in the visible middle without landing on each other.
+ * placed in the visible middle without landing on each other; and (paso 2c)
+ * the node panel docked at the right in the diagram and on the map, its close
+ * button, the question before unsaved edits are lost, the «?» help, and the
+ * minimap folded by default and kept on reload.
  * Overlaps and canvas area at three window sizes: canvasLayout-browser.mjs.
  *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/valueChainEditor-browser.mjs
  */
@@ -32,7 +35,7 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
   const data = {
     nodes: [
       node('a', 'Pozo Norte', 'WELL', 'EXTRACTION', 100),
-      node('b', 'Red Sur', 'GATHERING_NETWORK', 'EXTRACTION', 400),
+      { ...node('b', 'Red Sur', 'GATHERING_NETWORK', 'EXTRACTION', 400), graphData: { graphPosition: { x: 400, y: 120 }, geographicalPosition: { longitude: -68, latitude: -38 } } },
     ],
     connections: [{ id: 'ab', identity: 'i-ab', fromNodeId: 'a', toNodeId: 'b' }],
   };
@@ -116,7 +119,8 @@ try {
   assert.deepEqual(writes.map((w) => w.path), ['/version/v1/node/a/position']);
   assert.deepEqual(writes[0].body, { graphPosition: { x: 115, y: 120 }, geographicalPosition: null });
   await page.keyboard.press('Shift+ArrowDown');
-  await settle();
+  // Saved on release, after the previous save's reload: wait for the request rather than a fixed time.
+  for (let i = 0; i < 20 && writes.length < 2; i++) await settle();
   assert.deepEqual(writes[1].body.graphPosition, { x: 115, y: 140 });
   writes.length = 0;
 
@@ -164,8 +168,28 @@ try {
   await settle();
   assert.deepEqual(writes, []);
 
-  // Opening a form focuses its first editable field.
+  // An unsaved name: opening the form asks first. «Seguir editando» keeps it.
+  const discard = page.getByRole('dialog', { name: 'Hay cambios sin guardar' });
+  await page.getByLabel('Nombre', { exact: true }).fill('Pozo Nort');
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await discard.waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Seguir editando');
+  await discard.getByRole('button', { name: 'Seguir editando', exact: true }).click();
+  await discard.waitFor({ state: 'hidden' });
+  assert.equal(await page.getByLabel('Nombre', { exact: true }).inputValue(), 'Pozo Nort');
+  // Another node asks too; Escape keeps the edit and the selection.
+  await page.locator('.react-flow__node[data-id="b"]').click();
+  await discard.waitFor();
+  await page.keyboard.press('Escape');
+  await discard.waitFor({ state: 'hidden' });
+  assert.equal(await page.getByLabel('Nombre', { exact: true }).inputValue(), 'Pozo Nort');
+  assert.equal(await page.locator('.react-flow__node.selected').getAttribute('data-id'), 'a');
+  // «Descartar cambios» goes on to the form, which starts from the saved values.
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await discard.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+  assert.deepEqual(writes, []);
+
+  // Opening a form focuses its first editable field.
   await page.getByRole('heading', { name: 'Editar nodo' }).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.value), 'Pozo Norte');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
@@ -176,7 +200,18 @@ try {
   // The rejected-connection warning has a 24px close target.
   await page.locator('.react-flow__node[data-id="b"]').click();
   await page.getByRole('button', { name: 'Conectar con otro nodo…' }).click();
-  await first.click();
+  // Two nodes at zoom 2 do not fit beside the docked panel: keeping «Red Sur» in view pushed «Pozo Norte» out.
+  // Focused with the keyboard, it is brought back clear of the palette and the tools (WCAG 2.4.11).
+  // (A key first, so Chrome treats the focus as keyboard focus, `:focus-visible`, as a Tab would.)
+  await page.keyboard.press('Shift');
+  await first.focus();
+  await page.waitForTimeout(300);
+  const revealed = await first.boundingBox();
+  const paletteEdge = await page.getByRole('complementary', { name: 'Paleta de nodos' }).locator('.rounded-card').boundingBox();
+  const canvasEdge = await page.locator('.react-flow').boundingBox();
+  assert.ok(revealed.x >= paletteEdge.x + paletteEdge.width && revealed.x + revealed.width <= canvasEdge.x + canvasEdge.width,
+    `the focused node is covered: ${JSON.stringify(revealed)}`);
+  await page.keyboard.press('Enter');
   const close = page.getByRole('button', { name: 'Cerrar', exact: true });
   const box = await close.boundingBox();
   assert.ok(box.height >= 24 && box.width >= 24, JSON.stringify(box));
@@ -197,6 +232,10 @@ try {
     }));
   }
   assert.deepEqual(order, ['Nueva versión|true', 'Diagrama|true', 'Mapa|true', 'Agregar nodo|true']);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Ayuda');
+  const helpBox = await page.getByRole('button', { name: 'Ayuda', exact: true }).boundingBox();
+  assert.ok(helpBox.width >= 32 && helpBox.height >= 32, JSON.stringify(helpBox));
   const addBox = await page.getByRole('button', { name: 'Agregar nodo', exact: true }).boundingBox();
   assert.equal(Math.round(addBox.height), 40);
 
@@ -244,7 +283,8 @@ try {
   const [newFirst] = rects.filter((r) => r.name.includes('Nuevo Enter'));
   const paletteBox = await palette.locator('.rounded-card').boundingBox();
   const flowBox = await page.locator('.react-flow').boundingBox();
-  assert.ok(newFirst.x > paletteBox.x + paletteBox.width && newFirst.x + newFirst.width < flowBox.x + flowBox.width - 336,
+  // The data panel of «Pozo Norte» is open, docked: the canvas already ends at the panel.
+  assert.ok(newFirst.x > paletteBox.x + paletteBox.width && newFirst.x + newFirst.width < flowBox.x + flowBox.width - 12,
     `the first new node is not in the visible middle: ${JSON.stringify(newFirst)}`);
   assert.equal(new Set(created.map((p) => `${p.x},${p.y}`)).size, 3, JSON.stringify(created));
 
@@ -278,11 +318,73 @@ try {
   await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
   assert.equal(await page.locator('#node-form-type').inputValue(), 'INTERNAL_CONSUMPTION');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  // The minimap starts folded behind a named button; open, it is kept for this person after a reload too.
+  const minimapButton = page.getByRole('button', { name: 'Minimapa', exact: true });
+  assert.equal(await minimapButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('.react-flow__minimap').count(), 0);
+  await minimapButton.click();
+  assert.equal(await minimapButton.getAttribute('aria-expanded'), 'true');
+  await page.locator('.react-flow__minimap').waitFor();
+  // No lock among the zoom controls: zoom in, zoom out and fit only.
+  assert.deepEqual(await page.locator('.react-flow__controls button').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
+    ['Acercar', 'Alejar', 'Ajustar la vista']);
   // The folded state is kept for this person after a reload; unfold again.
   await page.reload();
   await page.locator('.react-flow__node').first().waitFor();
+  await page.locator('.react-flow__minimap').waitFor();
+  assert.equal(await minimapButton.getAttribute('aria-expanded'), 'true');
+  await minimapButton.click();
+  assert.equal(await page.locator('.react-flow__minimap').count(), 0);
   await page.getByRole('button', { name: 'Desplegar paleta de nodos' }).click();
   await page.getByRole('button', { name: 'Plegar paleta de nodos' }).waitFor();
+
+  // The «?» help: a popover with aria-expanded; Escape closes it and gives the focus back, a click outside closes it.
+  const helpButton = page.getByRole('button', { name: 'Ayuda', exact: true });
+  const helpRegion = page.getByRole('region', { name: 'Cómo usar el diagrama' });
+  await helpButton.click();
+  assert.equal(await helpButton.getAttribute('aria-expanded'), 'true');
+  assert.match(await helpRegion.textContent(), /Agregar.*Conectar/s);
+  await page.keyboard.press('Escape');
+  assert.equal(await helpRegion.count(), 0);
+  assert.equal(await helpButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Ayuda');
+  await helpButton.click();
+  await page.locator('.react-flow__pane').click({ position: { x: 500, y: 500 } });
+  assert.equal(await helpRegion.count(), 0);
+
+  // The panel docks at the right only while a node is selected; the canvas gets narrower and wider again.
+  const dataPanel = page.getByRole('complementary', { name: 'Datos del nodo' });
+  assert.equal(await dataPanel.count(), 0);
+  const fullWidth = (await page.locator('.react-flow').boundingBox()).width;
+  await page.locator('.react-flow__node[data-id="b"]').click();
+  await dataPanel.waitFor();
+  const narrowWidth = (await page.locator('.react-flow').boundingBox()).width;
+  assert.equal(Math.round(fullWidth - narrowWidth), 360);
+  // Tab order: the canvas, then the panel — the minimap button is the canvas's last stop.
+  await minimapButton.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Cerrar panel');
+  // Its close button clears the selection and gives the focus back to the node.
+  await page.keyboard.press('Enter');
+  await dataPanel.waitFor({ state: 'detached' });
+  await settle();
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-id')), 'b');
+  assert.equal(Math.round((await page.locator('.react-flow').boundingBox()).width), Math.round(fullWidth));
+
+  // On the map, a marker opens the same panel, editable with the same permissions.
+  await page.getByRole('button', { name: 'Mapa', exact: true }).click();
+  await page.locator('.maplibregl-marker').first().waitFor();
+  await page.locator('.maplibregl-marker').first().click();
+  await dataPanel.waitFor();
+  assert.equal(await dataPanel.getByLabel('Nombre', { exact: true }).inputValue(), 'Red Sur');
+  assert.equal(await dataPanel.getByLabel('Nombre', { exact: true }).isDisabled(), false);
+  await dataPanel.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByRole('heading', { name: 'Editar nodo' }).waitFor();
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
+  await dataPanel.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Diagrama', exact: true }).click();
+  await page.locator('.react-flow__node').first().waitFor();
   writes.length = 0;
 
   // The top bar names organization and project, groups the menu by organization and offers
@@ -358,9 +460,14 @@ try {
   await reader.page.waitForTimeout(400);
   assert.equal(await reader.page.getByRole('dialog').count(), 0);
   assert.ok(await reader.page.getByRole('button', { name: 'Eliminar nodo', exact: true }).isDisabled());
+  // The help does not invite who only reads to add, move or connect anything.
+  await reader.page.getByRole('button', { name: 'Ayuda', exact: true }).click();
+  const readerHelp = await reader.page.getByRole('region', { name: 'Cómo usar el diagrama' }).textContent();
+  assert.doesNotMatch(readerHelp, /Agregar|Mover|Conectar|Eliminar/);
+  assert.match(readerHelp, /solo lectura/);
   assert.deepEqual(reader.writes, []);
   assert.deepEqual(reader.errors, []);
-  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, project switcher with «Crear proyecto» and read-only role.');
+  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher with «Crear proyecto» and read-only role.');
 } finally {
   await browser.close();
 }
