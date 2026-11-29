@@ -54,6 +54,8 @@ import {
   type GraphDataInput,
   type NodeBaseValues,
 } from '../components/editor/nodeCatalog';
+import { wouldCloseCycle } from '../utils/graphCycle';
+import { GRAPH_CYCLE_MESSAGE } from '../utils/versionCsvImport';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -357,7 +359,16 @@ function EditorWorkspace() {
         return;
       }
       setConnectError(null);
-      void addConnection(fromNodeId, toNodeId);
+      // Warned, not blocked: the connection is saved, and the simulator is the one that refuses a cycle.
+      const closesCycle = wouldCloseCycle(diagram?.connections ?? [], fromNodeId, toNodeId);
+      addConnection(fromNodeId, toNodeId).then(
+        () => {
+          if (closesCycle) setConnectError(GRAPH_CYCLE_MESSAGE);
+        },
+        () => {
+          /* useDiagram already shows why the connection was not created */
+        },
+      );
     },
     [diagram, addConnection, canEditConnections],
   );
@@ -812,9 +823,9 @@ function EditorWorkspace() {
               </div>
             )}
 
-            {/* Rejected-connection warning */}
+            {/* Rejected-connection warning, or the notice that the new connection closed a cycle */}
             {connectError && (
-              <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-warn-200 bg-warn-50 px-4 py-2 text-sm text-warn-800 shadow-float">
+              <div role="status" aria-live="polite" className="pointer-events-auto flex items-center gap-3 rounded-full border border-warn-200 bg-warn-50 px-4 py-2 text-sm text-warn-800 shadow-float">
                 <span>{connectError}</span>
                 <button
                   onClick={() => setConnectError(null)}

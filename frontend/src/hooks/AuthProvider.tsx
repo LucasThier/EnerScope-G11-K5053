@@ -21,6 +21,7 @@ import { AuthContext, type AuthContextValue } from './useAuth';
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserSummary | null>(() => session.getUser());
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const refresh = useCallback(async (): Promise<UserSummary | null> => {
     const refreshToken = session.getRefreshToken();
@@ -47,7 +48,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    registerAuthHandlers({ refreshUser: refresh, sessionLost: () => setUser(null) });
+    registerAuthHandlers({
+      refreshUser: refresh,
+      sessionLost: () => {
+        setSessionExpired(true);
+        setUser(null);
+      },
+    });
     return () => registerAuthHandlers(null);
   }, [refresh]);
 
@@ -73,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(res.data.message || 'No se pudo iniciar sesión');
     }
     session.save(body);
+    setSessionExpired(false);
     setUser(body.user);
     return body.user;
   }, []);
@@ -107,14 +115,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async (): Promise<void> => {
-    await authApi.logout();
-    setUser(null);
+    try {
+      await authApi.logout();
+    } finally {
+      // `authApi.logout` drops the tokens even when the request fails, so the screen follows. Closing the session
+      // on purpose is not an expiry, even if the request found the token expired.
+      setSessionExpired(false);
+      setUser(null);
+    }
   }, []);
 
   const value: AuthContextValue = {
     user,
     isAuthenticated: user !== null,
     isLoading,
+    sessionExpired,
     login,
     register,
     registerInOrganization,

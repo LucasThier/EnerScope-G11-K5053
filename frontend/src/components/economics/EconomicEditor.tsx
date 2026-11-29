@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Scenario } from '../../types/economics';
-import { sections, validateDraft, nodesForDriver, changeRuleDriver } from '../../utils/economicDraft';
+import { sections, sectionLabels, validateDraft, nodesForDriver, changeRuleDriver } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section } from '../../utils/economicDraft';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -53,8 +53,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
     <div className="grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
-          className={'rounded-lg px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' + (section === s ? 'bg-brand-50 font-semibold text-brand-800' : 'text-ink-600 hover:bg-ink-100')}>{s}</button>)}</nav>
-      <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-ink-800">{section === 'Inversion' ? 'Inversión' : section}</h2>
+          className={'rounded-lg px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' + (section === s ? 'bg-brand-50 font-semibold text-brand-800' : 'text-ink-600 hover:bg-ink-100')}>{sectionLabels[s]}</button>)}</nav>
+      <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-ink-800">{sectionLabels[section]}</h2>
         {section === 'Inversion' && <div className="mx-auto w-full min-w-0 sm:w-auto sm:max-w-full"><FilterSelect label="Filtrar inversiones por nodo" value={assetNodeFilter} onChange={setAssetNodeFilter} options={[
           { value: '*', label: 'Todos los nodos' }, { value: '', label: 'General del escenario (sin nodo)' },
           ...nodes.map(n => ({ value: n.id, label: n.name + ' · ' + n.type }))]} /></div>}</div>
@@ -113,8 +113,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
           </>}
         </fieldset>
       </Card>
-      <Card><h2 className="font-semibold">Resumen</h2><ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}><button className="text-left underline" onClick={() => setSection(s)}>{s}: {errors[s].length ? 'Pendiente' : 'Completo'}</button></li>)}</ul>
-        <div className="mt-4 space-y-3 text-sm text-ink-600">{sections.filter(s => errors[s].length).map(s => <div key={s}><button aria-label={'Revisar ' + s} className="font-semibold underline" onClick={() => setSection(s)}>{s}</button><ul className="mt-1 space-y-2">{[...new Set(errors[s])].map(e => <li key={e}>{e}</li>)}</ul></div>)}</div>
+      <Card><h2 className="font-semibold">Resumen</h2><ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}><button className="text-left underline" onClick={() => setSection(s)}>{sectionLabels[s]}: {errors[s].length ? 'Pendiente' : 'Completo'}</button></li>)}</ul>
+        <div className="mt-4 space-y-3 text-sm text-ink-600">{sections.filter(s => errors[s].length).map(s => <div key={s}><button aria-label={'Revisar ' + sectionLabels[s]} className="font-semibold underline" onClick={() => setSection(s)}>{sectionLabels[s]}</button><ul className="mt-1 space-y-2">{[...new Set(errors[s])].map(e => <li key={e}>{e}</li>)}</ul></div>)}</div>
         {!valid && <p className="mt-4 text-sm text-ink-500">Podés guardar el borrador. Para simular, corregí los datos pendientes.</p>}
       </Card>
     </div>

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const browser = await chromium.launch({channel:'chrome',headless:true});
+import { startBrowserApp } from './browserHarness.mjs';
+const { browser, APP } = await startBrowserApp();
 try {
 const context = await browser.newContext();
 const user={id:'u1',mail:'test@example.com',firstName:'Test',lastName:'User',platformRole:'ADMIN'};
@@ -30,7 +29,7 @@ await page.route('**/api/v1/**',async route=>{
  if(path.endsWith('/evaluations')||path.endsWith('/evaluation-jobs'))return ok([]);
  throw new Error('Unexpected API '+path);
 });
-await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/editor');
+await page.goto(APP + '/editor');
 // The project is picked only in the top bar; the canvas carries the version.
 const switcher=page.locator('header').getByRole('button',{name:/^Proyecto activo:/});
 const pick=async name=>{await switcher.click();await page.getByRole('menuitemradio',{name,exact:true}).click();};
@@ -53,7 +52,7 @@ await page.locator('aside').getByRole('link',{name:'Escenarios',exact:true}).cli
 await page.getByText('Este proyecto todavía no tiene versiones disponibles.',{exact:true}).waitFor();
 assert.equal(await page.getByRole('button',{name:'Nuevo escenario',exact:true}).count(),0);
 assert.equal(submitted,null);
-await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/projects/foreign/scenario-configurations');
+await page.goto(APP + '/projects/foreign/scenario-configurations');
 await page.waitForURL('**/projects/p1/scenario-configurations');
 assert.deepEqual(errors,[]);
 console.log('PASS: project isolation, stale response, empty-project configuration without creation.');

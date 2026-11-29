@@ -13,6 +13,8 @@ import { scenarioConfigurationPath, scenarioHistoryPath, versionOperationPath, p
 import type { ScenarioConfiguration, ScenarioSave } from '../types/scenarioConfiguration';
 import type { ScenarioSummary } from '../types/scenario';
 import { EconomicEditor } from '../components/economics/EconomicEditor';
+import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
+import { sessionEndGuard } from '../components/editor/unsavedChanges';
 import { createSimpleCopyDraft } from '../utils/economicDraft';
 import { ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
 import { Button } from '../components/ui/Button';
@@ -30,7 +32,7 @@ export function ScenarioConfigurationPage() {
  * node, so this screen links to the version's editor instead of editing them.
  */
 function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:string;scenarioId:string}) {
- const {reload:reloadProjects}=useActiveProject();
+ const {reload:reloadProjects,registerLeaveGuard}=useActiveProject();
  const navigate=useNavigate();
  const [snapshot,setSnapshot]=useState<ScenarioConfiguration|null>(null),[form,setForm]=useState<ScenarioSave|null>(null);
  const [baseline,setBaseline]=useState(''),[scenario,setScenario]=useState<ScenarioSummary|null>(null),[versionName,setVersionName]=useState('');
@@ -82,6 +84,10 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   if(!dirty&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
   window.addEventListener('beforeunload',warn);return ()=>window.removeEventListener('beforeunload',warn);
  },[dirty,busy]);
+ // Closing the session unmounts the page without a navigation the blocker can hold, so it asks here.
+ const [pendingLogout,setPendingLogout]=useState<(()=>void)|null>(null);
+ useEffect(()=>registerLeaveGuard(sessionEndGuard(dirty||busy,action=>setPendingLogout(()=>action))),[registerLeaveGuard,dirty,busy]);
+ function discardAndLogout(){const action=pendingLogout;navigatingAway.current=true;setPendingLogout(null);action?.();}
  const nodes=snapshot?.nodes.map(n=>({id:n.id,name:n.name,type:n.type})) ?? [];
  async function save() {
   if(!form||!canEdit||inFlight.current||conflict)return;inFlight.current=true;setBusy(true);setError('');
@@ -139,6 +145,8 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  {error&&<Alert tone="error">{error}</Alert>}{notice&&<Alert>{notice}{snapshot.draftOperationsIgnored&&<Button variant="ghost" disabled={!canEdit||busy} onClick={()=>void discard()}>Descartar borrador</Button>}</Alert>}
  {snapshot.errors.length>0&&<Alert tone="error"><ul>{snapshot.errors.map((e,i)=><li key={i}>{e}</li>)}</ul></Alert>}
  {conflict&&<Alert tone="error">El escenario cambió desde otra pantalla. Tus cambios se conservan; para evitar sobrescribir datos, recargá descartando los cambios afectados.<Button variant="ghost" disabled={busy||!canEdit} onClick={()=>void discard()}>Descartar y recargar</Button></Alert>}
+ <DiscardChangesDialog open={pendingLogout!==null} onKeepEditing={()=>setPendingLogout(null)} onDiscard={discardAndLogout}
+  description="Los cambios de la configuración del escenario todavía no se guardaron. Si seguís, se pierden."/>
  {blocker.state==='blocked'&&<Alert>Hay cambios sin guardar.<Button variant="ghost" onClick={()=>blocker.reset()}>Seguir editando</Button><Button variant="ghost" disabled={busy} onClick={()=>blocker.proceed()}>Salir sin guardar</Button></Alert>}
  {form.editor.mode==='simple' ?
  <EconomicEditor saveOnly draft={form.editor.value} nodes={nodes} disabled={disabled} busy={busy} dirty={dirty||!!snapshot.draft||!!snapshot.legacyDraft} onChange={value=>setForm({...form,editor:{mode:'simple',value}})} save={()=>void save()} discard={()=>void discard()}/> :

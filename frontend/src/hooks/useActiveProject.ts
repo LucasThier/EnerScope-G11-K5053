@@ -18,6 +18,8 @@ export interface ActiveProjectContextValue {
   selectProject: (projectId: string) => void;
   /** The screen on show may hold a change of project back to ask first; returns how to unregister. */
   registerLeaveGuard: (guard: LeaveGuard) => () => void;
+  /** Runs an app-wide action that would drop the screen's changes, once its guard lets it. */
+  guardLeave: LeaveGuard;
   reload: () => Promise<void>;
 }
 

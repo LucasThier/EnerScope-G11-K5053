@@ -336,7 +336,7 @@ test('the warnings always say the import only adds and cannot be undone; the sce
   assert.match(operational[0].text, /«V2»/);
   const full = csv.importWarnings(csv.analyzeNodesCsv(csv.buildTemplateCsv('full')), 'V2');
   assert.deepEqual(full.map((w) => w.id), ['adds-only', 'replaces-base-economics', 'no-undo']);
-  assert.match(full[1].text, /Escenario base/);
+  assert.match(full[1].text, /del escenario por defecto de esta versión\./);
 });
 
 test('the import starts only with a clean file, no blockers and the warnings confirmed', () => {
@@ -688,9 +688,9 @@ test('a file with a SCENARIO row over a version with nodes also warns that the b
   const other = diagramOf(['Pozo Norte', 'WELL'], ['Pozo Sur', 'WELL']);
   const economicsOnly = csv.existingNodesWarning(csv.checkExistingNodes(fullTemplate(), other), 'V1');
   assert.deepEqual(economicsOnly, {
-    title: 'La economía del escenario base se reemplaza',
+    title: 'La economía del escenario por defecto se reemplaza',
     paragraphs: [
-      'El archivo trae configuración económica (fila SCENARIO): reemplaza entera la configuración del «Escenario base», ' +
+      'El archivo trae configuración económica (fila SCENARIO): reemplaza entera la configuración del escenario por defecto de esta versión, ' +
         'y los 2 nodos que la versión ya tiene pierden su perfil económico en ese escenario, si lo tenían. Los demás escenarios no cambian.',
     ],
   });
@@ -891,4 +891,76 @@ test('a retry after a canceled import that did finish gets the 409 and the confi
   assert.deepEqual(confirmed, { stage: 'result', importedCount: 2 });
   assert.deepEqual(server.calls, [false, false, true], 'allowDuplicates only on the confirmed resend');
   assert.equal(server.nodes.length, 4);
+});
+
+// ---- ';' as separator ---------------------------------------------------------------------------------------------
+
+const SEMICOLON = "El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.";
+
+test('a file saved with semicolons is stopped before sending with one clear message', () => {
+  const analysis = csv.analyzeNodesCsv('\uFEFF\r\nnodeKind;name;type\r\nWELL;Pozo;"{""vertical"":1}"\r\n');
+  assert.deepEqual(analysis.problems, [{ line: null, message: SEMICOLON }]);
+  assert.equal(csv.canStartImport({ analysis, blockers: [], confirmed: true, sending: false }), false);
+});
+
+test('only a header with semicolons and no comma counts as semicolon separated', () => {
+  assert.equal(csv.looksSemicolonSeparated('nodeKind;name\nWELL;a,b'), true);
+  assert.equal(csv.looksSemicolonSeparated('nodeKind,name\nWELL,a;b'), false);
+  assert.equal(csv.looksSemicolonSeparated('nodeKind,na;me\n'), false);
+  assert.equal(csv.looksSemicolonSeparated('nodeKind\nWELL;x'), false);
+  assert.equal(csv.looksSemicolonSeparated(''), false);
+});
+
+test('the server answer for a semicolon file is shown as it is', () => {
+  assert.deepEqual(errors.describeCsvImportError(SEMICOLON), { line: null, text: SEMICOLON, detail: null });
+});
+
+test('a refused connection row is shown with its line and the server sentence', () => {
+  for (const sentence of [
+    'Un nodo no puede conectarse consigo mismo.',
+    'Esa conexión ya existe.',
+    'Los dos nodos de la conexión deben pertenecer a esta versión.',
+  ]) {
+    const described = errors.describeCsvImportError(`Invalid CSV record 6 (CONNECTION): ${sentence}`);
+    assert.deepEqual(described, { line: 6, text: `Línea 6 (conexión): ${sentence}`, detail: null });
+    assert.equal(errors.translateBackendMessage(sentence), sentence, 'the editor shows it as it is');
+  }
+});
+
+// ---- warnings of a finished import --------------------------------------------------------------------------------
+
+test('the warnings of the answer travel from the attempt to the result step', async () => {
+  const warnings = [{ code: 'GRAPH_CYCLE', message: 'x', record: 4 }];
+  const attempt = await csv.attemptImport({
+    analysis: connectionsTemplate(), send: async () => ({ importedCount: 2, warnings }),
+    loadDiagram: async () => null, classify: () => assert.fail('it did not fail'),
+  });
+  assert.deepEqual(attempt, { ok: true, importedCount: 2, warnings });
+  assert.deepEqual(csv.importStepAfter(attempt, 'V1'), { stage: 'result', importedCount: 2, warnings });
+});
+
+test('an answer without warnings, or with an empty list, adds nothing to the result', async () => {
+  for (const sent of [2, { importedCount: 2 }, { importedCount: 2, warnings: [] }]) {
+    const attempt = await csv.attemptImport({
+      analysis: connectionsTemplate(), send: async () => sent, loadDiagram: async () => null, classify: () => null,
+    });
+    assert.deepEqual(attempt, { ok: true, importedCount: 2 });
+  }
+});
+
+test('a warning reads with its line, and a cycle always uses the fixed sentence', () => {
+  assert.equal(
+    csv.serverWarningText({ code: 'FORBIDDEN_CONNECTION_PAIR', message: 'La conexión A → B no está permitida en el editor', record: 5 }),
+    'La conexión A → B no está permitida en el editor (línea 5)',
+  );
+  assert.equal(
+    csv.serverWarningText({ code: 'GRAPH_CYCLE', message: 'other wording' }),
+    'Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo',
+  );
+});
+
+test('the flow hands the response warnings to the window', () => {
+  const hook = readFileSync(resolve(root, 'hooks/useVersionCsvImport.ts'), 'utf8');
+  assert.match(hook, /warnings: response\.data\.warnings \};/);
+  assert.match(hook, /setServerWarnings\(step\.warnings \?\? \[\]\);/);
 });

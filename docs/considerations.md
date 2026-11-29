@@ -127,8 +127,8 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   needs the version capability in the save check. Entry *E6* ("Who may save").
 - **Duplicating with several verticals:** it needs the vertical rights of every rule it copies, so a one-vertical
   Editor may get a `403`. To be confirmed. Entries *E4b* and *E5* ("Not done").
-- **The `frontend/tests/*-browser.mjs` scripts are out of date**: they mock the old version-level endpoints and were
-  not run or updated; the browser pass over the new screens is pending. Entry *E5* ("Not done").
+- ~~**The `frontend/tests/*-browser.mjs` scripts are out of date**~~ Resolved on 2026-11-29 (tanda B, at the end of
+  this file). Entry *E5* ("Not done").
 - **"Desactualizado" does not say why** (its own configuration or its version's nodes changed): the screen shows a
   combined message ("La base cambió: revisá este escenario."). If it must be exact, the API needs an extra field. Entry *E5*.
 - **The start-up date cannot be cleared with `null`** (edits keep the stored value when the field is absent); an
@@ -3442,10 +3442,10 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   - **The tests.** `sidebarTheme.test.mjs` runs the same pairs on each theme's own tokens (text, hover, titles, locked icon, focus, pill against the rail at ≥ 1.8:1, label on the pill, logo ≥ 3:1) plus a frozen copy of the light values and a check that the dark rail is 1.3–1.5:1 above the dark page. `darkThemeContrast.test.mjs` does not read the sidebar and needed no change.
 - 2026-11-23 — **Frontend: Inicio rearranged around the scenarios.** `WorkspacePage` is a 12-column grid that fits 1440×800 and 1280×720 without scrolling (see `frontend/README.md`, *Inicio*). Decisions: **(1) which version.** The app has no "active version"; Inicio shows the scenarios of the **root version** (oldest root the person can view, else the oldest visible version) of the most recently modified project. In the demo seed, *Demo - Base* is the root, so Inicio never lands on the empty *Demo - Ampliación*. **(2) three new calls, none on the backend:** `GET /projects/:p/access` (cached), `/versions` and `/versions/:v/scenarios`; plus an optional `GET /projects/:p/comparisons` for the last saved one (silent on failure). **(3) the indicators of Usuarios and Organizaciones left Inicio** (only the project counter stays); the administrator reaches both through the quick access chips and the sidebar, and `PlatformIndicators.tsx` is no longer used. **(4) chips.** The status texts stay as the version lists write them (*Al día*, *Desactualizado*, *Simulando…*, *Sin simular*); *Borrador* is the `draftPending` flag shown as a second chip, and when only one fits the priority is Simulando > Borrador > Desactualizado/Sin simular > Al día. The tones and the pill are one component (`ScenarioStatusChip`) used by Inicio and `VersionScenariosPage`; the tooltip is `title` plus an `aria-label` (the app has no tooltip component, so it is not visible on keyboard focus). **(5) "Al día" → "Vigente" was NOT applied** because the label comes from `scenarioStatusView`, shared with the version lists and the scenario screens; changing it in Inicio alone would make the same state read differently on two screens. Proposed for the whole app (not done): `utils/scenarioRules.ts:91`, `tests/scenarioFlow.test.mjs:102`, `frontend/README.md` (lines 248 and 553), and the comparison tile's *Simulación al día* (`utils/comparison.ts:443`, `tests/comparison.test.mjs:215`). **(6) Comparar.** The comparison screen lists every scenario of the project and simulates the pending ones from there, so it is useful even with 0 or 1 simulated scenarios; it only needs 2 scenarios in the project (`MIN_SCENARIOS`) and shows *Este proyecto todavía no tiene escenarios.* when there are none, so the button is not disabled. **(7) short screens.** From a viewport ≤ 760px tall the blocks tighten (`[@media(max-height:760px)]:` variants) and Escenarios shows 4 rows instead of 5; the Tailwind `max-[760px]:` variant is a *width* query, not a height one — do not use it for this.
 - 2026-11-23 — **Frontend: Inicio, the Escenarios block anchored to the top.** *Bug:* the list and each row were `flex-1`, so a card stretched to the height of the right column spread its rows over all of it and a single scenario floated in the middle. *Fix:* rows have their natural height, the card has its own height (`lg:self-start`, minimum about three rows, so it does not jump while loading) and the space under the rows is a next-step footer instead of air: no scenario → *Crear escenario*, one → *Nuevo escenario* (the same permission and name dialog as the scenario list, `createBlockedReason` + `ScenarioNameDialog`, then it opens the new scenario's configuration), two or three with something to simulate → *N escenarios por simular*, all up to date → the last saved comparison, four or more rows → nothing (they fill the block; the former "+N más" is gone, *Ver todos* covers it). **Card height (decision D):** its own height, not aligned with the right column — with 1 or 2 scenarios a stretched card was a big empty sheet; with its own height the unused space is the page background. **Comparar** is the new `outline` variant of `buttonClasses` (an edge, no fill) instead of `secondary`, so "Continuar proyecto" stays the strongest action; below 2 scenarios in the shown *version* it carries the title *Se necesitan al menos 2 escenarios*, which can be wrong for a project whose other versions have more (the comparison screen counts the whole project); it is never disabled because the screen's own rule does not change. No endpoint, route or permission was added.
-- 2026-11-28 — **Node CSV import is, and stays, a single file** (`recordType` marks NODE / CONNECTION / SCENARIO rows). The three downloadable templates are alternatives; the main one has connections and no economics. Every template connection must satisfy `canConnect` (tested). Open items are listed in the later 2026-11-28 backlog bullet. **Debt, the message does not name the separator:** a realistic `;`-separated file (JSON cells quoted, as in the templates) is rejected by the client with «Hay unas comillas dentro de un campo que no está entre comillas.», which never mentions `;`.
+- 2026-11-28 — **Node CSV import is, and stays, a single file** (`recordType` marks NODE / CONNECTION / SCENARIO rows). The three downloadable templates are alternatives; the main one has connections and no economics. Every template connection must satisfy `canConnect` (tested). Open items are listed in the later 2026-11-28 backlog bullet. **Debt, the message does not name the separator:** a realistic `;`-separated file (JSON cells quoted, as in the templates) is rejected by the client with «Hay unas comillas dentro de un campo que no está entre comillas.», which never mentions `;`. **Resolved 2026-11-29 (tanda F).**
 - 2026-11-28 — **A connection `identity` must be new in its version** (CSV import and `POST /version/{id}/connection`). It is compared only with the connections in the destination version's current snapshot, so an unrelated version may hold the same one. Before, `addConnectionToVersion` removed the connection that had it with no `DELETE` in the history, and a branch merge carried the loss into the parent. The silent `removeIf` is gone. Rows already lost this way are not repaired. The same problem remains for nodes added through the API: backlog item (4) below.
 - 2026-11-28 — **A graph the simulator cannot process is contained per scenario.** Only the in-memory simulator work is translated into `InvalidSimulationGraphException` (an `IllegalArgumentException`, so 400), never anything that reads the database; scenario lists also contain any other unforeseen failure of one scenario, but rethrow database, transaction and access errors (`ScenarioCheckFailures`). `EconomicService.validateConfiguration`, `configuration(Scenario)` and `evaluationOf` need `noRollbackFor = RuntimeException.class`: without it the contained failure leaves the shared transaction rollback-only and the whole list fails with `UnexpectedRollbackException` (verified by test). A new per-element read inside those lists needs the same. No graph validation rule was added: the one new check, a carrier with no terminal, rejects only runs that would have thrown `NullPointerException` (a carrier that never operates within the horizon still runs). Readiness does **not** run the simulation, so a controlled failure that only appears while running can still show as ready: backlog item (5) below.
-- 2026-11-28 — **Backlog of the node CSV import / connection graph, NOT done (estimates include tests and docs):** (1) **validate type pairs in the backend** (4–6 h): all 117 pairs the editor forbids are accepted and 64 of them simulate with no warning (e.g. `WELL → PIPELINE`); the rule lives only in `ALLOWED_CONNECTIONS`. (2) **Validate the graph structure** (5–7 h): self-loops, duplicate edges, cycles and edges to a node of another version are accepted by the import and by add connection; edit connection checks no endpoint either (from the code, not run). (3) **Client-side pre-validation and messages** (5–7 h): the screen lets those files through, calls the record number «Línea N» (it differs from the physical line with blank lines or multi-line cells), and a realistic `;`-separated file gets a message about quotes that never names the separator. Added the same day, numbered
+- 2026-11-28 — **Backlog of the node CSV import / connection graph, NOT done (estimates include tests and docs):** (1) **validate type pairs in the backend** (4–6 h) — **decided 2026-11-29: warn only, never refuse; done for the import (tanda F):** all 117 pairs the editor forbids are accepted and 64 of them simulate with no warning (e.g. `WELL → PIPELINE`); the rule lives only in `ALLOWED_CONNECTIONS`. (2) **Validate the graph structure** (5–7 h) — **resolved 2026-11-29 (tanda F):** self-loops, duplicate edges and endpoints outside the version are refused; **cycles: decided, warn only.** As first written: self-loops, duplicate edges and cycles were accepted by the import and by add connection. **Correction:** an edge to a node of another version was **not** accepted by the import (its rows can only name nodes of the same file); it was accepted by the **manual add and edit through the API**, which checked at most that the node existed (add) or nothing (edit). (3) **Client-side pre-validation and messages** (5–7 h) — **only the `;` message is resolved (tanda F, client and server); pre-validating `CONNECTION` rows and showing the physical line were left out on purpose:** the screen lets those files through, calls the record number «Línea N» (it differs from the physical line with blank lines or multi-line cells), and a realistic `;`-separated file gets a message about quotes that never names the separator. Added the same day, numbered
   in the order they were added, not by priority:
   - (4) **Refuse a repeated node `identity` when a node is added through the API** (1–2 h). `POST /version/{id}/node` goes to
     `addNodeToVersion`, which removes the node holding that `identity` and adds the new one: the loss fixed for connections.
@@ -3457,7 +3457,7 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     the code, never run**; the import refusal is run by those tests.
   - (5) **«Ready to simulate» must not promise a run that fails** (2–4 h). A `PIPELINE_CONECTION` with no predecessor passes
     `freeze` and throws `Pipeline connection has no predecessor` only while running; the front has no translation for it.
-    Related to (1): 3 forbidden pairs end in the same error, but refusing pairs would not fix this, because a splice not yet
+    Related to (1): forbidden pairs can end in the same error. This note first said 3; the ones reproduced are **2**, `PIPELINE_CONECTION → WELL` and `PIPELINE_CONECTION → PIPELINE_CONECTION` (`nodeKind` `PIPELINE_CONNECTION`), so do not count on a third without reproducing it. But refusing pairs would not fix this, because a splice not yet
     connected is an incomplete graph, which (1) and (2) cannot refuse while it is being drawn.
     *Acceptance:* readiness and simulation share one graph pre-check, or readiness covers this case with its reason, without
     stating the rule twice (the carrier check, `requireTerminalForOperatingCarriers`, is the place and the pattern); a
@@ -3735,3 +3735,100 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   `canCreateProject` se conserva y está testeada con grupos armados a mano. (5) **`EditorPage` mantiene
   `isLoading && !activeProject`:** no servía solo para el alta. `useGuardedProjectAccess` pide `reload()` ante un
   `403` de `/access`, y ese `403` queda en caché; desmontando el editor en cada recarga, se repite en bucle.
+
+- 2026-11-29 — **Tanda A de pendientes cortos (front y configuración).** (1) **Reemplaza el punto (2) del paso 3b**
+  para dos reglas, ya aplicadas en el formulario de nodos: duración del mantenimiento ≥ 0
+  (`NodeService.applyMaintenanceDuration`) y nombre de hasta 320 caracteres (`BaseNode.name`,
+  `V2__create_nodes.sql`). El nombre se cuenta en caracteres, como la columna (un emoji cuenta uno), y sin recortar
+  espacios porque se envía tal cual. Las de `ScenarioOperations.prepare` siguen sin aplicar. El nombre editado
+  desde el panel de datos del nodo (`NodeDataPanel`) no pasa por estas reglas. (2) La sección del formulario de
+  escenario se llama *Inversión* en pantalla (`sectionLabels`); el identificador sigue siendo `Inversion`.
+  (3) **Se quitaron los dos hooks `PreToolUse` de `.claude/settings.json`** (`graphify hook-guard search` y
+  `read`): apuntaban a un ejecutable en la máquina de una persona y fallaban en las demás. Quien use graphify puede
+  configurarlo en `.claude/settings.local.json`, sin versionarlo. Las reglas de graphify de `CLAUDE.md` no se
+  tocaron.
+
+- 2026-11-29 — **Tanda B: scripts de navegador reparados (front y docs).** (1) Cada script levanta su propio Vite y
+  su Chrome con `tests/browserHarness.mjs`, en **5231** por defecto; 5173, 5432, 8080 y los puertos ocupados se
+  rechazan, y `APP_URL` también (salvo en `routes-live`, que necesita un stack real). **El proxy `/api` de
+  `vite.config.ts` apunta al backend local**, así que el helper lo desvía a un puerto muerto: un pedido sin simular
+  ya no puede llegar a una base. Además usa su propia caché de dependencias, para no reescribir la de un Vite de
+  desarrollo abierto. (2) `npm run test:browser` los corre todos; no forma parte de `npm test` ni de CI. Playwright
+  sigue sin ser dependencia del proyecto. (3) Las API simuladas siguen en cada script: solo se comparten el
+  arranque, `/access` y el resumen de un escenario. Unificar el resto exigía reescribir casos que ya pasaban. (4)
+  **Bug de la app, sin arreglar (fuera de alcance):** en `CashFlowChart.tsx` y `OperationalResults.tsx` el tooltip
+  se cierra ante cualquier `scroll`; al enfocar con teclado una barra fuera de pantalla, el scroll que provoca el
+  propio foco lo cierra y no se ve ningún valor. En `OperationalResults` se infiere del mismo código; el caso
+  marcado de `results-browser.mjs` ejercita el gráfico de flujo de caja, y va a fallar cuando se arregle. Una
+  salida posible: reubicar el tooltip de foco al hacer scroll en vez de borrarlo. (5) `sidebarLayout-browser.mjs`
+  ya se corrió y pasa; la nota que decía que nunca se había corrido quedó corregida. (6) **CI, a decidir:** no se
+  tocó `.github/workflows/`. Recomendación: un job aparte y no obligatorio, primero con `formInputs` y
+  `projectScoping`; sumar `valueChainEditor` (35 s locales, 50 s con la CPU 4 veces más lenta, 12 esperas por
+  tiempo fijo) cuando el job lleve un tiempo estable.
+
+- 2026-11-29 — **Tanda E: cortos del editor (solo front).** (1) **Nombre en el panel de datos:** usa `nameError` de
+  `nodeFormRules.ts`, la misma regla y los mismos textos que el formulario; reemplaza lo dicho en la tanda A sobre
+  que `NodeDataPanel` no pasaba por ellas. Como en el formulario, se cuenta lo escrito sin recortar (el panel sí
+  recorta al enviar, así que 320 caracteres más un espacio final se rechazan). **Diferencia con el formulario:** el
+  error se ve mientras se escribe, no al salir del campo, porque acá *Guardar* queda deshabilitado y sin el mensaje
+  no se sabría por qué. (2) **Tooltip de gráficos:** reemplaza el bug anotado en la tanda B. La lógica quedó en
+  `hooks/useChartTooltip.ts` y `utils/chartTooltip.ts`. Ante un scroll, el tooltip de teclado (`:focus-visible`)
+  sigue a su barra y se oculta mientras esté fuera de la ventana; el del mouse se cierra como antes, también tras un
+  clic que deja la barra enfocada. `resize` sigue cerrando ambos. (3) **Cerrar sesión con cambios sin guardar:**
+  pregunta con `DiscardChangesDialog` en *Cadena de valor* y en la *Configuración de escenario*, con el registro de
+  guardas de siempre (`guardLeave`, que avisa si lo que se cierra es la sesión). En la configuración, la guarda solo
+  actúa al cerrar sesión: la navegación y el cambio de proyecto siguen con su aviso en pantalla. Los demás
+  formularios de la app no tienen esta protección. `AuthProvider.logout` ahora cierra la sesión en pantalla aunque
+  falle el pedido (los tokens ya se borraban). (4) **Sesión vencida: solo se agregó el aviso** *Tu sesión venció.
+  Volvé a iniciar sesión.* en el login. **Lo escrito se sigue perdiendo.**
+- 2026-11-29 — **Pendiente, a decidir: sesión vencida.** Hoy: token de acceso de 60 min y de renovación de 30 días,
+  sin estado en el servidor; `api/client.ts` renueva una vez ante un `401` y, si falla, borra la sesión,
+  `ProtectedRoute` lleva al login (sin recordar la pantalla) y el editor se desmonta sin preguntar. Solo ocurre al
+  hacer un pedido. Opciones: **(a)** volver tras el login a la pantalla donde se estaba (chico, ½ día; no recupera lo
+  escrito); **(b)** guardar un borrador local del formulario de nodos y ofrecer recuperarlo (medio, 2–3 días; hay que
+  resolver a qué usuario, versión y nodo pertenece, cuándo caduca y qué pasa si el nodo cambió; la configuración de
+  escenario aparte, 1–2 días); **(c)** iniciar sesión en un diálogo sobre la pantalla, sin desmontarla, y reintentar
+  el pedido (grande, 3–5 días; toca interceptor, `AuthProvider` y rutas, y debe exigir el mismo usuario). **Además,
+  detectado y sin cambiar:** (i) el interceptor y `AuthProvider.refresh` borran la sesión ante *cualquier* error al
+  renovar, también uno de red o un `500`, y en el primer caso el aviso dirá que venció; (ii) si no hay token de
+  renovación guardado (p. ej. se cerró sesión en otra pestaña), un `401` no avisa nada y la pantalla queda como si
+  hubiera sesión, con errores; (iii) el aviso no sobrevive a recargar el login.
+
+- 2026-11-29 — **Tanda F: validaciones de conexiones.** (1) **Se rechazan** (alta, edición e importador; `400` con
+  `data.code`): autoconexión, arista repetida (mismo origen y destino) y extremos que no son nodos de la versión,
+  incluidos los `REMOVED`. La regla vive en `VersionService.assertValidEndpoints` y corre antes de tocar el snapshot.
+  **Los extremos se comparan por id de fila, no por `identityId`:** un id viejo (del padre en una rama, o anterior a
+  un clone-on-write) se rechaza en vez de traducirse. El alta con un nodo inexistente pasó de `404` a este `400`.
+  (2) **Pares de tipos y ciclos: decidido solo advertir.** La API sigue guardándolos y el simulador sigue
+  rechazando lo que no puede procesar. El import devuelve `warnings` en el nivel superior de la respuesta (`data`
+  es un número y no cambió de forma). El editor avisa cuando una conexión nueva cierra un ciclo. El alta manual por
+  API no devuelve advertencias. (3) **La regla de pares tiene una copia en el backend** (`ConnectionRules`), atada a
+  la del front (`ALLOWED_CONNECTIONS`) por `backend/src/test/resources/connection-rules.json`, que comparan un test
+  de cada lado. Se prefirió a que el front pidiera la regla por API (el editor la necesita antes de dibujar) o a
+  que un test leyera el código TypeScript. (4) **`;`:** se detecta en el encabezado antes de parsear, en cliente y
+  servidor. `utils/csvImport.ts` (usuarios) no cambió. (5) `POST /nodes/connections` (solo admin de plataforma, sin
+  versión) sigue sin validar nada.
+- 2026-11-29 — **Datos ya guardados.** No hay migración ni script. Las aristas que hoy incumplen las reglas siguen
+  guardadas y se copian al ramificar (salvo las que apuntan fuera del snapshot del padre, que la rama ya
+  descartaba). No se pueden volver a crear ni editar hacia otro valor inválido; borrarlas sigue permitido. El
+  simulador sigue rechazando las repetidas y las que apuntan fuera de la versión.
+- 2026-11-29 — **Pendiente, anterior a la tanda F y sin arreglar: el merge deja aristas colgadas.** Una conexión
+  creada o editada en una rama apunta a las filas de nodo **de la rama**; `mergeSubVersionIntoParent` copia al padre
+  la conexión, pero no reasigna sus extremos a los nodos del padre (que solo cambian si la rama los editó).
+  **Reproducido** en H2 con un test temporal: tras agregar `B → C` en la rama y mergear, el padre tiene `A>B` y una
+  arista con los dos extremos fuera de su snapshot. El editor la oculta (`visibleDiagram`), así que no se puede
+  borrar desde la pantalla; el simulador responde `Invalid or duplicate connection`. Con la regla nueva, además,
+  agregar a mano `B → C` en el padre **no** la detecta como repetida (los ids son otros). Arreglarlo exige reasignar
+  extremos por `identityId` en el merge (como ya hace `VersionConflictService.remapEndpoint`) y decidir qué pasa si
+  el padre ya tiene esa arista o no tiene uno de los nodos.
+
+- 2026-11-29 — **Resuelto (backlog del importador CSV): «A qué escenario escribe el CSV».** Decisión: al **escenario
+  por defecto** de la versión, sin cambio de backend, y la ventana muestra su **nombre real** (antes decía siempre
+  «Escenario base», que engaña si ese escenario se renombró o se eliminó y se promovió otro). Reemplaza lo que las
+  entradas anteriores dicen sobre el «Escenario base» como destino del CSV. (1) El nombre sale de
+  `scenariosApi.list` (`defaultScenario`): el diagrama que se relee al pulsar *Importar* no trae escenarios y la
+  advertencia se ve antes de ese clic, así que es **un pedido nuevo, uno solo al abrir la ventana** (también con
+  archivos sin economía, porque la introducción lo nombra). (2) Sin nombre (carga, error, lista vacía o sin
+  `defaultScenario`) el texto es neutro y no se bloquea nada. (3) No se relee al enviar: un cambio hecho con la
+  ventana abierta no se refleja en el texto. (4) **Siguen como decisiones del equipo:** la plantilla con economía y
+  qué hacer con un borrador pendiente al importar (responder `409` o borrarlo).

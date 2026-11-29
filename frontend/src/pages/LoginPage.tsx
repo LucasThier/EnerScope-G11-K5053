@@ -8,7 +8,7 @@ import { Logo } from '../components/ui/Logo';
 import { PageLoader } from '../components/ui/PageLoader';
 
 export function LoginPage() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, sessionExpired } = useAuth();
   const { resolved } = useTheme();
   const navigate = useNavigate();
 
@@ -39,6 +39,11 @@ export function LoginPage() {
           <section aria-labelledby="login-title" className="relative z-10 mx-4 mt-2 rounded-[28px] border border-auth-panel/40 bg-linear-to-br from-auth-panel/65 via-auth-panel/55 to-auth-panel/50 px-6 py-[clamp(1rem,3vh,3rem)] text-auth-panel-ink shadow-[0_20px_80px_-24px_var(--color-auth-shadow)] backdrop-blur-[6px] [color-scheme:light] max-sm:border-auth-divider/65 max-sm:bg-none max-sm:bg-auth-panel max-sm:backdrop-blur-none sm:mx-auto sm:w-[calc(100%-5rem)] sm:max-w-[440px] sm:px-10 lg:col-start-2 lg:row-start-1 lg:mx-0 lg:mt-4 lg:w-[calc(100%-2.5rem)] lg:max-w-[440px] lg:justify-self-end lg:mr-10 xl:mr-16 xl:w-[calc(100%-4rem)] xl:px-10 ">
             <h2 id="login-title" className="text-[clamp(1.875rem,2.8vw,2.5rem)] leading-tight font-bold tracking-[-0.035em]">Iniciar sesión</h2>
             <p className="mt-3 text-base leading-6 text-auth-panel-ink">Ingresá tus credenciales para continuar.</p>
+            {sessionExpired && (
+              <p role="status" className="mt-4 rounded-xl border border-auth-divider bg-auth-panel/60 px-4 py-3 text-sm font-medium leading-6 text-auth-panel-ink">
+                Tu sesión venció. Volvé a iniciar sesión.
+              </p>
+            )}
             <LoginForm className="mt-[clamp(1rem,3vh,2.5rem)]" onSuccess={() => navigate('/', { replace: true })} />
             {/* The footer's grey is legible on the opaque phone panel but not on the
                 glass one, where the photograph shows through behind 14px type, so

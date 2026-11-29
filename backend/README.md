@@ -181,6 +181,14 @@ still refused with `400` by the identity check, with or without the parameter.
 Adding a node by hand (`POST /version/{id}/node`) does not compare names. See
 `docs/importador-csv-nodos.md`.
 
+A `;`-separated file (the header has `;` and no `,`) is refused with `400`
+«El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a
+intentar.». The success response may carry an optional top-level `warnings` list
+(`{code, message, record?}`; absent when empty; `data` is still the node count):
+`FORBIDDEN_CONNECTION_PAIR` (a type pair the editor does not allow, one per row)
+and `GRAPH_CYCLE` (at most one, for a cycle among the file's connections).
+Warnings never stop an import.
+
 A `CONNECTION` row's optional `identity` must be new: one that another
 connection of the destination version already has, or that two rows share,
 refuses the whole file (`Invalid CSV record N (CONNECTION): identity <uuid> …`).
@@ -193,9 +201,27 @@ now answers `400 Connection identity <uuid> already exists in this version`. It
 used to answer `200` and silently replace that connection. To change a
 connection use `PATCH /version/{versionId}/connection/{connectionId}`.
 
+### Refused connections (add, edit and CSV import)
+
+**Behaviour change (2026-11-29):** these answer `400` with a Spanish message and
+`data.code`; an import also gives `data.record` and prefixes the message with
+`Invalid CSV record N (CONNECTION): `.
+
+| `data.code` | Message |
+| --- | --- |
+| `CONNECTION_SELF_LOOP` | Un nodo no puede conectarse consigo mismo. |
+| `CONNECTION_DUPLICATE` | Esa conexión ya existe. (same origin and destination; a deleted connection does not count) |
+| `CONNECTION_NODE_NOT_IN_VERSION` | Los dos nodos de la conexión deben pertenecer a esta versión. (missing, unknown, other version or project, deleted or `REMOVED`) |
+
+Endpoints are the node ids **of that version**: the parent's ids in a branch, or
+the id a node had before an edit cloned it, are refused. Adding a connection to
+an unknown node used to answer `404`. Type pairs and cycles are **not** refused.
+The platform-admin `POST /nodes/connections`, which belongs to no version, is not
+validated.
+
 ### Graphs the simulator cannot process
 
-Connections are not validated against node types, so a stored graph may be one
+Connections are not rejected for their node types or for forming a cycle, so a stored graph may be one
 the simulator cannot run. Such a scenario no longer fails whole requests:
 
 - `GET /projects/{projectId}/comparisons/scenarios` and
@@ -523,14 +549,11 @@ and Hibernate validation and rolls back its example records.
 
 Two levels of tests (counts in [`docs/testing.md`](../docs/testing.md)):
 
-- `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 107 classes, 1818 executions).
-- `mvn -B verify` — also runs the eleven `*IT` classes with failsafe (last reported run: 11 classes, 111 executions)
+- `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 115 classes, 1918 executions).
+- `mvn -B verify` — also runs the fifteen `*IT` classes with failsafe (last reported run: 15 classes, 162 executions)
   against a **disposable** PostgreSQL named `enerscope_economic_test`, pointed to by `ECONOMIC_TEST_DATABASE_URL`
-  (`ECONOMIC_TEST_DATABASE_USER` / `ECONOMIC_TEST_DATABASE_PASSWORD` if needed). The ITs are
-  `PostgreSqlEconomicIT`, `ScenarioConfigurationPostgreSqlIT`, `ProjectRepositoryPostgreSqlIT`,
-  `ProjectVersionCreationPostgreSqlIT`, `VersionMemberRepositoryPostgreSqlIT`, `ScenarioMigrationIT`,
-  `ScenarioLifecyclePostgreSqlIT`, `VersionDefaultScenarioPostgreSqlIT`, `VersionDeletionPostgreSqlIT` and
-  `VersionNodeCsvImportIdentityPostgreSqlIT` and `VersionNodeCsvImportTemplatesPostgreSqlIT`.
+  (`ECONOMIC_TEST_DATABASE_USER` / `ECONOMIC_TEST_DATABASE_PASSWORD` if needed). The classes are listed in
+  [`docs/testing.md`](../docs/testing.md#postgresql-classes-it-by-hand).
   Never point them at a database with real data. CI runs the same `mvn --batch-mode verify` in the `backend-it` job,
   and since it no longer has `continue-on-error`, a failing `*IT` fails the build.
 

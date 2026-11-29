@@ -11,14 +11,11 @@
  * (to the neighbour actually aimed at) and with «Conectar con otro nodo…» and a
  * click (no drag), and a 48-node network opens at 0.75, zooms out to 0.5 and in
  * to 2 with the buttons, and «Ajustar la vista» goes below 0.75. Prints the measures.
- *   APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/nodeCard-browser.mjs
+ *   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/nodeCard-browser.mjs   (port: BROWSER_PORT or --port, default 5231)
  */
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const loaded = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const chromium = loaded.chromium ?? loaded.default.chromium;
-const APP = process.env.APP_URL || 'http://localhost:5173';
-const browser = await chromium.launch({ ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}), headless: true });
+import { startBrowserApp } from './browserHarness.mjs';
+const { browser, APP } = await startBrowserApp();
 
 const WIDTH = 218;
 const MIN_HEIGHT = 78;

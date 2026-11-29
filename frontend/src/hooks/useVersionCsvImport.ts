@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectsApi } from '../api/projects';
 import { diagramApi } from '../api/diagram';
+import { scenariosApi } from '../api/scenarios';
 import {
   getBackendMessage,
   getDuplicateNodesConflict,
@@ -19,6 +20,7 @@ import {
   buildTemplateCsv,
   canStartImport,
   classifyImportFailure,
+  defaultScenarioName,
   importPermissionBlockers,
   importWarnings,
   templateFileName,
@@ -26,6 +28,7 @@ import {
   type ExistingNodesWarning,
   type ImportFailure,
   type ImportWarning,
+  type ServerImportWarning,
   type TemplateKind,
 } from '../utils/versionCsvImport';
 import { downloadTextFile, withBom } from '../utils/csvImport';
@@ -38,6 +41,7 @@ import type { VersionAccess } from '../types/versionAccess';
 export type VersionImportStage = 'pick' | 'review' | 'checking' | 'confirm' | 'sending' | 'result';
 
 interface Options {
+  projectId: string;
   versionId: string;
   versionName: string;
   /** The caller's access to this version, from `/access`; null denies everything. */
@@ -47,6 +51,8 @@ interface Options {
 
 export interface VersionCsvImport {
   stage: VersionImportStage;
+  /** The version's default scenario, where a SCENARIO row is written; null while unknown. */
+  scenarioName: string | null;
   fileName: string | null;
   readError: string | null;
   analysis: CsvAnalysis | null;
@@ -60,6 +66,8 @@ export interface VersionCsvImport {
   /** In the `confirm` stage: what the version already has. */
   existingWarning: ExistingNodesWarning | null;
   importedCount: number | null;
+  /** In the `result` stage: what the server saved but warns about. */
+  serverWarnings: ServerImportWarning[];
   canSubmit: boolean;
   selectFile: (file: File | null) => void;
   /** Reads the version, then either asks («confirm») or sends right away. */
@@ -72,7 +80,7 @@ export interface VersionCsvImport {
   downloadTemplate: (kind: TemplateKind) => void;
 }
 
-export function useVersionCsvImport({ versionId, versionName, access, onImported }: Options): VersionCsvImport {
+export function useVersionCsvImport({ projectId, versionId, versionName, access, onImported }: Options): VersionCsvImport {
   const [stage, setStage] = useState<VersionImportStage>('pick');
   const [file, setFile] = useState<File | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -84,13 +92,34 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
   // Whether «Importar igual» resends with allowDuplicates=true: only after a warning about repeated nodes.
   const allowOnConfirmRef = useRef(false);
   const [importedCount, setImportedCount] = useState<number | null>(null);
+  const [serverWarnings, setServerWarnings] = useState<ServerImportWarning[]>([]);
   const controllerRef = useRef<AbortController | null>(null);
+  const [scenarioName, setScenarioName] = useState<string | null>(null);
+
+  // Only names the scenario in the texts: if it cannot be read they stay neutral and the import is not blocked.
+  useEffect(() => {
+    let active = true;
+    scenariosApi
+      .list(projectId, versionId)
+      .then((scenarios) => {
+        if (active) {
+          setScenarioName(defaultScenarioName(scenarios));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [projectId, versionId]);
 
   const blockers = useMemo(
     () => (analysis ? importPermissionBlockers(analysis, access) : []),
     [analysis, access],
   );
-  const warnings = useMemo(() => (analysis ? importWarnings(analysis, versionName) : []), [analysis, versionName]);
+  const warnings = useMemo(
+    () => (analysis ? importWarnings(analysis, versionName, scenarioName) : []),
+    [analysis, versionName, scenarioName],
+  );
 
   const selectFile = useCallback((next: File | null) => {
     setFile(next);
@@ -100,6 +129,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
     setFailure(null);
     setReloadNote(null);
     setExistingWarning(null);
+    setServerWarnings([]);
     if (!next) {
       setStage('pick');
       return;
@@ -146,7 +176,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
       analysis,
       send: async () => {
         const response = await projectsApi.importVersionNodesCsv(versionId, file, controller.signal, allowDuplicates);
-        return response.data.data ?? analysis.nodeCount;
+        return { importedCount: response.data.data ?? analysis.nodeCount, warnings: response.data.warnings };
       },
       loadDiagram,
       classify: (error) =>
@@ -183,6 +213,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
       return;
     }
     setImportedCount(step.importedCount);
+    setServerWarnings(step.warnings ?? []);
     setStage('result');
     // The import is done whatever happens to the refresh of the list behind this window.
     try {
@@ -207,7 +238,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
       diagram = null;
     }
     const check = checkExistingNodes(analysis, diagram);
-    const warning = existingNodesWarning(check, versionName);
+    const warning = existingNodesWarning(check, versionName, scenarioName);
     if (warning) {
       allowOnConfirmRef.current = confirmAllowsDuplicates(check);
       setExistingWarning(warning);
@@ -216,7 +247,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
     }
     // The normal send never carries allowDuplicates: the server still refuses repeats this check could not see.
     await send(false);
-  }, [analysis, canSubmit, file, loadDiagram, send, versionName]);
+  }, [analysis, canSubmit, file, loadDiagram, scenarioName, send, versionName]);
 
   const confirmImport = useCallback(async () => {
     if (stage !== 'confirm') {
@@ -238,6 +269,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
 
   return {
     stage,
+    scenarioName,
     fileName: file?.name ?? null,
     readError,
     analysis,
@@ -249,6 +281,7 @@ export function useVersionCsvImport({ versionId, versionName, access, onImported
     reloadNote,
     existingWarning,
     importedCount,
+    serverWarnings,
     canSubmit,
     selectFile,
     submit,

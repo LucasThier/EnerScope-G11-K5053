@@ -90,6 +90,7 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     error,
     selectProject,
     registerLeaveGuard: leaveGuards.register,
+    guardLeave: leaveGuards.run,
     reload,
   };
 

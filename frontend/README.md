@@ -75,7 +75,7 @@ frontend/
 ├─ vite.config.ts          Vite + React + Tailwind, /api dev proxy
 ├─ functions/api/[[path]].js  Cloudflare Pages Function: /api/* → backend (production proxy)
 ├─ tests/                  node:test unit suite (*.test.mjs), the navigation golden
-│                          (permissionsNav.golden.json) and Playwright scripts (*-browser.mjs)
+│                          (permissionsNav.golden.json) and Playwright scripts (*-browser.mjs, browserHarness.mjs)
 ├─ src/
 │  ├─ main.tsx             React entry point
 │  ├─ App.tsx              Router, route guards, providers (AuthProvider at the root)
@@ -296,7 +296,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   empty scenario in the list and says so.
 - A 403 for a user cached as platform administrator re-reads the user (at most
   once every 5 s, `api/authEvents.ts`); if the session cannot be renewed the app
-  returns to the login.
+  returns to the login, which says *Tu sesión venció*; unsaved edits are lost.
+- **Cerrar sesión** with unsaved changes, in *Cadena de valor* or a scenario configuration, asks first
+  (*Hay cambios sin guardar*), through the screen's leave guard (`guardLeave`).
 - **Error messages** from the backend are translated in `api/errors.ts`, including
   those of branching, merging, per-vertical edits and lineage (*No tenés permiso
   para editar esta versión*, *No se pueden relacionar versiones de proyectos
@@ -334,7 +336,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   versiones donde `/access` da `canEdit` (deniega por defecto). Importa en una versión que **ya
   existe**: el backend (`POST /version/{id}/nodes/import`, multipart, campo `file`, hasta 10 MB y
   10.000 filas) **solo agrega** nodos nuevos, no actualiza ni reemplaza los existentes, y una fila
-  `SCENARIO` reemplaza la configuración económica del «Escenario base». Es todo o nada: si falla
+  `SCENARIO` reemplaza la configuración económica del escenario por defecto de la versión. El modal lee
+  la lista de escenarios al abrirse (`scenariosApi.list`) y muestra su nombre real; si no lo tiene, dice
+  «el escenario por defecto de esta versión». Es todo o nada: si falla
   algo, no se importa nada. Flujo del modal:
   1. Elegir el archivo. El cliente lo lee con las mismas reglas del backend (comillas, BOM, CRLF,
      líneas vacías; el encabezado es la línea 1) y muestra qué trae (nodos, conexiones, economía)
@@ -344,13 +348,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   2. Permisos del archivo contra `/access` de esa versión: las verticales de sus nodos
      (`editableVerticals`), las conexiones (`canEditConnections`) y la economía
      (`canEditEconomicConfiguration`). Si falta algo, se explica y no se puede importar.
-  3. Avisos con una casilla de confirmación obligatoria: solo agrega (puede duplicar), reemplaza el
-     Escenario base (si hay fila `SCENARIO`) y no hay deshacer.
+  3. Avisos con una casilla de confirmación obligatoria: solo agrega (puede duplicar), reemplaza la
+     economía del escenario por defecto (si hay fila `SCENARIO`) y no hay deshacer.
   4. Al pulsar **Importar**, el modal vuelve a leer el diagrama de la versión (`diagramApi.get`) y
      compara las filas `NODE` con sus nodos visibles (los `REMOVED` no cuentan) por nombre y tipo,
      sin distinguir mayúsculas ni espacios de más (`utils/nodeMatch.ts`). Si alguno ya está, si el
-     archivo trae `SCENARIO` y la versión ya tiene nodos (sus perfiles económicos del Escenario base
-     se pierden), o si no se pudo leer la versión, pide confirmación: **Cancelar** (con el foco) o
+     archivo trae `SCENARIO` y la versión ya tiene nodos (sus perfiles económicos del escenario por
+     defecto se pierden), o si no se pudo leer la versión, pide confirmación: **Cancelar** (con el foco) o
      **Importar igual**. Sin nada de eso, envía directo. El envío normal **no** lleva
      `allowDuplicates`; *Importar igual* lo manda en `true` solo si el aviso era de repetidos (o no se
      pudo leer la versión). Si el servidor responde `409` `DUPLICATE_NODES_IN_VERSION` (otra persona
@@ -487,8 +491,10 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   The economics note links *Escenarios* to the active project's
   `/scenario-configurations`.
   **Validation** (`nodeFormRules.ts`) covers only rules the code already
-  defines: *Nombre* required, *Riqueza del gas* 0–1 (backend `Well`), the
-  curve, and numeric inputs refusing text that is not a number
+  defines: *Nombre* required and up to 320 characters (`BaseNode.name`),
+  *Duración del mantenimiento (horas)* not negative
+  (`NodeService.applyMaintenanceDuration`), *Riqueza del gas* 0–1 (backend
+  `Well`), the curve, and numeric inputs refusing text that is not a number
   (`validity.badInput`; empty is still sent as `0`). Do not add ranges without
   a backend or domain source. An error shows under its field (`aria-invalid`,
   `aria-describedby`) after leaving it or trying to send; a blocked send shows
@@ -699,10 +705,21 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   as pure functions (no React, no API client) so it can be tested with
   `node:test`; register every new test in [docs/testing.md](../docs/testing.md).
   If the sidebar changes on purpose, regenerate the golden (see *Permissions and
-  `/access`*). The `tests/*-browser.mjs` Playwright scripts are separate (they
-  need `APP_URL` and `PLAYWRIGHT_MODULE`). **They are out of date**: they still mock the old version-level
-  endpoints (`/versions/:v/economics/...`) and were neither run nor updated for the scenario flow (see
-  `docs/considerations.md`, *Deuda de escenarios*); do not treat them as acceptance.
+  `/access`*). The `tests/*-browser.mjs` Playwright scripts are separate:
+  see *Browser tests* below.
+
+## Browser tests
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser
+npm run test:browser -- formInputs      # one or several; --bail stops at the first failure
+```
+
+Not part of `npm test` nor of CI. Each script in `tests/*-browser.mjs` starts its own Vite and headless Chrome
+(`tests/browserHarness.mjs`) on port **5231** (`--port` or `BROWSER_PORT`; 5173, 5432, 8080 and busy ports are
+refused), mocks the API, and needs no backend: the `/api` proxy is pointed at a dead port. Playwright is not a project
+dependency. `routes-live-browser.mjs` is left out because it needs a real API. State of each script and variables:
+[docs/testing.md](../docs/testing.md#browser-scripts-current-state).
 
 ## Scenario economics
 
@@ -733,10 +750,7 @@ completed evaluations; one round selector drives both economic/operational tabs.
 Old snapshots stay individual. Editors can repeat failed/interrupted jobs. 
 The physical well editor remains outside this delivery.
 
-Validation: npm test, npm run build and npm run lint. Browser scripts 
-tests/economic-browser.mjs, tests/results-browser.mjs and 
-tests/probabilistic-browser.mjs use local Vite and PLAYWRIGHT_MODULE pointing to 
-Playwright, with isolated HTTP fixtures. 
+Validation: `npm test`, `npm run build` and `npm run lint`; the screens, with `npm run test:browser` (see *Browser tests*).
 See [economic module](../docs/economic-module/economic-module.md).
 
 ### Scenario creation
@@ -751,7 +765,7 @@ with the global header.
 
 ### Scenario configuration and simulation
 
-Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` and goes on to `/versions/:versionId/simulations`, with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: economic-browser.mjs, projectScoping-browser.mjs, results-browser.mjs and probabilistic-browser.mjs under tests; set APP_URL and PLAYWRIGHT_MODULE for a local Vite server and Playwright installation.
+Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` and goes on to `/versions/:versionId/simulations`, with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: `economic`, `scenarioPresentation`, `results`, `probabilistic` and `summaryVisuals` (see *Browser tests*).
 
 ## Scenario comparison
 

@@ -8,7 +8,12 @@ autenticación y permiso para editar la versión. El archivo se envía como
 ## Formato general
 
 - El archivo debe ser CSV en UTF-8, separado por comas. Se aceptan finales de
-  línea LF o CRLF y se omiten las líneas completamente vacías.
+  línea LF o CRLF y se omiten las líneas completamente vacías. Si el encabezado
+  (la primera línea no vacía) tiene `;` y ninguna `,`, se rechaza con
+  «El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a
+  intentar.», tanto en la pantalla (antes de enviar) como en el servidor
+  (`400`). Un `;` dentro de un valor de un archivo separado por comas es texto
+  común (2026-11-29).
 - La primera línea contiene encabezados únicos, no vacíos y escritos con los
   nombres de propiedades indicados en esta guía. Los encabezados distinguen
   mayúsculas y minúsculas. Se admite BOM UTF-8 al comienzo del primer encabezado.
@@ -210,6 +215,69 @@ Las filas `CONNECTION` deben dejar vacías las columnas de nodo y economía;
 `identity` puede incluirse opcionalmente como UUID de identidad estable de la
 conexión. `nodeKind` también queda vacío en estas filas.
 
+### Conexiones que se rechazan (2026-11-29)
+
+Rigen las mismas reglas para el importador y para el alta y la edición manual
+(`POST` y `PATCH /version/{versionId}/connection[/{connectionId}]`). Cada una
+responde `400`, con un `code` estable en `data`:
+
+| `data.code` | Mensaje | Cuándo |
+| --- | --- | --- |
+| `CONNECTION_SELF_LOOP` | Un nodo no puede conectarse consigo mismo. | Origen igual a destino. |
+| `CONNECTION_DUPLICATE` | Esa conexión ya existe. | La versión ya tiene esa arista (mismo origen y mismo destino). La arista inversa es otra. Una conexión eliminada no cuenta. |
+| `CONNECTION_NODE_NOT_IN_VERSION` | Los dos nodos de la conexión deben pertenecer a esta versión. | Un extremo falta, no existe, es de otra versión o proyecto, fue eliminado o está en estado `REMOVED`. |
+
+Los extremos se comparan por el id del nodo **en esa versión**: un id del padre
+usado en una rama, o el id anterior de un nodo que se editó (y por eso se clonó),
+también se rechaza. En el alta, un id inexistente respondía `404`; ahora es este
+`400`.
+
+En una importación, el mensaje nombra la fila y `data` suma `record`. No se
+importa nada:
+
+```json
+{"success": false,
+ "message": "Invalid CSV record 5 (CONNECTION): Esa conexión ya existe.",
+ "data": {"code": "CONNECTION_DUPLICATE", "record": 5},
+ "timestamp": "…"}
+```
+
+La pantalla lo muestra como «Línea 5 (conexión): Esa conexión ya existe.». Desde
+un archivo, el extremo que «no pertenece a la versión» solo puede ser un nodo
+cuya fila viene con `state=REMOVED`: un `id` que ninguna fila define ya se
+rechazaba antes (`references unknown node id`).
+
+### Advertencias: se importa igual (2026-11-29)
+
+La respuesta de una importación puede traer, en el **nivel superior** del
+envoltorio (`data` sigue siendo la cantidad de nodos), el campo opcional
+`warnings`. Si no hay nada que advertir, el campo no aparece.
+
+```json
+{"success": true, "message": "Imported 2 nodes successfully", "data": 2,
+ "timestamp": "…",
+ "warnings": [
+   {"code": "FORBIDDEN_CONNECTION_PAIR",
+    "message": "La conexión Gasoducto 1 → Planta 1 no está permitida en el editor",
+    "record": 4},
+   {"code": "GRAPH_CYCLE",
+    "message": "Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo",
+    "record": 5}
+ ]}
+```
+
+- `FORBIDDEN_CONNECTION_PAIR`: una por cada fila `CONNECTION` que une dos tipos
+  que el editor no permite, en el orden del archivo.
+- `GRAPH_CYCLE`: como mucho una, al final; `record` es la primera fila que
+  cierra un ciclo. Se buscan ciclos entre las conexiones **del archivo** (solo
+  unen nodos nuevos, así que un ciclo creado al importar está siempre ahí); un
+  ciclo que la versión ya tenía no se informa.
+- `code` es estable: los clientes lo comparan, no el texto.
+
+La ventana las lista al terminar, sin bloquear (como mucho 10, con el ciclo
+primero, y cuántas más hay). Las advertencias solo viajan en esa respuesta: no se
+guardan.
+
 Las referencias deben apuntar a nodos incluidos en el mismo archivo. Los IDs
 externos duplicados o las referencias inexistentes rechazan el archivo completo
 antes de guardar. La respuesta del endpoint sigue contando solo los nodos, no
@@ -276,6 +344,23 @@ transacción. El importador no convierte `upkeepCosts`, `operatingCosts` ni
 `investmentCost` en reglas económicas automáticamente. Para las propiedades
 internas completas de las reglas y demás componentes económicos, consulta el
 [módulo económico](economic-module/economic-module.md).
+
+### A qué escenario escribe
+
+La fila `SCENARIO` escribe en el **escenario por defecto** de la versión, y
+reemplaza entera su configuración económica. Suele ser «Escenario base», pero no
+siempre: se puede renombrar y, si se elimina, el escenario más antiguo que queda
+pasa a ser el de por defecto. Si la versión no tiene ninguno, se crea
+«Escenario base».
+
+La ventana de importación muestra el **nombre real** de ese escenario (en la
+introducción, la advertencia, el paso *Importar igual* y el mensaje de éxito). Lo
+lee al abrirse, de la lista de escenarios de la versión (el que tiene
+`defaultScenario`). Si todavía no llegó, la lectura falló o ninguno figura como
+de por defecto, dice «el escenario por defecto de esta versión»; la importación
+no se bloquea. No se vuelve a leer al enviar: si otra persona cambia el escenario
+por defecto o su nombre con la ventana abierta, el texto queda desactualizado y
+el servidor escribe en el que sea el de por defecto al importar.
 
 ## Errores y resultado
 
@@ -389,9 +474,13 @@ traen los mismos dos nodos, `Planta de tratamiento 1` y `Gasoducto 1`):
 La conexión de los ejemplos es `TREATMENT_PLANT → PIPELINE`, un par que el
 editor permite (`ALLOWED_CONNECTIONS` en
 `frontend/src/components/editor/nodeCatalog.ts`); un test comprueba que toda
-conexión de toda plantilla cumpla `canConnect`. Esa regla vive solo en el
-frontend: el importador **no** valida los pares de tipos. El ejemplo es un tramo
-de la cadena, sin pozo que lo alimente.
+conexión de toda plantilla cumpla `canConnect`. El backend tiene una copia de la
+regla (`ConnectionRules`) que usa **solo para advertir**: ni el importador ni la
+API rechazan un par de tipos. Las dos copias se comparan con el mismo archivo,
+`backend/src/test/resources/connection-rules.json`
+(`ConnectionRulesTest` y `connectionRulesParity.test.mjs`): al cambiar la regla
+hay que cambiar los tres, o falla un test. El ejemplo es un tramo de la cadena,
+sin pozo que lo alimente.
 
 Ninguna plantilla incluye la columna `identity`: es opcional y, si viene, no
 puede existir ya en la versión ni repetirse en el archivo.
@@ -405,7 +494,7 @@ espacios de más; los nodos `REMOVED` no cuentan. Si hay coincidencias, muestra
 cuántas, los primeros cinco nombres y que importar agrega copias, y pide
 *Cancelar* (con el foco) o *Importar igual*. En el mismo paso avisa si el
 archivo trae una fila `SCENARIO` y la versión ya tiene nodos: la configuración
-del «Escenario base» se **reemplaza entera** (`EconomicService.saveIn`) y sus
+del escenario por defecto se **reemplaza entera** (`EconomicService.saveIn`) y sus
 perfiles de nodo pasan a ser solo los de las filas importadas
 (`VersionNodeCsvImportService.withNodeProfiles`), así que los nodos que ya
 estaban pierden el suyo en ese escenario. Si la versión no se pudo leer,

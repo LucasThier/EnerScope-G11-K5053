@@ -1,6 +1,7 @@
 import type { Diagram, Vertical } from '../types/diagram';
 import type { ProjectAccess, VersionAccess } from '../types/versionAccess';
 import { VERTICAL_LABELS } from '../components/editor/nodeCatalog';
+import type { ScenarioSummary } from '../types/scenario';
 import { describeCsvImportError, type DuplicateNodesConflict } from '../api/errors';
 import { findVersionAccess } from './versionAccessRules';
 import { versionOperationPath, versionScenariosPath } from './scenarioRoutes';
@@ -9,13 +10,12 @@ import { nodeMatchKey, normalizeNodeName } from './nodeMatch';
 /**
  * Client side of the node CSV importer (`POST /version/{id}/nodes/import`). The importer ADDS nodes to a version that
  * already exists: it never updates or replaces nodes, and it replaces the economic configuration of the version's
- * «Escenario base» when the file has a SCENARIO row. Everything here is pure; the real validation is the backend's.
+ * default scenario when the file has a SCENARIO row. Everything here is pure; the real validation is the backend's.
  * See docs/importador-csv-nodos.md for the file format.
  */
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_DATA_ROWS = 10_000;
-export const BASE_SCENARIO_NAME = 'Escenario base';
 
 /** `nodeKind` → the vertical whose editors may create that kind (docs/importador-csv-nodos.md). */
 export const NODE_KIND_VERTICAL: Record<string, Vertical> = {
@@ -154,6 +154,16 @@ export function parseCsvRecords(raw: string): ParsedRecords {
 
 // --- analysis ----------------------------------------------------------------------------------------------------
 
+/** The same sentence the server answers (`VersionNodeCsvImportService.SEMICOLON_SEPARATOR_MESSAGE`). */
+export const SEMICOLON_SEPARATOR_MESSAGE =
+  "El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.";
+
+/** Whether the header (the first line that is not blank) has `;` and no `,`, like `CsvUtil.looksSemicolonSeparated`. */
+export function looksSemicolonSeparated(raw: string): boolean {
+  const header = raw.split(/\r\n|\r|\n/).find((line) => line.replace(/\uFEFF/g, '').trim() !== '') ?? '';
+  return header.includes(';') && !header.includes(',');
+}
+
 export interface CsvProblem {
   /** Record number (header = 1) or null when it is about the file. */
   line: number | null;
@@ -259,6 +269,10 @@ export function analyzeNodesCsv(raw: string): CsvAnalysis {
   }
   if (raw.includes('\uFFFD')) {
     return blocked('El archivo tiene que estar guardado como CSV UTF-8: hay caracteres que no se pueden leer.');
+  }
+  // Before parsing: with ';' every line is one field, so the later errors would not say what is wrong.
+  if (looksSemicolonSeparated(raw)) {
+    return blocked(SEMICOLON_SEPARATOR_MESSAGE);
   }
   const { records, error } = parseCsvRecords(raw);
   if (error) {
@@ -413,6 +427,18 @@ export function importPermissionBlockers(analysis: CsvAnalysis, version: Version
   return blockers;
 }
 
+// --- the scenario the economics are written to -------------------------------------------------------------------
+
+/** The name of the version's default scenario, or null when the list does not tell. */
+export function defaultScenarioName(scenarios: Pick<ScenarioSummary, 'name' | 'defaultScenario'>[]): string | null {
+  return scenarios.find((scenario) => scenario.defaultScenario)?.name.trim() || null;
+}
+
+/** How the window names that scenario, to follow «el », «del » or «en el ». It never makes a name up. */
+export function defaultScenarioLabel(name: string | null): string {
+  return name ? `escenario «${name}» (el escenario por defecto de esta versión)` : 'escenario por defecto de esta versión';
+}
+
 // --- warnings that need a confirmation --------------------------------------------------------------------------
 
 export interface ImportWarning {
@@ -420,7 +446,7 @@ export interface ImportWarning {
   text: string;
 }
 
-export function importWarnings(analysis: CsvAnalysis, versionName: string): ImportWarning[] {
+export function importWarnings(analysis: CsvAnalysis, versionName: string, scenarioName: string | null = null): ImportWarning[] {
   const warnings: ImportWarning[] = [];
   if (analysis.nodeCount > 0) {
     warnings.push({
@@ -434,7 +460,7 @@ export function importWarnings(analysis: CsvAnalysis, versionName: string): Impo
     warnings.push({
       id: 'replaces-base-economics',
       text:
-        `La fila SCENARIO reemplaza la configuración económica del «${BASE_SCENARIO_NAME}» de esta versión. ` +
+        `La fila SCENARIO reemplaza toda la configuración económica del ${defaultScenarioLabel(scenarioName)}. ` +
         'Los demás escenarios no se modifican, pero quedan desactualizados si usan los nodos nuevos.',
     });
   }
@@ -532,9 +558,14 @@ function repeatedNodesParagraph(count: number, names: string, versionName: strin
 /**
  * What the confirmation step says, or null when nothing needs confirming. The economics paragraph follows
  * `VersionNodeCsvImportService.importNodes` → `EconomicService.saveImportedConfiguration` → `saveIn`: the stored
- * configuration of the «Escenario base» is replaced whole, and its node profiles are only those of the imported rows.
+ * configuration of the version's default scenario is replaced whole, and its node profiles are only those of the
+ * imported rows.
  */
-export function existingNodesWarning(check: ExistingNodesCheck, versionName: string): ExistingNodesWarning | null {
+export function existingNodesWarning(
+  check: ExistingNodesCheck,
+  versionName: string,
+  scenarioName: string | null = null,
+): ExistingNodesWarning | null {
   if (!needsExistingNodesConfirmation(check)) {
     return null;
   }
@@ -555,12 +586,15 @@ export function existingNodesWarning(check: ExistingNodesCheck, versionName: str
     const existing =
       check.existingNodeCount === 1 ? 'el nodo que la versión ya tiene pierde' : `los ${check.existingNodeCount.toLocaleString('es-AR')} nodos que la versión ya tiene pierden`;
     paragraphs.push(
-      `El archivo trae configuración económica (fila SCENARIO): reemplaza entera la configuración del «${BASE_SCENARIO_NAME}», ` +
+      `El archivo trae configuración económica (fila SCENARIO): reemplaza entera la configuración del ${defaultScenarioLabel(scenarioName)}, ` +
         `y ${existing} su perfil económico en ese escenario, si lo tenían. Los demás escenarios no cambian.`,
     );
   }
   return {
-    title: check.matchCount > 0 ? 'Estos nodos ya están en la versión' : 'La economía del escenario base se reemplaza',
+    title:
+      check.matchCount > 0
+        ? 'Estos nodos ya están en la versión'
+        : `La economía del escenario ${scenarioName ? `«${scenarioName}»` : 'por defecto'} se reemplaza`,
     paragraphs,
   };
 }
@@ -604,9 +638,46 @@ export function confirmAllowsDuplicates(check: ExistingNodesCheck): boolean {
   return !check.known || check.matchCount > 0;
 }
 
+// --- warnings of a finished import -------------------------------------------------------------------------------
+
+/** One entry of the import response's optional `warnings`: saved anyway, but worth telling. */
+export interface ServerImportWarning {
+  /** Stable code: `FORBIDDEN_CONNECTION_PAIR` or `GRAPH_CYCLE`. */
+  code: string;
+  message: string;
+  /** CSV record number (the header is 1). */
+  record?: number;
+}
+
+export const GRAPH_CYCLE_CODE = 'GRAPH_CYCLE';
+export const GRAPH_CYCLE_MESSAGE =
+  'Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo';
+export const MAX_LISTED_WARNINGS = 10;
+
+/** The line the window shows: the server's sentence (it names the two nodes of a forbidden pair) and the row. */
+export function serverWarningText(warning: ServerImportWarning): string {
+  const text = warning.code === GRAPH_CYCLE_CODE ? GRAPH_CYCLE_MESSAGE : warning.message;
+  return warning.record === undefined ? text : `${text} (línea ${warning.record})`;
+}
+
+/**
+ * The warnings to list, at most `MAX_LISTED_WARNINGS`, and how many more there are. A cycle is always listed (first),
+ * because it is the one that stops the version from being simulated and a long list of pairs must not hide it.
+ */
+export function listedServerWarnings(warnings: ServerImportWarning[]): { shown: ServerImportWarning[]; hidden: number } {
+  const ordered = [
+    ...warnings.filter((warning) => warning.code === GRAPH_CYCLE_CODE),
+    ...warnings.filter((warning) => warning.code !== GRAPH_CYCLE_CODE),
+  ];
+  return { shown: ordered.slice(0, MAX_LISTED_WARNINGS), hidden: Math.max(0, ordered.length - MAX_LISTED_WARNINGS) };
+}
+
+/** What `send` answers: the imported count, alone or with the server's warnings. */
+export type SentImport = number | { importedCount: number; warnings?: ServerImportWarning[] };
+
 /** What the window does after an attempt: the next stage and what it shows. */
 export type ImportStep =
-  | { stage: 'result'; importedCount: number }
+  | { stage: 'result'; importedCount: number; warnings?: ServerImportWarning[] }
   | { stage: 'confirm'; warning: ExistingNodesWarning; allowDuplicates: true }
   | { stage: 'review'; failure: ImportFailure; reloadNote: string | null };
 
@@ -617,7 +688,11 @@ export type ImportStep =
  */
 export function importStepAfter(attempt: ImportAttempt, versionName: string): ImportStep {
   if (attempt.ok) {
-    return { stage: 'result', importedCount: attempt.importedCount };
+    return {
+      stage: 'result',
+      importedCount: attempt.importedCount,
+      ...(attempt.warnings ? { warnings: attempt.warnings } : {}),
+    };
   }
   if (attempt.failure.kind === 'duplicates' && attempt.failure.duplicates) {
     return { stage: 'confirm', warning: serverDuplicatesWarning(attempt.failure.duplicates, versionName), allowDuplicates: true };
@@ -630,7 +705,7 @@ export function importStepAfter(attempt: ImportAttempt, versionName: string): Im
 }
 
 export type ImportAttempt =
-  | { ok: true; importedCount: number }
+  | { ok: true; importedCount: number; warnings?: ServerImportWarning[] }
   | { ok: false; failure: ImportFailure; reload: ExistingNodesCheck | null };
 
 /**
@@ -639,12 +714,14 @@ export type ImportAttempt =
  */
 export async function attemptImport(input: {
   analysis: CsvAnalysis;
-  send: () => Promise<number>;
+  send: () => Promise<SentImport>;
   loadDiagram: () => Promise<Diagram | null>;
   classify: (error: unknown) => ImportFailure;
 }): Promise<ImportAttempt> {
   try {
-    return { ok: true, importedCount: await input.send() };
+    const sent = await input.send();
+    const { importedCount, warnings } = typeof sent === 'number' ? { importedCount: sent, warnings: undefined } : sent;
+    return { ok: true, importedCount, ...(warnings?.length ? { warnings } : {}) };
   } catch (error) {
     const failure = input.classify(error);
     if (failure.kind !== 'uncertain') {

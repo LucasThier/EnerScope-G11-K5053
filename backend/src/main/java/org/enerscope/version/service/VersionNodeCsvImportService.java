@@ -31,6 +31,7 @@ import org.enerscope.node.dto.PipelineDTO;
 import org.enerscope.node.dto.SeaportTerminalDTO;
 import org.enerscope.node.dto.TreatmentPlantDTO;
 import org.enerscope.node.dto.WellDTO;
+import org.enerscope.version.dto.ImportWarningDTO;
 import org.enerscope.node.model.enums.CostBasisEnum;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +63,10 @@ public class VersionNodeCsvImportService {
     private static final String TO_NODE_ID_HEADER = "toNodeId";
     private static final String NODE_ECONOMIC_PROFILE_HEADER = "economicProfile";
     private static final String SCENARIO_ECONOMICS_HEADER = "economicScenario";
+    static final String SEMICOLON_SEPARATOR_MESSAGE =
+            "El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.";
+    private static final String CYCLE_WARNING_MESSAGE =
+            "Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo";
     private static final Set<String> SCENARIO_ECONOMIC_FIELDS = Set.of(
             "startYear", "years", "currency", "wacc", "taxEntities", "boundary", "adjustments",
             "contracts", "assets", "taxTreatments", "conversions");
@@ -104,6 +109,19 @@ public class VersionNodeCsvImportService {
      */
     @Transactional
     public int importNodes(UUID versionId, byte[] csvBytes, boolean allowDuplicates) {
+        return importNodesWithWarnings(versionId, csvBytes, allowDuplicates).importedCount();
+    }
+
+    /** What an import saved, and what it saved but should be told about. */
+    public record ImportResult(int importedCount, List<ImportWarningDTO> warnings) {
+    }
+
+    /**
+     * {@link #importNodes(UUID, byte[], boolean)} plus warnings, which never stop the import: CONNECTION rows between
+     * node types the editor does not connect, and a cycle among the imported connections.
+     */
+    @Transactional
+    public ImportResult importNodesWithWarnings(UUID versionId, byte[] csvBytes, boolean allowDuplicates) {
         if (versionId == null) {
             throw new IllegalArgumentException("Version ID cannot be null");
         }
@@ -124,6 +142,11 @@ public class VersionNodeCsvImportService {
                     .toString();
         } catch (CharacterCodingException exception) {
             throw new IllegalArgumentException("CSV file must be valid UTF-8", exception);
+        }
+
+        // Before parsing: with ';' every line is one field, so the later errors would not say what is wrong.
+        if (CsvUtil.looksSemicolonSeparated(csvContent)) {
+            throw new IllegalArgumentException(SEMICOLON_SEPARATOR_MESSAGE);
         }
 
         List<List<String>> rows = CsvUtil.parseStrict(csvContent, MAX_DATA_ROWS + 1);
@@ -247,6 +270,8 @@ public class VersionNodeCsvImportService {
             connection.setIdentity(pendingConnection.identity());
             try {
                 versionService.addConnectionToVersion(versionId, connection);
+            } catch (InvalidConnectionException exception) {
+                throw exception.atRecord(pendingConnection.recordNumber());
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException(
                         "Invalid CSV record %d (CONNECTION): %s"
@@ -265,8 +290,45 @@ public class VersionNodeCsvImportService {
         }
 
         int importedCount = pendingNodes.size();
+        List<ImportWarningDTO> warnings = connectionWarnings(pendingNodes, pendingConnections);
         logger.info("Imported {} nodes into version {}", importedCount, versionId);
-        return importedCount;
+        if (!warnings.isEmpty()) {
+            logger.info("The import into version {} has {} connection warning(s)", versionId, warnings.size());
+        }
+        return new ImportResult(importedCount, warnings);
+    }
+
+    /**
+     * Warnings about the imported connections: one per forbidden type pair, in file order, then at most one for a cycle,
+     * pointing at the first row that closes one. Imported connections only join nodes of the same file, so a cycle this
+     * import creates is always among them.
+     */
+    private List<ImportWarningDTO> connectionWarnings(
+            List<PendingNode> pendingNodes, List<PendingConnection> pendingConnections) {
+        Map<String, PendingNode> byExternalId = new LinkedHashMap<>();
+        for (PendingNode node : pendingNodes) {
+            if (node.externalId() != null && !node.externalId().isBlank()) {
+                byExternalId.put(node.externalId(), node);
+            }
+        }
+        List<ImportWarningDTO> warnings = new ArrayList<>();
+        List<ConnectionRules.Edge<String>> edges = new ArrayList<>();
+        for (PendingConnection connection : pendingConnections) {
+            BaseNodeDTO from = byExternalId.get(connection.fromNodeId()).dto();
+            BaseNodeDTO to = byExternalId.get(connection.toNodeId()).dto();
+            if (!ConnectionRules.isAllowed(from.getType().getNodeType(), to.getType().getNodeType())) {
+                warnings.add(new ImportWarningDTO(ImportWarningDTO.FORBIDDEN_CONNECTION_PAIR,
+                        "La conexión %s → %s no está permitida en el editor".formatted(from.getName(), to.getName()),
+                        connection.recordNumber()));
+            }
+            edges.add(new ConnectionRules.Edge<>(connection.fromNodeId(), connection.toNodeId()));
+        }
+        int closing = ConnectionRules.firstEdgeClosingCycle(edges);
+        if (closing >= 0) {
+            warnings.add(new ImportWarningDTO(ImportWarningDTO.GRAPH_CYCLE, CYCLE_WARNING_MESSAGE,
+                    pendingConnections.get(closing).recordNumber()));
+        }
+        return warnings;
     }
 
     /**

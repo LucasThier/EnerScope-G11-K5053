@@ -13,6 +13,7 @@ import type {
   UpdateProjectRequest,
 } from '../types/project';
 import type { AxiosResponse } from 'axios';
+import type { ServerImportWarning } from '../utils/versionCsvImport';
 
 interface CreatedVersion {
   id: string;
@@ -66,7 +67,7 @@ export const projectsApi = {
     file: File,
     signal?: AbortSignal,
     allowDuplicates = false,
-  ): Promise<AxiosResponse<ApiResponse<number>>> => {
+  ): Promise<AxiosResponse<ApiResponse<number> & { warnings?: ServerImportWarning[] }>> => {
     const form = new FormData();
     form.append('file', file);
     return client.post(`/version/${versionId}/nodes/import`, form, {

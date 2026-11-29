@@ -10,14 +10,11 @@
  * selected node stays in view. On the map the projection takes the bottom
  * middle and MapLibre's zoom the bottom left. Prints how much of the window
  * the canvas gets, and how much of it no floating control covers.
- *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/canvasLayout-browser.mjs
+ *   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/canvasLayout-browser.mjs   (port: BROWSER_PORT or --port, default 5231)
  */
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const loaded = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const chromium = loaded.chromium ?? loaded.default.chromium;
-const APP = process.env.APP_URL || 'http://localhost:5173';
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+import { startBrowserApp } from './browserHarness.mjs';
+const { browser, APP } = await startBrowserApp();
 
 // The demo layout of the mock-up: eleven nodes over about 1000×510 units.
 const NODES = [

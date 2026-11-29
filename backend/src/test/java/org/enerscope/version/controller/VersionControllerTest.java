@@ -11,6 +11,7 @@ import org.enerscope.session.model.Session;
 import org.enerscope.session.service.SessionService;
 import org.enerscope.user.model.User;
 import org.enerscope.version.dto.AddVersionMemberRoleRequestDTO;
+import org.enerscope.version.dto.ImportWarningDTO;
 import org.enerscope.version.dto.VersionDTO;
 import org.enerscope.version.dto.VersionMemberCandidateDTO;
 import org.enerscope.version.model.Version;
@@ -18,6 +19,7 @@ import org.enerscope.version.model.VersionMember;
 import org.enerscope.version.model.VersionMemberRole;
 import org.enerscope.version.model.enums.VersionMemberType;
 import org.enerscope.version.service.DuplicateNodesInVersionException;
+import org.enerscope.version.service.InvalidConnectionException;
 import org.enerscope.version.service.VersionConflictService;
 import org.enerscope.version.service.VersionMemberService;
 import org.enerscope.version.service.VersionNodeCsvImportService;
@@ -209,7 +211,7 @@ class VersionControllerTest {
         UUID versionId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
-        when(versionNodeCsvImportService.importNodes(eq(versionId), any(), eq(false))).thenReturn(1);
+        when(versionNodeCsvImportService.importNodesWithWarnings(eq(versionId), any(), eq(false))).thenReturn(new VersionNodeCsvImportService.ImportResult(1, java.util.List.of()));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -217,7 +219,8 @@ class VersionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Imported 1 node successfully"))
-                .andExpect(jsonPath("$.data").value(1));
+                .andExpect(jsonPath("$.data").value(1))
+                .andExpect(jsonPath("$.warnings").doesNotExist());
     }
 
     @Test
@@ -229,7 +232,7 @@ class VersionControllerTest {
                         .file(file))
                 .andExpect(status().isUnauthorized());
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
+        verify(versionNodeCsvImportService, never()).importNodesWithWarnings(any(), any(), anyBoolean());
     }
 
     @Test
@@ -238,7 +241,7 @@ class VersionControllerTest {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "malformed csv".getBytes());
         doThrow(new ForbiddenException("You are not allowed to edit this project"))
-                .when(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(false));
+                .when(versionNodeCsvImportService).importNodesWithWarnings(eq(versionId), any(), eq(false));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -265,12 +268,65 @@ class VersionControllerTest {
     }
 
     @Test
+    void aRefusedConnectionAnswers400WithItsStableCodeAndSpanishMessage() throws Exception {
+        UUID versionId = UUID.randomUUID();
+        doThrow(new InvalidConnectionException(InvalidConnectionException.Reason.CONNECTION_SELF_LOOP))
+                .when(versionService).addConnectionToVersion(eq(versionId), any());
+
+        mockMvc.perform(post("/version/" + versionId + "/connection")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .header("Authorization", "Bearer " + ACCESS_TOKEN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Un nodo no puede conectarse consigo mismo."))
+                .andExpect(jsonPath("$.data.code").value("CONNECTION_SELF_LOOP"))
+                .andExpect(jsonPath("$.data.record").doesNotExist());
+    }
+
+    @Test
+    void aRefusedConnectionEditAnswers400WithItsStableCode() throws Exception {
+        UUID versionId = UUID.randomUUID();
+        UUID connectionId = UUID.randomUUID();
+        doThrow(new InvalidConnectionException(InvalidConnectionException.Reason.CONNECTION_DUPLICATE))
+                .when(versionService).editConnectionInVersion(eq(versionId), eq(connectionId), any());
+
+        mockMvc.perform(patch("/version/" + versionId + "/connection/" + connectionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .header("Authorization", "Bearer " + ACCESS_TOKEN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Esa conexión ya existe."))
+                .andExpect(jsonPath("$.data.code").value("CONNECTION_DUPLICATE"));
+    }
+
+    @Test
+    void importNodesFromCsvListsTheWarningsBesideTheImportedCount() throws Exception {
+        UUID versionId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
+        when(versionNodeCsvImportService.importNodesWithWarnings(eq(versionId), any(), eq(false)))
+                .thenReturn(new VersionNodeCsvImportService.ImportResult(2, java.util.List.of(
+                        new ImportWarningDTO(ImportWarningDTO.GRAPH_CYCLE, "Hay un ciclo", 5))));
+
+        mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
+                        .file(file)
+                        .header("Authorization", "Bearer " + ACCESS_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(2))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.warnings[0].code").value("GRAPH_CYCLE"))
+                .andExpect(jsonPath("$.warnings[0].message").value("Hay un ciclo"))
+                .andExpect(jsonPath("$.warnings[0].record").value(5));
+    }
+
+    @Test
     void importNodesFromCsvReturnsBadRequestForInvalidRows() throws Exception {
         UUID versionId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "nodeKind,name\nUNKNOWN,Sample\n".getBytes());
         doThrow(new IllegalArgumentException("Unsupported nodeKind 'UNKNOWN'"))
-                .when(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(false));
+                .when(versionNodeCsvImportService).importNodesWithWarnings(eq(versionId), any(), eq(false));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -290,7 +346,7 @@ class VersionControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file cannot be empty"));
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
+        verify(versionNodeCsvImportService, never()).importNodesWithWarnings(any(), any(), anyBoolean());
     }
 
     @Test
@@ -306,7 +362,7 @@ class VersionControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file must be 10 MB or smaller"));
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
+        verify(versionNodeCsvImportService, never()).importNodesWithWarnings(any(), any(), anyBoolean());
     }
 
     @Test
@@ -314,7 +370,7 @@ class VersionControllerTest {
         UUID versionId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
-        when(versionNodeCsvImportService.importNodes(eq(versionId), any(), eq(true))).thenReturn(1);
+        when(versionNodeCsvImportService.importNodesWithWarnings(eq(versionId), any(), eq(true))).thenReturn(new VersionNodeCsvImportService.ImportResult(1, java.util.List.of()));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -323,8 +379,8 @@ class VersionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(1));
 
-        verify(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(true));
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), eq(false));
+        verify(versionNodeCsvImportService).importNodesWithWarnings(eq(versionId), any(), eq(true));
+        verify(versionNodeCsvImportService, never()).importNodesWithWarnings(any(), any(), eq(false));
     }
 
     @Test
@@ -334,7 +390,7 @@ class VersionControllerTest {
                 "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
         DuplicateNodesInVersionException conflict = new DuplicateNodesInVersionException(
                 7, java.util.List.of("A", "B", "C", "D", "E", "F"));
-        doThrow(conflict).when(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(false));
+        doThrow(conflict).when(versionNodeCsvImportService).importNodesWithWarnings(eq(versionId), any(), eq(false));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -364,7 +420,7 @@ class VersionControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Invalid argument for parameter 'allowDuplicates'"));
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
+        verify(versionNodeCsvImportService, never()).importNodesWithWarnings(any(), any(), anyBoolean());
     }
 
     @Test

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Evaluation } from '../../types/economics';
+import { useChartTooltip } from '../../hooks/useChartTooltip';
 import { operationalColumns, operationalNodes, operationalNumber, operationalDisplay, operationalTotal, operationalYear } from '../../utils/operationalResults';
 import { downloadCsv, operationalCsv } from '../../utils/resultsCsv';
 import { Button } from '../ui/Button';
@@ -9,15 +10,7 @@ import { tableBodyCellCompact, tableHeaderCellCompact } from '../ui/tableClasses
 import { Alert } from '../ui/Alert';
 
 export function OperationalResults({ evaluation, active = true, round }: { evaluation: Evaluation; active?: boolean; round?: number }) {
-  const [hover, setHover] = useState<{ text: string; x: number; y: number } | null>(null);
-  const [focus, setFocus] = useState<{ text: string; x: number; y: number } | null>(null);
-  const detail = hover ?? focus;
-  useEffect(() => {
-    const dismiss = () => { setHover(null); setFocus(null); };
-    window.addEventListener('scroll', dismiss, true);
-    window.addEventListener('resize', dismiss);
-    return () => { window.removeEventListener('scroll', dismiss, true); window.removeEventListener('resize', dismiss); };
-  }, []);
+  const { detail, barProps, dismiss } = useChartTooltip<string>();
   const chart = useRef<SVGSVGElement>(null);
   const nodes = operationalNodes(evaluation);
   const [selection, setSelection] = useState(nodes[0]?.id ?? '');
@@ -44,9 +37,9 @@ export function OperationalResults({ evaluation, active = true, round }: { evalu
   if (!nodes.length) return <Card><h2 className="text-lg font-semibold">Sin datos operativos guardados</h2><p className="mt-2 text-sm text-ink-600">Esta evaluación no contiene métricas operativas por nodo. Sus resultados económicos siguen disponibles. No se reconstruyen datos a partir del escenario actual.</p></Card>;
   return <div className="space-y-6">
     {active && detail && <div role="tooltip" className="pointer-events-none fixed z-50 w-72 max-w-[calc(100vw-16px)] rounded-lg bg-fill-neutral-strong px-3 py-2 text-sm text-on-accent shadow-lg"
-      style={{ left: Math.max(8, Math.min(detail.x + 14, window.innerWidth - 296)), top: Math.max(8, Math.min(detail.y + 14, window.innerHeight - 96)) }}>{detail.text}</div>}
+      style={{ left: Math.max(8, Math.min(detail.x + 14, window.innerWidth - 296)), top: Math.max(8, Math.min(detail.y + 14, window.innerHeight - 96)) }}>{detail.content}</div>}
     <Card><div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-lg font-semibold">Operación del escenario</h2><p className="mt-1 text-sm text-ink-500">Consultá la evolución de cada nodo durante la simulación.</p></div>
-      <div className="w-full min-w-0 sm:w-72"><SelectField label="Nodo de la evaluación" value={nodeId} onChange={e => { setSelection(e.target.value); setHover(null); setFocus(null); }}>{nodes.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}</SelectField></div></div>
+      <div className="w-full min-w-0 sm:w-72"><SelectField label="Nodo de la evaluación" value={nodeId} onChange={e => { setSelection(e.target.value); dismiss(); }}>{nodes.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}</SelectField></div></div>
       <p className="mt-4 text-xs leading-relaxed text-ink-500">Volúmenes convertidos con los factores guardados en esta evaluación. Cuando no hay una conversión inequívoca se conserva la unidad del simulador (u. sim.). Se muestran por nodo para evitar contar varias veces el volumen que recorre la cadena. Cada año operativo representa 365 días.</p>
     </Card>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{columns.filter(([field]) => field !== 'input' && field !== 'events').map(([field, label, unit]) => {
@@ -62,12 +55,7 @@ export function OperationalResults({ evaluation, active = true, round }: { evalu
           const h = Math.max(0, value) / seriesMax * 155;
           const text = operationalYear(evaluation, r.period) + ' · ' + (field === 'output' ? 'Producción / salida' : 'Volumen exportado') + ': ' + operationalNumber(value) + ' ' + units[field];
           return <rect key={field} tabIndex={0} role="img" aria-label={text}
-            onPointerMove={event => setHover({ text, x: event.clientX, y: event.clientY })}
-            onPointerLeave={() => setHover(null)}
-            onFocus={event => { const bounds = event.currentTarget.getBoundingClientRect(); setFocus({ text, x: bounds.right, y: bounds.top }); }}
-            onBlur={() => setFocus(null)}
-            onClick={event => setHover({ text, x: event.clientX, y: event.clientY })}
-            onKeyDown={event => { if (event.key === 'Escape') { setHover(null); setFocus(null); } }}
+            {...barProps(text)}
             x={x - 23 + j * 24} y={190 - h} width="20" height={Math.max(h, 1)} rx="3" className={'origin-[0_190px] ' + (j ? 'fill-ink-400' : 'fill-brand-800')} />;
         })}<text x={x} y="215" textAnchor="middle" className="fill-ink-600 text-xs">{evaluation.snapshot.configuration ? operationalYear(evaluation, r.period) : 'P' + r.period}</text></g>; })}
       </svg></div><p className="mt-2 text-xs text-ink-500">{!sameUnit && 'Las series usan escalas independientes porque sus unidades son distintas. '}Las exportaciones son una métrica independiente: no se suman a la producción. Los datos ausentes no se dibujan como cero.</p>

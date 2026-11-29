@@ -5,6 +5,7 @@ import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { useTheme } from '../../hooks/useTheme';
 import { DECLINE_LABELS, NODE_STATES, NODE_STATE_LABELS, ROLE_LABELS, VERTICAL_LABELS, nodeTypeLabel, specForType, verticalColor, operationalFields } from './nodeCatalog';
+import { nameError } from './nodeFormRules';
 import type { DiagramNode, NodeDetail, NodeState } from '../../types/diagram';
 
 interface NodeDataPanelProps {
@@ -73,6 +74,8 @@ export function NodeDataPanel({
     );
   }
 
+  // The node form's rule: a name it would refuse cannot be saved from here either.
+  const invalidName = canEdit ? nameError(name) : null;
   const removed = node.state === 'REMOVED';
   // REMOVED is not a manual choice, so it only appears while the node is removed
   // (so the current value renders) and never as a fresh option to pick.
@@ -104,7 +107,13 @@ export function NodeDataPanel({
         )}
       </div>
 
-      <TextField label="Nombre" value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} />
+      <TextField
+        label="Nombre"
+        value={name}
+        error={invalidName ?? undefined}
+        disabled={!canEdit}
+        onChange={(e) => setName(e.target.value)}
+      />
 
       <SelectField
         id="node-state"
@@ -124,7 +133,7 @@ export function NodeDataPanel({
         <Button
           variant="primary"
           loading={busy}
-          disabled={!dirty || !name.trim()}
+          disabled={!dirty || invalidName !== null}
           onClick={() => {
             if (canEdit) onUpdateBasics(node.id, { name: name.trim(), state });
           }}

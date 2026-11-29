@@ -742,12 +742,7 @@ public class VersionService {
                     "Connection identity %s already exists in this version".formatted(requestedIdentity));
         }
 
-        nodeRepository.findById(connectionDTO.getFromNodeId())
-                .orElseThrow(
-                        () -> new EntityNotFoundException("Node not found with id: " + connectionDTO.getFromNodeId()));
-        nodeRepository.findById(connectionDTO.getToNodeId())
-                .orElseThrow(
-                        () -> new EntityNotFoundException("Node not found with id: " + connectionDTO.getToNodeId()));
+        assertValidEndpoints(version, connectionDTO, null);
 
         NodeConnection savedConnection = nodeService.saveConnection(connectionDTO);
         version.getConnectionSnapshot().add(savedConnection);
@@ -984,6 +979,9 @@ public class VersionService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Connection with identity " + identityId + " does not exist in version " + versionId));
 
+        // Before the snapshot is touched: a refused edit leaves the version exactly as it was.
+        assertValidEndpoints(version, connectionDTO, currentConnection);
+
         // Same clone-on-write rule as editNodeInVersion: only mutate in place if
         // this version already owns its own row for this identity.
         boolean versionOwnsIdentity = version.getConnectionChanges().stream()
@@ -1010,6 +1008,40 @@ public class VersionService {
         versionRepository.save(version);
         logger.info("Edited connection {} in version {}", connectionId, version.getName());
         return editedConnection;
+    }
+
+    /**
+     * Refuses a connection the version cannot hold: a node connected to itself, an endpoint that is not a node of this
+     * version, or an edge (same origin and destination) the version already has. Endpoints are matched by row id against
+     * this version's own snapshot, never by identity, so an id from before a node was cloned, from another version or
+     * from another project is refused; so is a soft-deleted ({@code REMOVED}) node. A deleted connection is no longer
+     * in the snapshot, so it never counts as a duplicate. Forbidden type pairs and cycles are allowed on purpose.
+     *
+     * @param edited the connection being edited, which cannot duplicate itself; null when adding one
+     */
+    private void assertValidEndpoints(Version version, ConnectionDTO connectionDTO, NodeConnection edited) {
+        UUID from = connectionDTO.getFromNodeId();
+        UUID to = connectionDTO.getToNodeId();
+        InvalidConnectionException.Reason reason = null;
+        if (from != null && from.equals(to)) {
+            reason = InvalidConnectionException.Reason.CONNECTION_SELF_LOOP;
+        } else if (!hasLiveNode(version, from) || !hasLiveNode(version, to)) {
+            reason = InvalidConnectionException.Reason.CONNECTION_NODE_NOT_IN_VERSION;
+        } else if (version.getConnectionSnapshot() != null && version.getConnectionSnapshot().stream()
+                .anyMatch(other -> other != null && other != edited
+                        && from.equals(other.getFromNodeId()) && to.equals(other.getToNodeId()))) {
+            reason = InvalidConnectionException.Reason.CONNECTION_DUPLICATE;
+        }
+        if (reason != null) {
+            logger.warn("Refused a connection {} -> {} in version {}: {}", from, to, version.getId(), reason);
+            throw new InvalidConnectionException(reason);
+        }
+    }
+
+    private boolean hasLiveNode(Version version, UUID nodeId) {
+        return nodeId != null && version.getNodeSnapshot() != null && version.getNodeSnapshot().stream()
+                .anyMatch(node -> node != null && nodeId.equals(node.getId())
+                        && node.getState() != NodeStateEnum.REMOVED);
     }
 
     private boolean matchesIdentity(NodeConnection connection, UUID identityId) {

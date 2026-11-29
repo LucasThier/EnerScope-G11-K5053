@@ -2,21 +2,19 @@
  * Duplicate nodes from the CSV importer, in a real browser with a fully mocked API:
  * - the import window reads the version before sending; when the file repeats nodes it asks («Cancelar» focused,
  *   «Importar igual»), «Cancelar» sends nothing, «Importar igual» sends once; with no repeats it sends right away;
- * - a SCENARIO file over a version with nodes warns that the «Escenario base» economics is replaced;
+ * - a SCENARIO file over a version with nodes warns that the economics of the default scenario is replaced, with its
+ *   real name; when the scenario list cannot be read the texts stay neutral and the import goes on;
  * - canceling an import in flight reads the version again and says the result is uncertain;
  * - allowDuplicates=true is sent only by «Importar igual»; when the server refuses repeats the window did not see
  *   (409 DUPLICATE_NODES_IN_VERSION: another import meanwhile, or a retry of a canceled import that did finish), it
  *   shows the same «Importar igual» step with the server's data and resends with allowDuplicates=true;
  * - in the editor, nodes without a position are drawn under the placed ones, each copy in a row of its own.
- *   APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/csvImportDuplicates-browser.mjs
+ *   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/csvImportDuplicates-browser.mjs   (port: BROWSER_PORT or --port, default 5231)
  */
 import assert from 'node:assert/strict';
+import { startBrowserApp } from './browserHarness.mjs';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-const loaded = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const chromium = loaded.chromium ?? loaded.default.chromium;
-const APP = process.env.APP_URL || 'http://localhost:5173';
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const { browser, APP } = await startBrowserApp();
 const template = (name) => readFileSync(new URL(`../../backend/src/test/resources/csv-templates/${name}`, import.meta.url));
 
 const node = (id, name, nodeType, position = null, state = 'PROPOSED') => ({
@@ -30,7 +28,13 @@ const versionAccess = {
   canViewEconomicResults: true, canViewEconomicConfiguration: true, canEditEconomicConfiguration: true,
 };
 
-async function open(path, nodes, { importDelay = 0, server = false, landed = false } = {}) {
+// `scenarios: null`: the list of scenarios fails.
+const defaultScenarios = [
+  { id: 's0', name: 'Otro escenario', defaultScenario: false },
+  { id: 's1', name: 'Demo - Costos altos', defaultScenario: true },
+];
+
+async function open(path, nodes, { importDelay = 0, server = false, landed = false, scenarios = defaultScenarios } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const user = { id: 'u1', mail: 'test@example.com', firstName: 'Test', lastName: 'User', platformRole: 'ADMIN' };
   await context.addInitScript((user) => {
@@ -51,6 +55,9 @@ async function open(path, nodes, { importDelay = 0, server = false, landed = fal
     if (url === '/organizations') return ok([{ id: 'o1', name: 'Org' }]);
     if (url.endsWith('/access')) return ok({ projectId: 'p1', canCreateRootVersions: true, versions: [versionAccess] });
     if (url.endsWith('/versions')) return ok([{ id: 'v1', name: 'Versión A', parentVersionId: null, nodes: [] }]);
+    if (url === '/projects/p1/versions/v1/scenarios') {
+      return scenarios ? ok(scenarios) : route.fulfill({ status: 500, json: { success: false, message: 'Error' } });
+    }
     if (url === '/version/v1/diagram') { calls.diagram += 1; return ok({ versionId: 'v1', nodes, connections: [] }); }
     if (url === '/version/v1/nodes/import') {
       calls.imports += 1;
@@ -119,14 +126,55 @@ try {
     await context.close();
   }
 
-  // 3. Economics over a version with other nodes: the «Escenario base» warning.
-  {
+  // 3. Economics over a version with other nodes: every text names the real default scenario, or stays neutral.
+  for (const [scenarios, label, title] of [
+    [defaultScenarios, 'escenario «Demo - Costos altos» (el escenario por defecto de esta versión)', 'La economía del escenario «Demo - Costos altos» se reemplaza'],
+    [null, 'escenario por defecto de esta versión', 'La economía del escenario por defecto se reemplaza'],
+  ]) {
     const other = [node('w', 'Pozo Norte', 'WELL', { x: 0, y: 0 })];
-    const { context, page } = await open('/projects/p1/versions', other);
+    const { context, page, calls, errors } = await open('/projects/p1/versions', other, { scenarios });
     const dialog = await chooseFile(page, 'plantilla-nodos-con-economia.csv');
+    await dialog.getByText(`La fila SCENARIO reemplaza toda la configuración económica del ${label}.`).waitFor();
+    assert.ok((await dialog.textContent()).includes(`y la economía del ${label}.`), 'the introduction');
     await dialog.getByRole('button', { name: /^Importar 2 nodos y 1 conexión$/ }).click();
-    await dialog.getByText('La economía del escenario base se reemplaza').waitFor();
-    assert.match(await dialog.textContent(), /reemplaza entera la configuración del «Escenario base», y el nodo que la versión ya tiene pierde su perfil económico en ese escenario, si lo tenían/);
+    await dialog.getByText(title).waitFor();
+    assert.ok((await dialog.textContent()).includes(`reemplaza entera la configuración del ${label}, y el nodo que la versión ya tiene pierde su perfil económico en ese escenario, si lo tenían`));
+    await dialog.getByRole('button', { name: 'Importar igual' }).click();
+    await dialog.getByText('Se importaron 2 nodos.').waitFor();
+    assert.ok((await dialog.textContent()).includes(`La configuración económica quedó en el ${label}.`), 'the success message');
+    assert.doesNotMatch(await dialog.textContent(), /Escenario base/);
+    assert.equal(calls.imports, 1);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // 3b. Server warnings: listed after the import, politely, without blocking going on. A ';' file is stopped unsent.
+  {
+    const { context, page, calls, errors } = await open('/projects/p1/versions', []);
+    await context.route('**/api/v1/version/v1/nodes/import', (route) => route.fulfill({ json: {
+      success: true, data: 2, message: 'OK', warnings: [
+        { code: 'FORBIDDEN_CONNECTION_PAIR', message: 'La conexión Gasoducto 1 → Planta de tratamiento 1 no está permitida en el editor', record: 4 },
+        { code: 'GRAPH_CYCLE', message: 'Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo', record: 5 },
+      ],
+    } }));
+    await page.getByRole('button', { name: 'Importar CSV en Versión A' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('input[type="file"]').setInputFiles({ name: 'excel.csv', mimeType: 'text/csv', buffer: Buffer.from('nodeKind;name\r\nWELL;Pozo\r\n') });
+    await dialog.getByText("El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.").waitFor();
+    assert.equal(await dialog.getByRole('button', { name: 'Importar', exact: true }).isDisabled(), true);
+    await dialog.locator('input[type="file"]').setInputFiles({ name: 'ok.csv', mimeType: 'text/csv', buffer: template('plantilla-nodos-y-conexiones.csv') });
+    await dialog.getByText('Entiendo lo anterior y quiero importar este archivo.').click();
+    await dialog.getByRole('button', { name: /^Importar 2 nodos y 1 conexión$/ }).click();
+    await dialog.getByText('La importación se guardó, con advertencias:').waitFor();
+    const live = dialog.locator('[role="status"][aria-live="polite"]').filter({ hasText: 'con advertencias' });
+    assert.equal(await live.count(), 1);
+    assert.deepEqual(await live.locator('li').allTextContents(), [
+      'Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo (línea 5)',
+      'La conexión Gasoducto 1 → Planta de tratamiento 1 no está permitida en el editor (línea 4)',
+    ]);
+    assert.equal(await dialog.getByRole('button', { name: 'Ver en el editor' }).isEnabled(), true);
+    assert.equal(calls.imports, 0, 'only the route of this case answered the import');
+    assert.deepEqual(errors, []);
     await context.close();
   }
 
@@ -206,7 +254,7 @@ try {
     await context.close();
   }
 
-  console.log('PASS: import asks before repeating nodes («Cancelar» focused sends nothing, «Importar igual» sends once), sends right away without repeats (REMOVED ignored), warns about the base economics, re-reads the version after a cancel; allowDuplicates only on «Importar igual»; the 409 from the server opens the same step (also on a retry after a cancel that landed); nodes without a position go under the placed ones, one batch per row.');
+  console.log('PASS: import asks before repeating nodes («Cancelar» focused sends nothing, «Importar igual» sends once), sends right away without repeats (REMOVED ignored), names the default scenario (or stays neutral) when its economics is replaced, re-reads the version after a cancel; allowDuplicates only on «Importar igual»; the 409 from the server opens the same step (also on a retry after a cancel that landed); nodes without a position go under the placed ones, one batch per row; semicolon files are stopped before sending and server warnings are listed politely.');
 } finally {
   await browser.close();
 }

@@ -1,6 +1,6 @@
 /*
- * What protects the node panel's unsaved changes outside the editor's own actions, kept pure so it can be tested
- * without a browser: navigation inside the app, a change of project, and reloading or closing the tab.
+ * What protects a screen's unsaved changes outside its own actions, kept pure so it can be tested without a browser:
+ * navigation inside the app, a change of project, closing the session, and reloading or closing the tab.
  */
 
 interface Place {
@@ -26,12 +26,26 @@ export function warnBeforeUnload(
   event.returnValue = '';
 }
 
-/** Runs `action` now, or later (or never) after asking the person. */
-export type LeaveGuard = (action: () => void) => void;
+/**
+ * Runs `action` now, or later (or never) after asking the person. `leaving` is `session` when the person is closing
+ * the session; without it, the action is a change of project.
+ */
+export type LeaveGuard = (action: () => void, leaving?: 'session') => void;
 
 /**
- * Lets the screen on show hold back an app-wide action that would drop its changes without navigating (changing
- * project from the top bar, which `useBlocker` cannot see on `/editor`). With no guard the action just runs.
+ * The guard of a screen whose navigations the router already holds back (a change of project is one there): only
+ * closing the session, which unmounts it without asking the router, has to ask.
+ */
+export function sessionEndGuard(unsaved: boolean, ask: (action: () => void) => void): LeaveGuard {
+  return (action, leaving) => {
+    if (unsaved && leaving === 'session') ask(action);
+    else action();
+  };
+}
+
+/**
+ * Lets the screen on show hold back an app-wide action that would drop its changes without a navigation `useBlocker`
+ * can hold (changing project from the top bar on `/editor`, closing the session). With no guard the action just runs.
  */
 export function createLeaveGuardRegistry() {
   let current: LeaveGuard | null = null;
@@ -43,8 +57,8 @@ export function createLeaveGuardRegistry() {
         if (current === guard) current = null;
       };
     },
-    run(action: () => void): void {
-      if (current) current(action);
+    run(action: () => void, leaving?: 'session'): void {
+      if (current) current(action, leaving);
       else action();
     },
   };

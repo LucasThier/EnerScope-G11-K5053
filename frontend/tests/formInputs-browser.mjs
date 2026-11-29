@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import { startBrowserApp } from './browserHarness.mjs';
+const { browser, APP } = await startBrowserApp();
 try {
  const context=await browser.newContext();
  const user={id:'u1',mail:'test@example.com',firstName:'Test',lastName:'User',platformRole:'ADMIN'};
@@ -25,7 +24,7 @@ try {
   if(path==='/version/v1/node'){nodePayload=route.request().postDataJSON();return ok({id:'n1',...nodePayload});}
   throw new Error('Unexpected API '+path);
  });
- await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/projects');
+ await page.goto(APP + '/projects');
  await page.getByRole('button',{name:'Nuevo proyecto',exact:true}).click();
  await page.getByLabel('Nombre del proyecto').fill('Optional description');
  await page.getByLabel('Organización',{exact:true}).selectOption('o1');
@@ -33,7 +32,7 @@ try {
  await page.getByRole('button',{name:'Crear proyecto',exact:true}).click();
  await page.getByRole('dialog').waitFor({state:'hidden'});
  assert.equal(projectPayload.description,'');
- await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/editor');
+ await page.goto(APP + '/editor');
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
  await page.getByRole('button',{name:'Agregar nodo',exact:true}).click();
  await page.getByRole('menuitem',{name:'Pozo',exact:true}).click();

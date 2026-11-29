@@ -15,6 +15,10 @@ export interface EconomicDraft {
 }
 export const sections = ['General', 'Inversion', 'Ingresos', 'Costos', 'Impuestos'] as const;
 export type Section = typeof sections[number];
+/** What the screen calls each section; the identifiers stay without accents. */
+export const sectionLabels: Record<Section, string> = {
+  General: 'General', Inversion: 'Inversión', Ingresos: 'Ingresos', Costos: 'Costos', Impuestos: 'Impuestos',
+};
 // LNG_CAMER is the existing backend enum name for LNG carriers.
 export function nodesForDriver(nodes: Scenario['nodes'], driver: Driver) {
   return driver === 'EXPORTED_VOLUME' ? nodes.filter(n => n.type === 'LNG_CAMER') : nodes;

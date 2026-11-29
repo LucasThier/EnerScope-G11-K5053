@@ -9,17 +9,19 @@ import { FilePicker } from '../ui/FilePicker';
 import { DownloadIcon } from '../ui/icons';
 import { useVersionCsvImport } from '../../hooks/useVersionCsvImport';
 import {
-  BASE_SCENARIO_NAME,
   IDENTITY_HELP,
   MAX_DATA_ROWS,
   NODE_TYPE_HELP,
   TEMPLATES_HELP,
+  defaultScenarioLabel,
   formatProblem,
   hiddenProblemsMessage,
   importButtonLabel,
   importDestinations,
   importSummary,
   importedNodesMessage,
+  listedServerWarnings,
+  serverWarningText,
 } from '../../utils/versionCsvImport';
 import type { VersionAccess } from '../../types/versionAccess';
 
@@ -34,6 +36,7 @@ interface ImportVersionCsvModalProps {
 
 export function ImportVersionCsvModal({ projectId, version, access, onImported, onClose }: ImportVersionCsvModalProps) {
   const flow = useVersionCsvImport({
+    projectId,
     versionId: version.id,
     versionName: version.name,
     access,
@@ -53,11 +56,13 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
   }, [confirming]);
   const destinations = importDestinations(projectId, version.id);
   const analysis = flow.analysis;
+  const scenarioLabel = defaultScenarioLabel(flow.scenarioName);
   const clean = analysis !== null && analysis.problems.length === 0;
   const canEditEconomics = access?.canEditEconomicConfiguration === true;
   const economicsHintId = `${fieldId}-economics-template`;
   // Once a file is ready to confirm, the examples and the column help give their room to the warnings.
   const readyToConfirm = clean && flow.blockers.length === 0;
+  const resultWarnings = listedServerWarnings(flow.serverWarnings);
 
   function go(path: string) {
     onClose();
@@ -82,10 +87,23 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
             <span className="font-medium">{importedNodesMessage(flow.importedCount ?? 0)}</span>
             {analysis && <span className="mt-1 block">El archivo traía: {importSummary(analysis)}.</span>}
           </Alert>
+          {resultWarnings.shown.length > 0 && (
+            // Polite, not an alert: the import is done and nothing here blocks going on.
+            <div role="status" aria-live="polite">
+              <Alert tone="warning" live={false}>
+                <p className="font-medium">La importación se guardó, con advertencias:</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {resultWarnings.shown.map((warning, index) => (
+                    <li key={`${warning.code}-${warning.record ?? index}`}>{serverWarningText(warning)}</li>
+                  ))}
+                </ul>
+                {resultWarnings.hidden > 0 && <p className="mt-1">Y {resultWarnings.hidden} advertencias más.</p>}
+              </Alert>
+            </div>
+          )}
           {analysis && analysis.scenarioCount > 0 && (
             <p className="text-sm text-ink-700">
-              La configuración económica quedó en el «Escenario base» de esta versión. Revisala en Escenarios antes de
-              simular.
+              La configuración económica quedó en el {scenarioLabel}. Revisala en Escenarios antes de simular.
             </p>
           )}
           <ModalFooter>
@@ -106,7 +124,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
 
           <p className="text-sm text-ink-700">
             Subí un solo archivo <code className="font-mono text-ink-800">.csv</code>. En el mismo archivo van los nodos
-            y, si querés, sus conexiones y la economía del «{BASE_SCENARIO_NAME}». Se{' '}
+            y, si querés, sus conexiones y la economía del {scenarioLabel}. Se{' '}
             <span className="font-medium text-ink-800">agregan</span> a esta versión. Hasta 10 MB y{' '}
             {MAX_DATA_ROWS.toLocaleString('es-AR')} filas.
           </p>

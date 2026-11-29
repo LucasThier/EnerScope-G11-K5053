@@ -1,16 +1,12 @@
 // Inicio layout: the whole page fits without a vertical scroll at 1440x800 and 1280x720 (light and dark) with full
-// data, and nothing overflows horizontally at 1024x768. Like every *-browser.mjs it is NOT part of `npm test`: run it
-// against a local Vite server (any port but 5173 if the backend dev setup uses it) with the API mocked here:
-//   cd frontend && npx vite --port 5199 --strictPort &
-//   APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/homeLayout-browser.mjs
-// (see docs/testing.md, "Inicio layout"). PW_CHANNEL=chrome uses an installed Chrome instead of Playwright's Chromium;
-// SHOT_DIR=/some/dir also saves a screenshot per theme and size.
+// data, and nothing overflows horizontally at 1024x768. Like every *-browser.mjs it is NOT part of `npm test`; it
+// starts its own Vite (browserHarness.mjs) and mocks the API here:
+//   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/homeLayout-browser.mjs
+// (see docs/testing.md, "Browser scripts"). SHOT_DIR=/some/dir also saves a screenshot per theme and size.
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
+import { startBrowserApp } from './browserHarness.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const base = process.env.APP_URL ?? 'http://127.0.0.1:5199';
-const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL, headless: true } : { headless: true });
+const { browser, APP: base } = await startBrowserApp();
 
 const user = { id: 'u1', mail: 'demo-admin-plataforma@enerscope.test', firstName: 'Demo', lastName: 'Admin', platformRole: 'ADMIN' };
 const now = Date.now();

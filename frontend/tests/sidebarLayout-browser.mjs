@@ -1,13 +1,9 @@
 // Sidebar layout: a fixed column from 80rem (1280px), a drawer below it.
 // Replaces sidebarPin-browser.mjs (the pin and the desktop overlay are gone).
-// Like every *-browser.mjs it is NOT part of `npm test` and has NOT been run
-// since it was written; run it against a local Vite server with APP_URL and
-// PLAYWRIGHT_MODULE set before relying on it.
+// Like every *-browser.mjs it is NOT part of `npm test`: `npm run test:browser -- sidebarLayout` (docs/testing.md).
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const base=process.env.APP_URL??'http://localhost:5175';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import { startBrowserApp } from './browserHarness.mjs';
+const { browser, APP: base } = await startBrowserApp();
 const user={id:'u1',mail:'test@example.com',firstName:'Test',lastName:'User',platformRole:'ADMIN'};
 async function open(viewport,legacyPin=null){
 const context=await browser.newContext({viewport});

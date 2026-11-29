@@ -6,16 +6,18 @@ change a test, update the matching entry here (see `AGENTS.md` → Definition of
 done).
 
 Run the backend with `cd backend && mvn test` (H2, no database), and with `cd backend && mvn -B verify` to also run the
-thirteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
+fifteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
 skips. Current totals (2026-11-29, see
-[*Importador CSV: 409 por nodos repetidos*](#importador-csv-409-por-nodos-repetidos--2026-11-29)): Surefire
-**113 classes / 1878 executions** (`mvn -o -B test`, 0 failures, errors and skips); failsafe **14 classes / 131
+[*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29)): Surefire
+**115 classes / 1918 executions** (`mvn -o clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
 executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
-Frontend **618 tests in 57 files** (`npm test`, 2026-11-29, see
-[*selector sin creación de proyectos*](#selector-de-proyecto-sin-creación-de-proyectos--2026-11-29)), 0 failures and skips.
+Frontend **663 tests in 63 files** (`npm test`, 2026-11-29, see
+[*Nombre del escenario en el modal de CSV*](#nombre-del-escenario-en-el-modal-de-csv--2026-11-29)), 0 failures and
+skips. The browser scripts
+are not part of `npm test`: see [*Browser scripts: current state*](#browser-scripts-current-state).
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
 failsafe 113 run / 0 failures / 0 errors / 0 skipped, `BUILD SUCCESS`.
 
@@ -37,12 +39,8 @@ with no server, plus 2 integration tests that need a backend on a disposable dat
 What neither suite covers — layout, focus, keyboard and the screens as a user
 sees them — stands on the by-hand checklist at the end of the backend catalog,
 [*Manual verification (frontend)*](#manual-verification-frontend), plus the
-Playwright scripts `frontend/tests/*-browser.mjs` (not part of `npm test`; they
-need a local Vite server and a Playwright install, see
-[`frontend/README.md`](../frontend/README.md)). **Those scripts are out of date**: they still mock the old
-version-level endpoints (`/versions/:v/economics/...`) and were not run or updated for the scenario flow
-(`considerations.md`, *Deuda de escenarios*). Update them before relying on them, and keep them in sync when a screen
-changes.
+Playwright scripts `frontend/tests/*-browser.mjs` (`npm run test:browser`, not part of `npm test`; see
+[*Browser scripts: current state*](#browser-scripts-current-state)).
 
 ## Cadena de valor, tanda 1 — 2026-11-28
 
@@ -584,6 +582,94 @@ Browser scripts, Vite on port 5231, mocked API:
 - One-off check, not kept as a script: with `/access` answering `403` on `/editor`, `GET /projects` was requested
   3 times in 4s; with the former condition `if (isLoading)` in `EditorPage`, 83 times.
 
+## Pendientes cortos, tanda A: nombre, duración e «Inversión» — 2026-11-29
+
+Frontend only. **622 tests in 58 files** (was 618 in 57), 0 failures and skips. No browser script was run.
+
+### `nodeFormValidation.test.mjs` (18 → 21)
+
+| Case | What it verifies |
+| --- | --- |
+| the name accepts up to 320 characters, as the BaseNode column does | New. 320 passes and 321 does not; spaces count, an emoji is one character, a blank name stays *required*; reads `BaseNode.java` and `V2__create_nodes.sql`. |
+| the maintenance duration cannot be negative, as NodeService requires | New. −1 and −0.5 fail; empty, 0, −0 and positives pass; unreadable text keeps the number message; reads `NodeService.java`. |
+| a negative duration is an error of the folding section, which is what unfolds it | New. The error is keyed `base.maintenanceDuration`, shown after leaving the field or trying to send, and the source of the form unfolds on a shown `base.` error. It does not mount the form: there is no DOM in `npm test`. |
+| no other numeric field gets a range | Updated: the duration is no longer in the list of fields that accept negatives. |
+
+### `economicSectionLabels.test.mjs` — component (1, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the scenario form calls the section «Inversión» in the menu, the summary and the accessible names | Renders `EconomicEditor` with an incomplete asset: section menu, *Resumen* line, pending list and its `aria-label`; no unaccented *Inversion* in the markup. |
+
+## Browser scripts repair, tanda B — 2026-11-29
+
+Frontend and docs only. **627 tests in 59 files** (was 622 in 58), 0 failures and skips. Browser scripts:
+[*current state*](#browser-scripts-current-state).
+
+What changed in the repaired scripts: the scenario endpoints (`/projects/:p/scenarios/:s/...`) and `/access` instead of
+the version-level ones. `economic` no longer edits node values in the scenario (it checks the link to the version and
+that saving sends them back untouched) and creates the simple copy as a named scenario of the same version.
+`scenarioPresentation` checks the five section tabs instead of the removed *Economía* / *Operación* switch. `startup`
+checks *Configuración de escenarios*, *Buscar versión* and the redirect of old routes, and waits for the other
+project's list. `consumption` uses «Agregar nodo» and the delete dialog. `results` uses the `bg-danger-600` token and
+brings a bar on screen before the keyboard steps.
+
+### `browserHarness.test.mjs` — unit (5, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the browser scripts take the port from the argument, then BROWSER_PORT, then a default that is not reserved | Order of the three sources, both argument forms, default 5231. |
+| the development server, database and backend ports are refused from both sources | 5173, 5432 and 8080, by variable and by argument. |
+| a port that is not a usable number is refused | Text, below 1024, above 65535, decimals, empty, `--port` with no value. |
+| the retired APP_URL is refused, so a script is never pointed at a server it did not start | The message says what to use instead. |
+| a port with a server listening is reported as busy, and as free once it closes | With a throwaway server on a port the system picks. |
+
+## Editor short fixes, tanda E — 2026-11-29
+
+Frontend and docs only. **643 tests in 61 files** (was 627 in 59), 0 failures and skips.
+
+### `nodeFormValidation.test.mjs` — component / static (4 added)
+
+| Case | What it verifies |
+| --- | --- |
+| the data panel refuses a name with the node form rule and message, tied to its input | 321 characters, empty and spaces only: the form's message, `aria-invalid` and `aria-describedby` on the input; no `maxlength`. |
+| the data panel accepts a name of 320 characters, counted as the column counts them | 320 letters, 320 emoji and a normal name show no error. |
+| without permission to edit the data panel complains about no name | The read-only panel marks nothing. |
+| the data panel cannot save a refused name and repeats neither the limit nor its text | Static: *Guardar* is disabled by the shared rule. The click is in `valueChainEditor-browser.mjs`. |
+
+### `chartTooltip.test.mjs` — unit / static (6, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the tooltip of a focused bar hangs from its top right corner | Position taken from the bar. |
+| a scroll moves the keyboard tooltip with its bar instead of closing it | The position is recalculated. |
+| the tooltip is held back while its bar is out of the window, and comes back with it | The four edges, and one pixel inside each. |
+| a scroll closes the tooltip of a bar the mouse left focused, as before | No `:focus-visible`, no tooltip. |
+| a scroll does not bring back a tooltip that was closed | After Escape or blur. |
+| both charts take their tooltip from the shared hook, with no listener of their own | Static, `CashFlowChart` and `OperationalResults`. |
+
+### `sessionEnd.test.mjs` — unit / component / static (6, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the leave guard is told when the session is what is being closed | The registry passes the reason on; with no guard the action runs. |
+| a screen guarded by the router only asks before the session ends, and only with something to lose | `sessionEndGuard` in its four combinations. |
+| closing the session goes through the guard of the screen on show | Static: user menu, provider and scenario configuration page. |
+| the discard dialog keeps the node panel text unless a screen gives its own | Default and own `description`. |
+| the sign-in screen announces an expired session, and only then | *Tu sesión venció* as a `status`. |
+| only a session that could not be renewed counts as expired | Static: set by `sessionLost` only; closing the session clears it. |
+
+### Browser scripts (tanda E)
+
+- `results`: the case marked as a known app bug now requires the tooltip. For both charts, reached with real `Tab`
+  presses while the bar is off screen: it shows, follows later scrolls, hides while the bar is out of the window,
+  closes with Escape and on blur, and a scroll still closes what a mouse click opened. Run before the fix, it failed
+  on the operational chart.
+- `valueChainEditor`: name limit in the data panel (321, spaces, empty, 320; focus and attributes); closing the
+  session with the panel or the node form unsaved (*Seguir editando*, Escape, *Descartar cambios*); closing it with
+  nothing unsaved and a failing request; an expired session ends on the sign-in screen with its notice.
+- `economic`: closing the session with the scenario configuration unsaved.
+
 ## Conventions
 
 - Tests live next to the code under `backend/src/test/java`, mirroring the class
@@ -812,7 +898,8 @@ Counts below treat each JUnit test method as one case; parameterized methods
 are counted once in the table, with their extra executions explained below.
 
 Not run by `mvn test`; they need a PostgreSQL the test connects to (see each
-class). **Today: 11 classes, 111 executions** (table below), read on 2026-11-22 from the eleven
+class). **Today: 15 classes, 162 executions** (table below; `mvn -o -B verify`, 2026-11-29). An earlier count of 11
+classes and 111 executions was read on 2026-11-22 from the eleven
 `TEST-*IT.xml` failsafe reports in `backend/target/failsafe-reports` (written that day by
 `mvn -B verify`, 0 failures, 0 errors, 0 skipped). The first version of this section counted **49 executions in
 five classes** from a manual run on 2026-11-15; that figure is history and no longer applies.
@@ -876,13 +963,14 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `scenario.service.ScenarioLifecyclePostgreSqlIT` | 20 inherited from `ScenarioLifecycleTest` | 20 |
 | `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 6 inherited from `VersionDefaultScenarioTest` | 6 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
+| `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
 | `version.service.VersionNodeCsvImportAllKindsPostgreSqlIT` | 2 inherited from `VersionNodeCsvImportAllKindsTest` | 2 |
 | `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
 | `version.service.VersionNodeCsvImportIdentityPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportIdentityTest` | 7 |
 | `version.service.VersionNodeCsvImportTemplatesPostgreSqlIT` | 3 inherited from `VersionNodeCsvImportTemplatesTest` | 3 |
 | `version.repository.VersionMemberRepositoryPostgreSqlIT` | 16 | 16 |
-| **Total (14 classes)** | | **131** |
+| **Total (15 classes)** | | **162** |
 
 `ProjectRepositoryPostgreSqlIT` and `ProjectVersionCreationPostgreSqlIT` are new
 in the 2026-11-15 section; the two new `VersionMemberRepositoryPostgreSqlIT`
@@ -2107,7 +2195,8 @@ checks below therefore run **against a real backend** (`cd backend && docker
 compose up --build`, then `cd frontend && npm run dev`) and cover what the unit
 tests cannot: what the screen looks and behaves like. The Playwright scripts
 `frontend/tests/*-browser.mjs` use isolated HTTP fixtures instead of a backend;
-they are not part of `npm test` and were not run for this catalog.
+they are not part of `npm test` (current state:
+[*Browser scripts: current state*](#browser-scripts-current-state)).
 
 So the honest answer to "what is tested against the real backend and what only
 with mocks" is:
@@ -3457,6 +3546,58 @@ superseded by the *Summary* table (1272 executions in 73 classes on
 reading the sources (methods and `@EnumSource` expansion), so if a run reports
 a different number, trust the run and reconcile again.
 
+## Browser scripts: current state
+
+Playwright scripts for what `npm test` cannot see (layout, focus, keyboard, whole flows). **Not part of `npm test` nor
+of CI.** One command runs them all, one after the other, from `frontend/`:
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser
+npm run test:browser -- formInputs projectScoping   # only those
+npm run test:browser -- --bail                      # stop at the first failure
+```
+
+(set `PLAYWRIGHT_MODULE` in the last two as well). It prints pass/fail per script and exits non-zero if any fails. A
+single script also runs on its own with `node tests/<name>-browser.mjs`.
+
+- **Requirements:** Playwright (**not** a project dependency; last run with 1.64.1, and `PLAYWRIGHT_MODULE` is only
+  needed if `playwright` does not resolve) and an installed Chrome (`PW_CHANNEL=chromium` uses Playwright's own).
+- **Server:** each script starts its own Vite and headless Chrome (`tests/browserHarness.mjs`) and closes both. Do not
+  start one for it. `APP_URL` is refused.
+- **Port:** `--port` or `BROWSER_PORT`, default **5231**. `5173`, `5432` and `8080` are refused, and so is a busy port.
+- **No backend, database or seed:** each script mocks the API with its own fixtures, and the `/api` proxy points at a
+  dead port, so an unmocked request fails instead of reaching the local backend.
+- **Other variables:** `BROWSER_TIMEOUT_MS` (limit per script, default 180000), `BROWSER_CPU_THROTTLE=4` (CPU four
+  times slower), `SHOT_DIR` (`homeLayout`, `configurationLayout`), `RESULTS_SCREENSHOTS` (`results`).
+
+State on **2026-11-29**: *before* is each script as it was, one run; *now* is three full runs in a row plus one with
+`BROWSER_CPU_THROTTLE=4`. Times are from a local, unthrottled run. After tanda E (same day): one full run, 16 of 16
+pass; `economic`, `results` and `valueChainEditor`, the three it changed, then passed once more unthrottled and once
+with `BROWSER_CPU_THROTTLE=4` (their times below are from the full run).
+
+| Script (`*-browser.mjs`) | Before | Now | Time | Covers |
+| --- | --- | --- | --- | --- |
+| `canvasLayout` | pass | pass 4/4 | 13 s | Floating controls and docked panel at three sizes, canvas area. |
+| `configurationLayout` | pass | pass 4/4 | 16 s | *Configuración de escenarios* index: layout, rows, «⋯» menu, permissions. |
+| `consumption` | fail (fixed to port 5173; no `/access` mock) | pass 4/4 | 5 s | Both consumer nodes: «Agregar nodo», create, edit, map switch, delete, reload. |
+| `csvImportDuplicates` | pass | pass 4/4 | 9 s | CSV import confirmation of repeated nodes. |
+| `economic` | fail (version-level API) | pass 4/4 | 7 s | Scenario configuration: save, conflict, draft, leaving, closing the session with unsaved changes, simulation dialog, simple copy, read-only. |
+| `formInputs` | pass | pass 4/4 | 4 s | Optional project description, numeric inputs, per-field curve errors. |
+| `homeLayout` | pass | pass 4/4 | 23 s | *Inicio* fits without scroll. |
+| `nodeCard` | pass | pass 4/4 | 14 s | Node cards, handles, zoom. |
+| `probabilistic` | fail (version-level API) | pass 4/4 | 8 s | Job progress and polling, summary, rounds, retry. |
+| `projectScoping` | pass | pass 4/4 | 4 s | Nothing of one project shows in another. |
+| `results` | fail (version-level API) | pass 4/4 | 10 s | Economic and operational results, chart tooltips by mouse and by keyboard with an off-screen bar, legacy route, read-only. |
+| `scenarioPresentation` | fail (timeout on a removed link) | pass 4/4 | 3 s | Index → form, section tabs, keyboard, mobile, no writes. |
+| `sidebarLayout` | pass | pass 4/4 | 5 s | Fixed sidebar and drawer. |
+| `startup` | fail (*Buscar escenario* no longer exists) | pass 4/4 | 5 s | Login, sidebar, project switcher, old routes, admin routes refused. |
+| `summaryVisuals` | fail (version-level API) | pass 4/4 | 4 s | Probabilistic summary: charts, missing values, CSV. |
+| `valueChainEditor` | pass | pass 4/4 | 40 s | Editor: delete, keyboard, focus, add menu, panel, name limit, unsaved changes (closing the session too), expired session notice, read-only. |
+| `routes-live` | not run | **not run**, excluded from the command | — | Read-only against a **real** API: needs `APP_URL`, `TEST_EMAIL`, `TEST_PASSWORD`. Only its port rule changed. |
+
+When a screen changes, update its script in the same change. The dated *Browser scripts* notes further down are the
+history of each run.
+
 ## Frontend unit tests (`npm test`)
 
 `cd frontend && npm test` runs `node --test tests/*.test.mjs`: the built-in
@@ -3504,9 +3645,9 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `summaryVisuals.test.mjs` | 9 | Summary charts. |
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
-| `importVersionCsvModal.test.mjs` | 16 (was 9; duplicate-node confirmation 6 and the 409 flow 1, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
+| `importVersionCsvModal.test.mjs` | 24 (was 9; duplicate-node confirmation 6, the 409 flow 1, import warnings 3 and the default scenario name 5, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
 | `scenarioReadiness.test.mjs` | 6 | Reasons a scenario cannot be simulated, and the comparison tile. |
-| `versionCsvImport.test.mjs` | 71 (was 27; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
+| `versionCsvImport.test.mjs` | 79 (was 27; separator and import warnings 8; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
 | `versionRoles.test.mjs` | 18 | `utils/versionRoles.ts`: role labels, grant ordering, "project administrator administers every version", explicit versus inherited access, `canManageRoles` (not `canManage`) deciding who manages roles, assignable people, role choices, one request per vertical, last-role detection, the version tree and its filters, default version, sorting. |
@@ -3536,16 +3677,8 @@ difference. When the menu changes **on purpose**, regenerate it with
 `RECORD_PERMISSIONS_GOLDEN=1 npm test`, read the diff of the JSON and commit it
 with the change — never regenerate it to silence a failure you did not expect.
 
-**Playwright scripts (not run for this catalog).** `tests/*-browser.mjs`
-(`sidebarLayout`, `startup`, `routes-live`, `projectScoping`, `economic`,
-`results`, `probabilistic`, `consumption`, `formInputs`, `scenarioPresentation`,
-`summaryVisuals`) drive a local Vite server with isolated HTTP fixtures; set
-`APP_URL` and `PLAYWRIGHT_MODULE`. `sidebarLayout-browser.mjs` (2026-11-23,
-replacing `sidebarPin-browser.mjs`) covers the fixed column at ≥ `80rem`, the
-drawer at 1100 and 390px, the logo's placement, `Ctrl`/`Cmd`+`B` and the
-retired `sidebarPinned` key. **It has never been run and, like every other
-`*-browser.mjs`, is not part of `npm test` and must be treated as out of
-date** until someone runs it against a local Vite server.
+**Playwright scripts.** `tests/*-browser.mjs` are not part of `npm test`; how to run them and what each one covers is
+in [*Browser scripts: current state*](#browser-scripts-current-state).
 
 ## Version roles, cascade delete, root versions and CSV limit — 2026-11-15
 
@@ -4694,8 +4827,7 @@ the *Se necesitan al menos 2 escenarios* title only below 2; at **1024×768, 768
 port except 8080/5432/5173:
 
 ```
-cd frontend && npx vite --port 5199 --strictPort &
-APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/homeLayout-browser.mjs
+cd frontend && PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- homeLayout
 ```
 
 `PW_CHANNEL=chrome` uses an installed Chrome instead of Playwright's Chromium; `SHOT_DIR=/some/dir` also saves a screenshot per
@@ -4836,8 +4968,7 @@ Enter opening the form, no page error, and the menu checks listed under *Menú �
 variables as `homeLayout-browser.mjs`:
 
 ```
-cd frontend && npx vite --port 5199 --strictPort &
-APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/configurationLayout-browser.mjs
+cd frontend && PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- configurationLayout
 ```
 
 Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless): PASS. It does not cover the create dialog or a failed list. `scenarioPresentation-browser.mjs` had its first steps moved to the new index, but it still
@@ -4934,3 +5065,83 @@ The sidebar locator in `economic-browser.mjs`, `projectScoping-browser.mjs` and 
 *Escenarios* inside `aside`; they were **not run** (syntax check only). A temporary script, not kept in the repository,
 captured the entry at 1440px with a mocked API (Vite on port 5199), at rest, hovered and current, in light and dark: its
 tooltip is *Escenarios*, it has no `aria-label`, and it is `aria-current="page"` on the index.
+
+## Validaciones de conexiones (tanda F) — 2026-11-29
+
+Backend: `mvn -o clean test` **115 classes / 1918 executions** (was 113 / 1878), 0 failures, errors and skips;
+`mvn -o -B verify` with `ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` container on port 55432
+(removed afterwards): failsafe **15 classes / 162 executions** (was 14 / 131), 0 failures, errors and skips.
+Frontend **658 tests in 63 files** (was 643 in 61), 0 failures and skips; `tsc -b`, `eslint .` and `npm run build`
+clean. `npm run test:browser`: 16 of 16 pass (`routes-live` excluded, as always). These totals supersede the ones in
+the header table above and in earlier sections.
+
+Two existing tests changed because they relied on writes that are now refused:
+`VersionConflictIntegrationTest.editingAnInheritedConnectionInOneChildDoesNotMutateTheParentOrSiblingRows` edited a
+branch connection with the **parent's** node ids (it now uses the branch's), and
+`VersionConnectionIdentityTest.addingConnectionsWithoutAnIdentityStillGeneratesOneForEach` added the same edge twice
+(it now adds two different edges).
+
+### `version.service.VersionConnectionRulesTest` — Integration, H2, **no test transaction** (31 executions); `VersionConnectionRulesPostgreSqlIT` runs the same 31 on PostgreSQL
+
+Shares the Spring configuration of `VersionConnectionIdentityTest`; deletes every row of its own project.
+
+| Case | What it verifies |
+| --- | --- |
+| `addingAnInvalidConnectionIsRefusedAndWritesNothing` (×8) | Self-loop, repeated edge, node of another version, parent id used in a branch, `REMOVED` node, deleted node, unknown node, missing endpoint: reason and message; nothing written. |
+| `editingAConnectionIntoAnInvalidOneIsRefusedAndWritesNothing` (×8) | The same eight through edit. |
+| `refusingTheEditOfAnInheritedConnectionLeavesTheBranchUntouched` | The clone-on-write path neither clones nor drops it. |
+| `aConnectionMayKeepItsOwnEndpointsWhenEdited` | A connection is not a duplicate of itself. |
+| `theReverseEdgeIsNotADuplicateAndADeletedEdgeCanBeAddedAgain` | Direction matters; deleted edges do not count. |
+| `aBranchCopiesTheEdgesOntoItsOwnNodesAndChecksDuplicatesAgainstThem` | Branching copies edges onto the new node ids; the parent is untouched. |
+| `afterEditingAnInheritedNodeItsOldIdIsRefusedAndItsEdgesFollowTheNewOne` | Clone-on-write of a node: edges are remapped; the old id is refused; duplicates are found on the new id. |
+| `mergingABranchThatAddedAConnectionStillWorks` | Merge succeeds and the parent gets the connection (by identity; see the merge debt in `considerations.md`). |
+| `aCsvSelfLoopIsRefusedNamingItsRecordAndNothingIsImported` | Reason, record 5, full message; nothing imported. |
+| `aRepeatedCsvEdgeIsRefusedNamingTheSecondRecordAndNothingIsImported` | The same for a repeated edge. |
+| `aCsvEdgeToARemovedNodeIsRefusedNamingItsRecordAndNothingIsImported` | The same for a `REMOVED` endpoint. |
+| `aForbiddenTypePairIsImportedWithAWarningNamingBothNodesAndTheRecord` | Saved, with the exact warning. |
+| `aCycleIsImportedWithOneWarningAtTheRecordThatClosesIt` | One warning for a file with two cycles; all edges saved. |
+| `forbiddenPairsComeInFileOrderBeforeTheCycleWarning` | Order of the list. |
+| `allowedPairsWithoutACycleCarryNoWarning` | Empty list. |
+| `aSemicolonSeparatedFileIsRefusedWithAClearMessageAndWritesNothing` | With BOM and a quoted JSON cell. |
+| `semicolonsInsideACommaSeparatedFileAreOrdinaryText` | A name with `;` imports. |
+
+### Other backend cases
+
+| Class | Cases (new) | What they verify |
+| --- | --- | --- |
+| `version.service.ConnectionRulesTest` (new, unit) | 5 | `ConnectionRules` equals `connection-rules.json`; direction; no cycle in a chain or diamond; the first closing edge; a 5,000-edge chain. |
+| `common.CsvUtilTest` | 1 | `looksSemicolonSeparated`. |
+| `version.controller.VersionControllerTest` | 3 | `400` with `data.code` on add and edit; `warnings` in the import answer. The existing success case now also checks that `warnings` is absent when empty, and the import stubs moved to `importNodesWithWarnings`. |
+
+`comparison.service.BrokenGraphScenarioTest` (15 executions) passes unchanged: forbidden pairs and cycles are still
+saved.
+
+### Frontend
+
+| File | New cases | What they verify |
+| --- | --- | --- |
+| `versionCsvImport.test.mjs` (now 79) | 8 | `;` stopped before sending, and the header-only rule; the server's `;` and connection-row messages; warnings from attempt to result step, none added when absent or empty; warning text; the hook passes them on. |
+| `importVersionCsvModal.test.mjs` (now 19) | 3 | Warnings in a polite live region (no `alert`), buttons enabled; no block without warnings; at most 10, cycle included, plus the count. |
+| `connectionRulesParity.test.mjs` (new) | 1 | `ALLOWED_CONNECTIONS` equals the backend's fixture. |
+| `graphCycle.test.mjs` (new) | 3 | `wouldCloseCycle`. |
+
+Browser: `csvImportDuplicates-browser.mjs` adds the `;` file and the server warnings (live region, cycle first);
+`valueChainEditor-browser.mjs` adds a connection that closes a cycle (saved, then announced) and one that does not.
+
+## Nombre del escenario en el modal de CSV — 2026-11-29
+
+Frontend **663 tests in 63 files** (`npm test`), 663 pass, 0 fail, 0 skipped (was 658 in 63).
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `importVersionCsvModal.test.mjs` | the window names the real default scenario in every text, not «Escenario base» | Introduction, warning and success message with «Demo - Costos altos»; «Escenario base» nowhere. |
+| `importVersionCsvModal.test.mjs` | a default scenario called «Escenario base» is named like any other | The same three texts with that name. |
+| `importVersionCsvModal.test.mjs` | without the name the texts are neutral and the import stays available | The three texts say «escenario por defecto de esta versión», no name; the import button is enabled. |
+| `importVersionCsvModal.test.mjs` | the name comes from the scenario marked as default, and the confirmation step uses it | `defaultScenarioName`: the `defaultScenario` one; empty list or none marked → null. Title and paragraph of the *Importar igual* step. |
+| `importVersionCsvModal.test.mjs` | the flow reads the scenarios once, passes the name on and ignores a failed read | Source of the hook: one `scenariosApi.list` call, a `catch` that does nothing, the name passed to both warnings. |
+
+Two older cases of `versionCsvImport.test.mjs` (still 79) now expect the neutral text instead of «Escenario base».
+
+Browser: `csvImportDuplicates-browser.mjs` **PASS**. Case 3 runs twice, with a default scenario «Demo - Costos altos»
+(not the first of the list) and with the scenario list answering `500`: introduction, warning, *Importar igual* step
+and success message; the neutral run still imports.

@@ -272,6 +272,8 @@ const CSV_FILE_RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^CSV file cannot be empty$/, () => 'El archivo está vacío.'],
   [/^CSV file must be 10 MB or smaller$/, () => 'El archivo supera el máximo de 10 MB.'],
   [/^CSV file must be valid UTF-8$/, () => 'El archivo tiene que estar guardado como CSV UTF-8.'],
+  // Already in Spanish: listed so it is shown as it is instead of as an unrecognised error.
+  [/^El archivo parece usar ';' como separador\..*$/s, (m) => m[0]],
   [/^CSV header row cannot be empty$/, () => 'La primera línea (encabezado) está vacía.'],
   [/^CSV headers cannot be blank$/, () => 'El encabezado tiene una columna sin nombre.'],
   [/^CSV headers must be unique$/, () => 'El encabezado repite el nombre de una columna.'],

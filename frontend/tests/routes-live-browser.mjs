@@ -1,8 +1,13 @@
 // Read-only acceptance against a running API. Supply TEST_EMAIL and TEST_PASSWORD.
 import assert from 'node:assert/strict';
+import {assertAllowedPort} from './browserHarness.mjs';
 import {pathToFileURL} from 'node:url';
 const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
-const app=process.env.APP_URL||'http://localhost:5173';
+// It is the one script that needs a real stack, so `npm run test:browser` leaves it out. It starts nothing: point
+// APP_URL at a frontend you started for it, on a port of its own.
+assert.ok(process.env.APP_URL,'Supply APP_URL (a running frontend with its API, not on a reserved port)');
+const app=process.env.APP_URL.replace(/\/$/,'');
+assertAllowedPort(Number(new URL(app).port||(app.startsWith('https:')?443:80)));
 assert.ok(process.env.TEST_EMAIL && process.env.TEST_PASSWORD,'Supply TEST_EMAIL and TEST_PASSWORD');
 const response=await fetch(app+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mail:process.env.TEST_EMAIL,password:process.env.TEST_PASSWORD})});
 assert.equal(response.status,200);

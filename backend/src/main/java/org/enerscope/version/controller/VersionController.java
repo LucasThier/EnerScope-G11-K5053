@@ -24,6 +24,7 @@ import org.enerscope.version.dto.AddVersionMemberRoleRequestDTO;
 import org.enerscope.version.dto.ChangeVersionMemberRoleRequestDTO;
 import org.enerscope.version.dto.VersionDTO;
 import org.enerscope.version.dto.ConflictResolutionType;
+import org.enerscope.version.dto.CsvImportResponseDTO;
 import org.enerscope.version.dto.VersionConflictDTO;
 import org.enerscope.version.dto.VersionMemberCandidateDTO;
 import org.enerscope.version.dto.VersionMemberDTO;
@@ -143,8 +144,11 @@ public class VersionController {
                     + "The importer only adds nodes: a NODE row whose name (ignoring case and extra spaces) and type "
                     + "match a node the version shows (not REMOVED) rejects the whole import with 409 and "
                     + "data.code = DUPLICATE_NODES_IN_VERSION (plus duplicateCount and the first 5 duplicateNames), "
-                    + "unless allowDuplicates=true.")
-    public ResponseEntity<ApiResponse<Integer>> importNodesFromCsv(
+                    + "unless allowDuplicates=true. A CONNECTION row that joins a node to itself, repeats a connection or "
+                    + "uses a REMOVED node rejects the whole import with 400. Connections between node types the editor "
+                    + "does not connect, and cycles, are saved and listed in the optional top-level warnings field "
+                    + "(code, message, record).")
+    public ResponseEntity<CsvImportResponseDTO> importNodesFromCsv(
             @PathVariable UUID versionId,
             @RequestPart("file") MultipartFile file,
             @io.swagger.v3.oas.annotations.Parameter(description = "Import even when some rows repeat nodes of the version (adds copies).")
@@ -155,12 +159,13 @@ public class VersionController {
         if (file.getSize() > VersionNodeCsvImportService.MAX_FILE_SIZE_BYTES) {
             throw new IllegalArgumentException("CSV file must be 10 MB or smaller");
         }
-        int importedCount = versionNodeCsvImportService.importNodes(
+        VersionNodeCsvImportService.ImportResult result = versionNodeCsvImportService.importNodesWithWarnings(
                 versionId, file.getBytes(), allowDuplicates);
+        int importedCount = result.importedCount();
         String message = importedCount == 1
                 ? "Imported 1 node successfully"
                 : "Imported %d nodes successfully".formatted(importedCount);
-        return Responses.ok(message, importedCount);
+        return ResponseEntity.ok(CsvImportResponseDTO.ok(message, importedCount, result.warnings()));
     }
 
     @GetMapping(value = "/{versionId}/node/{nodeId}")

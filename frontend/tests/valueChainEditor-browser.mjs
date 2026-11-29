@@ -11,19 +11,18 @@
  * the node panel docked at the right in the diagram and on the map, its close
  * button, the question before unsaved edits are lost, the «?» help, and the
  * minimap folded by default and kept on reload.
+ * Also the data panel's name limit, the question before closing the session with unsaved changes and the expired
+ * session notice on the sign-in screen.
  * Overlaps and canvas area at three window sizes: canvasLayout-browser.mjs.
- *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/valueChainEditor-browser.mjs
+ *   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/valueChainEditor-browser.mjs   (port: BROWSER_PORT or --port, default 5231)
  */
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const loaded = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const chromium = loaded.chromium ?? loaded.default.chromium;
-const APP = process.env.APP_URL || 'http://localhost:5173';
+import { startBrowserApp } from './browserHarness.mjs';
 const EMPTY = 'Esta organización no tiene proyectos';
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const { browser, APP } = await startBrowserApp();
 const overlapsBox = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
+async function open({ platformRole = 'ADMIN', canEdit = true, graph = null } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const user = { id: 'u1', mail: 'test@example.com', firstName: 'Test', lastName: 'User', platformRole };
   await context.addInitScript((user) => {
@@ -41,6 +40,7 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
     ],
     connections: [{ id: 'ab', identity: 'i-ab', fromNodeId: 'a', toNodeId: 'b' }],
   };
+  if (graph) Object.assign(data, graph(node));
   const projects = ['p1', 'p2'].map((id) => ({ id, name: 'Proyecto ' + id, organizationId: 'o1', organizationName: 'Org' }));
   const writes = [];
   const page = await context.newPage();
@@ -83,6 +83,11 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
       return ok(null);
     }
     if (path === '/version/v1/connection/ab') { data.connections = []; return ok(null); }
+    if (path === '/version/v1/connection' && method === 'POST') {
+      const created = { id: 'c' + data.connections.length, identity: 'i-c' + data.connections.length, ...request.postDataJSON() };
+      data.connections.push(created);
+      return ok(created);
+    }
     const detail = data.nodes.find((n) => path === `/version/v1/node/${n.id}`);
     if (detail) return ok({ ...detail, lifespanInMonths: 12, maintenanceIntervalInDays: 30, wastePercentage: 0, maintenanceDuration: 0, attributes: {} });
     return ok([]);
@@ -912,7 +917,129 @@ try {
   assert.match(readerHelp, /solo lectura/);
   assert.deepEqual(reader.writes, []);
   assert.deepEqual(reader.errors, []);
-  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, «Agregar nodo» menu (keyboard, one node per group, cancel, double click), docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher (link to Proyectos, project created there) and read-only role.');
+  await reader.context.close();
+
+  // The name typed in the data panel follows the form's rule: 320 characters can be saved, 321 or none cannot.
+  const leaving = await open();
+  const lp = leaving.page;
+  const question = lp.getByRole('dialog', { name: 'Hay cambios sin guardar' });
+  await lp.locator('.react-flow__node[data-id="a"]').click();
+  const panel = lp.getByRole('complementary', { name: 'Datos del nodo' });
+  const panelName = panel.getByLabel('Nombre', { exact: true });
+  const panelSave = panel.getByRole('button', { name: 'Guardar', exact: true });
+  for (const [value, message] of [['a'.repeat(321), 'El nombre admite hasta 320 caracteres'], ['   ', 'Escribí un nombre.'], ['', 'Escribí un nombre.']]) {
+    await panelName.fill(value);
+    await panel.getByText(message, { exact: true }).waitFor();
+    assert.equal(await panelName.inputValue(), value, 'the name is not cut short');
+    assert.equal(await panelName.getAttribute('aria-invalid'), 'true', message);
+    const describedBy = await panelName.getAttribute('aria-describedby');
+    assert.equal(await lp.locator(`[id="${describedBy}"]`).textContent(), message);
+    assert.equal(await panelName.evaluate((el) => el === document.activeElement), true, 'the error moves the focus');
+    assert.equal(await panelSave.isDisabled(), true, message);
+    await panelName.press('Enter');
+  }
+  await panelName.fill('a'.repeat(320));
+  assert.equal(await panelName.getAttribute('aria-invalid'), null);
+  assert.equal(await panelName.getAttribute('aria-describedby'), null);
+  assert.equal(await panelSave.isDisabled(), false);
+  assert.deepEqual(leaving.writes, []);
+
+  // Closing the session with unsaved changes asks first. «Seguir editando» keeps the session and the edit.
+  const logOut = async (page) => {
+    await page.getByRole('button', { name: /Menú de usuario$/ }).click();
+    await page.getByRole('menuitem', { name: 'Cerrar sesión', exact: true }).click();
+  };
+  const onUserButton = () => lp.evaluate(() => /Menú de usuario$/.test(document.activeElement.getAttribute('aria-label') ?? ''));
+  await panelName.fill('Sin guardar');
+  await logOut(lp);
+  await question.waitFor();
+  assert.equal(await lp.evaluate(() => document.activeElement.textContent), 'Seguir editando');
+  await question.getByRole('button', { name: 'Seguir editando', exact: true }).click();
+  await question.waitFor({ state: 'hidden' });
+  assert.equal(await onUserButton(), true, 'the focus does not return to the user menu');
+  assert.equal(new URL(lp.url()).pathname, '/editor');
+  assert.equal(await panelName.inputValue(), 'Sin guardar');
+  await logOut(lp);
+  await question.waitFor();
+  await lp.keyboard.press('Escape');
+  await question.waitFor({ state: 'hidden' });
+  assert.deepEqual(leaving.writes, [], 'the session was closed or something was saved');
+  assert.equal(await lp.evaluate(() => localStorage.getItem('accessToken')), 'test');
+  // «Descartar cambios» closes the session, saving nothing and announcing no expiry.
+  await logOut(lp);
+  await question.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+  await lp.waitForURL('**/login');
+  await lp.getByRole('heading', { name: 'Iniciar sesión', exact: true }).waitFor();
+  assert.deepEqual(leaving.writes.map((w) => [w.method, w.path]), [['POST', '/auth/logout']]);
+  assert.equal(await lp.evaluate(() => localStorage.getItem('accessToken')), null);
+  assert.equal(await lp.getByText('Tu sesión venció', { exact: false }).count(), 0);
+  assert.equal(await lp.getByRole('dialog').count(), 0);
+  assert.deepEqual(leaving.errors, []);
+  await leaving.context.close();
+
+  // A node form half filled is covered too; with nothing unsaved the session closes at once, even if the request fails.
+  const formLeaving = await open();
+  const fp = formLeaving.page;
+  await fp.getByRole('button', { name: 'Agregar nodo', exact: true }).click();
+  await fp.getByRole('menuitem', { name: 'Pozo', exact: true }).click();
+  await fp.getByLabel('Nombre', { exact: true }).fill('A medias');
+  await logOut(fp);
+  await fp.getByRole('dialog', { name: 'Hay cambios sin guardar' }).getByRole('button', { name: 'Seguir editando', exact: true }).click();
+  assert.equal(await fp.getByLabel('Nombre', { exact: true }).inputValue(), 'A medias');
+  await fp.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await fp.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+  await formLeaving.context.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 500, json: { success: false } }));
+  await logOut(fp);
+  await fp.waitForURL('**/login');
+  await fp.getByRole('heading', { name: 'Iniciar sesión', exact: true }).waitFor();
+  assert.equal(await fp.getByRole('dialog').count(), 0);
+  assert.deepEqual(formLeaving.errors, []);
+  await formLeaving.context.close();
+
+  // An expired session cannot ask: the next request that cannot renew it ends on the sign-in screen, which says so.
+  const expired = await open();
+  const ep = expired.page;
+  await ep.locator('.react-flow__node[data-id="a"]').click();
+  const unauthorized = (route) => route.fulfill({ status: 401, json: { success: false, message: 'Authentication required' } });
+  await expired.context.route('**/api/v1/auth/refresh', unauthorized);
+  await expired.context.route('**/api/v1/version/v1/node/a/basics', unauthorized);
+  const expiredPanel = ep.getByRole('complementary', { name: 'Datos del nodo' });
+  await expiredPanel.getByLabel('Nombre', { exact: true }).fill('Se pierde');
+  await expiredPanel.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await ep.waitForURL('**/login');
+  await ep.getByRole('status').filter({ hasText: 'Tu sesión venció. Volvé a iniciar sesión.' }).waitFor();
+  assert.equal(await ep.getByRole('dialog').count(), 0);
+  assert.deepEqual(expired.errors.filter((message) => !/401/.test(message)), []);
+  // A new connection that closes a cycle is saved and announced; one that does not says nothing.
+  {
+    const { context, page, writes, errors } = await open({
+      graph: (node) => ({
+        nodes: ['Tramo A', 'Tramo B', 'Tramo C'].map((name, i) => node('p' + i, name, 'PIPELINE', 'TRANSPORTATION', 100 + i * 260)),
+        connections: [{ id: 'p01', identity: 'i-p01', fromNodeId: 'p0', toNodeId: 'p1' }],
+      }),
+    });
+    const connect = async (from, to) => {
+      await page.locator(`.react-flow__node[data-id="${from}"]`).click();
+      await page.getByRole('button', { name: 'Conectar con otro nodo…' }).click();
+      await page.locator(`.react-flow__node[data-id="${to}"]`).focus();
+      await page.keyboard.press('Enter');
+    };
+    const notice = page.getByRole('status').filter({ hasText: 'Hay un ciclo en el diagrama' });
+    await connect('p1', 'p2');
+    await page.waitForFunction(() => document.querySelectorAll('.react-flow__edge').length === 2);
+    assert.equal(await notice.count(), 0);
+    await connect('p2', 'p0');
+    await notice.waitFor();
+    assert.match(await notice.textContent(), /Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo/);
+    assert.deepEqual(writes.map((w) => [w.method, w.path, w.body.fromNodeId, w.body.toNodeId]), [
+      ['POST', '/version/v1/connection', 'p1', 'p2'], ['POST', '/version/v1/connection', 'p2', 'p0'],
+    ], 'the cycle is not blocked');
+    assert.equal(await page.locator('.react-flow__edge').count(), 3);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, «Agregar nodo» menu (keyboard, one node per group, cancel, double click), docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher (link to Proyectos, project created there), read-only role, data panel name limit, question before closing the session, expired session notice and the notice of a connection that closes a cycle.');
 } finally {
   await browser.close();
 }

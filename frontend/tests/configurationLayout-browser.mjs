@@ -1,15 +1,12 @@
 // Configuración index: no vertical scroll or horizontal overflow at 1440x800, 1280x720 and 1024x768 (light and dark,
-// editable and read-only), the row's hover, focus, click area and cue width, the row link and its «⋯» menu (keyboard, last row, dialogs, errors, permissions) and Enter opens the form. Like every *-browser.mjs it is NOT part of `npm test`: run
-// it against a local Vite server (any port but 5173) with the API mocked here:
-//   cd frontend && npx vite --port 5199 --strictPort &
-//   APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/configurationLayout-browser.mjs
-// (see docs/testing.md, "Configuración index"). PW_CHANNEL and SHOT_DIR work as in homeLayout-browser.mjs.
+// editable and read-only), the row's hover, focus, click area and cue width, the row link and its «⋯» menu (keyboard, last row, dialogs, errors, permissions) and Enter opens the form. Like every *-browser.mjs it is NOT part of `npm test`; it
+// starts its own Vite (browserHarness.mjs) and mocks the API here:
+//   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/configurationLayout-browser.mjs
+// (see docs/testing.md, "Browser scripts"). SHOT_DIR works as in homeLayout-browser.mjs.
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
+import { startBrowserApp } from './browserHarness.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const base = process.env.APP_URL ?? 'http://127.0.0.1:5199';
-const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL, headless: true } : { headless: true });
+const { browser, APP: base } = await startBrowserApp();
 
 const user = { id: 'u1', mail: 'demo@enerscope.test', firstName: 'Demo', lastName: 'Admin', platformRole: 'ADMIN' };
 const when = '2026-11-28T12:00:00Z';

@@ -58,8 +58,45 @@ test('no other numeric field gets a range', () => {
   for (const key of ['maxCollectionCapacity', 'surface', 'dtmTime', 'length']) {
     for (const text of ['-5', '2', '100000', '1.5']) assert.equal(rules.typeFieldError(key, field(key, text)), null, `${key} ${text}`);
   }
-  const operations = ['lifespanInMonths', 'wastePercentage', 'maintenanceIntervalInDays', 'maintenanceDuration'].map((key) => field(key, '-500'));
+  const operations = ['lifespanInMonths', 'wastePercentage', 'maintenanceIntervalInDays'].map((key) => field(key, '-500'));
   assert.deepEqual(rules.nodeFormErrors(values({ operations })), {});
+});
+
+const backend = (name) => readFileSync(resolve(root, '../../backend/src/main', name), 'utf8');
+
+test('the name accepts up to 320 characters, as the BaseNode column does', () => {
+  const tooLong = 'El nombre admite hasta 320 caracteres';
+  assert.equal(rules.nameError('a'.repeat(320)), null);
+  assert.equal(rules.nameError('a'.repeat(321)), tooLong);
+  // The name is sent untrimmed, so its spaces count; the column counts an emoji as one character.
+  assert.equal(rules.nameError(`${'a'.repeat(320)} `), tooLong);
+  assert.equal(rules.nameError('🛢'.repeat(320)), null);
+  assert.equal(rules.nameError('🛢'.repeat(321)), tooLong);
+  assert.equal(rules.nameError(' '.repeat(321)), 'Escribí un nombre.');
+  assert.deepEqual(rules.nodeFormErrors(values({ name: 'a'.repeat(321) })), { name: tooLong });
+  assert.match(backend('java/org/enerscope/node/model/BaseNode.java'), /@Column\(nullable = false, length = 320\)\s+protected String name;/);
+  assert.match(backend('resources/db/migration/V2__create_nodes.sql'), /CREATE TABLE\s+base_node \([^;]*?\sname\s+VARCHAR\(320\)/);
+});
+
+test('the maintenance duration cannot be negative, as NodeService requires', () => {
+  const negative = 'La duración del mantenimiento no puede ser negativa';
+  const errorOf = (text, badInput) => rules.operationFieldError('maintenanceDuration', field('maintenanceDuration', text, badInput));
+  for (const text of ['-1', '-0.5']) assert.equal(errorOf(text), negative, text);
+  for (const text of ['', '0', '-0', '1', '48']) assert.equal(errorOf(text), null, text);
+  assert.equal(errorOf('', true), 'Ingresá un número válido.');
+  const service = backend('java/org/enerscope/node/service/NodeService.java');
+  assert.match(service, /if \(duration < 0\) \{\s+throw new IllegalArgumentException\("La duración del mantenimiento no puede ser negativa"\);/);
+});
+
+test('a negative duration is an error of the folding section, which is what unfolds it', () => {
+  const errors = rules.nodeFormErrors(values({ operations: [field('maintenanceDuration', '-1')] }));
+  assert.deepEqual(Object.keys(errors), ['base.maintenanceDuration']);
+  // Shown after leaving the field or trying to send; the form unfolds on any shown or blocking `base.` error.
+  for (const interaction of [{ touched: { 'base.maintenanceDuration': true }, attempted: false }, { touched: {}, attempted: true }]) {
+    assert.deepEqual(Object.keys(rules.visibleErrors(errors, interaction)), ['base.maintenanceDuration']);
+  }
+  assert.deepEqual(rules.visibleErrors(errors, { touched: {}, attempted: false }), {});
+  assert.match(formSource, /const operationsError = Object\.keys\(shown\)\.some\(\(key\) => key\.startsWith\('base\.'\)\);/);
 });
 
 test('text that is not a number is an error everywhere, while empty is still accepted (it is sent as 0)', () => {
@@ -225,4 +262,44 @@ test('the editor wires the router, the project change and the tab to the same qu
   const provider = source('hooks/ActiveProjectProvider.tsx');
   assert.match(provider, /if \(projectId === activeProjectId\) select\(\);\s+else leaveGuards\.run\(select\);/);
   assert.match(provider, /registerLeaveGuard: leaveGuards\.register,/);
+});
+
+const { NodeDataPanel } = load(resolve(root, 'components/editor/NodeDataPanel.tsx'));
+const dataPanel = (name, canEdit = true) => renderToStaticMarkup(React.createElement(NodeDataPanel, {
+  node: { id: 'n', identity: 'i', name, state: 'RUNNING', type: { nodeType: 'WELL', vertical: 'EXTRACTION', role: 'SOURCE' }, graphData: null },
+  detail: null, busy: false, canEdit,
+  onUpdateBasics: noop, onEditData: noop, onStartConnect: noop, onRestore: noop, onDelete: noop,
+}));
+const nameInput = (markup) => markup.match(/<input[^>]*>/)[0];
+
+test('the data panel refuses a name with the node form rule and message, tied to its input', () => {
+  for (const [name, message] of [['a'.repeat(321), rules.NAME_TOO_LONG], ['', rules.NAME_REQUIRED], ['   ', rules.NAME_REQUIRED]]) {
+    const markup = dataPanel(name);
+    const input = nameInput(markup);
+    assert.match(input, /aria-invalid="true"/, message);
+    const errorId = input.match(/aria-describedby="([^"]+)"/)[1];
+    assert.ok(markup.includes(`<p id="${errorId}"`), message);
+    assert.ok(markup.includes(`<span>${message}</span>`), message);
+    // Typing is not cut short, as in the form.
+    assert.doesNotMatch(input, /maxlength/i);
+  }
+});
+
+test('the data panel accepts a name of 320 characters, counted as the column counts them', () => {
+  for (const name of ['a'.repeat(320), '🛢'.repeat(320), 'Pozo Norte']) {
+    const markup = dataPanel(name);
+    assert.doesNotMatch(nameInput(markup), /aria-invalid=|aria-describedby=/);
+    assert.ok(!markup.includes(rules.NAME_TOO_LONG) && !markup.includes(rules.NAME_REQUIRED));
+  }
+});
+
+test('without permission to edit the data panel complains about no name', () => {
+  assert.doesNotMatch(nameInput(dataPanel('a'.repeat(321), false)), /aria-invalid=/);
+});
+
+test('the data panel cannot save a refused name and repeats neither the limit nor its text', () => {
+  const panelSource = source('components/editor/NodeDataPanel.tsx');
+  assert.match(panelSource, /const invalidName = canEdit \? nameError\(name\) : null;/);
+  assert.match(panelSource, /disabled=\{!dirty \|\| invalidName !== null\}/);
+  assert.doesNotMatch(panelSource, /320|El nombre admite/);
 });

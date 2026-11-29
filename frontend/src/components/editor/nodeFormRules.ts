@@ -29,6 +29,10 @@ export interface NumberText {
 export const NOT_A_NUMBER = 'Ingresá un número válido.';
 export const NAME_REQUIRED = 'Escribí un nombre.';
 export const GAS_RICHNESS_RANGE = 'Tiene que estar entre 0 y 1.';
+/** The length of the `name` column of `BaseNode`. */
+export const NAME_MAX_LENGTH = 320;
+export const NAME_TOO_LONG = `El nombre admite hasta ${NAME_MAX_LENGTH} caracteres`;
+export const NEGATIVE_DURATION = 'La duración del mantenimiento no puede ser negativa';
 
 /** Empty is accepted (it is sent as 0); anything else has to be a finite number. */
 export function isNotANumber({ text, badInput }: NumberText): boolean {
@@ -41,6 +45,18 @@ export function typeFieldError(key: string, value: NumberText): string | null {
   if (key !== 'gasRichness' || value.text.trim() === '') return null;
   const richness = Number(value.text);
   return richness >= 0 && richness <= 1 ? null : GAS_RICHNESS_RANGE;
+}
+
+/** The column counts characters, not UTF-16 units: an emoji is one. */
+export function nameError(name: string): string | null {
+  if (!name.trim()) return NAME_REQUIRED;
+  return [...name].length > NAME_MAX_LENGTH ? NAME_TOO_LONG : null;
+}
+
+/** «Operación y mantenimiento»: only the duration has a range, `NodeService.applyMaintenanceDuration`. */
+export function operationFieldError(key: string, value: NumberText): string | null {
+  if (isNotANumber(value)) return NOT_A_NUMBER;
+  return key === 'maintenanceDuration' && Number(value.text) < 0 ? NEGATIVE_DURATION : null;
 }
 
 /**
@@ -85,7 +101,8 @@ export type FieldErrors = Record<string, string>;
 
 export function nodeFormErrors({ name, typeFields, decline, operations }: NodeFormValues): FieldErrors {
   const errors: FieldErrors = {};
-  if (!name.trim()) errors.name = NAME_REQUIRED;
+  const invalidName = nameError(name);
+  if (invalidName) errors.name = invalidName;
   for (const field of typeFields) {
     const error = typeFieldError(field.key, field);
     if (error) errors[`type.${field.key}`] = error;
@@ -96,7 +113,8 @@ export function nodeFormErrors({ name, typeFields, decline, operations }: NodeFo
     if (curve.second) errors['decline.second'] = curve.second;
   }
   for (const field of operations) {
-    if (isNotANumber(field)) errors[`base.${field.key}`] = NOT_A_NUMBER;
+    const error = operationFieldError(field.key, field);
+    if (error) errors[`base.${field.key}`] = error;
   }
   return errors;
 }
