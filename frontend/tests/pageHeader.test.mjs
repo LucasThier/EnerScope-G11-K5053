@@ -124,11 +124,14 @@ test('every page title is a PageHeader: no screen writes its own h1 (sign-in is 
       return entry.name.endsWith('.tsx') ? [full] : [];
     });
   const allowed = new Set(['components/ui/PageHeader.tsx', 'pages/LoginPage.tsx']);
-  // The full-height editor has no visible title: its h1 is for screen readers only.
-  const hiddenOnly = 'pages/EditorPage.tsx';
-  const editor = readFileSync(path.join(root, hiddenOnly), 'utf8');
-  assert.deepEqual(editor.match(/<h1\b[^>]*>/g), ['<h1 className="sr-only">']);
-  allowed.add(hiddenOnly);
+  // The full-height editor has no PageHeader: its title is the top bar's h1, shown only on the routes that
+  // topBarTitleFor names (nodeTypeMenu.test.mjs), so no other screen gets a second one.
+  const topBar = 'components/layout/TopBar.tsx';
+  const bar = readFileSync(path.join(root, topBar), 'utf8');
+  assert.deepEqual(bar.match(/<h1\b[^>]*>/g), ['<h1 className="sr-only text-sm font-medium text-ink-800 md:not-sr-only">']);
+  assert.match(bar, /\{title && \(\s+<div className="min-w-0 flex-1 lg:pl-6">\s+<h1/);
+  allowed.add(topBar);
+  assert.doesNotMatch(readFileSync(path.join(root, 'pages/EditorPage.tsx'), 'utf8'), /<h1\b/);
   const offenders = walk(root)
     .map((file) => ({ name: path.relative(root, file).split(path.sep).join('/'), source: readFileSync(file, 'utf8') }))
     .filter((file) => !allowed.has(file.name) && /<h1\b/.test(file.source))

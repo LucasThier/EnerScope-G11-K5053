@@ -7,6 +7,8 @@ export interface NodeFieldSpec {
   label: string;
   /** Sent as an integer (backend `int`) rather than a float. */
   integer?: boolean;
+  /** Layout only: the label does not fit one line in half the node form, so the field takes the whole row. */
+  wide?: boolean;
   /** Legacy API field, retained in payloads but excluded from operational panels. */
   economic?: boolean;
 }
@@ -30,7 +32,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXTRACTION',
     role: 'GENERATOR',
     fields: [
-      { key: 'maxCollectionCapacity', label: 'Capacidad máxima de recolección' },
+      { key: 'maxCollectionCapacity', label: 'Capacidad máxima de recolección', wide: true },
       { key: 'declineCurve', label: 'Curva de declinación' },
       { key: 'gasRichness', label: 'Riqueza del gas (0–1)' },
       { key: 'dtmTime', label: 'Tiempo DTM', integer: true },
@@ -44,7 +46,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXTRACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxTransportCapacity', label: 'Capacidad máxima de transporte' },
+      { key: 'maxTransportCapacity', label: 'Capacidad máxima de transporte', wide: true },
       { key: 'length', label: 'Longitud' },
       { key: 'lossPerMeter', label: 'Pérdidas por metro' },
       { key: 'connectedWells', label: 'Pozos conectados', integer: true },
@@ -56,9 +58,9 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXTRACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxTreatmentCapacity', label: 'Capacidad de tratamiento' },
-      { key: 'contaminantWaste', label: 'Residuos contaminantes' },
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio' },
+      { key: 'maxTreatmentCapacity', label: 'Capacidad de tratamiento', wide: true },
+      { key: 'contaminantWaste', label: 'Residuos contaminantes', wide: true },
+      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
       { key: 'treatmentCost', label: 'Costo de tratamiento', economic: true },
     ],
   },
@@ -68,9 +70,9 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'TRANSPORTATION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxFlowCapacity', label: 'Capacidad máxima de flujo' },
+      { key: 'maxFlowCapacity', label: 'Capacidad máxima de flujo', wide: true },
       { key: 'length', label: 'Longitud' },
-      { key: 'lossPerKm', label: 'Pérdidas por kilómetro' },
+      { key: 'lossPerKm', label: 'Pérdidas por kilómetro', wide: true },
     ],
   },
   {
@@ -79,7 +81,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'TRANSPORTATION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'transferCapacity', label: 'Capacidad de transferencia' },
+      { key: 'transferCapacity', label: 'Capacidad de transferencia', wide: true },
       { key: 'outputPriority', label: 'Prioridad de salida' },
     ],
   },
@@ -89,7 +91,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'TRANSPORTATION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxCompressionCapacity', label: 'Capacidad de compresión' },
+      { key: 'maxCompressionCapacity', label: 'Capacidad de compresión', wide: true },
       { key: 'processWaste', label: 'Pérdidas del proceso' },
       { key: 'gasConsumption', label: 'Consumo de gas' },
     ],
@@ -100,9 +102,9 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'LIQUEFACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxProcessingCapacity', label: 'Capacidad de procesamiento' },
+      { key: 'maxProcessingCapacity', label: 'Capacidad de procesamiento', wide: true },
       { key: 'mtpaRatio', label: 'Relación MTPA' },
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio' },
+      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
       { key: 'gasConsumption', label: 'Consumo de gas' },
     ],
   },
@@ -112,9 +114,9 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'LIQUEFACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxProcessingCapacity', label: 'Capacidad de procesamiento' },
+      { key: 'maxProcessingCapacity', label: 'Capacidad de procesamiento', wide: true },
       { key: 'mtpaRatio', label: 'Relación MTPA' },
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio' },
+      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
       { key: 'vesselDepth', label: 'Calado' },
       { key: 'shipCapacity', label: 'Capacidad del buque', integer: true },
       { key: 'gasConsumption', label: 'Consumo de gas' },
@@ -127,8 +129,8 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXPORT',
     role: 'SINK',
     fields: [
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio' },
-      { key: 'portDepth', label: 'Profundidad del puerto' },
+      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
+      { key: 'portDepth', label: 'Profundidad del puerto', wide: true },
       { key: 'shipCapacity', label: 'Capacidad del buque', integer: true },
     ],
   },
@@ -138,19 +140,19 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXPORT',
     role: 'SINK',
     fields: [
-      { key: 'exportFrequency', label: 'Frecuencia de exportación', integer: true },
+      { key: 'exportFrequency', label: 'Frecuencia de exportación', wide: true, integer: true },
       { key: 'shipCapacity', label: 'Capacidad del buque' },
-      { key: 'fullLoadTime', label: 'Tiempo de carga completa' },
+      { key: 'fullLoadTime', label: 'Tiempo de carga completa', wide: true },
       { key: 'hiringCost', label: 'Costo de contratación', economic: true },
       { key: 'timeToDestination', label: 'Tiempo al destino', integer: true },
     ],
   },
   { type: 'INTERNAL_CONSUMPTION', label: 'Consumo interno', vertical: 'INTERNAL_CONSUMPTION', role: 'SINK',
     fields: [
-      { key: 'consumptionSummer', label: 'Consumo de verano' },
-      { key: 'consumptionAutumn', label: 'Consumo de otoño' },
-      { key: 'consumptionWinter', label: 'Consumo de invierno' },
-      { key: 'consumptionSpring', label: 'Consumo de primavera' },
+      { key: 'consumptionSummer', label: 'Consumo de verano', wide: true },
+      { key: 'consumptionAutumn', label: 'Consumo de otoño', wide: true },
+      { key: 'consumptionWinter', label: 'Consumo de invierno', wide: true },
+      { key: 'consumptionSpring', label: 'Consumo de primavera', wide: true },
     ],
   },
   { type: 'INDUSTRIAL_CONSUMPTION', label: 'Consumo industrial', vertical: 'INTERNAL_CONSUMPTION', role: 'SINK',
@@ -158,7 +160,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
   },
 ];
 
-export interface NodePaletteGroup {
+export interface NodeTypeGroup {
   id: string;
   /** Short heading shown over the group. */
   label: string;
@@ -168,18 +170,18 @@ export interface NodePaletteGroup {
 }
 
 /**
- * The palette's groups, in the order gas flows along the value chain. Built
+ * The groups of the «Agregar nodo» menu, in the order gas flows along the value chain. Built
  * from the verticals, so every node type lands in exactly one group:
  * liquefaction and export share one (FLNG liquefies and loads the carrier),
  * and the two kinds of consumption share another.
  */
-export const NODE_PALETTE_GROUPS: NodePaletteGroup[] = (
+export const NODE_TYPE_GROUPS: NodeTypeGroup[] = (
   [
     { id: 'extraction', label: 'Extracción y tratamiento', verticals: ['EXTRACTION'] },
     { id: 'transport', label: 'Transporte', verticals: ['TRANSPORTATION'] },
     { id: 'export', label: 'Licuefacción y exportación', verticals: ['LIQUEFACTION', 'EXPORT'] },
     { id: 'consumption', label: 'Consumo', verticals: ['INTERNAL_CONSUMPTION'] },
-  ] as Omit<NodePaletteGroup, 'specs'>[]
+  ] as Omit<NodeTypeGroup, 'specs'>[]
 ).map((group) => ({
   ...group,
   specs: NODE_TYPE_SPECS.filter((spec) => group.verticals.includes(spec.vertical)),

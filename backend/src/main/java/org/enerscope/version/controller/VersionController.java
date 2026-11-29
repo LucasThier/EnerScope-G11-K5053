@@ -139,10 +139,16 @@ public class VersionController {
     @Operation(summary = "Import nodes and economics from CSV",
             description = "Imports node rows identified by nodeKind. Optionally add an economicProfile JSON object "
                     + "to each NODE row and one SCENARIO row with an economicScenario JSON object. "
-                    + "Nested DTO fields (type, graphData, investmentCost, declineCurve) also use JSON objects.")
+                    + "Nested DTO fields (type, graphData, investmentCost, declineCurve) also use JSON objects. "
+                    + "The importer only adds nodes: a NODE row whose name (ignoring case and extra spaces) and type "
+                    + "match a node the version shows (not REMOVED) rejects the whole import with 409 and "
+                    + "data.code = DUPLICATE_NODES_IN_VERSION (plus duplicateCount and the first 5 duplicateNames), "
+                    + "unless allowDuplicates=true.")
     public ResponseEntity<ApiResponse<Integer>> importNodesFromCsv(
             @PathVariable UUID versionId,
-            @RequestPart("file") MultipartFile file) throws IOException {
+            @RequestPart("file") MultipartFile file,
+            @io.swagger.v3.oas.annotations.Parameter(description = "Import even when some rows repeat nodes of the version (adds copies).")
+            @RequestParam(name = "allowDuplicates", defaultValue = "false") boolean allowDuplicates) throws IOException {
         if (file.isEmpty()) {
             throw new IllegalArgumentException("CSV file cannot be empty");
         }
@@ -150,7 +156,7 @@ public class VersionController {
             throw new IllegalArgumentException("CSV file must be 10 MB or smaller");
         }
         int importedCount = versionNodeCsvImportService.importNodes(
-                versionId, file.getBytes());
+                versionId, file.getBytes(), allowDuplicates);
         String message = importedCount == 1
                 ? "Imported 1 node successfully"
                 : "Imported %d nodes successfully".formatted(importedCount);

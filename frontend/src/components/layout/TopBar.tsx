@@ -4,14 +4,15 @@ import { useSidebar } from '../../hooks/useSidebar';
 import { useTheme } from '../../hooks/useTheme';
 import { CloseIcon, MenuIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
-import { breadcrumbsFor } from './navItems';
+import { breadcrumbsFor, topBarTitleFor } from './navItems';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { UserMenu } from './UserMenu';
 
 /**
  * The application header: the menu button and brand on the left, the trail to
  * the current location next to them, and the active project and signed-in user
- * on the right. It spans the full width and sits above the sidebar, so the
+ * on the right (a full-height screen such as the editor shows its title, its
+ * h1, in place of the trail). It spans the full width and sits above the sidebar, so the
  * project shown here reads as scoping the whole app rather than one section.
  *
  * The horizontal padding is 24px, and the menu button pulls 8px back into it so
@@ -27,6 +28,7 @@ export function TopBar() {
   const routeProjectId = routeMatch?.params.projectId ?? null;
   const projectName = projects.find((project) => project.id === routeProjectId)?.name ?? null;
   const crumbs = breadcrumbsFor(pathname, projectName);
+  const title = topBarTitleFor(pathname);
   const action = isVisible ? 'Cerrar menú' : 'Abrir menú';
 
   return (
@@ -73,7 +75,17 @@ export function TopBar() {
         )}
       </div>
 
-      {crumbs.length > 1 && (
+      {/* A full-height screen's title (the editor): its h1, where the trail would go. Below md the trail is
+          hidden and so is the title, which stays for screen readers. */}
+      {title && (
+        <div className="min-w-0 flex-1 lg:pl-6">
+          <h1 className="sr-only text-sm font-medium text-ink-800 md:not-sr-only">
+            {title}
+          </h1>
+        </div>
+      )}
+
+      {!title && crumbs.length > 1 && (
         <nav aria-label="Ubicación" className="hidden min-w-0 flex-1 items-center md:flex lg:pl-6">
           <ol className="flex min-w-0 items-center gap-1.5">
             {crumbs.map((crumb, index) => {

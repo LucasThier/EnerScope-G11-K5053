@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { createLoader } from './loadModule.mjs';
 
 const load = createLoader();
@@ -621,4 +622,273 @@ test('a mismatch message that does not fit the known shape is left alone', () =>
   const odd = 'Node role does not match its type: something unexpected';
   assert.equal(errors.translateCsvImportMessage(odd), null);
   assert.equal(errors.translateBackendMessage(odd), odd);
+});
+
+// ---- nodes the version already has (duplicate warning, economics, reload after an uncertain result) ---------------
+
+const diagramOf = (...nodes) => ({
+  versionId: 'v',
+  connections: [],
+  nodes: nodes.map(([name, nodeType, state = 'PROPOSED'], i) => ({
+    id: `n${i}`, identity: `i${i}`, name, state, type: { vertical: 'EXTRACTION', role: 'INTERMEDIATE', nodeType }, graphData: null,
+  })),
+});
+const connectionsTemplate = () => csv.analyzeNodesCsv(csv.buildTemplateCsv('connections'));
+const fullTemplate = () => csv.analyzeNodesCsv(csv.buildTemplateCsv('full'));
+
+test('the analysis keeps each NODE row with its name and the backend spelling of its type', () => {
+  assert.deepEqual(connectionsTemplate().nodes, [
+    { name: 'Planta de tratamiento 1', nodeType: 'TREATMENT_PLANT' },
+    { name: 'Gasoducto 1', nodeType: 'PIPELINE' },
+  ]);
+  const carrier = csv.analyzeNodesCsv('nodeKind,name\nLNG_CARRIER,Buque 1\nNOPE,Raro\n');
+  assert.deepEqual(carrier.nodes, [{ name: 'Buque 1', nodeType: 'LNG_CAMER' }, { name: 'Raro', nodeType: null }]);
+});
+
+test('names match without regard to case or extra spaces, and only with the same type', () => {
+  assert.equal(csv.normalizeNodeName('  Planta   de  Tratamiento 1 '), 'planta de tratamiento 1');
+  assert.equal(csv.nodeMatchKey('GASODUCTO  1', 'PIPELINE'), csv.nodeMatchKey(' gasoducto 1', 'PIPELINE'));
+  assert.notEqual(csv.nodeMatchKey('Gasoducto 1', 'PIPELINE'), csv.nodeMatchKey('Gasoducto 1', 'COMPRESSING_PLANT'));
+  const check = csv.checkExistingNodes(
+    connectionsTemplate(),
+    diagramOf(['  PLANTA de tratamiento   1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'COMPRESSING_PLANT']),
+  );
+  assert.equal(check.matchCount, 1);
+  assert.deepEqual(check.matchNames, ['Planta de tratamiento 1']);
+});
+
+test('REMOVED nodes do not count as existing nor as nodes the economics would leave without a profile', () => {
+  const removed = diagramOf(['Planta de tratamiento 1', 'TREATMENT_PLANT', 'REMOVED'], ['Gasoducto 1', 'PIPELINE', 'REMOVED']);
+  const check = csv.checkExistingNodes(fullTemplate(), removed);
+  assert.deepEqual(check, { known: true, existingNodeCount: 0, matchCount: 0, matchNames: [], replacesEconomics: false });
+  assert.equal(csv.needsExistingNodesConfirmation(check), false);
+  assert.equal(csv.existingNodesWarning(check, 'V1'), null, 'no match: the flow goes on as before');
+});
+
+test('the duplicate warning says how many already exist, lists the first five names and that copies are added', () => {
+  const twice = csv.checkExistingNodes(connectionsTemplate(), diagramOf(['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE']));
+  assert.deepEqual(csv.existingNodesWarning(twice, 'V1'), {
+    title: 'Estos nodos ya están en la versión',
+    paragraphs: [
+      '2 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «Planta de tratamiento 1» y «Gasoducto 1». ' +
+        'El importador solo agrega nodos: si seguís, quedan copias en la versión.',
+    ],
+  });
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  const file = csv.analyzeNodesCsv(`nodeKind,name\n${names.map((n) => `WELL,Pozo ${n}`).join('\n')}\nWELL,pozo a\n`);
+  const seven = csv.checkExistingNodes(file, diagramOf(...names.map((n) => [`Pozo ${n}`, 'WELL'])));
+  assert.equal(seven.matchCount, 8, 'every row counts, a repeated one too');
+  assert.equal(seven.matchNames.length, 7, 'names are listed once');
+  assert.match(csv.existingNodesWarning(seven, 'V1').paragraphs[0], /^8 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «Pozo A», «Pozo B», «Pozo C», «Pozo D», «Pozo E» y 2 más\. /);
+  const one = csv.checkExistingNodes(csv.analyzeNodesCsv('nodeKind,name\nWELL,Pozo Norte\n'), diagramOf(['Pozo Norte', 'WELL']));
+  assert.match(csv.existingNodesWarning(one, 'V1').paragraphs[0], /^1 nodo del archivo ya existe en «V1» con el mismo nombre y tipo: «Pozo Norte»\./);
+});
+
+test('a file with a SCENARIO row over a version with nodes also warns that the base economics is replaced', () => {
+  const other = diagramOf(['Pozo Norte', 'WELL'], ['Pozo Sur', 'WELL']);
+  const economicsOnly = csv.existingNodesWarning(csv.checkExistingNodes(fullTemplate(), other), 'V1');
+  assert.deepEqual(economicsOnly, {
+    title: 'La economía del escenario base se reemplaza',
+    paragraphs: [
+      'El archivo trae configuración económica (fila SCENARIO): reemplaza entera la configuración del «Escenario base», ' +
+        'y los 2 nodos que la versión ya tiene pierden su perfil económico en ese escenario, si lo tenían. Los demás escenarios no cambian.',
+    ],
+  });
+  const both = csv.existingNodesWarning(csv.checkExistingNodes(fullTemplate(), diagramOf(['Gasoducto 1', 'PIPELINE'])), 'V1');
+  assert.equal(both.title, 'Estos nodos ya están en la versión');
+  assert.equal(both.paragraphs.length, 2);
+  assert.match(both.paragraphs[1], /y el nodo que la versión ya tiene pierde su perfil económico/);
+  // Without a SCENARIO row, or on an empty version, there is nothing about economics.
+  assert.equal(csv.checkExistingNodes(connectionsTemplate(), other).replacesEconomics, false);
+  assert.equal(csv.checkExistingNodes(fullTemplate(), diagramOf()).replacesEconomics, false);
+});
+
+test('when the version could not be read, the import still asks before sending', () => {
+  const check = csv.checkExistingNodes(connectionsTemplate(), null);
+  assert.equal(check.known, false);
+  assert.equal(csv.needsExistingNodesConfirmation(check), true);
+  assert.deepEqual(csv.existingNodesWarning(check, 'V1'), {
+    title: 'No pudimos revisar los nodos de la versión',
+    paragraphs: [
+      'No se pudieron leer los nodos actuales de «V1» para buscar repetidos. ' +
+        'El importador solo agrega: si este archivo ya se importó antes, importarlo otra vez duplica sus nodos.',
+    ],
+  });
+});
+
+const failing = (failure) => async () => { throw failure; };
+const classifyAs = (kind) => () => ({ kind, text: 't', line: null, detail: null });
+
+test('a canceled or lost import reads the version again and says whether the nodes are already there', async () => {
+  let reloads = 0;
+  const landed = await csv.attemptImport({
+    analysis: connectionsTemplate(),
+    send: failing(new Error('canceled')),
+    loadDiagram: async () => { reloads += 1; return diagramOf(['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE']); },
+    classify: classifyAs('uncertain'),
+  });
+  assert.equal(reloads, 1);
+  assert.equal(landed.ok, false);
+  assert.equal(landed.reload.matchCount, 2);
+  assert.equal(
+    csv.uncertainReloadMessage(landed.reload),
+    'Volvimos a leer la versión y ya tiene 2 nodos con el mismo nombre y tipo que el archivo: ' +
+      'es probable que la importación se haya completado. Revisala en el editor antes de reintentar.',
+  );
+  const notYet = await csv.attemptImport({
+    analysis: connectionsTemplate(), send: failing(new Error('net')), loadDiagram: async () => diagramOf(), classify: classifyAs('uncertain'),
+  });
+  assert.match(csv.uncertainReloadMessage(notYet.reload), /todavía no aparecen los nodos del archivo, pero el servidor puede terminar después/);
+  const unreadable = await csv.attemptImport({
+    analysis: connectionsTemplate(), send: failing(new Error('net')), loadDiagram: failing(new Error('down')), classify: classifyAs('uncertain'),
+  });
+  assert.equal(unreadable.reload.known, false);
+  assert.match(csv.uncertainReloadMessage(unreadable.reload), /Tampoco pudimos volver a leer la versión/);
+});
+
+test('a rejected file is not re-read, and a finished import returns the server count', async () => {
+  let reloads = 0;
+  const loadDiagram = async () => { reloads += 1; return diagramOf(); };
+  const rejected = await csv.attemptImport({ analysis: connectionsTemplate(), send: failing(new Error('400')), loadDiagram, classify: classifyAs('rejected') });
+  assert.deepEqual({ ok: rejected.ok, reload: rejected.reload }, { ok: false, reload: null });
+  const done = await csv.attemptImport({ analysis: connectionsTemplate(), send: async () => 2, loadDiagram, classify: classifyAs('rejected') });
+  assert.deepEqual(done, { ok: true, importedCount: 2 });
+  assert.equal(reloads, 0);
+});
+
+test('cancel and network failures are the uncertain ones that trigger the reload', () => {
+  const kind = (input) => csv.classifyImportFailure({ status: null, canceled: false, message: null, fallback: 'x', ...input }).kind;
+  assert.equal(kind({ canceled: true }), 'uncertain');
+  assert.equal(kind({ status: null }), 'uncertain');
+  assert.equal(kind({ status: 504 }), 'uncertain');
+  assert.equal(kind({ status: 400, message: 'bad' }), 'rejected');
+});
+
+test('the templates help says they are alternatives, that importing twice duplicates and that the importer only adds', () => {
+  assert.match(csv.TEMPLATES_HELP, /alternativos: usá una sola por versión, no se combinan/);
+  assert.match(csv.TEMPLATES_HELP, /el mismo archivo dos veces, deja nodos duplicados/);
+  assert.match(csv.TEMPLATES_HELP, /El importador solo agrega/);
+});
+
+// ---- the server's refusal of repeated nodes (409 DUPLICATE_NODES_IN_VERSION) and allowDuplicates ------------------
+
+const { AxiosError } = createRequire(import.meta.url)('axios');
+const conflict409 = (data) =>
+  new AxiosError('Request failed with status code 409', 'ERR_BAD_REQUEST', {}, {}, {
+    status: 409, data: { success: false, message: 'Ya existen…', data },
+  });
+const serverRepeats = (count = 2, names = ['Planta de tratamiento 1', 'Gasoducto 1']) =>
+  conflict409({ code: 'DUPLICATE_NODES_IN_VERSION', duplicateCount: count, duplicateNames: names });
+const classifyReal = (error) =>
+  csv.classifyImportFailure({
+    status: errors.getErrorStatus(error),
+    canceled: errors.isRequestCanceled(error),
+    message: errors.getBackendMessage(error),
+    fallback: 'x',
+    duplicates: errors.getDuplicateNodesConflict(error),
+  });
+
+test('errors.ts reads the repeats only from a 409 that carries the importer code', () => {
+  assert.equal(errors.DUPLICATE_NODES_CODE, 'DUPLICATE_NODES_IN_VERSION');
+  assert.deepEqual(errors.getDuplicateNodesConflict(serverRepeats()), { count: 2, names: ['Planta de tratamiento 1', 'Gasoducto 1'] });
+  assert.equal(errors.getDuplicateNodesConflict(conflict409({ code: 'OTHER' })), null, 'another 409 is not this one');
+  assert.equal(errors.getDuplicateNodesConflict(conflict409(null)), null);
+  const badRequest = new AxiosError('x', 'ERR_BAD_REQUEST', {}, {}, { status: 400, data: { data: { code: 'DUPLICATE_NODES_IN_VERSION' } } });
+  assert.equal(errors.getDuplicateNodesConflict(badRequest), null);
+  assert.equal(errors.getDuplicateNodesConflict(new Error('plain')), null);
+  assert.deepEqual(errors.getDuplicateNodesConflict(conflict409({ code: 'DUPLICATE_NODES_IN_VERSION', duplicateNames: ['A', 3] })), { count: 1, names: ['A'] });
+});
+
+test('the 409 is its own failure kind, never a generic error', () => {
+  const failure = classifyReal(serverRepeats());
+  assert.equal(failure.kind, 'duplicates');
+  assert.deepEqual(failure.duplicates, { count: 2, names: ['Planta de tratamiento 1', 'Gasoducto 1'] });
+  assert.equal(classifyReal(conflict409({ code: 'OTHER' })).kind, 'rejected');
+});
+
+test('the server repeats open the same «Importar igual» step, and confirming it resends with allowDuplicates', () => {
+  const step = csv.importStepAfter({ ok: false, failure: classifyReal(serverRepeats()), reload: null }, 'V1');
+  assert.deepEqual(step, {
+    stage: 'confirm',
+    allowDuplicates: true,
+    warning: {
+      title: 'Estos nodos ya están en la versión',
+      paragraphs: [
+        '2 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «Planta de tratamiento 1» y «Gasoducto 1». ' +
+          'El importador solo agrega nodos: si seguís, quedan copias en la versión.',
+      ],
+    },
+  });
+  // The same words as the screen's own check for the same repeats.
+  const own = csv.existingNodesWarning(
+    csv.checkExistingNodes(connectionsTemplate(), diagramOf(['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE'])), 'V1');
+  assert.deepEqual(step.warning, own);
+});
+
+test('the server list says "entre otros" only when it may have cut names', () => {
+  const seven = csv.serverDuplicatesWarning({ count: 7, names: ['A', 'B', 'C', 'D', 'E'] }, 'V1');
+  assert.match(seven.paragraphs[0], /^7 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «A», «B», «C», «D», «E», entre otros\. /);
+  const repeatedRows = csv.serverDuplicatesWarning({ count: 3, names: ['A', 'B'] }, 'V1');
+  assert.match(repeatedRows.paragraphs[0], /^3 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «A» y «B»\. /);
+  const nameless = csv.serverDuplicatesWarning({ count: 1, names: [] }, 'V1');
+  assert.match(nameless.paragraphs[0], /^1 nodo del archivo ya existe en «V1» con el mismo nombre y tipo\. El importador/);
+});
+
+test('«Importar igual» carries allowDuplicates only when the step was about repeated nodes', () => {
+  const economicsOnly = csv.checkExistingNodes(fullTemplate(), diagramOf(['Pozo Norte', 'WELL']));
+  assert.equal(csv.confirmAllowsDuplicates(economicsOnly), false, 'the server still guards repeats nobody was warned about');
+  const repeats = csv.checkExistingNodes(connectionsTemplate(), diagramOf(['Gasoducto 1', 'PIPELINE']));
+  assert.equal(csv.confirmAllowsDuplicates(repeats), true);
+  assert.equal(csv.confirmAllowsDuplicates(csv.checkExistingNodes(connectionsTemplate(), null)), true);
+});
+
+test('after an import, an uncertain one and a success map to their steps as before', () => {
+  assert.deepEqual(csv.importStepAfter({ ok: true, importedCount: 2 }, 'V1'), { stage: 'result', importedCount: 2 });
+  const failure = { kind: 'uncertain', text: 't', line: null, detail: null };
+  const check = csv.checkExistingNodes(connectionsTemplate(), diagramOf());
+  assert.deepEqual(csv.importStepAfter({ ok: false, failure, reload: check }, 'V1'), {
+    stage: 'review', failure, reloadNote: csv.uncertainReloadMessage(check),
+  });
+  const rejected = { kind: 'rejected', text: 'r', line: 3, detail: null };
+  assert.deepEqual(csv.importStepAfter({ ok: false, failure: rejected, reload: null }, 'V1'), { stage: 'review', failure: rejected, reloadNote: null });
+});
+
+test('a retry after a canceled import that did finish gets the 409 and the confirmation, then imports with allowDuplicates', async () => {
+  // A fake server: the first import lands although the browser canceled it; later ones refuse repeats unless allowed.
+  const server = { nodes: [], calls: [] };
+  const importOnServer = (allowDuplicates) => {
+    server.calls.push(allowDuplicates);
+    const repeats = server.nodes.filter((n) => ['Planta de tratamiento 1', 'Gasoducto 1'].includes(n[0]));
+    if (repeats.length > 0 && !allowDuplicates) throw serverRepeats(2);
+    server.nodes.push(['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE']);
+    return 2;
+  };
+  const attempt = (allowDuplicates, { cancel = false, readSoon = true } = {}) =>
+    csv.attemptImport({
+      analysis: connectionsTemplate(),
+      send: async () => {
+        importOnServer(allowDuplicates);
+        if (cancel) throw new AxiosError('canceled', AxiosError.ERR_CANCELED);
+        return 2;
+      },
+      // Read right after the cancel: the commit may not be visible yet.
+      loadDiagram: async () => (readSoon ? diagramOf() : diagramOf(...server.nodes)),
+      classify: classifyReal,
+    });
+
+  const canceled = csv.importStepAfter(await attempt(false, { cancel: true }), 'V1');
+  assert.equal(canceled.stage, 'review');
+  assert.equal(canceled.failure.kind, 'uncertain');
+  assert.match(canceled.reloadNote, /todavía no aparecen/);
+
+  const retry = csv.importStepAfter(await attempt(false), 'V1');
+  assert.equal(retry.stage, 'confirm', 'the retry does not add copies silently');
+  assert.equal(retry.allowDuplicates, true);
+  assert.match(retry.warning.paragraphs[0], /^2 nodos del archivo ya existen en «V1»/);
+  assert.equal(server.nodes.length, 2, 'nothing was added by the refused retry');
+
+  const confirmed = csv.importStepAfter(await attempt(retry.allowDuplicates), 'V1');
+  assert.deepEqual(confirmed, { stage: 'result', importedCount: 2 });
+  assert.deepEqual(server.calls, [false, false, true], 'allowDuplicates only on the confirmed resend');
+  assert.equal(server.nodes.length, 4);
 });

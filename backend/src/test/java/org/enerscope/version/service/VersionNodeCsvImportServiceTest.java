@@ -751,4 +751,79 @@ class VersionNodeCsvImportServiceTest {
         }
         return CsvUtil.write(rows);
     }
+
+    // ---- repeated nodes (name and type already in the version)
+
+    private static VersionService.VisibleNode visible(String name, NodeTypeEnum type) {
+        return new VersionService.VisibleNode(name, type);
+    }
+
+    @Test
+    void aRowWithTheNameOfANodeOfAnotherTypeIsNotARepeat() {
+        UUID versionId = UUID.randomUUID();
+        when(versionService.visibleNodes(versionId)).thenReturn(List.of(visible("Sample", NodeTypeEnum.COMPRESSING_PLANT)));
+
+        assertEquals(1, importCsv(versionId, validRow("WELL")));
+
+        verify(versionService).addNodeToVersion(eq(versionId), any(WellDTO.class));
+    }
+
+    @Test
+    void namesMatchAcrossCaseAndAnyKindOfSpaceAndNothingIsSaved() {
+        UUID versionId = UUID.randomUUID();
+        when(versionService.visibleNodes(versionId)).thenReturn(List.of(visible("\u00a0 SAMPLE\t", NodeTypeEnum.WELL)));
+
+        var error = assertThrows(DuplicateNodesInVersionException.class,
+                () -> importCsv(versionId, validRow("WELL")));
+
+        assertEquals(1, error.getDuplicateCount());
+        assertEquals(List.of("Sample"), error.getDuplicateNames());
+        verify(versionService, never()).addNodeToVersion(any(), any());
+        assertEquals("pozo norte 1", VersionNodeCsvImportService.normalizeNodeName("  Pozo\u00a0 NORTE\n1 "));
+        assertEquals("", VersionNodeCsvImportService.normalizeNodeName(null));
+    }
+
+    @Test
+    void theRefusalCountsEveryRepeatedRowButListsAtMostFiveNamesOnce() {
+        UUID versionId = UUID.randomUUID();
+        List<String> names = List.of("A", "B", "C", "D", "E", "F", "a");
+        when(versionService.visibleNodes(versionId)).thenReturn(
+                names.stream().map(name -> visible(name, NodeTypeEnum.WELL)).toList());
+        List<List<String>> rows = new java.util.ArrayList<>(CsvUtil.parseStrict(validRow("WELL"), 3));
+        List<String> template = rows.remove(1);
+        for (String name : names) {
+            List<String> row = new java.util.ArrayList<>(template);
+            row.set(rows.get(0).indexOf("name"), name);
+            rows.add(row);
+        }
+
+        var error = assertThrows(DuplicateNodesInVersionException.class,
+                () -> importCsv(versionId, CsvUtil.write(rows)));
+
+        assertEquals(7, error.getDuplicateCount(), "«a» repeats «A»: it counts, but is not listed twice");
+        assertEquals(List.of("A", "B", "C", "D", "E"), error.getDuplicateNames());
+        assertTrue(error.getMessage().contains("«A», «B», «C», «D», «E» y 1 más."), error.getMessage());
+        verify(versionService, never()).addNodeToVersion(any(), any());
+    }
+
+    @Test
+    void allowDuplicatesTrueNeverLooksForRepeats() {
+        UUID versionId = UUID.randomUUID();
+
+        assertEquals(1, csvImportService.importNodes(versionId,
+                validRow("WELL").getBytes(java.nio.charset.StandardCharsets.UTF_8), true));
+
+        verify(versionService, never()).visibleNodes(any());
+        verify(versionService).addNodeToVersion(eq(versionId), any(WellDTO.class));
+    }
+
+    @Test
+    void aFileWithErrorsIsRefusedForThemBeforeRepeatsAreLookedFor() {
+        UUID versionId = UUID.randomUUID();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> importCsv(versionId, withCell(validRow("WELL"), "nodeKind", "UNKNOWN")));
+
+        verify(versionService, never()).visibleNodes(any());
+    }
 }

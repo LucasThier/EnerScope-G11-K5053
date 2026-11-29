@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createLoader } from './loadModule.mjs';
 
 /*
- * The value-chain editor, paso 2c: the node panel docked to the right of the
+ * The value-chain editor, paso 2c (updated in paso 2e, without the palette): the node panel docked to the right of the
  * canvas (in the diagram and on the map), the «?» help instead of the help card,
  * the foldable minimap, zoom controls without the lock, and the question before
  * unsaved panel edits are lost. Real window sizes, overlaps and focus:
@@ -49,35 +49,35 @@ test('the node panel docks beside the canvas at the three window sizes and float
   assert.equal(layout.canvasRightInset('overlay', true), 360);
 });
 
-test('a node added by click or button lands left of the panel as it will be once the form opens', () => {
+test('a node added from the menu lands left of the panel as it will be once the form opens', () => {
   const wide = canvas(240, 1200);
-  // Docked and closed: the form will take its column out of the canvas.
-  assert.deepEqual(layout.newNodeArea(wide, 'open', { placement: 'docked', open: false }), { left: 488, right: 1080, top: 136, bottom: 764 });
+  // Docked and closed: the form will take its column out of the canvas. Between the two tool rows (72px each).
+  assert.deepEqual(layout.newNodeArea(wide, { placement: 'docked', open: false }), { left: 252, right: 1068, top: 136, bottom: 692 });
   // Docked and already open: the canvas is already narrower, nothing more to take.
   const narrow = canvas(240, 840);
-  assert.equal(layout.newNodeArea(narrow, 'open', { placement: 'docked', open: true }).right, 1080);
+  assert.equal(layout.newNodeArea(narrow, { placement: 'docked', open: true }).right, 1068);
   // Floating over the canvas: always covers its right side.
-  assert.equal(layout.newNodeArea(canvas(0, 900), 'hidden', { placement: 'overlay', open: true }).right, 540);
-  assert.equal(layout.newNodeArea(canvas(0, 900), 'hidden', { placement: 'overlay', open: true }).left, 12);
+  assert.equal(layout.newNodeArea(canvas(0, 900), { placement: 'overlay', open: true }).right, 528);
+  assert.equal(layout.newNodeArea(canvas(0, 900), { placement: 'overlay', open: true }).left, 12);
   // Too narrow for both: the whole canvas.
-  assert.deepEqual(layout.newNodeArea(canvas(0, 500), 'open', { placement: 'overlay', open: false }), { left: 0, right: 500, top: 136, bottom: 764 });
+  assert.deepEqual(layout.newNodeArea(canvas(0, 360), { placement: 'overlay', open: false }), { left: 0, right: 360, top: 136, bottom: 692 });
 });
 
 test('revealing a node moves the view as little as needed, and not at all when it is visible', () => {
-  const area = layout.revealArea({ width: 840, height: 736 }, 'open');
-  assert.deepEqual(area, { left: 248, top: 72, right: 828, bottom: 724 });
+  const area = layout.revealArea({ width: 840, height: 736 });
+  assert.deepEqual(area, { left: 12, top: 72, right: 828, bottom: 664 });
   const node = (x, y) => ({ x, y, ...layout.NODE_SIZE }); // 218×96
   assert.deepEqual(layout.revealOffset(node(400, 300), area), { x: 0, y: 0 });
   // Cut by the right edge (the panel opened): moved left just enough.
   assert.deepEqual(layout.revealOffset(node(800, 300), area), { x: -190, y: 0 });
-  // Under the palette or the tool row: moved right or down just enough.
-  assert.deepEqual(layout.revealOffset(node(200, 40), area), { x: 48, y: 32 });
-  // Under the bottom edge.
-  assert.deepEqual(layout.revealOffset(node(400, 700), area), { x: 0, y: -72 });
+  // Past the left edge or under the top tool row: moved right or down just enough.
+  assert.deepEqual(layout.revealOffset(node(0, 40), area), { x: 12, y: 32 });
+  // Under the bottom tool row.
+  assert.deepEqual(layout.revealOffset(node(400, 640), area), { x: 0, y: -72 });
   // Bigger than the area: aligned to its left and top edges.
-  assert.deepEqual(layout.revealOffset({ x: 100, y: 10, width: 900, height: 800 }, area), { x: 148, y: 62 });
+  assert.deepEqual(layout.revealOffset({ x: 100, y: 10, width: 900, height: 800 }, area), { x: -88, y: 62 });
   // A panel floating over the canvas narrows the area.
-  assert.equal(layout.revealArea({ width: 900, height: 700 }, 'hidden', 360).right, 528);
+  assert.equal(layout.revealArea({ width: 900, height: 700 }, 360).right, 528);
 });
 
 test('the panel opens only with a form or a selected node, and closes when there is neither', () => {
@@ -108,11 +108,11 @@ test('the docked panel is a full-height card column that scrolls inside; the ove
 
 test('the panel comes after the canvas, in the diagram and on the map, so the tab order ends with it', () => {
   const tools = editor.indexOf('<SegmentedControl label="Vista"');
-  const palette = editor.indexOf('<NodePalette');
+  const addNode = editor.indexOf('<NodeTypeMenu');
   const diagram = editor.indexOf('<DiagramCanvas');
   const map = editor.indexOf('<MapView');
   const panel = editor.indexOf('<NodeSidePanel');
-  assert.ok(tools > 0 && tools < palette && palette < diagram && diagram < map && map < panel);
+  assert.ok(tools > 0 && tools < addNode && addNode < diagram && diagram < map && map < panel);
   // Not gated by the view any more: on the map a selected node shows (and edits) its data too.
   assert.match(editor, /\{panelContent && \(\s*<NodeSidePanel content=\{panelContent\} placement=\{panelPlacement\}>/);
   assert.doesNotMatch(editor, /mode === 'diagram' && \(\s*<FloatingPanel/);
@@ -122,8 +122,8 @@ test('the panel comes after the canvas, in the diagram and on the map, so the ta
   // The map is told about an overlaying panel and resizes itself when its width changes.
   assert.match(editor, /<MapView[\s\S]*?rightInset=\{rightInset\}/);
   assert.match(mapSource, /new ResizeObserver\(\(\) => \{[\s\S]*?map\.resize\(\);\s+revealSelected\(\);/);
-  // The map's zoom moved to the bottom right: the top right holds the «?».
-  assert.match(mapSource, /addControl\(new maplibregl\.NavigationControl\(\), 'bottom-right'\)/);
+  // The map's zoom is at the bottom left, like the diagram's (paso 2e): the top right holds the «?».
+  assert.match(mapSource, /addControl\(new maplibregl\.NavigationControl\(\), CANVAS_CONTROL_SLOTS\.mapZoom\)/);
 });
 
 test('the data panel has a named close button and still offers the same actions', () => {
@@ -146,10 +146,10 @@ test('unsaved panel edits are asked about before a selection change, a close or 
   // Every way out goes through the guard.
   assert.match(editor, /if \(dropsPanel\) guardPanel\(\(\) => selectNodeNow\(id\)\);/);
   for (const pattern of [
-    /onClose=\{\(\) => guardPanel\(closePanel\)\}/,
+    /onClose=\{closeForm\}/,
     /onEditData=\{\(id\) => guardPanel\(\(\) => void handleEditData\(id\)\)\}/,
-    /function toggleCreate\(\) \{\s+if \(!canEdit\) return;\s+guardPanel\(/,
-    /const handlePickFromPalette = useCallback\([\s\S]*?guardPanel\(/,
+    /function closeForm\(\) \{[\s\S]*?guardPanel\(/,
+    /const handlePickType = useCallback\([\s\S]*?guardPanel\(/,
     /const openCreateAt = useCallback\([\s\S]*?guardPanel\(/,
     /function closeDataPanel\(\) \{[\s\S]*?guardPanel\(/,
   ]) {
@@ -157,7 +157,7 @@ test('unsaved panel edits are asked about before a selection change, a close or 
   }
   // Keeping the edits re-applies the kept selection on the canvas.
   assert.match(editor, /<DiscardChangesDialog open=\{pendingDiscard !== null\} onKeepEditing=\{keepEditing\} onDiscard=\{discardAndContinue\} \/>/);
-  assert.match(canvasSource, /\[diagram\.nodes, selectedNodeId, canEdit, setNodes, selectionEpoch\]/);
+  assert.match(canvasSource, /\[diagram\.nodes, fallbackSlots, selectedNodeId, canEdit, setNodes, selectionEpoch\]/);
 });
 
 test('the help only describes what the person may do', () => {
@@ -195,14 +195,16 @@ test('the «?» button is a named 40px toggle whose popover closes with Escape (
   assert.match(editor, /<CanvasHelp\s+open=\{helpOpen\}/);
 });
 
-test('an empty diagram says so, with the main action only for who may edit', () => {
+test('an empty diagram says so, pointing who may edit to «Agregar nodo»', () => {
   assert.deepEqual(help.emptyDiagramMessage(true), {
     title: 'Este diagrama todavía no tiene nodos.',
-    hint: 'Agregá el primero con el botón o arrastrá uno desde la paleta.',
+    hint: 'Agregá el primero con «Agregar nodo», abajo, o con doble clic en el lienzo.',
   });
   assert.deepEqual(help.emptyDiagramMessage(false), { title: 'Este diagrama todavía no tiene nodos.', hint: null });
   assert.match(editor, /diagram\.nodes\.length === 0\s+\? emptyDiagramMessage\(canEdit\)/);
-  assert.match(editor, /\{empty\.hint && \([\s\S]*?Agregar el primer nodo/);
+  // No second button: the bottom row's «Agregar nodo» is the way in (paso 2e).
+  assert.match(editor, /\{empty\.hint && <p className="text-sm text-ink-600">\{empty\.hint\}<\/p>\}/);
+  assert.doesNotMatch(editor, /Agregar el primer nodo/);
 });
 
 test('the minimap is folded by default behind a named button, remembered per person', () => {
@@ -218,7 +220,7 @@ test('the minimap is folded by default behind a named button, remembered per per
 });
 
 test('the zoom controls keep zoom in, zoom out and fit, without the lock', () => {
-  assert.match(canvasSource, /<Controls fitViewOptions=\{fitOptions\} showInteractive=\{false\}/);
+  assert.match(canvasSource, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} showInteractive=\{false\}/);
   const labels = flowAriaLabels(true, true);
   assert.equal(labels['controls.interactive.ariaLabel'], undefined);
   assert.equal(labels['controls.zoomIn.ariaLabel'], 'Acercar');

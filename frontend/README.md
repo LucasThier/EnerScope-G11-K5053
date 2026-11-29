@@ -346,17 +346,31 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
      (`canEditEconomicConfiguration`). Si falta algo, se explica y no se puede importar.
   3. Avisos con una casilla de confirmación obligatoria: solo agrega (puede duplicar), reemplaza el
      Escenario base (si hay fila `SCENARIO`) y no hay deshacer.
-  4. Importar, con **Cancelar importación** mientras se envía. Cancelar o perder la conexión **no
-     prueba que no se importó**: el mensaje manda a revisar la versión en el editor antes de
-     reintentar.
-  5. Resultado con la cantidad de nodos y los botones **Ver en el editor** y **Ver escenarios**.
+  4. Al pulsar **Importar**, el modal vuelve a leer el diagrama de la versión (`diagramApi.get`) y
+     compara las filas `NODE` con sus nodos visibles (los `REMOVED` no cuentan) por nombre y tipo,
+     sin distinguir mayúsculas ni espacios de más (`utils/nodeMatch.ts`). Si alguno ya está, si el
+     archivo trae `SCENARIO` y la versión ya tiene nodos (sus perfiles económicos del Escenario base
+     se pierden), o si no se pudo leer la versión, pide confirmación: **Cancelar** (con el foco) o
+     **Importar igual**. Sin nada de eso, envía directo. El envío normal **no** lleva
+     `allowDuplicates`; *Importar igual* lo manda en `true` solo si el aviso era de repetidos (o no se
+     pudo leer la versión). Si el servidor responde `409` `DUPLICATE_NODES_IN_VERSION` (otra persona
+     importó mientras tanto, o se reintenta una importación cancelada que sí terminó), se abre el mismo
+     paso con sus datos (`getDuplicateNodesConflict` en `api/errors.ts`, nunca un error genérico) y
+     *Importar igual* reenvía con `allowDuplicates=true`.
+  5. Importar, con **Cancelar importación** mientras se envía. Cancelar, perder la conexión, el
+     tiempo de espera o un `5xx` **no prueban que no se importó**: el modal vuelve a leer la versión,
+     dice si los nodos del archivo ya aparecen y manda a revisarla en el editor antes de reintentar.
+     También refresca la lista de versiones detrás.
+  6. Resultado con la cantidad de nodos y los botones **Ver en el editor** y **Ver escenarios**.
   Se sube **un solo archivo** (nodos y, opcionalmente, conexiones y economía). El selector es
   `components/ui/FilePicker`: el input nativo queda oculto solo a la vista (conserva foco, etiqueta,
   Enter y Espacio) y los textos son propios, en español. Tres plantillas alternativas: la principal,
   `plantilla-nodos-y-conexiones.csv` (sin economía), y los ejemplos secundarios `plantilla-nodos.csv`
   y `plantilla-nodos-con-economia.csv` (este deshabilitado sin `canEditEconomicConfiguration`). Las
   conexiones de ejemplo (`TREATMENT_PLANT → PIPELINE`) cumplen `canConnect`. Van **sin columna
-  `identity`** para que un ejemplo no choque. La ayuda sobre `type` e `identity` está en un
+  `identity`** para que un ejemplo no choque. Bajo los enlaces, `TEMPLATES_HELP` aclara que las
+  plantillas no se combinan en una misma versión y que importar el mismo archivo dos veces duplica
+  (las dos plantillas con conexiones traen los mismos dos nodos). La ayuda sobre `type` e `identity` está en un
   desplegable cerrado; aclara que `identity` es opcional y, si viene, no puede existir ya en la
   versión ni repetirse en el archivo. Con un archivo listo para confirmar, las plantillas y la ayuda
   se ocultan (así la ventana entra en 1280×720) y el botón dice qué se importa («Importar 2 nodos y
@@ -417,27 +431,66 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   ring. Never reuse those tokens elsewhere, and never point `nav-*` at them:
   the top bar and its popovers use `nav-*`. `tests/sidebarTheme.test.mjs` holds
   every pair to AA in both themes.
-- **Cadena de valor: layout («Lienzo»).** The canvas fills everything under the
-  top bar; there is no control row. The project is picked only in the top bar's
-  `ProjectSwitcher`. Over the canvas float, in `ToolCard`s
-  (`components/editor/CanvasTools.tsx`): at the top left the version select, its
-  **+** (`NewVersionModal`, only with permission to create a version) and the
-  *Vista* segmented control (*Diagrama*/*Mapa*, plus *Proyección* on the map);
-  at the top right **Agregar nodo**, a 40px button shown only to who may edit,
-  in the diagram, and the **«?»** help (`CanvasHelp.tsx`, 40px, `aria-expanded`;
-  a popover that Escape closes, giving the focus back, as does a click outside;
-  its text, in `canvasHelpText.ts`, only lists what the person may do). The tool
-  row is click-through except for its cards. Alerts and hints float under it
-  (`top-18`), clear of the open help; the first fit of the diagram starts below
-  it (`CANVAS_TOOLS_CLEARANCE` and `fitViewOptions` in `canvasLayout.ts`). An
-  empty diagram shows a short message in the canvas, with *Agregar el primer
-  nodo* only for who may edit.
+- **Cadena de valor: layout («Lienzo», option C of the mock-up).** The canvas
+  fills everything under the top bar; there is no control row and no fixed
+  palette. The top bar shows **Cadena de valor** at the left as the page's h1
+  (`topBarTitleFor` in `navItems.tsx`; screen-reader only below `md`). The
+  project is picked only in the top bar's `ProjectSwitcher`. Over the canvas
+  float, in `ToolCard`s (`components/editor/CanvasTools.tsx`), each in the slot
+  `CANVAS_CONTROL_SLOTS` (`canvasLayout.ts`) gives it and marked `data-slot`:
+  **top left** the version select and its **+** (`NewVersionModal`, only with
+  permission to create a version); **top middle** *Vista* (*Diagrama*/*Mapa*);
+  **top right** the **«?»** help (`CanvasHelp.tsx`, 40px, `aria-expanded`; a
+  popover that Escape closes, giving the focus back, as does a click outside;
+  its text, in `canvasHelpText.ts`, only lists what the person may do);
+  **bottom left** the zoom; **bottom middle** **Agregar nodo** (diagram, only
+  for who may edit) or *Proyección* (map); **bottom right** *Minimapa*. Both
+  rows are three-column grids (`TOOL_ROW_GRID`): the middle is centred while
+  the sides leave room and pushed aside, never overlapped, when they do not
+  (the docked panel at 1280×720 and 1024×768). The rows are click-through
+  except for their cards. Alerts and hints float under the top row (`top-18`),
+  clear of the open help; the first fit, the reveal and new nodes keep clear of
+  both rows (`CANVAS_TOOLS_CLEARANCE`, `CANVAS_BOTTOM_CLEARANCE`, 72px each).
+  An empty diagram shows a short message in the canvas that points who may
+  edit to *Agregar nodo*.
+  **Agregar nodo** (`NodeTypeMenu.tsx`) is a menu button (`aria-haspopup`,
+  `aria-expanded`): Enter, space or a click open, above it, the 12 node types
+  grouped along the value chain (`NODE_TYPE_GROUPS` in `nodeCatalog.ts`; one
+  `group` per stretch, named by its heading), each with its icon and full name,
+  32px rows, scrolling inside if the canvas is short (`addMenuMaxHeight`: never
+  past the top row). Arrows (wrapping), Home and End walk it; Escape closes it
+  and returns the focus to the button; Tab or a click outside close it.
+  Choosing a type opens the create form in the docked panel on that type, with
+  the focus on its first field; the node goes to the middle of the visible
+  canvas, clear of other nodes (`newNodeArea` + `placeNewNode`), when the form
+  is sent. **Agregar nodo** stays in the bottom row while the form is open
+  (choosing again starts a new form); the only **Cancelar** is the form's. A
+  **double click** on empty canvas opens the same form for a node at that point,
+  with the focus on *Tipo*. There is no drag and drop.
+  **Node form** (`NodeFormPanel.tsx`): a fixed header (type icon, title, on edit
+  the type as subtitle, and a *Cerrar* ✕), the fields, which scroll, and a fixed
+  footer (*Cancelar*, *Crear nodo* / *Guardar nodo*). Order: *Tipo* (create
+  only), *Nombre*, *Estado*, *Parámetros de <tipo>*, *Curva de declinación*
+  (wells), *Operación y mantenimiento*. Controls are 40px
+  (`density="compact"` on `TextField`/`SelectField`; other screens keep 48px).
+  Labels are complete and keep their units; a field of the type whose label
+  does not fit half the panel has `wide` in `nodeCatalog.ts` — set it on a new
+  long label (`canvasLayout-browser.mjs` checks the well form only).
+  Required fields use `requiredMark`: the asterisk sits outside the `<label>`,
+  so the accessible name is the label alone. Enter in a field sends the form
+  (not with an empty name or while saving); Escape inside the panel closes it,
+  asking first if something was typed. The curve's error shows after leaving
+  its input or on trying to send (`nodeFormRules.ts`). Changing the type keeps
+  what was typed; only the chosen type's fields are sent. Closing or saving
+  returns the focus to **Agregar nodo** (create) or to the node or its map
+  marker (edit), and a created node ends selected and in view
+  (`findCreatedNode`).
   The **node panel** (`NodeSidePanel.tsx`, `nodePanel.ts`) is a 360px column
   docked to the right of the canvas — a full-height card that scrolls inside —
   open only while a node is selected or a node form is open, in the diagram
   **and on the map** (same data, same permissions). The canvas gets narrower
   while it is open; the selected node, and a node focused with the keyboard, is
-  kept clear of the tools, the palette and the panel by moving the view as
+  kept clear of the tool rows and the panel by moving the view as
   little as needed (`revealOffset`); the map resizes and pans the same way.
   Where the editor is narrower than 1000px (`nodePanelPlacement`) the panel
   floats over the canvas under the tool row instead. Its close button clears
@@ -447,19 +500,11 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   is folded behind a *Minimapa* button (bottom right, `aria-expanded`), kept per
   person in this browser (`valueChainMinimapOpen:<userId>`); the zoom controls
   are zoom in, zoom out and fit (no lock). On the map, MapLibre's zoom is at
-  the bottom right.
-  The **node palette** (`NodePalette.tsx`) floats at the left under the tool
-  row, only for who may edit and only in the diagram: types grouped along the
-  value chain (`NODE_PALETTE_GROUPS` in `nodeCatalog.ts`), full names, foldable
-  to 36px icons with the name in a tooltip (hover and keyboard focus) and as the
-  accessible name; the folded state is kept per person in this browser
-  (`useLocalPreference`, `valueChainPaletteCollapsed:<userId>`). Drag a tile to
-  the canvas, or click it / press Enter or space: the node then goes to the
-  middle of the visible canvas, clear of other nodes (`placeNewNode`). Alerts,
-  zoom controls and the first fit keep clear of the palette.
-  `tests/canvasLayout-browser.mjs` checks the overlaps at 1440×800, 1280×720 and
-  1024×768, with the palette open and folded and the node panel closed and
-  open (and the floating panel at 960×700).
+  the bottom left and its attribution is compact (an «i» button).
+  `tests/canvasLayout-browser.mjs` checks the slots and the overlaps at
+  1440×800, 1280×720 and 1024×768, with the node panel closed and open, the
+  open menu, help, connect hint and minimap, in the diagram and on the map
+  (and the floating panel at 960×700).
   The **node card** (`EnerNode.tsx`) is 218px wide and at least 78px tall
   (`NODE_SIZE`, `NODE_MIN_HEIGHT` in `canvasLayout.ts`; it grows with its
   content): category icon, the name on up to two lines (full name in its
@@ -473,7 +518,15 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   buttons, the wheel and *Ajustar la vista* still reach React Flow's 0.5. New
   nodes keep `NEW_NODE_GAP` (40) from the others, and nodes without a saved
   position fall on a 266 × 138 grid (`FALLBACK_GRID`); saved and imported
-  positions are never moved. `tests/nodeCard-browser.mjs` measures it.
+  positions are never moved. That grid (`fallbackLayout`) starts one step under
+  the lowest placed node, aligned with the leftmost one, follows the order the
+  server lists the nodes (the diagram carries no creation date) and moves every
+  repeat of a name and type to a later row, so the same template imported twice
+  shows as two rows, not as one row of look-alikes. It keeps its slots while
+  only positions change (`reuseFallbackLayout`), so dragging one node out does
+  not shift the rest. Display only: nothing is saved until a node is moved.
+  `tests/nodeCard-browser.mjs` measures it; `tests/csvImportDuplicates-browser.mjs`
+  checks the grid and the import window's duplicate warning.
 - **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
   The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from

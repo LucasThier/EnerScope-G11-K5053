@@ -47,7 +47,12 @@ scenarios of one project). Routes: `/projects/{p}/versions/{v}/scenarios`, `/pro
 ### Version node CSV import
 
 `POST /version/{versionId}/nodes/import` accepts a multipart `file` CSV upload
-and is authenticated like the other `/version/**` routes. The CSV uses a
+and is authenticated like the other `/version/**` routes. Rows that repeat, by
+name (ignoring case and extra spaces) and type, a node the version shows (not
+`REMOVED`) refuse the whole import with `409` and `data.code =
+DUPLICATE_NODES_IN_VERSION` (`DuplicateNodesInVersionException`, mapped in
+`GlobalExceptionHandler`) unless the query parameter `allowDuplicates=true` is
+sent; the check runs after the file is validated and before anything is saved. The CSV uses a
 `nodeKind` column with an uppercase snake-case discriminator; each row can
 contain a different node type. It imports the concrete `BaseNode` subclasses
 from `node.model.export`, `extraction`, `liquefaction` and `transportation`

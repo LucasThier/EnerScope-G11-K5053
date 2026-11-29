@@ -17,6 +17,7 @@ import org.enerscope.version.model.Version;
 import org.enerscope.version.model.VersionMember;
 import org.enerscope.version.model.VersionMemberRole;
 import org.enerscope.version.model.enums.VersionMemberType;
+import org.enerscope.version.service.DuplicateNodesInVersionException;
 import org.enerscope.version.service.VersionConflictService;
 import org.enerscope.version.service.VersionMemberService;
 import org.enerscope.version.service.VersionNodeCsvImportService;
@@ -38,6 +39,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doThrow;
@@ -207,7 +209,7 @@ class VersionControllerTest {
         UUID versionId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
-        when(versionNodeCsvImportService.importNodes(eq(versionId), any())).thenReturn(1);
+        when(versionNodeCsvImportService.importNodes(eq(versionId), any(), eq(false))).thenReturn(1);
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -227,7 +229,7 @@ class VersionControllerTest {
                         .file(file))
                 .andExpect(status().isUnauthorized());
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any());
+        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
     }
 
     @Test
@@ -236,7 +238,7 @@ class VersionControllerTest {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "malformed csv".getBytes());
         doThrow(new ForbiddenException("You are not allowed to edit this project"))
-                .when(versionNodeCsvImportService).importNodes(eq(versionId), any());
+                .when(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(false));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -268,7 +270,7 @@ class VersionControllerTest {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nodes.csv", "text/csv", "nodeKind,name\nUNKNOWN,Sample\n".getBytes());
         doThrow(new IllegalArgumentException("Unsupported nodeKind 'UNKNOWN'"))
-                .when(versionNodeCsvImportService).importNodes(eq(versionId), any());
+                .when(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(false));
 
         mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
                         .file(file)
@@ -288,7 +290,7 @@ class VersionControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file cannot be empty"));
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any());
+        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
     }
 
     @Test
@@ -304,7 +306,65 @@ class VersionControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file must be 10 MB or smaller"));
 
-        verify(versionNodeCsvImportService, never()).importNodes(any(), any());
+        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void importNodesFromCsvPassesAllowDuplicatesTrueOnlyWhenAsked() throws Exception {
+        UUID versionId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
+        when(versionNodeCsvImportService.importNodes(eq(versionId), any(), eq(true))).thenReturn(1);
+
+        mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
+                        .file(file)
+                        .param("allowDuplicates", "true")
+                        .header("Authorization", "Bearer " + ACCESS_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(1));
+
+        verify(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(true));
+        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), eq(false));
+    }
+
+    @Test
+    void importNodesFromCsvAnswersRepeatedNodesWith409TheCodeAndTheRepeats() throws Exception {
+        UUID versionId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
+        DuplicateNodesInVersionException conflict = new DuplicateNodesInVersionException(
+                7, java.util.List.of("A", "B", "C", "D", "E", "F"));
+        doThrow(conflict).when(versionNodeCsvImportService).importNodes(eq(versionId), any(), eq(false));
+
+        mockMvc.perform(multipart("/version/" + versionId + "/nodes/import")
+                        .file(file)
+                        .header("Authorization", "Bearer " + ACCESS_TOKEN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(
+                        "7 nodos del archivo ya existen en la versión con el mismo nombre y tipo: «A», «B», «C», «D», «E» "
+                                + "y 1 más. No se importó nada. Para importarlos igual y dejar copias, repetí el pedido "
+                                + "con allowDuplicates=true."))
+                .andExpect(jsonPath("$.data.code").value("DUPLICATE_NODES_IN_VERSION"))
+                .andExpect(jsonPath("$.data.duplicateCount").value(7))
+                .andExpect(jsonPath("$.data.duplicateNames.length()").value(5))
+                .andExpect(jsonPath("$.data.duplicateNames[0]").value("A"))
+                .andExpect(jsonPath("$.data.duplicateNames[4]").value("E"));
+    }
+
+    @Test
+    void importNodesFromCsvRejectsAnAllowDuplicatesValueThatIsNotABoolean() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "nodes.csv", "text/csv", "nodeKind,name\nWELL,Sample\n".getBytes());
+
+        mockMvc.perform(multipart("/version/" + UUID.randomUUID() + "/nodes/import")
+                        .file(file)
+                        .param("allowDuplicates", "maybe")
+                        .header("Authorization", "Bearer " + ACCESS_TOKEN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid argument for parameter 'allowDuplicates'"));
+
+        verify(versionNodeCsvImportService, never()).importNodes(any(), any(), anyBoolean());
     }
 
     @Test

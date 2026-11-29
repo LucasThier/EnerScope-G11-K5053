@@ -3,8 +3,9 @@ import { Card } from '../ui/Card';
 
 /*
  * The controls that float over the value-chain canvas («Lienzo» layout): the
- * version picker and the Diagrama/Mapa switch at the top left, «Agregar nodo»
- * at the top right. Their geometry is in canvasLayout.ts.
+ * version picker at the top left, the Diagrama/Mapa switch in the top middle,
+ * the «?» at the top right and «Agregar nodo» in the bottom middle. Their
+ * geometry and slots are in canvasLayout.ts.
  */
 
 /** A floating card with the look of the cards on Inicio and Escenarios. */
@@ -65,9 +66,4 @@ export function SegmentedControl<T extends string>({
       })}
     </div>
   );
-}
-
-/** A thin vertical rule between two groups inside a tool card. */
-export function ToolDivider() {
-  return <span aria-hidden="true" className="h-6 w-px shrink-0 bg-ink-100" />;
 }

@@ -152,8 +152,10 @@ try {
       const pointer = await handle(page, 'n1', 'out').boundingBox();
       const target = await handle(page, 'n3', 'in').boundingBox();
       for (const box of [pointer, target]) assert.ok(box.width >= 24 && box.height >= 24, `${label}: handle ${JSON.stringify(box)}`);
+      // 12 diagram units: 12px at zoom 1. Without the palette (paso 2e) the first fit can zoom past 1.
       const dot = await handle(page, 'n1', 'out').locator('span').boundingBox();
-      assert.ok(dot.width <= 12, `${label}: the dot is ${dot.width}px`);
+      const dotZoom = await page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
+      assert.ok(dot.width <= 12 * dotZoom + 0.5, `${label}: the dot is ${dot.width}px at zoom ${dotZoom}`);
 
       // The keyboard focus outlines that card and no other.
       await page.locator('.react-flow__node[data-id="n5"]').focus();

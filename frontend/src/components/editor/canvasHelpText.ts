@@ -39,7 +39,7 @@ export function canvasHelpItems({ mode, canEdit, canEditConnections }: HelpConte
   ];
   if (canEdit) {
     items.push(
-      { term: 'Agregar', text: 'Botón «Agregar nodo», clic o arrastre desde la paleta, o doble clic en un espacio vacío del lienzo.' },
+      { term: 'Agregar', text: 'Botón «Agregar nodo», abajo al centro: elegí el tipo y completá el formulario. También con doble clic en un espacio vacío del lienzo, que ubica el nodo en ese punto.' },
       { term: 'Mover', text: 'Seleccioná el nodo y arrastralo, o movelo con las flechas.' },
       { term: 'Eliminar', text: 'Seleccioná el nodo y presioná Suprimir; antes se pide confirmación.' },
     );
@@ -63,6 +63,6 @@ export function helpFootnote({ canEdit }: Pick<HelpContext, 'canEdit'>): string 
 export function emptyDiagramMessage(canEdit: boolean): { title: string; hint: string | null } {
   return {
     title: 'Este diagrama todavía no tiene nodos.',
-    hint: canEdit ? 'Agregá el primero con el botón o arrastrá uno desde la paleta.' : null,
+    hint: canEdit ? 'Agregá el primero con «Agregar nodo», abajo, o con doble clic en el lienzo.' : null,
   };
 }

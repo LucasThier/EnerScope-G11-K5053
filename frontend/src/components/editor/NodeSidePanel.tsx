@@ -8,7 +8,7 @@ import { NODE_PANEL_LABEL, type NodePanelContent } from './nodePanel';
  * form: a card as tall as the editor, scrolling inside. Docked, it takes its
  * width out of the canvas; where that would leave too little canvas it floats
  * over it instead, under the tool row (`placement`, see canvasLayout.ts). It comes after the canvas
- * in the DOM, so the tab order is tools → palette → canvas → panel.
+ * in the DOM, so the tab order is tools → canvas → panel.
  */
 export function NodeSidePanel({
   content,

@@ -1,9 +1,10 @@
-import type { Vertical } from '../types/diagram';
+import type { Diagram, Vertical } from '../types/diagram';
 import type { ProjectAccess, VersionAccess } from '../types/versionAccess';
 import { VERTICAL_LABELS } from '../components/editor/nodeCatalog';
-import { describeCsvImportError } from '../api/errors';
+import { describeCsvImportError, type DuplicateNodesConflict } from '../api/errors';
 import { findVersionAccess } from './versionAccessRules';
 import { versionOperationPath, versionScenariosPath } from './scenarioRoutes';
+import { nodeMatchKey, normalizeNodeName } from './nodeMatch';
 
 /**
  * Client side of the node CSV importer (`POST /version/{id}/nodes/import`). The importer ADDS nodes to a version that
@@ -171,6 +172,13 @@ export interface CsvAnalysis {
   identityCount: number;
   /** Verticals of the NODE rows whose `nodeKind` is known, in catalog order. */
   verticals: Vertical[];
+  /** Name and backend `type.nodeType` of every well-formed NODE row, in file order (null type when the kind is unknown). */
+  nodes: CsvNodeRow[];
+}
+
+export interface CsvNodeRow {
+  name: string;
+  nodeType: string | null;
 }
 
 const EMPTY: CsvAnalysis = {
@@ -182,6 +190,7 @@ const EMPTY: CsvAnalysis = {
   hasEconomicProfiles: false,
   identityCount: 0,
   verticals: [],
+  nodes: [],
 };
 
 const VERTICAL_ORDER = Object.keys(VERTICAL_LABELS) as Vertical[];
@@ -277,6 +286,7 @@ export function analyzeNodesCsv(raw: string): CsvAnalysis {
   const nodeTypeColumn = column('type');
   const profileColumn = column('economicProfile');
   const identityColumn = column('identity');
+  const nameColumn = column('name');
 
   const problems: CsvProblem[] = [];
   let hiddenProblemCount = 0;
@@ -294,6 +304,7 @@ export function analyzeNodesCsv(raw: string): CsvAnalysis {
   let scenarioCount = 0;
   let identityCount = 0;
   let hasEconomicProfiles = false;
+  const nodes: CsvNodeRow[] = [];
 
   for (let index = 1; index < records.length; index += 1) {
     const row = records[index];
@@ -320,6 +331,7 @@ export function analyzeNodesCsv(raw: string): CsvAnalysis {
     }
     nodeCount += 1;
     const kind = row[kindColumn].toUpperCase();
+    nodes.push({ name: nameColumn >= 0 ? row[nameColumn] : '', nodeType: NODE_TYPE_RULES[kind]?.nodeType ?? null });
     if (kind === '') {
       report(line, 'falta el valor de nodeKind (el tipo de nodo).');
     } else if (NODE_KIND_VERTICAL[kind]) {
@@ -362,6 +374,7 @@ export function analyzeNodesCsv(raw: string): CsvAnalysis {
     hasEconomicProfiles,
     identityCount,
     verticals: VERTICAL_ORDER.filter((vertical) => verticals.has(vertical)),
+    nodes,
   };
 }
 
@@ -434,6 +447,219 @@ export function importWarnings(analysis: CsvAnalysis, versionName: string): Impo
   return warnings;
 }
 
+// --- nodes the version already has ------------------------------------------------------------------------------
+
+export { normalizeNodeName, nodeMatchKey };
+
+/** How many names the duplicate warning lists before it says "y N más". */
+export const MAX_LISTED_MATCHES = 5;
+
+export interface ExistingNodesCheck {
+  /** False when the version's nodes could not be read: nothing is known about repeats. */
+  known: boolean;
+  /** Visible (not REMOVED) nodes the version has. */
+  existingNodeCount: number;
+  /** NODE rows of the file whose name and type a visible node of the version already has. */
+  matchCount: number;
+  /** The names of those rows as the file writes them, without repeats, in file order. */
+  matchNames: string[];
+  /** The file has a SCENARIO row and the version already has nodes. */
+  replacesEconomics: boolean;
+}
+
+/**
+ * Compares the file's NODE rows with the version's diagram, by name (normalized) and type. REMOVED nodes do not
+ * count: the editor hides them and the importer does not look at names. `diagram` null means it could not be read.
+ */
+export function checkExistingNodes(analysis: CsvAnalysis, diagram: Diagram | null): ExistingNodesCheck {
+  if (!diagram) {
+    return { known: false, existingNodeCount: 0, matchCount: 0, matchNames: [], replacesEconomics: false };
+  }
+  const visible = diagram.nodes.filter((node) => node.state !== 'REMOVED');
+  const existing = new Set(visible.map((node) => nodeMatchKey(node.name, node.type.nodeType)));
+  let matchCount = 0;
+  const names = new Map<string, string>();
+  for (const row of analysis.nodes) {
+    if (row.nodeType === null || normalizeNodeName(row.name) === '') {
+      continue;
+    }
+    if (existing.has(nodeMatchKey(row.name, row.nodeType))) {
+      matchCount += 1;
+      const shown = row.name.trim().replace(/\s+/g, ' ');
+      if (!names.has(normalizeNodeName(shown))) {
+        names.set(normalizeNodeName(shown), shown);
+      }
+    }
+  }
+  return {
+    known: true,
+    existingNodeCount: visible.length,
+    matchCount,
+    matchNames: [...names.values()],
+    replacesEconomics: analysis.scenarioCount > 0 && visible.length > 0,
+  };
+}
+
+/** The import asks once more («Importar igual») when it would repeat nodes, replace economics or nothing is known. */
+export function needsExistingNodesConfirmation(check: ExistingNodesCheck): boolean {
+  return !check.known || check.matchCount > 0 || check.replacesEconomics;
+}
+
+export interface ExistingNodesWarning {
+  title: string;
+  paragraphs: string[];
+}
+
+/** «A», «B» y «C» — the names the warning lists, with "y N más" past MAX_LISTED_MATCHES. */
+function listedNames(names: string[]): string {
+  const shown = names.slice(0, MAX_LISTED_MATCHES).map((name) => `«${name}»`);
+  const rest = names.length - shown.length;
+  if (rest > 0) {
+    return `${shown.join(', ')} y ${rest} más`;
+  }
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} y ${shown[shown.length - 1]}` : shown.join('');
+}
+
+/** «N nodos del archivo ya existen en «V» con el mismo nombre y tipo: <names>. El importador solo agrega…» */
+function repeatedNodesParagraph(count: number, names: string, versionName: string): string {
+  const rows = count === 1 ? '1 nodo del archivo ya existe' : `${count.toLocaleString('es-AR')} nodos del archivo ya existen`;
+  return (
+    `${rows} en «${versionName}» con el mismo nombre y tipo${names ? `: ${names}` : ''}. ` +
+    'El importador solo agrega nodos: si seguís, quedan copias en la versión.'
+  );
+}
+
+/**
+ * What the confirmation step says, or null when nothing needs confirming. The economics paragraph follows
+ * `VersionNodeCsvImportService.importNodes` → `EconomicService.saveImportedConfiguration` → `saveIn`: the stored
+ * configuration of the «Escenario base» is replaced whole, and its node profiles are only those of the imported rows.
+ */
+export function existingNodesWarning(check: ExistingNodesCheck, versionName: string): ExistingNodesWarning | null {
+  if (!needsExistingNodesConfirmation(check)) {
+    return null;
+  }
+  if (!check.known) {
+    return {
+      title: 'No pudimos revisar los nodos de la versión',
+      paragraphs: [
+        `No se pudieron leer los nodos actuales de «${versionName}» para buscar repetidos. ` +
+          'El importador solo agrega: si este archivo ya se importó antes, importarlo otra vez duplica sus nodos.',
+      ],
+    };
+  }
+  const paragraphs: string[] = [];
+  if (check.matchCount > 0) {
+    paragraphs.push(repeatedNodesParagraph(check.matchCount, listedNames(check.matchNames), versionName));
+  }
+  if (check.replacesEconomics) {
+    const existing =
+      check.existingNodeCount === 1 ? 'el nodo que la versión ya tiene pierde' : `los ${check.existingNodeCount.toLocaleString('es-AR')} nodos que la versión ya tiene pierden`;
+    paragraphs.push(
+      `El archivo trae configuración económica (fila SCENARIO): reemplaza entera la configuración del «${BASE_SCENARIO_NAME}», ` +
+        `y ${existing} su perfil económico en ese escenario, si lo tenían. Los demás escenarios no cambian.`,
+    );
+  }
+  return {
+    title: check.matchCount > 0 ? 'Estos nodos ya están en la versión' : 'La economía del escenario base se reemplaza',
+    paragraphs,
+  };
+}
+
+/**
+ * After an import that ended without an answer (canceled, network, timeout, 5xx), the version is read again: what the
+ * screen adds to the uncertain-result message. The server may still finish after a cancel, so "nothing yet" is no
+ * all-clear.
+ */
+export function uncertainReloadMessage(check: ExistingNodesCheck): string {
+  if (!check.known) {
+    return 'Tampoco pudimos volver a leer la versión. Revisala en el editor antes de reintentar.';
+  }
+  if (check.matchCount > 0) {
+    const count = check.matchCount === 1 ? '1 nodo' : `${check.matchCount.toLocaleString('es-AR')} nodos`;
+    return (
+      `Volvimos a leer la versión y ya tiene ${count} con el mismo nombre y tipo que el archivo: ` +
+      'es probable que la importación se haya completado. Revisala en el editor antes de reintentar.'
+    );
+  }
+  return (
+    'Volvimos a leer la versión y todavía no aparecen los nodos del archivo, pero el servidor puede terminar ' +
+    'después. Esperá unos segundos y revisá la versión en el editor antes de reintentar.'
+  );
+}
+
+/**
+ * The «Importar igual» step built from the server's 409: the same wording as the screen's own check. The server lists at
+ * most five names; when it may have more, the list ends in "entre otros".
+ */
+export function serverDuplicatesWarning(conflict: DuplicateNodesConflict, versionName: string): ExistingNodesWarning {
+  const shown = conflict.names.slice(0, MAX_LISTED_MATCHES);
+  const count = Math.max(conflict.count, 1);
+  const maybeMore = shown.length === MAX_LISTED_MATCHES && count > shown.length;
+  const names = maybeMore ? `${shown.map((name) => `«${name}»`).join(', ')}, entre otros` : listedNames(shown);
+  return { title: 'Estos nodos ya están en la versión', paragraphs: [repeatedNodesParagraph(count, names, versionName)] };
+}
+
+/** Whether «Importar igual» should send `allowDuplicates=true`: only when the step was about repeated nodes. */
+export function confirmAllowsDuplicates(check: ExistingNodesCheck): boolean {
+  return !check.known || check.matchCount > 0;
+}
+
+/** What the window does after an attempt: the next stage and what it shows. */
+export type ImportStep =
+  | { stage: 'result'; importedCount: number }
+  | { stage: 'confirm'; warning: ExistingNodesWarning; allowDuplicates: true }
+  | { stage: 'review'; failure: ImportFailure; reloadNote: string | null };
+
+/**
+ * Turns an attempt into the next step. A 409 for repeated nodes (another import landed meanwhile, or a retry after a
+ * canceled import that did finish) opens the «Importar igual» step with the server's data; confirming it resends
+ * with `allowDuplicates=true`.
+ */
+export function importStepAfter(attempt: ImportAttempt, versionName: string): ImportStep {
+  if (attempt.ok) {
+    return { stage: 'result', importedCount: attempt.importedCount };
+  }
+  if (attempt.failure.kind === 'duplicates' && attempt.failure.duplicates) {
+    return { stage: 'confirm', warning: serverDuplicatesWarning(attempt.failure.duplicates, versionName), allowDuplicates: true };
+  }
+  return {
+    stage: 'review',
+    failure: attempt.failure,
+    reloadNote: attempt.reload ? uncertainReloadMessage(attempt.reload) : null,
+  };
+}
+
+export type ImportAttempt =
+  | { ok: true; importedCount: number }
+  | { ok: false; failure: ImportFailure; reload: ExistingNodesCheck | null };
+
+/**
+ * Sends the file and, when the result is uncertain (no answer from the server), reads the version's diagram again so
+ * the screen can say whether the nodes are already there. A rejected file (the server answered) is not re-read.
+ */
+export async function attemptImport(input: {
+  analysis: CsvAnalysis;
+  send: () => Promise<number>;
+  loadDiagram: () => Promise<Diagram | null>;
+  classify: (error: unknown) => ImportFailure;
+}): Promise<ImportAttempt> {
+  try {
+    return { ok: true, importedCount: await input.send() };
+  } catch (error) {
+    const failure = input.classify(error);
+    if (failure.kind !== 'uncertain') {
+      return { ok: false, failure, reload: null };
+    }
+    let diagram: Diagram | null = null;
+    try {
+      diagram = await input.loadDiagram();
+    } catch {
+      diagram = null;
+    }
+    return { ok: false, failure, reload: checkExistingNodes(input.analysis, diagram) };
+  }
+}
+
 /** The import may start only with a clean file, nothing blocking it and every warning acknowledged. */
 export function canStartImport(input: {
   analysis: CsvAnalysis | null;
@@ -487,12 +713,18 @@ export function importDestinations(projectId: string, versionId: string): { edit
 }
 
 export interface ImportFailure {
-  /** `rejected`: the server answered and nothing was imported. `uncertain`: no answer, it may have finished. */
-  kind: 'rejected' | 'uncertain';
+  /**
+   * `rejected`: the server answered and nothing was imported. `uncertain`: no answer, it may have finished.
+   * `duplicates`: the server refused rows that repeat nodes of the version (409 `DUPLICATE_NODES_IN_VERSION`); nothing
+   * was imported and the screen asks «Importar igual» instead of showing an error.
+   */
+  kind: 'rejected' | 'uncertain' | 'duplicates';
   text: string;
   line: number | null;
   /** The backend's original text when it could not be translated. */
   detail: string | null;
+  /** Only for `duplicates`: what the server says repeats. */
+  duplicates?: DuplicateNodesConflict;
 }
 
 /**
@@ -504,7 +736,12 @@ export function classifyImportFailure(input: {
   canceled: boolean;
   message: string | null;
   fallback: string;
+  /** `getDuplicateNodesConflict(error)`: set only for the importer's 409 with its code. */
+  duplicates?: DuplicateNodesConflict | null;
 }): ImportFailure {
+  if (input.duplicates) {
+    return { kind: 'duplicates', text: '', line: null, detail: null, duplicates: input.duplicates };
+  }
   if (input.canceled) {
     return { kind: 'uncertain', text: `Cancelaste la importación. ${UNCERTAIN_RESULT_MESSAGE}`, line: null, detail: null };
   }
@@ -636,6 +873,11 @@ export function templateFileName(kind: TemplateKind): string {
 }
 
 /** Collapsed help in the import window about the optional `identity` column. */
+/** Shown under the template links and in docs/importador-csv-nodos.md: the templates are alternatives, not parts. */
+export const TEMPLATES_HELP =
+  'Las plantillas son ejemplos alternativos: usá una sola por versión, no se combinan. El importador solo agrega ' +
+  'nodos, así que importar dos plantillas, o el mismo archivo dos veces, deja nodos duplicados.';
+
 export const IDENTITY_HELP =
   'La columna identity es opcional. Si la incluís, cada valor tiene que ser un UUID que no exista ya en esta versión ' +
   'y que no se repita en el archivo; si la dejás vacía, el sistema genera una identidad nueva.';

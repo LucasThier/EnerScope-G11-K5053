@@ -15,9 +15,8 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import { useTheme } from '../../hooks/useTheme';
-import type { Diagram, DiagramNode, NodeType } from '../../types/diagram';
+import type { Diagram, DiagramNode } from '../../types/diagram';
 import { CONNECTION_COLORS, verticalColor } from './nodeCatalog';
-import { NODE_DRAG_TYPE } from './NodePalette';
 import { EnerNode, type EnerNodeData } from './EnerNode';
 import {
   DELETE_KEYS,
@@ -27,18 +26,19 @@ import {
   type DeletionRequest,
 } from './diagramInteraction';
 import {
+  CANVAS_CONTROL_SLOTS,
+  FIT_VIEW_OPTIONS,
   MINIMAP_MARGIN,
   NODE_SIZE,
-  ZOOM_CONTROLS_CLASS,
-  fallbackPosition,
-  fitViewOptions,
   initialFitViewOptions,
   placeNewNode,
   revealArea,
   revealOffset,
-  type PaletteState,
+  reuseFallbackLayout,
+  type FallbackInput,
   type Point,
 } from './canvasLayout';
+import { nodeMatchKey } from '../../utils/nodeMatch';
 import { LayersIcon } from '../ui/icons';
 
 /** Turns a point on screen into where a new node should go, clear of the others (diagram units). */
@@ -57,14 +57,6 @@ interface DiagramCanvasProps {
    * position for the new node; `localX/localY` is the click, relative to the canvas.
    */
   onCreateAt: (flowX: number, flowY: number, localX: number, localY: number) => void;
-  /** A node type was dropped from the palette at the given canvas position. */
-  onDropNode: (
-    type: NodeType,
-    flowX: number,
-    flowY: number,
-    localX: number,
-    localY: number,
-  ) => void;
   /** Double-click a node: open its editable form. */
   onEditNode: (nodeId: string) => void;
   /** A connection is being drawn (click-to-connect); shows a crosshair cursor. */
@@ -73,8 +65,6 @@ interface DiagramCanvasProps {
   canEdit?: boolean;
   /** Create and delete connections. Deny by default. */
   canEditConnections?: boolean;
-  /** Whether the floating palette is shown, and how: the first fit and the zoom controls keep clear of it. */
-  palette?: PaletteState;
   /** Filled with a {@link NewNodePlacer} while the canvas is mounted. */
   placerRef?: MutableRefObject<NewNodePlacer | null>;
   /** The minimap is folded behind a button; the page remembers the choice. */
@@ -88,10 +78,18 @@ interface DiagramCanvasProps {
 
 const nodeTypes = { ener: EnerNode };
 
-function toRfNode(node: DiagramNode, index: number, selected: boolean, canEdit: boolean): Node {
+/** The node's saved diagram position, or null when it has none (it is drawn on the fallback grid). */
+function savedPosition(node: DiagramNode): Point | null {
   const pos = node.graphData?.graphPosition;
-  const position =
-    pos && pos.x != null && pos.y != null ? { x: pos.x, y: pos.y } : fallbackPosition(index);
+  return pos && pos.x != null && pos.y != null ? { x: pos.x, y: pos.y } : null;
+}
+
+function fallbackInputs(nodes: DiagramNode[]): FallbackInput[] {
+  return nodes.map((node) => ({ id: node.id, position: savedPosition(node), key: nodeMatchKey(node.name, node.type.nodeType) }));
+}
+
+function toRfNode(node: DiagramNode, fallback: Point | undefined, selected: boolean, canEdit: boolean): Node {
+  const position = savedPosition(node) ?? fallback ?? { x: 0, y: 0 };
   const data: EnerNodeData = {
     name: node.name,
     state: node.state,
@@ -144,12 +142,10 @@ export function DiagramCanvas({
   onConnect,
   onRequestDelete,
   onCreateAt,
-  onDropNode,
   onEditNode,
   connecting = false,
   canEdit = false,
   canEditConnections = false,
-  palette = 'hidden',
   placerRef,
   minimapOpen = false,
   onToggleMinimap,
@@ -166,9 +162,8 @@ export function DiagramCanvas({
   const connectionMadeRef = useRef(false);
   // Where a node stood before the arrow keys started moving it.
   const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
-  const fitOptions = useMemo(() => fitViewOptions(palette), [palette]);
-  // On open, never below INITIAL_FIT_MIN_ZOOM so node text is readable; the fit button can go further.
-  const initialFitOptions = useMemo(() => initialFitViewOptions(palette), [palette]);
+  // On open, never below INITIAL_FIT_MIN_ZOOM so node text is readable; the fit button (FIT_VIEW_OPTIONS) can go further.
+  const initialFitOptions = useMemo(() => initialFitViewOptions(), []);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // Keeps a node inside the part of the canvas nothing floats over, moving the
@@ -187,11 +182,11 @@ export function DiagramCanvas({
         width: (node.measured.width ?? NODE_SIZE.width) * zoom,
         height: (node.measured.height ?? NODE_SIZE.height) * zoom,
       };
-      const area = revealArea({ width: wrap.clientWidth, height: wrap.clientHeight }, palette, rightInset);
+      const area = revealArea({ width: wrap.clientWidth, height: wrap.clientHeight }, rightInset);
       const offset = revealOffset(target, area);
       if (offset.x || offset.y) void instance.setViewport({ x: x + offset.x, y: y + offset.y, zoom });
     },
-    [palette, rightInset],
+    [rightInset],
   );
   const revealRef = useRef(reveal);
   const selectedRef = useRef(selectedNodeId);
@@ -238,10 +233,17 @@ export function DiagramCanvas({
     [canEdit, canEditConnections],
   );
 
+  // Nodes without a saved position go on a grid under the placed ones; the grid keeps its slots while only positions change.
+  const fallbackRef = useRef<ReturnType<typeof reuseFallbackLayout> | null>(null);
+  const fallbackSlots = useMemo(() => {
+    fallbackRef.current = reuseFallbackLayout(fallbackRef.current, fallbackInputs(diagram.nodes));
+    return fallbackRef.current.slots;
+  }, [diagram.nodes]);
+
   // `selectionEpoch` re-applies the page's selection when it refused a change React Flow had already shown.
   useEffect(() => {
-    setNodes(diagram.nodes.map((n, i) => toRfNode(n, i, n.id === selectedNodeId, canEdit)));
-  }, [diagram.nodes, selectedNodeId, canEdit, setNodes, selectionEpoch]);
+    setNodes(diagram.nodes.map((n) => toRfNode(n, fallbackSlots.get(n.id), n.id === selectedNodeId, canEdit)));
+  }, [diagram.nodes, fallbackSlots, selectedNodeId, canEdit, setNodes, selectionEpoch]);
 
   useEffect(() => {
     setEdges(
@@ -272,26 +274,6 @@ export function DiagramCanvas({
       if (canEdit) onEditNode(node.id);
     },
     [onEditNode, canEdit],
-  );
-
-  const handleDragOver = useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  }, []);
-
-  const handleDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      if (!canEdit) return;
-      const type = event.dataTransfer.getData(NODE_DRAG_TYPE) as NodeType;
-      if (!type) return;
-      const instance = instanceRef.current;
-      if (!instance) return;
-      const flow = instance.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      const rect = event.currentTarget.getBoundingClientRect();
-      onDropNode(type, flow.x, flow.y, event.clientX - rect.left, event.clientY - rect.top);
-    },
-    [onDropNode, canEdit],
   );
 
   const handleEdgeDoubleClick: EdgeMouseHandler<Edge> = useCallback(
@@ -371,8 +353,6 @@ export function DiagramCanvas({
           requestAnimationFrame(() => revealRef.current(nodeId));
         }
       }}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
     >
       <ReactFlow
         nodes={nodes}
@@ -421,7 +401,7 @@ export function DiagramCanvas({
       >
         <Background />
         {/* Zoom in, zoom out and fit only: no lock, so nothing switches the editing off from here. */}
-        <Controls fitViewOptions={fitOptions} showInteractive={false} className={ZOOM_CONTROLS_CLASS[palette]} />
+        <Controls fitViewOptions={FIT_VIEW_OPTIONS} showInteractive={false} position={CANVAS_CONTROL_SLOTS.zoom} />
         {minimapOpen && (
           <MiniMap
             pannable

@@ -136,5 +136,5 @@ test('without permission the help does not offer to move or delete', () => {
 test('the node form focuses its first editable field when it opens', () => {
   const form = source('components/editor/NodeFormPanel.tsx');
   assert.match(form, /'input:not\(:disabled\), select:not\(:disabled\), textarea:not\(:disabled\)'\)\s*\?\.focus\(\)/);
-  assert.match(form, /<div ref=\{panelRef\}/);
+  assert.match(form, /<form\s+ref=\{panelRef\}/);
 });

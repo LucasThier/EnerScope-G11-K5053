@@ -89,8 +89,21 @@ public class VersionNodeCsvImportService {
         this.knownHeaders = discoverKnownHeaders();
     }
 
+    /** Imports without accepting repeats: the same as {@code importNodes(versionId, csvBytes, false)}. */
     @Transactional
     public int importNodes(UUID versionId, byte[] csvBytes) {
+        return importNodes(versionId, csvBytes, false);
+    }
+
+    /**
+     * Imports the file into the version, all or nothing. Unless {@code allowDuplicates} is true, a NODE row whose name
+     * (ignoring case and extra spaces) and type match a node the version shows (any state but {@code REMOVED}) makes
+     * the whole import fail with {@link DuplicateNodesInVersionException}, after every row was validated and before
+     * anything is saved. Rows whose {@code identity} is already in the version never get that far: the identity check
+     * rejects them first, as before.
+     */
+    @Transactional
+    public int importNodes(UUID versionId, byte[] csvBytes, boolean allowDuplicates) {
         if (versionId == null) {
             throw new IllegalArgumentException("Version ID cannot be null");
         }
@@ -203,6 +216,10 @@ public class VersionNodeCsvImportService {
                     scenarioConfiguration.configuration(), externalNodeIds, scenarioConfiguration.recordNumber());
         }
 
+        if (!allowDuplicates) {
+            rejectRepeatedNodes(versionId, pendingNodes);
+        }
+
         List<NodeEconomicProfile> profiles = new ArrayList<>();
         Map<String, UUID> importedNodeIds = new LinkedHashMap<>();
         for (PendingNode pendingNode : pendingNodes) {
@@ -258,6 +275,53 @@ public class VersionNodeCsvImportService {
      * scenarios' economic references dangling. It runs while the rows are validated, before anything is written, so
      * the batch stays atomic. The version's identities are read only once, and only if some row carries an identity.
      */
+    private static final java.util.regex.Pattern SPACES =
+            java.util.regex.Pattern.compile("\\s+", java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+
+    /** A name as the duplicate check compares it: trimmed, inner runs of spaces collapsed to one, lower case. */
+    static String normalizeNodeName(String name) {
+        return name == null ? "" : collapseSpaces(name).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String collapseSpaces(String name) {
+        // Collapse first: String.strip() does not treat a no-break space as a space, the Unicode \s class does.
+        return SPACES.matcher(name).replaceAll(" ").strip();
+    }
+
+    private static String nodeKey(String name, NodeTypeEnum nodeType) {
+        return nodeType + "|" + normalizeNodeName(name);
+    }
+
+    /**
+     * Throws {@link DuplicateNodesInVersionException} when some NODE row repeats, by name and type, a node the version
+     * shows. Counts every such row; lists each name once, as the file writes it (spaces collapsed), in file order.
+     */
+    private void rejectRepeatedNodes(UUID versionId, List<PendingNode> pendingNodes) {
+        Set<String> existing = new HashSet<>();
+        for (VersionService.VisibleNode node : versionService.visibleNodes(versionId)) {
+            if (node.nodeType() != null && !normalizeNodeName(node.name()).isEmpty()) {
+                existing.add(nodeKey(node.name(), node.nodeType()));
+            }
+        }
+        if (existing.isEmpty()) {
+            return;
+        }
+        int count = 0;
+        Map<String, String> names = new LinkedHashMap<>();
+        for (PendingNode pendingNode : pendingNodes) {
+            BaseNodeDTO dto = pendingNode.dto();
+            NodeTypeEnum nodeType = dto.getType() == null ? null : dto.getType().getNodeType();
+            if (nodeType != null && existing.contains(nodeKey(dto.getName(), nodeType))) {
+                count++;
+                names.putIfAbsent(normalizeNodeName(dto.getName()), collapseSpaces(dto.getName()));
+            }
+        }
+        if (count > 0) {
+            logger.info("Refused a CSV import into version {}: {} node row(s) repeat nodes it already has", versionId, count);
+            throw new DuplicateNodesInVersionException(count, new ArrayList<>(names.values()));
+        }
+    }
+
     private final class NodeIdentityGuard {
         private final UUID versionId;
         private final Set<UUID> inFile = new HashSet<>();

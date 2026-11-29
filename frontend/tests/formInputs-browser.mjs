@@ -36,6 +36,7 @@ try {
  await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/editor');
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
  await page.getByRole('button',{name:'Agregar nodo',exact:true}).click();
+ await page.getByRole('menuitem',{name:'Pozo',exact:true}).click();
  const lifespan=page.getByLabel('Vida útil (meses)',{exact:true});
  assert.equal(await lifespan.inputValue(),'');
  const capacity=page.getByLabel('Capacidad máxima de recolección',{exact:true});
@@ -57,7 +58,12 @@ try {
   const first=page.getByLabel(distribution.type==='NORMAL'?'Media anual (puntos porcentuales)':'Mínimo anual (puntos porcentuales)',{exact:true});
   const second=page.getByLabel(distribution.type==='NORMAL'?'Desviación estándar':'Máximo anual (puntos porcentuales)',{exact:true});
   await first.fill(String(distribution.val_a));await second.fill('0');
-  assert.equal(await page.getByRole('button',{name:'Guardar nodo',exact:true}).isDisabled(),true);
+  // An invalid curve is sent nowhere: saving shows why and takes the focus to the input to fix.
+  const stored=nodePayload;
+  await page.getByRole('button',{name:'Guardar nodo',exact:true}).click();
+  await page.getByText('Completá los parámetros',{exact:false}).waitFor();
+  assert.equal(await second.evaluate(el=>el===document.activeElement),true);
+  assert.equal(nodePayload,stored);
   await second.fill(String(distribution.val_b));
   await page.getByRole('button',{name:'Guardar nodo',exact:true}).click();
   await page.getByRole('button',{name:'Guardar nodo',exact:true}).waitFor({state:'hidden'});

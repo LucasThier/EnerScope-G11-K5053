@@ -3612,3 +3612,95 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   `valueChainEditor-browser` unsaved-changes step clicked the middle of «b», which the wider card puts under the
   docked panel, and asserted the kept selection as the question closed (a race): it now clicks near the corner and
   waits a settle.
+- 2026-11-29 — **Frontend: Cadena de valor, paso 2e (the palette becomes the «Agregar nodo» menu; layout of option
+  C).** **(1) The fixed palette and its drag are retired.** `NodePalette.tsx` is deleted, and with it the folded
+  state (`useLocalPreference`, key `valueChainPaletteCollapsed:<userId>`: browsers that stored it keep a dead key,
+  harmless and never read), the folded tooltips, the space it reserved (`PALETTE_WIDTH`, `paletteState`,
+  `paletteRightEdge`, `ALERTS_LEFT`, `ZOOM_CONTROLS_CLASS`, the `palette` argument of `fitViewOptions`,
+  `newNodeArea` and `revealArea`) and the drag from the palette to the canvas (`NODE_DRAG_TYPE`, `onDropNode`,
+  the canvas's `onDragOver`/`onDrop`). No drag and drop handler is left; moving a node is React Flow's own drag.
+  Kept: the grouping (`NODE_PALETTE_GROUPS` renamed `NODE_TYPE_GROUPS`), full names, icons and colours, and
+  `placeNewNode`. **(2)** «Agregar nodo» (`NodeTypeMenu.tsx`) is a menu button at the bottom middle that opens the
+  12 types upwards, grouped (`role="group"` named by its heading), 32px rows, scrolling inside past
+  `addMenuMaxHeight` (never past the top tool row; at 1280×720 all 12 fit, 509px). Keyboard as the
+  `ProjectSwitcher` menu: Enter/space/click open on the first type, ArrowUp/ArrowDown on the button open on the
+  last/first, arrows wrap, Home/End, Escape closes with the focus back (and stops there, so the canvas does not also
+  clear the selection), Tab and an outside click (capture phase, as in `CanvasHelp`) close. Choosing a type opens the
+  create form on it; the position (`newNodeArea` → `areaCenter` → `placeNewNode`) is worked out when the type is
+  chosen and used when the form is sent. The focus goes to the form's first field, which is *Tipo* (literal
+  reading of "primer campo"; moving it to *Nombre* when the type comes from the menu is a one-line change in
+  `NodeFormPanel` if preferred). While the form is open the button reads «Cancelar» (as before); it goes through
+  `guardPanel` and returns the focus to «Agregar nodo». **(3) Double click:** the simplest option was kept — it
+  opens the same form at the clicked point with the focus on *Tipo*, the type selector inside the panel (it starts
+  on *Pozo*, the form's existing default; the form's fields were out of scope). No second menu at the pointer.
+  **(4) Layout (option C):** version + «+» top left, *Diagrama/Mapa* top middle, «?» top right, zoom bottom left,
+  «Agregar nodo» bottom middle, *Minimapa* bottom right (`CANVAS_CONTROL_SLOTS`, `data-slot` on each card). Both rows
+  are `TOOL_ROW_GRID` (`minmax(max-content,1fr) auto minmax(max-content,1fr)`): the middle is centred when the sides
+  leave room and pushed aside otherwise — measured: centred at the three sizes with the panel closed and at 1440×800
+  with it open; pushed right (never overlapping) with the panel open at 1280×720 and 1024×768 (canvas 680/664px).
+  A bottom clearance (`CANVAS_BOTTOM_CLEARANCE`, 72px) joins the top one in the first fit, the reveal area and the
+  new-node area. The bottom row is centred left of an overlaying panel (`right: rightInset`). The projection switch
+  moved to the bottom middle on the map (no «Agregar nodo» there), MapLibre's zoom to the bottom left, and its
+  attribution is `compact` (expanded it met the projection at 1024×768 with the panel open). The «?» lost its card
+  partner and has its own card. The empty-diagram card lost its *Agregar el primer nodo* button (the bottom
+  «Agregar nodo» sits right under it); its hint names the button and the double click. **(5) Top bar title:** for
+  `/editor`, `TopBar` shows «Cadena de valor» at the left, where the trail would go, as the h1
+  (`topBarTitleFor`, `sr-only md:not-sr-only`, so it stays the h1 below `md` where the trail hides); the editor's
+  hidden h1 is gone. The document title keeps the module title «Mapa de la Cadena de Valor». **(6) Tab order:**
+  version → «+» → Diagrama → Mapa → «?» → «Agregar nodo» → canvas (nodes, zoom, minimap) → panel: the bottom row is
+  before the canvas in the DOM so a long diagram does not stand between the keyboard and «Agregar nodo».
+  **(7) Measured** (`canvasLayout-browser.mjs`, panel closed): canvas 77 % of the window at 1440×800, 74 % at
+  1280×720, 92 % at 1024×768 — all of it free of a palette (before: 66 % open / 74 % folded at 1440×800, 60 % / 71 %
+  at 1280×720); 73 %, 70 % and 87 % free of every floating card. Without the palette's left padding the demo
+  diagram's first fit went up from 0.93 to 1.13 (1440×800) and 0.77 to 0.98 (1280×720).
+- 2026-11-29 — **Nodos duplicados por importar CSV: avisos en el front, sin cambio de backend.** (1) El importador
+  sigue agregando sin controlar nombres (sin `identity`, cada fila es un nodo nuevo), y las plantillas *nodos y
+  conexiones* y *con economía* traen los mismos dos nodos: importar las dos, o el mismo archivo dos veces, duplica.
+  Validar nombres repetidos en el backend queda **como decisión del equipo**; hoy solo avisa la pantalla, y un
+  cliente de la API no ve nada. (2) Al pulsar *Importar*, la ventana relee el diagrama (`diagramApi.get`) y compara
+  por nombre normalizado (`utils/nodeMatch.ts`: trim, espacios colapsados, sin mayúsculas) y `type.nodeType`; los
+  `REMOVED` no cuentan. Con coincidencias, con `SCENARIO` sobre una versión con nodos, o si no pudo leer la versión,
+  pide *Cancelar* / *Importar igual*. El texto de economía sigue al backend: `EconomicService.saveIn` reemplaza entera
+  la configuración del «Escenario base» y `VersionNodeCsvImportService.withNodeProfiles` deja solo los perfiles de los
+  nodos importados. (3) Tras un resultado incierto (cancelado, red, timeout, `5xx`) relee la versión y lo dice; el
+  servidor puede terminar después del cancel, así que «todavía no aparecen» no es un visto bueno. (4) Grilla de
+  respaldo del editor (`fallbackLayout`): empieza debajo de los nodos con posición; el orden es el del servidor
+  porque **`DiagramNodeDTO` no trae fecha de alta** (ordenar por fecha pedía exponer `createdAt`, cambio de backend
+  fuera de alcance), y cada repetición de nombre y tipo va a un bloque de filas posterior, así que dos lotes iguales
+  quedan uno debajo del otro. Solo visual; no se guardan posiciones.
+- 2026-11-29 — **Cambio de contrato del importador CSV de nodos: `409 DUPLICATE_NODES_IN_VERSION` y
+  `allowDuplicates` (a validar con el equipo).** `POST /version/{id}/nodes/import` ahora rechaza todo el archivo,
+  antes de guardar nada, si alguna fila `NODE` repite por nombre (sin mayúsculas ni espacios de más, incluido el
+  espacio no separable) y `type.nodeType` un nodo que la versión muestra (`REMOVED` no cuenta). Responde `409` con
+  `data = {code, duplicateCount, duplicateNames (≤ 5)}` y un mensaje en español; con `?allowDuplicates=true` importa
+  como antes. **Es un cambio de comportamiento para cualquier cliente de la API** (antes las copias entraban sin
+  aviso): el seed (`docs/examples/seed-local-demo.mjs`) no usa el importador y no necesitó nada. Decisiones:
+  (1) la comparación corre después de validar el archivo, así los errores `400`/`403` se ven primero; (2) una fila
+  con una `identity` que la versión ya tiene **sigue rechazándose con `400`** (no reemplaza ni cuenta como
+  repetida); una `identity` nueva con nombre y tipo repetidos sí cuenta; (3) **el alta manual de nodos no cambia**:
+  `POST /version/{id}/node` no compara nombres; (4) sin índice único ni migración: el snapshot es N:M. El front
+  manda el parámetro solo tras *Importar igual* sobre un aviso de repetidos. Tests: `VersionNodeCsvImportDuplicatesTest`
+  comparte a propósito la configuración de `VersionConnectionIdentityTest`; una configuración nueva sumaba un
+  contexto de Spring y el desalojo de la caché tiraba las tablas de la H2 `enerscope` compartida (46 errores en
+  `NodeCreateAccessHttpTest`): fragilidad previa de los contextos `create-drop` sobre la misma base.
+- 2026-11-29 — **Formulario de nodos de Cadena de valor, paso 3a (solo front).** (1) Campos de 40 px con
+  `density="compact"`; sin pedirlo, `TextField` genera el mismo marcado que antes. Los nombres de etiqueta no se
+  acortaron: las que no entran en media columna llevan `wide` en `nodeCatalog.ts` (medido en Chrome con la fuente de
+  macOS; con otra fuente conviene revisarlo, y «Riqueza del gas (0–1)» es la de menor margen: 142 de 147 px). (2)
+  **«Cancelar» de abajo al centro, quitado:** con el pie fijo quedaban dos; ahora «Agregar nodo» sigue visible con el
+  formulario abierto y elegir otro tipo arranca un formulario nuevo (pregunta si había datos). (3) **Cambio de tipo:
+  se conserva todo lo escrito**, sin diálogo: `buildNodePayload` solo envía los campos del tipo elegido; los que
+  comparten clave (p. ej. longitud, consumo de gas) pasan al nuevo tipo y el resto reaparece al volver. (4) El botón
+  de enviar solo se deshabilita sin nombre (o guardando); con la curva inválida se puede pulsar y ahí se muestra el
+  error. (5) El nodo creado se reconoce comparando el diagrama recargado con los ids anteriores (el contrato no
+  cambió). (6) Un guardado que falla deja el formulario como estaba; el mensaje sigue saliendo sobre el lienzo.
+  (7) **El scroll del alta de Pozo a 1280×720 no bajó** (603 → 625 px) aunque el contenido pasó de 1233 a 1109 px:
+  encabezado y pie fijos dejan 484 px visibles. Lo reduce el plegado del paso 3b.
+- 2026-11-29 — **Pendiente: «Residuos contaminantes» (planta de tratamiento) no se persiste.** El formulario lo pide
+  y lo envía, pero la entidad no lo guarda y `VersionService.typeAttributes` devuelve siempre `0.0`
+  (`not persisted on the entity`): al editar, el valor escrito no vuelve. Requiere backend (columna y migración) o
+  quitar el campo; en el paso 3a no se tocó.
+- 2026-11-29 — **Pendiente para el paso 3b:** validación por campo y errores del servidor en el panel (hoy
+  Riqueza del gas fuera de 0–1 responde `500`), secciones plegables, y el enlace a Escenarios **junto con** la
+  protección al navegar: el editor no avisa si se cambia de pantalla con el formulario a medias.
+

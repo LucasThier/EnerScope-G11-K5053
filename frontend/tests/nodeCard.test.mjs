@@ -103,14 +103,13 @@ test('the first fit stops where the smallest node text is still 9px; the handles
   assert.ok(layout.INITIAL_FIT_MIN_ZOOM > 0.5, 'above React Flow\'s own minimum, so zooming out still goes further');
   assert.equal(layout.HANDLE_HIT_SIZE, 32);
   assert.ok(layout.HANDLE_HIT_SIZE * layout.INITIAL_FIT_MIN_ZOOM >= 24);
-  for (const palette of ['hidden', 'open', 'collapsed']) {
-    const initial = layout.initialFitViewOptions(palette);
-    assert.deepEqual(initial.padding, layout.fitViewOptions(palette).padding, palette);
-    assert.equal(initial.minZoom, 0.75);
-    assert.equal('minZoom' in layout.fitViewOptions(palette), false, 'the fit button can show a whole large network');
-  }
+  // Without the palette (paso 2e) there is a single set of fit options.
+  const initial = layout.initialFitViewOptions();
+  assert.deepEqual(initial.padding, layout.fitViewOptions().padding);
+  assert.equal(initial.minZoom, 0.75);
+  assert.equal('minZoom' in layout.fitViewOptions(), false, 'the fit button can show a whole large network');
   assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
-  assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\}/);
+  assert.match(canvas, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\}/);
   assert.doesNotMatch(canvas, /\bminZoom=/, 'manual zoom keeps React Flow\'s 0.5');
 });
 
@@ -144,7 +143,64 @@ test('nodes without a position fall on a grid of whole cards that never meet', (
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) assert.ok(!meet(rects[i], rects[j], layout.NEW_NODE_GAP), `${i} and ${j}`);
   }
-  // DiagramCanvas uses it, and only for nodes without a saved position.
-  assert.match(canvas, /pos && pos\.x != null && pos\.y != null \? \{ x: pos\.x, y: pos\.y \} : fallbackPosition\(index\)/);
-  assert.doesNotMatch(canvas, /function fallbackPosition/);
+  // DiagramCanvas lays them out with fallbackLayout (through reuseFallbackLayout), only for nodes without a saved position.
+  assert.match(canvas, /const position = savedPosition\(node\) \?\? fallback \?\? \{ x: 0, y: 0 \};/);
+  assert.match(canvas, /reuseFallbackLayout\(fallbackRef\.current, fallbackInputs\(diagram\.nodes\)\)/);
+  assert.doesNotMatch(canvas, /function fallbackPosition|function fallbackLayout/);
+});
+
+const at = (x, y) => ({ x, y });
+const free = (id, key = id) => ({ id, position: null, key });
+const placed = (id, x, y, key = id) => ({ id, position: at(x, y), key });
+
+test('with no placed node, the fallback grid starts at its origin in the server order', () => {
+  const { origin, stepX } = layout.FALLBACK_GRID;
+  const slots = layout.fallbackLayout([free('a'), free('b'), free('c')]);
+  assert.deepEqual([...slots.keys()], ['a', 'b', 'c']);
+  assert.deepEqual(slots.get('a'), at(origin, origin));
+  assert.deepEqual(slots.get('c'), at(origin + 2 * stepX, origin));
+});
+
+test('nodes without a position go one grid step under the lowest placed node, aligned with the leftmost', () => {
+  const { stepX, stepY } = layout.FALLBACK_GRID;
+  const slots = layout.fallbackLayout([placed('p1', 300, 40), free('n1'), placed('p2', -120, 500), free('n2')]);
+  assert.deepEqual(slots.get('n1'), at(-120, 500 + stepY));
+  assert.deepEqual(slots.get('n2'), at(-120 + stepX, 500 + stepY));
+  assert.equal(slots.has('p1'), false, 'saved positions are not in the result, so they are never rewritten');
+  const lowest = 500 + layout.NODE_SIZE.height;
+  for (const point of slots.values()) assert.ok(point.y > lowest, 'below the bottom edge of the placed diagram');
+});
+
+test('two equal batches land in different rows, each copy under its original', () => {
+  const { origin, stepX, stepY } = layout.FALLBACK_GRID;
+  const batch = (suffix) => [free(`planta-${suffix}`, 'TREATMENT_PLANT|planta 1'), free(`gasoducto-${suffix}`, 'PIPELINE|gasoducto 1')];
+  const slots = layout.fallbackLayout([...batch(1), ...batch(2)]);
+  assert.deepEqual(slots.get('planta-1'), at(origin, origin));
+  assert.deepEqual(slots.get('gasoducto-1'), at(origin + stepX, origin));
+  assert.deepEqual(slots.get('planta-2'), at(origin, origin + stepY));
+  assert.deepEqual(slots.get('gasoducto-2'), at(origin + stepX, origin + stepY));
+  // A third copy goes to a third block; a full row wraps inside its block before the next block starts.
+  const many = layout.fallbackLayout(['a', 'b', 'c', 'd', 'e', 'a2'].map((id) => free(id, id.replace('2', ''))));
+  assert.deepEqual(many.get('e'), at(origin, origin + stepY));
+  assert.deepEqual(many.get('a2'), at(origin, origin + 2 * stepY));
+});
+
+test('the fallback layout is stable: the same input gives the same slots, and no two slots meet', () => {
+  const input = ['x', 'y', 'x', 'z', 'y', 'x', 'w', 'v', 'u'].map((key, i) => free(`n${i}`, key));
+  const first = layout.fallbackLayout(input);
+  assert.deepEqual([...layout.fallbackLayout(input)], [...first]);
+  const rects = [...first.values()].map((p) => ({ ...p, ...layout.NODE_SIZE }));
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) assert.ok(!meet(rects[i], rects[j], layout.NEW_NODE_GAP), `${i} and ${j}`);
+  }
+});
+
+test('moving one node out of the grid keeps the others in their slots; a new node lays the grid out again', () => {
+  const before = layout.reuseFallbackLayout(null, [free('a'), free('b'), free('c')]);
+  const moved = layout.reuseFallbackLayout(before, [placed('a', 900, 900), free('b'), free('c')]);
+  assert.equal(moved, before, 'same nodes, only a position changed: the same slots');
+  assert.deepEqual(moved.slots.get('c'), before.slots.get('c'));
+  const added = layout.reuseFallbackLayout(moved, [placed('a', 900, 900), free('b'), free('c'), free('d')]);
+  assert.notEqual(added, moved);
+  assert.deepEqual(added.slots.get('b'), at(900, 900 + layout.FALLBACK_GRID.stepY));
 });

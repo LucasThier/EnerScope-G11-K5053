@@ -58,3 +58,18 @@ test('reads never invalidate', async () => {
     await organizationsApi.members('o');
   }), []);
 });
+
+test('the node CSV import sends allowDuplicates only when asked, as a query parameter', async () => {
+  const posts = [];
+  const recording = { ...client, post: (url, body, config) => { posts.push({ url, config }); return ok(); } };
+  const loadRecording = createLoader((name) => (name.endsWith('/client') ? { client: recording } : undefined));
+  const { projectsApi: api } = loadRecording(resolve(root, 'api/projects.ts'));
+  const file = new Blob(['nodeKind,name\nWELL,Pozo\n']);
+  await api.importVersionNodesCsv('v1', file);
+  await api.importVersionNodesCsv('v1', file, undefined, false);
+  await api.importVersionNodesCsv('v1', file, undefined, true);
+  assert.deepEqual(posts.map((p) => p.url), Array(3).fill('/version/v1/nodes/import'));
+  assert.equal(posts[0].config.params, undefined, 'the normal send never carries it');
+  assert.equal(posts[1].config.params, undefined);
+  assert.deepEqual(posts[2].config.params, { allowDuplicates: true });
+});

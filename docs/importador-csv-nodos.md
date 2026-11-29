@@ -286,6 +286,65 @@ errores de formato o datos son `400` y los archivos que superen el límite de
 carga del servidor pueden responder `413`. El valor devuelto cuenta únicamente
 los nodos importados, no la fila `SCENARIO`.
 
+### Nodos repetidos: `409 DUPLICATE_NODES_IN_VERSION` y `allowDuplicates` (2026-11-29)
+
+El importador solo agrega. Para no dejar copias sin querer, **antes de guardar
+nada** compara cada fila `NODE` con los nodos que la versión muestra (todos los
+estados menos `REMOVED`) por **nombre**, sin distinguir mayúsculas ni espacios
+de más (incluidos tabulaciones y espacios no separables), y por **tipo**
+(`type.nodeType`). Si alguna fila coincide y el pedido no trae
+`?allowDuplicates=true`, rechaza la importación entera (sigue siendo todo o
+nada) con **`409`**:
+
+```json
+{
+  "success": false,
+  "message": "2 nodos del archivo ya existen en la versión con el mismo nombre y tipo: «Planta de tratamiento 1», «Gasoducto 1». No se importó nada. Para importarlos igual y dejar copias, repetí el pedido con allowDuplicates=true.",
+  "data": {
+    "code": "DUPLICATE_NODES_IN_VERSION",
+    "duplicateCount": 2,
+    "duplicateNames": ["Planta de tratamiento 1", "Gasoducto 1"]
+  },
+  "timestamp": "…"
+}
+```
+
+- `code` es estable: los clientes lo comparan, no el texto.
+- `duplicateCount` cuenta **filas** del archivo que repiten un nodo de la
+  versión; `duplicateNames` trae como mucho **5** nombres, una vez cada uno,
+  como los escribe el archivo (espacios colapsados) y en el orden del archivo.
+- Con `POST /version/{versionId}/nodes/import?allowDuplicates=true` se importa
+  como antes, copias incluidas. Sin el parámetro (o con `false`) se protege. Un
+  valor que no sea booleano responde `400`.
+- Los errores del archivo (formato, tipos, permisos, `identity`) se informan
+  primero (`400`/`403`); la comparación corre recién con el archivo válido.
+- **`identity`:** una fila con una `identity` que la versión ya tiene **no
+  reemplaza** ese nodo: se rechaza con `400` (ver *`identity` repetida o ya
+  existente*), con o sin `allowDuplicates`, y nunca llega a contarse como
+  repetida. Una fila con una `identity` **nueva** y el mismo nombre y tipo que
+  un nodo existente es un nodo nuevo: cuenta como repetida.
+- El alta manual de nodos (`POST /version/{id}/node`) **no cambia**: no compara
+  nombres.
+
+La pantalla manda `allowDuplicates=true` solo cuando la persona elige
+*Importar igual* después del aviso de repetidos; si el servidor responde el
+`409` (por ejemplo, otra persona importó mientras tanto, o se reintenta una
+importación cancelada que sí había terminado), muestra ese mismo paso con los
+datos del servidor.
+
+Con `curl` (token en `$TOKEN`):
+
+```bash
+# Sin el parámetro: 409 si el archivo repite nodos de la versión
+curl -i -H "Authorization: Bearer $TOKEN" \
+  -F "file=@plantilla-nodos-y-conexiones.csv;type=text/csv" \
+  "http://localhost:8080/api/v1/version/$VERSION_ID/nodes/import"
+# Importar igual (deja copias)
+curl -i -H "Authorization: Bearer $TOKEN" \
+  -F "file=@plantilla-nodos-y-conexiones.csv;type=text/csv" \
+  "http://localhost:8080/api/v1/version/$VERSION_ID/nodes/import?allowDuplicates=true"
+```
+
 Este importador crea nodos (incluido `PIPELINE_CONNECTION`) y aristas del
 diagrama (`NodeConnection`) a partir de filas `CONNECTION`.
 
@@ -316,7 +375,10 @@ ya exista en la versión solo lo sabe el backend.
 
 Se sube **un solo archivo**: nodos, conexiones y economía van juntos. Las tres
 plantillas de la pantalla son ejemplos **alternativos**, cada uno completo por
-sí mismo:
+sí mismo. **No se combinan en una misma versión**: el importador solo agrega,
+así que importar dos plantillas en la misma versión, o el mismo archivo dos
+veces, deja nodos duplicados (la de *nodos y conexiones* y la de *con economía*
+traen los mismos dos nodos, `Planta de tratamiento 1` y `Gasoducto 1`):
 
 | Enlace en la pantalla | Archivo | Contenido |
 | --- | --- | --- |
@@ -333,3 +395,26 @@ de la cadena, sin pozo que lo alimente.
 
 Ninguna plantilla incluye la columna `identity`: es opcional y, si viene, no
 puede existir ya en la versión ni repetirse en el archivo.
+
+### Aviso de nodos repetidos en la pantalla (2026-11-29)
+
+Sin `identity`, cada fila es un nodo nuevo. La ventana de importación lo avisa antes de enviar: al pulsar
+*Importar* vuelve a leer el diagrama de la versión y compara las filas `NODE`
+con sus nodos visibles por **nombre y tipo**, sin distinguir mayúsculas ni
+espacios de más; los nodos `REMOVED` no cuentan. Si hay coincidencias, muestra
+cuántas, los primeros cinco nombres y que importar agrega copias, y pide
+*Cancelar* (con el foco) o *Importar igual*. En el mismo paso avisa si el
+archivo trae una fila `SCENARIO` y la versión ya tiene nodos: la configuración
+del «Escenario base» se **reemplaza entera** (`EconomicService.saveIn`) y sus
+perfiles de nodo pasan a ser solo los de las filas importadas
+(`VersionNodeCsvImportService.withNodeProfiles`), así que los nodos que ya
+estaban pierden el suyo en ese escenario. Si la versión no se pudo leer,
+también pregunta. Desde la misma fecha el servidor también lo
+controla (`409 DUPLICATE_NODES_IN_VERSION`, ver *Errores y resultado*): el
+aviso de la pantalla se adelanta y el `409` cubre lo que la pantalla no pudo
+ver.
+
+Cancelar una importación en curso, perder la conexión, el tiempo de espera o un
+`5xx` no prueban que no se haya importado: el servidor puede terminar igual.
+La ventana vuelve a leer la versión, dice si los nodos del archivo ya aparecen
+y pide revisarla en el editor antes de reintentar.

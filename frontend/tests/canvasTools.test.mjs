@@ -142,13 +142,16 @@ test('a tool card has the look of the home cards and receives clicks over a clic
   for (const token of ['rounded-card', 'border-ink-100', 'bg-surface', 'shadow-raise', 'pointer-events-auto']) {
     assert.ok(markup.includes(token), token);
   }
-  assert.match(editor, /pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between/);
+  assert.match(editor, /pointer-events-none absolute inset-x-0 top-0 z-30 items-start p-3 \$\{TOOL_ROW_GRID\}/);
+  assert.match(editor, /pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3/);
 });
 
 test('«Agregar nodo» is a 40px button shown only to who may edit, in the diagram', () => {
   assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit && mode === 'diagram';/);
-  // The right tool card holds «Agregar nodo» (only with permission, in the diagram) and the «?» help.
-  assert.match(editor, /<ToolCard className="shrink-0">\s*\{canAddNode && \(\s*<Button size="compact"/);
+  // Paso 2e: the bottom tool card holds «Agregar nodo» (a menu button, only with permission, in the diagram);
+  // the «?» help has a card of its own at the top right.
+  assert.match(editor, /\) : canAddNode \? \(\s+<ToolCard>\s+<NodeTypeMenu onPick=\{handlePickType\} disabled=\{busy\} \/>\s+<\/ToolCard>/);
+  assert.match(source('components/editor/NodeTypeMenu.tsx'), /className=\{buttonClasses\('primary', 'compact'\)\}/);
   assert.doesNotMatch(editor, /\+ Agregar nodo/);
 });
 
@@ -163,20 +166,21 @@ test('the first fit of the diagram and the alerts start below the tool row; the 
   assert.equal(FIT_VIEW_OPTIONS.padding.top, '72px');
   // Paso 2c: the node panel no longer floats under the row; it is a column after the canvas (canvasPanel.test.mjs).
   assert.doesNotMatch(editor, /FloatingPanel|panelStyle|createAnchor/);
-  // Alerts and hints float under the row (top-18 = 72px), right of the palette (ALERTS_LEFT), clear of the
+  // Alerts and hints float under the row (top-18 = 72px) at the left (no palette since paso 2e), clear of the
   // open help and of a panel floating over the canvas.
-  assert.match(editor, /absolute \$\{ALERTS_LEFT\[palette\]\} top-18 z-30/);
+  assert.match(editor, /pointer-events-none absolute left-3 top-18 z-30/);
   assert.match(editor, /style=\{\{ right: rightInset \+ \(helpOpen \? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET\) \}\}/);
   const canvas = source('components/editor/DiagramCanvas.tsx');
-  assert.match(canvas, /const fitOptions = useMemo\(\(\) => fitViewOptions\(palette\), \[palette\]\);/);
   // Paso 2d: on open the fit stops at INITIAL_FIT_MIN_ZOOM (nodeCard.test.mjs); the fit button uses the plain options.
-  assert.match(canvas, /const initialFitOptions = useMemo\(\(\) => initialFitViewOptions\(palette\), \[palette\]\);/);
+  assert.match(canvas, /const initialFitOptions = useMemo\(\(\) => initialFitViewOptions\(\), \[\]\);/);
   assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
-  assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\} showInteractive=\{false\} className=\{ZOOM_CONTROLS_CLASS\[palette\]\} \/>/);
+  assert.match(canvas, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} showInteractive=\{false\} position=\{CANVAS_CONTROL_SLOTS\.zoom\} \/>/);
 });
 
-test('the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint', () => {
-  assert.match(editor, /<h1 className="sr-only">Cadena de valor<\/h1>/);
+test('the screen\'s h1 is the top bar title and the rejected-connection hint has a 24px close target', () => {
+  // Paso 2e: the visible «Cadena de valor» of the top bar is the h1 (nodeTypeMenu.test.mjs); no hidden one is left.
+  assert.doesNotMatch(editor, /<h1\b/);
+  assert.match(source('components/layout/TopBar.tsx'), /<h1 className="sr-only text-sm font-medium text-ink-800 md:not-sr-only">/);
   assert.match(editor, /setConnectError\(null\)\}\s*className="[^"]*\bmin-h-6 min-w-6\b[^"]*"\s*>\s*Cerrar/);
   assert.match(editor, /setConnectingFrom\(null\)\}\s*className="[^"]*\bmin-h-6\b/);
 });

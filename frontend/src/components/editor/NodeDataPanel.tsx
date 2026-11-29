@@ -66,7 +66,9 @@ export function NodeDataPanel({
   if (!node) {
     return (
       <div className="p-4 text-sm text-ink-500">
-        Elegí un nodo para ver sus datos, o agregá uno desde la paleta.
+        {canEdit
+          ? 'Elegí un nodo para ver sus datos, o agregá uno con «Agregar nodo» o con doble clic en el lienzo.'
+          : 'Elegí un nodo para ver sus datos.'}
       </div>
     );
   }

@@ -1,66 +1,63 @@
 /*
  * Geometry of the controls that float over the value-chain canvas («Lienzo»
- * layout). The tool row has a fixed height so everything else on the canvas —
- * the node palette, the alerts, the fitted diagram — can start below it. The
- * node panel is not on the canvas: it is a column docked to its right.
+ * layout, option C of the mock-up). There is no fixed palette: the node types
+ * are in the «Agregar nodo» menu. A tool row runs along the top (version at
+ * the left, Diagrama/Mapa in the middle, «?» at the right) and another along
+ * the bottom (zoom at the left, «Agregar nodo» in the middle, «Minimapa» at
+ * the right). Both rows have a fixed height, so the alerts, the fitted diagram
+ * and new nodes keep clear of them. The node panel is not on the canvas: it is
+ * a column docked to its right.
  */
 
-/** Inset of the tool row from the canvas edge, in px (Tailwind `p-3`). */
+/** Inset of the tool rows from the canvas edge, in px (Tailwind `p-3`). */
 export const CANVAS_TOOLS_INSET = 12;
 /** Height of a tool card: a 40px compact control, `p-1.5` around it and a 1px border. */
 export const CANVAS_TOOLS_HEIGHT = 54;
-/** Where the space under the tool row starts, in px (inset + card + a 6px gap; Tailwind `top-18`). */
+/** Where the space under the top tool row starts, in px (inset + card + a 6px gap; Tailwind `top-18`). */
 export const CANVAS_TOOLS_CLEARANCE = CANVAS_TOOLS_INSET + CANVAS_TOOLS_HEIGHT + 6;
+/** Where the space above the bottom tool row ends, measured from the canvas's bottom edge (same 72px). */
+export const CANVAS_BOTTOM_CLEARANCE = CANVAS_TOOLS_CLEARANCE;
+
+/** The corners and edge midpoints the floating controls sit at. */
+export type CanvasSlot = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 
 /**
- * The node palette floats at the left, under the tool row (`left-3 top-18`).
- * Its width is fixed per state so whatever sits beside it can be placed with
- * plain classes: open `w-56` (224px), collapsed to icons `w-14` (56px).
+ * Where each floating control goes, as in the mock-up. On the map there is no
+ * «Agregar nodo» nor minimap: its projection switch takes the bottom middle and
+ * MapLibre's zoom the bottom left, like the diagram's. The page marks every
+ * card with `data-slot`, and React Flow and MapLibre take the zoom positions.
  */
-export const PALETTE_WIDTH = { open: 224, collapsed: 56 } as const;
-export type PaletteState = keyof typeof PALETTE_WIDTH | 'hidden';
+export const CANVAS_CONTROL_SLOTS = {
+  version: 'top-left',
+  view: 'top-center',
+  help: 'top-right',
+  zoom: 'bottom-left',
+  addNode: 'bottom-center',
+  minimap: 'bottom-right',
+  mapZoom: 'bottom-left',
+  projection: 'bottom-center',
+} as const satisfies Record<string, CanvasSlot>;
 
-/** Per person, in this browser: whether the node palette is folded to icons. */
-export function paletteCollapsedKey(userId: string | undefined): string {
-  return `valueChainPaletteCollapsed:${userId ?? 'anonymous'}`;
+/**
+ * A tool row's three columns: the middle one is centred while the sides have
+ * room, and pushed aside (never overlapped) when they do not — the side
+ * columns never shrink below their content. Used by both rows.
+ */
+export const TOOL_ROW_GRID = 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-3';
+
+/** The gap between the «Agregar nodo» button and its menu, in px (Tailwind `mb-3`). */
+export const ADD_MENU_GAP = CANVAS_TOOLS_INSET;
+/** The menu is never shorter than this (three types and a heading); below it, it scrolls. */
+export const ADD_MENU_MIN_HEIGHT = 160;
+
+/**
+ * How tall the «Agregar nodo» menu may grow above its button (viewport px):
+ * up to the top tool row, so it never covers the version, the view switch or
+ * the «?». Past that the menu scrolls inside.
+ */
+export function addMenuMaxHeight(triggerTop: number, canvasTop: number): number {
+  return Math.max(ADD_MENU_MIN_HEIGHT, Math.floor(triggerTop - ADD_MENU_GAP - (canvasTop + CANVAS_TOOLS_CLEARANCE)));
 }
-
-/**
- * Whether the floating palette shows, and how. Only who may edit sees it, and
- * `canEdit` is false while the permissions load, so it never flashes in.
- */
-export function paletteState(shown: { hasDiagram: boolean; diagramMode: boolean; canEdit: boolean }, collapsed: boolean): PaletteState {
-  if (!shown.hasDiagram || !shown.diagramMode || !shown.canEdit) return 'hidden';
-  return collapsed ? 'collapsed' : 'open';
-}
-
-/** The palette's right edge from the canvas's left edge, in px (0 when it is not shown). */
-export function paletteRightEdge(state: PaletteState): number {
-  return state === 'hidden' ? 0 : CANVAS_TOOLS_INSET + PALETTE_WIDTH[state];
-}
-
-/**
- * Where the alerts and hints start, clear of the palette: its right edge plus
- * the same 12px gap (`left-62` = 248px, `left-20` = 80px, else `left-3`).
- */
-export const ALERTS_LEFT: Record<PaletteState, string> = {
-  open: 'left-62',
-  collapsed: 'left-20',
-  hidden: 'left-3',
-};
-
-/**
- * React Flow's zoom controls sit at the bottom left with a 15px margin of
- * their own. With the palette shown they move to its right (`left-59` = 236px,
- * `left-17` = 68px, the palette's right edge), so the palette can run down to
- * the bottom of the canvas without covering them. `!` beats React Flow's own
- * unlayered `left: 0`.
- */
-export const ZOOM_CONTROLS_CLASS: Record<PaletteState, string> = {
-  open: 'left-59!',
-  collapsed: 'left-17!',
-  hidden: '',
-};
 
 /** Per person, in this browser: whether the diagram's minimap is open. Closed by default. */
 export function minimapOpenKey(userId: string | undefined): string {
@@ -81,7 +78,7 @@ export const MINIMAP_MARGIN = { right: CANVAS_TOOLS_INSET, bottom: CANVAS_TOOLS_
  * narrower than `MIN_DOCKED_CANVAS` — too narrow for the tool row on one line —
  * the same column floats over the canvas instead, under the tool row (which
  * keeps the full width), and what floats on the canvas's right side below the
- * tool row (alerts, minimap, empty-state message) moves left of it.
+ * tool row (alerts, the bottom row, minimap, empty-state message) moves left of it.
  */
 export const NODE_PANEL_COLUMN = 360;
 export const MIN_DOCKED_CANVAS = 640;
@@ -105,37 +102,40 @@ export interface ScreenArea {
 }
 
 /**
- * The part of the canvas a node added by click or button should land in, in
- * screen pixels: right of the palette, under the tool row and left of the node
- * panel **as it will be once the form opens** — a docked panel that is not open
- * yet will take its column out of `canvas`, an overlaying one covers it.
+ * The part of the canvas a node added from the «Agregar nodo» menu should land
+ * in, in screen pixels: between the two tool rows and left of the node panel
+ * **as it will be once the form opens** — a docked panel that is not open yet
+ * will take its column out of `canvas`, an overlaying one covers it.
  */
-export function newNodeArea(
-  canvas: ScreenArea,
-  palette: PaletteState,
-  panel: { placement: NodePanelPlacement; open: boolean },
-): ScreenArea {
+export function newNodeArea(canvas: ScreenArea, panel: { placement: NodePanelPlacement; open: boolean }): ScreenArea {
   const takesColumn = panel.placement === 'overlay' || !panel.open;
-  let left = canvas.left + paletteRightEdge(palette) + CANVAS_TOOLS_INSET;
-  let right = canvas.right - (takesColumn ? NODE_PANEL_COLUMN : 0);
+  let left = canvas.left + CANVAS_TOOLS_INSET;
+  let right = canvas.right - (takesColumn ? NODE_PANEL_COLUMN : 0) - CANVAS_TOOLS_INSET;
   if (right <= left) {
     left = canvas.left;
     right = canvas.right;
   }
-  return { left, right, top: Math.min(canvas.top + CANVAS_TOOLS_CLEARANCE, canvas.bottom), bottom: canvas.bottom };
+  const top = Math.min(canvas.top + CANVAS_TOOLS_CLEARANCE, canvas.bottom);
+  const bottom = Math.max(canvas.bottom - CANVAS_BOTTOM_CLEARANCE, top);
+  return { left, right, top, bottom };
+}
+
+/** The middle of an area: where the «Agregar nodo» menu asks for the new node to go. */
+export function areaCenter(area: ScreenArea): Point {
+  return { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };
 }
 
 /**
  * Where a selected or focused node must stay visible on the canvas, relative
- * to the canvas: under the tool row, right of the palette, left of an
- * overlaying panel, `CANVAS_TOOLS_INSET` from the other edges.
+ * to the canvas: between the two tool rows, left of an overlaying panel,
+ * `CANVAS_TOOLS_INSET` from the sides.
  */
-export function revealArea(size: { width: number; height: number }, palette: PaletteState, rightInset = 0): ScreenArea {
+export function revealArea(size: { width: number; height: number }, rightInset = 0): ScreenArea {
   return {
-    left: paletteRightEdge(palette) + CANVAS_TOOLS_INSET,
+    left: CANVAS_TOOLS_INSET,
     top: CANVAS_TOOLS_CLEARANCE,
     right: size.width - rightInset - CANVAS_TOOLS_INSET,
-    bottom: size.height - CANVAS_TOOLS_INSET,
+    bottom: size.height - CANVAS_BOTTOM_CLEARANCE,
   };
 }
 
@@ -156,19 +156,19 @@ export function revealOffset(target: Rect, area: ScreenArea): Point {
   };
 }
 
-/** Fitting the diagram leaves the tool row clear, and the palette when it is shown. */
-export function fitViewOptions(palette: PaletteState = 'hidden') {
+/** Fitting the diagram (on open and with the fit button) leaves both tool rows clear. */
+export function fitViewOptions() {
   return {
     padding: {
       top: `${CANVAS_TOOLS_CLEARANCE}px`,
       right: '24px',
-      bottom: '24px',
-      left: `${paletteRightEdge(palette) + 24}px`,
+      bottom: `${CANVAS_BOTTOM_CLEARANCE}px`,
+      left: '24px',
     },
   } as const;
 }
 
-/** Fitting the diagram (on open and with the fit button) leaves the tool row clear. */
+/** Fitting the diagram (on open and with the fit button) leaves the tool rows clear. */
 export const FIT_VIEW_OPTIONS = fitViewOptions();
 
 /**
@@ -176,8 +176,8 @@ export const FIT_VIEW_OPTIONS = fitViewOptions();
  * `INITIAL_FIT_MIN_ZOOM`, so the node text is readable from the start. The fit
  * button keeps `fitViewOptions` and can show a whole large network.
  */
-export function initialFitViewOptions(palette: PaletteState = 'hidden') {
-  return { ...fitViewOptions(palette), minZoom: INITIAL_FIT_MIN_ZOOM } as const;
+export function initialFitViewOptions() {
+  return { ...fitViewOptions(), minZoom: INITIAL_FIT_MIN_ZOOM } as const;
 }
 
 /** The smallest text on a node card (type and state, `text-xs`), in px. */
@@ -216,7 +216,8 @@ export const NEW_NODE_GAP = HANDLE_HIT_SIZE + 8;
 /**
  * Where a node without a saved position is drawn (in diagram units): a grid of
  * four per row, one card plus a gap apart, so those nodes never overlap each
- * other. Only for display: nothing is saved until the node is moved.
+ * other (see `fallbackLayout` for where it starts and in which order). Only for
+ * display: nothing is saved until the node is moved.
  */
 export const FALLBACK_GRID = {
   perRow: 4,
@@ -225,11 +226,71 @@ export const FALLBACK_GRID = {
   stepY: NODE_SIZE.height + 42,
 } as const;
 
-export function fallbackPosition(index: number): Point {
+export function fallbackPosition(index: number, origin: Point = { x: FALLBACK_GRID.origin, y: FALLBACK_GRID.origin }): Point {
   return {
-    x: FALLBACK_GRID.origin + (index % FALLBACK_GRID.perRow) * FALLBACK_GRID.stepX,
-    y: FALLBACK_GRID.origin + Math.floor(index / FALLBACK_GRID.perRow) * FALLBACK_GRID.stepY,
+    x: origin.x + (index % FALLBACK_GRID.perRow) * FALLBACK_GRID.stepX,
+    y: origin.y + Math.floor(index / FALLBACK_GRID.perRow) * FALLBACK_GRID.stepY,
   };
+}
+
+/** A node as the fallback grid sees it: its saved position, if any, and its duplicate key (`nodeMatchKey`). */
+export interface FallbackInput {
+  id: string;
+  position: Point | null;
+  key: string;
+}
+
+/**
+ * Where each node WITHOUT a saved position is drawn, so those nodes never look like copies of the placed ones:
+ *
+ * - The grid starts under the placed nodes (one grid step below the lowest one, aligned with the leftmost), or at
+ *   `FALLBACK_GRID.origin` when no node has a position.
+ * - The order is stable: the order the server lists the version's nodes (the diagram carries no creation date), with
+ *   every repeat of a name and type moved to a later row block. Two equal batches (the same template imported twice)
+ *   end up one under the other, each copy below its original, instead of side by side in one row.
+ *
+ * Saved positions are never read back or changed: the result only has the nodes that have none.
+ */
+export function fallbackLayout(nodes: FallbackInput[]): Map<string, Point> {
+  const placed = nodes.filter((node): node is FallbackInput & { position: Point } => node.position !== null);
+  const origin =
+    placed.length === 0
+      ? { x: FALLBACK_GRID.origin, y: FALLBACK_GRID.origin }
+      : {
+          x: Math.min(...placed.map((node) => node.position.x)),
+          y: Math.max(...placed.map((node) => node.position.y)) + FALLBACK_GRID.stepY,
+        };
+  const seen = new Map<string, number>();
+  const blocks: string[][] = [];
+  for (const node of nodes) {
+    if (node.position !== null) continue;
+    const occurrence = seen.get(node.key) ?? 0;
+    seen.set(node.key, occurrence + 1);
+    (blocks[occurrence] ??= []).push(node.id);
+  }
+  const slots = new Map<string, Point>();
+  let row = 0;
+  for (const block of blocks) {
+    block.forEach((id, index) => {
+      const point = fallbackPosition(index, origin);
+      slots.set(id, { x: point.x, y: point.y + row * FALLBACK_GRID.stepY });
+    });
+    row += Math.ceil(block.length / FALLBACK_GRID.perRow);
+  }
+  return slots;
+}
+
+/**
+ * Keeps the previous slots while the version holds the same nodes (only positions changed): dragging one node out of
+ * the grid must not shift the others. A node added, removed or reloaded under another id lays the grid out again.
+ */
+export function reuseFallbackLayout(
+  previous: { ids: string; slots: Map<string, Point> } | null,
+  nodes: FallbackInput[],
+): { ids: string; slots: Map<string, Point> } {
+  const ids = nodes.map((node) => node.id).join('|');
+  if (previous && previous.ids === ids) return previous;
+  return { ids, slots: fallbackLayout(nodes) };
 }
 
 export interface Point {
@@ -251,7 +312,7 @@ function overlaps(a: Rect, b: Rect, gap: number): boolean {
 }
 
 /**
- * Where a node added by click or button goes: centred on `center` (the middle
+ * Where a node added from the «Agregar nodo» menu goes: centred on `center` (the middle
  * of the visible canvas, in diagram units) or, when that spot is taken, on the
  * nearest free cell of a grid one node plus `NEW_NODE_GAP` apart in each
  * direction, so it never lands on top of another node. Returns the node's top

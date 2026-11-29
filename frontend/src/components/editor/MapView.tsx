@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import { useTheme, type ResolvedTheme } from '../../hooks/useTheme';
 import type { Diagram } from '../../types/diagram';
 import { verticalColor } from './nodeCatalog';
-import { revealArea, revealOffset } from './canvasLayout';
+import { CANVAS_CONTROL_SLOTS, revealArea, revealOffset } from './canvasLayout';
 
 interface MapViewProps {
   diagram: Diagram;
@@ -118,10 +118,13 @@ export function MapView({
       center: INITIAL_CENTER,
       zoom: INITIAL_ZOOM,
       locale: MAP_LOCALE,
+      // Compact (an «i» button) at every width: expanded, it would run into the projection switch in the
+      // bottom middle once the docked panel narrows the map.
+      attributionControl: { compact: true },
     });
     mapRef.current = map;
-    // Bottom right: the top right holds the canvas tools («?»).
-    map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+    // Bottom left, like the diagram's zoom: the top row holds the canvas tools, the bottom middle the projection.
+    map.addControl(new maplibregl.NavigationControl(), CANVAS_CONTROL_SLOTS.mapZoom);
 
     // The node panel opening or closing changes the map's width: resize it
     // right away and keep the selected marker in view.
@@ -206,7 +209,7 @@ export function MapView({
     if (!map || !container || !geo || geo.longitude == null || geo.latitude == null) return;
     const tip = map.project([geo.longitude, geo.latitude]);
     const target = { x: tip.x - MARKER_SIZE.width / 2, y: tip.y - MARKER_SIZE.height, ...MARKER_SIZE };
-    const area = revealArea({ width: container.clientWidth, height: container.clientHeight }, 'hidden', rightInsetRef.current);
+    const area = revealArea({ width: container.clientWidth, height: container.clientHeight }, rightInsetRef.current);
     const offset = revealOffset(target, area);
     if (offset.x || offset.y) map.panBy([-offset.x, -offset.y], { duration: 0 });
   }
@@ -238,6 +241,9 @@ export function MapView({
         marker = new maplibregl.Marker({ draggable: canEditRef.current, color });
         marker.setLngLat([geo.longitude, geo.latitude]).addTo(map);
         marker.getElement().style.cursor = 'pointer';
+        // Lets the page give the focus back to this node's marker when a node form closes.
+        marker.getElement().dataset.nodeId = node.id;
+        if (!marker.getElement().hasAttribute('tabindex')) marker.getElement().tabIndex = -1;
         marker.getElement().addEventListener('click', (ev: MouseEvent) => {
           ev.stopPropagation();
           onSelectRef.current(node.id);

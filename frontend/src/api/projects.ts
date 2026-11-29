@@ -58,11 +58,14 @@ export const projectsApi = {
   /**
    * Imports nodes (and, optionally, connections and economics) from a CSV into a version that already exists. All or
    * nothing: a rejected file leaves the version as it was. `multipart/form-data`, field `file`, up to 10 MB.
+   * Rows that repeat a node of the version (name and type) are refused with 409 `DUPLICATE_NODES_IN_VERSION` unless
+   * `allowDuplicates` is true, which is only sent after the person chose «Importar igual».
    */
   importVersionNodesCsv: (
     versionId: string,
     file: File,
     signal?: AbortSignal,
+    allowDuplicates = false,
   ): Promise<AxiosResponse<ApiResponse<number>>> => {
     const form = new FormData();
     form.append('file', file);
@@ -70,6 +73,7 @@ export const projectsApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 180_000,
       signal,
+      ...(allowDuplicates ? { params: { allowDuplicates: true } } : {}),
     });
   },
 

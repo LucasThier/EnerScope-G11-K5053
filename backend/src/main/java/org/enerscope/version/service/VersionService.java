@@ -8,6 +8,7 @@ import org.enerscope.version.dto.VersionDTO;
 import org.enerscope.version.model.Version;
 import org.enerscope.version.repository.VersionRepository;
 import org.enerscope.node.model.enums.ChangeTypeEnum;
+import org.enerscope.node.model.enums.NodeStateEnum;
 import org.enerscope.node.model.enums.NodeTypeEnum;
 import org.enerscope.node.model.enums.VerticalEnum;
 import org.springframework.stereotype.Service;
@@ -617,6 +618,31 @@ public class VersionService {
             }
         }
         return identities;
+    }
+
+    /** Name and stored type of a node the version shows; what the CSV importer compares its rows with. */
+    public record VisibleNode(String name, NodeTypeEnum nodeType) {
+    }
+
+    /**
+     * The nodes of the version's own snapshot that the editor shows: every state but {@code REMOVED}. Read-only and
+     * unguarded, like {@link #nodeIdentities}: the CSV importer has already checked edit permission and uses it to
+     * find rows that repeat a node by name and type.
+     */
+    @Transactional(readOnly = true)
+    public List<VisibleNode> visibleNodes(UUID versionId) {
+        Objects.requireNonNull(versionId, "Version ID cannot be null");
+        Version version = versionRepository.findById(versionId)
+                .orElseThrow(() -> new VersionNotFoundException(versionId));
+        List<VisibleNode> nodes = new ArrayList<>();
+        if (version.getNodeSnapshot() != null) {
+            for (BaseNode node : version.getNodeSnapshot()) {
+                if (node != null && node.getState() != NodeStateEnum.REMOVED) {
+                    nodes.add(new VisibleNode(node.getName(), storedNodeType(node)));
+                }
+            }
+        }
+        return nodes;
     }
 
     /** The cross-version identities of the connections currently in {@code versionId}'s own snapshot. */

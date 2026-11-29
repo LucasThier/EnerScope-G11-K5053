@@ -10,11 +10,12 @@ thirteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. Current totals (2026-11-28, see
-[*Identity de conexión y grafo inválido*](#identity-de-conexión-y-grafo-inválido--2026-11-28)): Surefire
-**112 classes / 1863 executions** (`mvn -o -B test`, 0 failures, errors and skips); failsafe **13 classes / 124
-executions**, of which the changes of that date were not run on PostgreSQL locally. Frontend **476 tests in 49 files**
-(`npm test`), 0 failures and skips.
+skips. Current totals (2026-11-29, see
+[*Importador CSV: 409 por nodos repetidos*](#importador-csv-409-por-nodos-repetidos--2026-11-29)): Surefire
+**113 classes / 1878 executions** (`mvn -o -B test`, 0 failures, errors and skips); failsafe **14 classes / 131
+executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
+Frontend **598 tests in 56 files** (`npm test`, 2026-11-29, see
+[*paso 3a*](#cadena-de-valor-paso-3a-formulario-de-nodos--2026-11-29)), 0 failures and skips.
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
 failsafe 113 run / 0 failures / 0 errors / 0 skipped, `BUILD SUCCESS`.
 
@@ -138,7 +139,7 @@ Frontend **523 tests in 53 files** (`npm test`), 523 pass, 0 fail, 0 skipped (wa
 classes). `uiLegibility.test.mjs` keeps its count; its pixel-size table no longer lists `NodePalette.tsx` (the 11px
 caption is gone).
 
-### `nodePalette.test.mjs` — unit / component / static (13)
+### `nodePalette.test.mjs` — unit / component / static (13; file removed in paso 2e, see below)
 
 | Case | What it verifies |
 | --- | --- |
@@ -274,6 +275,242 @@ Run on 2026-11-29 against Vite on port 5199 with a fully mocked API:
   with the new card; at HEAD it passed 4 of 4).
 - `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
 
+## Cadena de valor, paso 2e (menú «Agregar nodo», layout C) — 2026-11-29
+
+Frontend **553 tests in 55 files** (`npm test`), 553 pass, 0 fail, 0 skipped (was 550 in 55). `nodePalette.test.mjs`
+is **removed** (13 cases): 9 retired with what they checked — the open and folded palette markup, the folded
+tooltip, the tiles' drag/click/keyboard, `paletteState`, the folded preference, the tab order through the palette,
+the space kept beside it and the click/button position through `paletteRightEdge` — and 4 moved, unchanged in
+substance, to the new `nodeTypeMenu.test.mjs` (the 12 types in four groups, one group per category, the free middle
+spot, never landing on another node). Counts kept, assertions updated: `canvasPanel.test.mjs` (14: `newNodeArea` and
+`revealArea` without the palette and with the bottom row — renamed *a node added from the menu lands left of the
+panel…* and *an empty diagram says so, pointing who may edit to «Agregar nodo»*; tab order through `<NodeTypeMenu`;
+map zoom at `CANVAS_CONTROL_SLOTS.mapZoom`; `cancelCreate`/`handlePickType` behind `guardPanel`),
+`canvasTools.test.mjs` (13: grid tool rows, «Agregar nodo» in the bottom card, alerts at `left-3`, one fit options,
+zoom at `CANVAS_CONTROL_SLOTS.zoom`; *the screen keeps its hidden h1…* became *the screen's h1 is the top bar title
+and the rejected-connection hint has a 24px close target*), `nodeCard.test.mjs` (9: a single `initialFitViewOptions()`)
+and `pageHeader.test.mjs` (10: the allowed h1 outside `PageHeader` moved from `EditorPage` to `TopBar`, only for the
+routes `topBarTitleFor` names). `tsc -b`, `eslint .` and `npm run build` clean.
+
+### `nodeTypeMenu.test.mjs` — unit / component / static (16)
+
+| Case | What it verifies |
+| --- | --- |
+| the menu groups hold all 12 node types once each, in the order of the value chain | `NODE_TYPE_GROUPS`: four groups and their types; none repeated, none missing. |
+| every category belongs to exactly one group, so a new node type cannot be left out | Verticals of the groups = `VERTICAL_LABELS`, each once; no empty group. |
+| the open menu lists the 12 types once each, with icon and full name, in named groups | Rendered `NodeTypeMenuList`: `role="menu"` named *Tipo de nodo*; 12 `menuitem`s, no repeats or gaps; full names; one `group` per stretch, `aria-labelledby` its heading; 12 decorative coloured icons; no truncation, nothing draggable. |
+| the items are 32px targets with a visible focus ring, in theme tokens only, and the menu scrolls inside | `min-h-8`, `focus-visible:ring-focus`, `bg-raised`/`shadow-float`/`overflow-y-auto`; opens above, centred; no hex or pixel classes in the source; `maxHeight` applied. |
+| the «Agregar nodo» button is a closed 40px menu button until it is used | Rendered `NodeTypeMenu`: `h-control-compact`, `aria-haspopup="menu"`, `aria-expanded="false"`, no menu or `aria-controls` while closed; `disabled`. |
+| the menu walks with the arrows, Home and End, and closes with Escape (focus back), Tab or a click outside | Source: open on first/last, wrapping arrows, Home/End, Escape (stopped, focus back), Tab, capture-phase outside click; choosing does not refocus the button. |
+| choosing a type opens the create form on it, in the docked panel, with the focus on its first field | `handlePickType` → `guardPanel` → position, type, `create`; `initialType`; node created only on submit at `createPos`; the form focuses its first field. |
+| «Cancelar» and closing the panel drop the form without creating, asking first if something was typed | «Cancelar» while creating → `cancelCreate` → `guardPanel(closePanel)`, focus back to the button; the form's close goes through `guardPanel`; no `toggleCreate`. |
+| the double click keeps its point and opens the form on the type selector; the palette and its drag are gone | `openCreateAt(flowX, flowY)` with no type; `NodePalette.tsx` gone; no drag/drop handler or palette key anywhere in `src`. |
+| the menu shows only to who may edit, in the diagram, and never while the permissions load | `canAddNode` gate; one `<NodeTypeMenu>`. |
+| a node chosen from the menu lands in the middle of the canvas between the two tool rows, clear of the panel | `newNodeArea` at 1440×800 = 252–1068 × 136–728, `areaCenter` (660, 432); `placeNewNode` centres a 218×96 card. |
+| new nodes never land on top of another node, however many are added | 25 placements keep `NEW_NODE_GAP`; saved positions untouched; nearest free cell first. |
+| the open menu grows up to the top tool row and scrolls inside past it | `addMenuMaxHeight` (513 at 1280×720; min 160); the canvas marks `data-canvas-bounds`. |
+| every canvas control sits where option C of the mock-up puts it | `CANVAS_CONTROL_SLOTS`; `data-slot` order version → view → help; bottom row addNode/projection left of an overlaying panel; React Flow and MapLibre zoom at the bottom left; *Minimapa* at the bottom right. |
+| the side columns of a tool row never shrink below their content, so the middle moves aside instead of overlapping | `TOOL_ROW_GRID`; DOM order top row → menu → canvas → panel; 72px bottom clearance in the fit padding. |
+| the title is the top bar's h1 on this screen, and the editor has no hidden one | `topBarTitleFor('/editor')` = *Cadena de valor*, `null` elsewhere; rendered `TopBar` has one h1 there (no trail) and none on `/projects`; `EditorPage` has no h1. |
+
+### Browser scripts (paso 2e)
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API (`consumption-browser.mjs`, fixed to port
+5173, not run):
+
+- `canvasLayout-browser.mjs` (rewritten): **PASS**. At 1440×800, 1280×720 and 1024×768: no palette; version top left,
+  view top middle (centred with the panel closed), «?» top right, zoom bottom left, «Agregar nodo» bottom middle
+  (centred), *Minimapa* bottom right; the title is the top bar's h1. None of them, the open menu (12 items, inside
+  the canvas, 288×509, no scroll at any size), the open help, the connect hint, the open minimap and the docked panel
+  meet, nor cover a node of the first fit; with the panel open every card stays inside the narrower canvas and the
+  selected node between the rows. On the map (panel open) the projection is centred at the bottom, MapLibre's zoom
+  at the bottom left, and nothing meets the compact attribution. At 960×700 the floating panel meets nothing and the
+  bottom row is centred left of it. Canvas, panel closed: **77 %** of the window at 1440×800 (73 % free of every
+  floating card), **74 %** at 1280×720 (70 %), **92 %** at 1024×768 (87 %); before, free of the palette: 66 % open /
+  74 % folded at 1440×800, 60 % / 71 % at 1280×720.
+- `valueChainEditor-browser.mjs`: **PASS**. Palette steps replaced: tab order … Mapa → «?» → «Agregar nodo»; nothing
+  `draggable`; Enter opens on *Pozo* with a focus ring, four groups of 3/3/4/2; ArrowDown, End, wrapping ArrowDown and
+  ArrowUp, Home; every item ≥ 24px and uncut; Escape closes with the focus back; space opens, a click outside closes;
+  one type of each group created with Enter, space and clicks (form on that type, focus on *Tipo*, «Cancelar» shown,
+  four distinct positions, no two nodes meet, the first with its middle between the rows); «Cancelar» with nothing
+  typed closes at once and refocuses «Agregar nodo»; with a name typed «Cancelar» and «Cerrar» ask, «Seguir
+  editando» keeps it, «Descartar cambios» drops it, no POST; a double click opens the form on *Tipo* and creates the
+  node at that point; the reader has no menu and nothing in the bottom row.
+- `nodeCard-browser.mjs`: **PASS** after one change: the 12-unit dot is checked against 12 × the zoom (the first
+  fit now reaches 1.128 at 1440×800 and 0.975 at 1280×720, so the dot is 13.5px there).
+- `formInputs-browser.mjs`: **PASS** after choosing *Pozo* in the menu (the form used to open on its default).
+  `projectScoping-browser.mjs`: **PASS**, unchanged.
+
+## Importación CSV sin duplicar nodos — 2026-11-29
+
+Frontend **574 tests in 55 files** (`npm test`), 574 pass, 0 fail, 0 skipped (was 553 in 55): 10 new cases in
+`versionCsvImport.test.mjs` (54 → 64), 6 in `importVersionCsvModal.test.mjs` (9 → 15) and 5 in `nodeCard.test.mjs`
+(9 → 14). Counts kept, assertions updated: `nodeCard.test.mjs` *nodes without a position fall on a grid of whole cards
+that never meet* (the canvas now takes the grid from `reuseFallbackLayout`, not from `fallbackPosition(index)`) and
+`canvasPanel.test.mjs` *unsaved panel edits are asked about…* (the node effect also depends on `fallbackSlots`).
+`tsc -b`, `eslint .` and `npm run build` clean. No backend change.
+
+### Added to `versionCsvImport.test.mjs` (10)
+
+| Case | What it verifies |
+| --- | --- |
+| the analysis keeps each NODE row with its name and the backend spelling of its type | `analysis.nodes` for the connections template; `LNG_CARRIER` → `LNG_CAMER`; an unknown kind keeps a null type. |
+| names match without regard to case or extra spaces, and only with the same type | `normalizeNodeName`, `nodeMatchKey`; a same-named node of another type does not match. |
+| REMOVED nodes do not count as existing nor as nodes the economics would leave without a profile | All-REMOVED version: no match, no economics warning, no confirmation, `existingNodesWarning` null. |
+| the duplicate warning says how many already exist, lists the first five names and that copies are added | Exact text for 2 matches; 8 rows over 7 names → «…«Pozo E» y 2 más»; singular for 1. |
+| a file with a SCENARIO row over a version with nodes also warns that the base economics is replaced | Exact economics paragraph; both paragraphs when there are also repeats; nothing without SCENARIO or on an empty version. |
+| when the version could not be read, the import still asks before sending | `known: false` needs confirmation; exact text. |
+| a canceled or lost import reads the version again and says whether the nodes are already there | `attemptImport` with an uncertain failure reloads once; the three `uncertainReloadMessage` texts (landed, not yet, unreadable). |
+| a rejected file is not re-read, and a finished import returns the server count | No reload after a rejection or a success; `{ ok: true, importedCount }`. |
+| cancel and network failures are the uncertain ones that trigger the reload | `classifyImportFailure`: canceled, no status and 5xx are `uncertain`; 400 is `rejected`. |
+| the templates help says they are alternatives, that importing twice duplicates and that the importer only adds | `TEMPLATES_HELP`. |
+
+### Added to `importVersionCsvModal.test.mjs` (6)
+
+| Case | What it verifies |
+| --- | --- |
+| the templates help says they are alternatives and that importing twice duplicates, next to the examples | `TEMPLATES_HELP` rendered under the example links. |
+| repeated nodes stop the import on a warning with «Cancelar» first and «Importar igual» | `confirm` stage: warning `role="alert"`, the names, the question; footer «Cancelar», «Importar igual»; the usual button gone; checkbox disabled. |
+| the confirm step moves the focus to «Cancelar» and wires both buttons to the flow | Source: the focus effect, `dismissConfirm`, `confirmImport`. |
+| while the version is being checked the confirm button spins and nothing can be changed | `checking` stage: status text, `aria-busy`, checkbox disabled. |
+| after a canceled import the window shows the uncertain result and what reading the version again found | «Resultado incierto.» followed by `reloadNote`. |
+| the flow reads the version right before sending, asks when needed, and re-reads it after an uncertain result | Source of `useVersionCsvImport`: `diagramApi.get`, check → `confirm` or send, `confirmImport`, `attemptImport` with `loadDiagram`, `reloadNote`. |
+
+### Added to `nodeCard.test.mjs` (5)
+
+| Case | What it verifies |
+| --- | --- |
+| with no placed node, the fallback grid starts at its origin in the server order | `fallbackLayout` with no saved position. |
+| nodes without a position go one grid step under the lowest placed node, aligned with the leftmost | Origin = (min x, max y + `stepY`); every slot below the placed bottom; saved positions not in the result. |
+| two equal batches land in different rows, each copy under its original | Planta/Gasoducto ×2 → two rows, same columns; a full row wraps inside its block before the next block. |
+| the fallback layout is stable: the same input gives the same slots, and no two slots meet | Deterministic output; no two slots closer than `NEW_NODE_GAP`. |
+| moving one node out of the grid keeps the others in their slots; a new node lays the grid out again | `reuseFallbackLayout` reuses while the ids are the same; recomputes when a node is added. |
+
+### Browser scripts
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API (`consumption-browser.mjs`, fixed to port 5173,
+not run): `canvasLayout-browser.mjs`, `nodeCard-browser.mjs` and `valueChainEditor-browser.mjs` **PASS**, unchanged.
+New `csvImportDuplicates-browser.mjs`: **PASS**. The connections template over a version that has both nodes (one
+named « gasoducto  1») asks; the focus is on «Cancelar», with its ring; Enter on it sends nothing; «Importar igual»
+sends once. With only REMOVED copies it sends without asking. The economics template over a version with a well shows
+the «Escenario base» paragraph. «Cancelar importación» during a slow import shows «Resultado incierto.» and the reload
+note, with the version read again. In the editor, two placed nodes (bottom at y = 396) and two unplaced batches: the
+batches at y = 438 and y = 576, aligned with the leftmost node, saved positions untouched.
+
+## Importador CSV: 409 por nodos repetidos — 2026-11-29
+
+Backend: `mvn -o -B test` **113 classes / 1878 executions** (was 112 / 1863), 0 failures, errors and skips;
+`mvn -o -B verify` with `ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` container on port 55432
+(removed afterwards): failsafe **14 classes / 131 executions** (was 13 / 124), 0 failures, errors and skips; the new
+IT left no row of its project behind. Frontend **583 tests in 55 files** (was 574), 0 failures and skips; `tsc -b`,
+`eslint .` and `npm run build` clean.
+
+### `version.service.VersionNodeCsvImportDuplicatesTest` — Integration, H2, **no test transaction** (7); `VersionNodeCsvImportDuplicatesPostgreSqlIT` runs the same 7 on PostgreSQL
+
+Shares the Spring configuration of `VersionConnectionIdentityTest` (same cached context, see `considerations.md`);
+deletes every row of its own project after each test with native SQL.
+
+| Case | What it verifies |
+| --- | --- |
+| `rowsRepeatingVisibleNodesRefuseTheWholeImportWithTheirCountAndNamesAndWriteNothing` | 2 of 3 rows repeat: `DuplicateNodesInVersionException` with count 2, both names, the exact Spanish message; the version, its changes and the table-wide row counts are unchanged (the third row was not saved either). |
+| `namesAreComparedIgnoringCaseAndExtraSpaces` | «  GASODUCTO   norte » and «gasoducto⇥sur» repeat; names listed as written, spaces collapsed; nothing written. |
+| `withoutRepeatsTheImportGoesOnAsBefore` | Other names (one a prefix match) import without the parameter. |
+| `allowDuplicatesTrueImportsTheCopiesAsBefore` | `importNodes(…, true)` adds the copy. |
+| `removedNodesDoNotCountAsRepeats` | A node set `REMOVED` does not block its name. |
+| `anIdentityAlreadyInTheVersionIsStillRefusedByTheIdentityCheckNotCountedAsARepeat` | Same name, type and existing identity: the identity `400` message, with and without `allowDuplicates`; a new identity on a repeated name is a repeat (409); nothing written. |
+| `theTemplateImportsIntoAnEmptyVersionWithoutTheParameterAndAnImmediateRetryIsRefused` | `plantilla-nodos-y-conexiones.csv` imports into an empty version; the same file again (a retry after a canceled import that landed) is refused with both names and writes neither nodes nor the connection; with `allowDuplicates` it adds the copies. |
+
+### Added to `version.service.VersionNodeCsvImportServiceTest` — Unit, mocks (5; 41 cases / 53 executions)
+
+| Case | What it verifies |
+| --- | --- |
+| `aRowWithTheNameOfANodeOfAnotherTypeIsNotARepeat` | Same name, other `nodeType`: imported. |
+| `namesMatchAcrossCaseAndAnyKindOfSpaceAndNothingIsSaved` | A no-break space and a tab around «SAMPLE» still match; `addNodeToVersion` never called; `normalizeNodeName` (null → ""). |
+| `theRefusalCountsEveryRepeatedRowButListsAtMostFiveNamesOnce` | 7 repeated rows («a» repeats «A»): count 7, 5 names, «… y 1 más.» in the message. |
+| `allowDuplicatesTrueNeverLooksForRepeats` | With `true`, `visibleNodes` is never read. |
+| `aFileWithErrorsIsRefusedForThemBeforeRepeatsAreLookedFor` | An unknown `nodeKind` fails first; `visibleNodes` never read. |
+
+### Added to `version.controller.VersionControllerTest` — Web (3; 31 in the class)
+
+| Case | What it verifies |
+| --- | --- |
+| `importNodesFromCsvPassesAllowDuplicatesTrueOnlyWhenAsked` | `?allowDuplicates=true` reaches the service as `true`; never `false`. |
+| `importNodesFromCsvAnswersRepeatedNodesWith409TheCodeAndTheRepeats` | `409`, `success: false`, the Spanish message, `data.code = DUPLICATE_NODES_IN_VERSION`, `duplicateCount` 7, five `duplicateNames`. |
+| `importNodesFromCsvRejectsAnAllowDuplicatesValueThatIsNotABoolean` | `allowDuplicates=maybe` → `400` *Invalid argument for parameter 'allowDuplicates'*; service not called. |
+
+The other import cases of the class now stub and verify the three-argument `importNodes(…, false)` (counts kept).
+
+### Frontend (9 new)
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `versionCsvImport.test.mjs` | errors.ts reads the repeats only from a 409 that carries the importer code | `getDuplicateNodesConflict`: code constant; 409 + code → `{count, names}`; other 409, null data, 400 or plain errors → null; non-string names dropped. |
+| `versionCsvImport.test.mjs` | the 409 is its own failure kind, never a generic error | `classifyImportFailure` → `duplicates` with the data; another 409 stays `rejected`. |
+| `versionCsvImport.test.mjs` | the server repeats open the same «Importar igual» step, and confirming it resends with allowDuplicates | `importStepAfter` → `confirm`, `allowDuplicates: true`, exact text, equal to the screen's own warning. |
+| `versionCsvImport.test.mjs` | the server list says "entre otros" only when it may have cut names | 5 names of 7 rows; 2 names of 3 rows; no names. |
+| `versionCsvImport.test.mjs` | «Importar igual» carries allowDuplicates only when the step was about repeated nodes | `confirmAllowsDuplicates`: economics only → false; repeats or unreadable → true. |
+| `versionCsvImport.test.mjs` | after an import, an uncertain one and a success map to their steps as before | `result`; `review` with the reload note; rejected without a note. |
+| `versionCsvImport.test.mjs` | a retry after a canceled import that did finish gets the 409 and the confirmation, then imports with allowDuplicates | Fake server: cancel (landed, not yet visible) → retry without the parameter → 409 → confirm → resend with it; calls `[false, false, true]`, 2 then 4 nodes. |
+| `accessInvalidationApi.test.mjs` | the node CSV import sends allowDuplicates only when asked, as a query parameter | No `params` by default or with `false`; `{ allowDuplicates: true }` with `true`. |
+| `importVersionCsvModal.test.mjs` | the flow sends allowDuplicates only on «Importar igual», and a 409 for repeats opens that step | Source of the hook: the parameter passed to the API, two `send(` calls, `getDuplicateNodesConflict`, the `confirm` step from the server. The older *the flow reads the version…* case now expects `send(false)` / `send(allowOnConfirmRef.current)` and `importStepAfter`. |
+
+Browser: `csvImportDuplicates-browser.mjs` (Vite on port 5199, mocked API that answers the 409 like the backend):
+**PASS**. Adds: the normal send has no `allowDuplicates` and «Importar igual» is the one request with it; a 409 the
+window could not foresee opens the same step with the server's names, focus on «Cancelar», no generic error, and
+resends with `allowDuplicates=true`; a retry after a cancel that landed gets the 409 and «Cancelar» sends nothing
+more. `valueChainEditor-browser.mjs`: **PASS**, unchanged.
+
+## Cadena de valor, paso 3a (formulario de nodos) — 2026-11-29
+
+Frontend only. **598 tests in 56 files** (was 583 in 55), 0 failures and skips.
+
+### `nodeForm.test.mjs` — unit / component / static (15, new)
+
+| Case | What it verifies |
+| --- | --- |
+| every type keeps its full labels in order: basics, type fields, curve, then operation and maintenance | The 12 types, create and edit: exact labels, none shortened; *Tipo* only on create. |
+| each block is a group named by its title | *Parámetros de Pozo*, *Curva de declinación*, *Operación y mantenimiento* as `role="group"` with `aria-labelledby`. |
+| the form uses 40px controls, and the shared field keeps 48px for the screens that do not ask for compact | Every input and select is `h-control-compact`; a plain `TextField` (even `required`) renders as before. |
+| required fields show an asterisk outside the label, so their accessible name stays exact | *Nombre* and the curve value; `aria-required`; *\* Obligatorio*. |
+| long type labels take the whole row; short ones share it | `wide` in the catalogue and the `col-span-2` it draws. |
+| edit shows the type under the title instead of a disabled selector | Subtitle on edit; selector only on create. |
+| the close button is a named icon button and the actions sit outside the scrolling fields | ✕ named *Cerrar*, 40px, no underline; one scroll area; footer after it with *Cancelar* and a submit button. |
+| the start-up date hint is only on edit, tied to its field, and the economics note has no link yet | `aria-describedby`; no `<a>`. |
+| a new well opens without the curve error, with «Crear nodo» disabled only for the missing name | No error on open; an invalid curve does not disable the button. |
+| the curve rules stay as they were | `declineValid` for constant, uniform and normal. |
+| the curve error waits for an interaction or an attempt to send | `showDeclineError`, including leaving a good minimum. |
+| the new node is found among the ones the reload added | `findCreatedNode`: by name and type, renamed, none, ambiguous. |
+| the page remembers the create request, selects its node and drops the request if it fails | Source of `EditorPage`. |
+| Enter sends through the form, Escape closes it without reaching the canvas, and a change of type keeps what was typed | Source of `NodeFormPanel`. |
+| the empty data panel points to «Agregar nodo» and the double click, only for who may edit | No mention of the palette. |
+
+### Updated cases (counts kept)
+
+- `canvasPanel.test.mjs`: *unsaved panel edits are asked about…* expects `onClose={closeForm}` and `closeForm` through
+  `guardPanel` instead of `cancelCreate`.
+- `canvasTools.test.mjs`: *«Agregar nodo» is a 40px button…* — the bottom card always holds the menu.
+- `nodeTypeMenu.test.mjs`: *«Cancelar» and closing the panel…* is now *closing the form drops it without creating,
+  asking first, and gives the focus back to «Agregar nodo»* (no bottom *Cancelar*, a new form per request); the
+  permissions case follows the bottom card.
+- `valueChainEditor.test.mjs`: the focus case expects a `<form>`.
+- `nodeOperationalEditor.test.mjs`: unchanged, passes.
+
+### Browser scripts (paso 3a)
+
+Vite on port 5299, mocked API. `consumption-browser.mjs` not run (fixed to port 5173).
+
+- `formInputs-browser.mjs`: an invalid curve is no longer a disabled button: pressing *Guardar nodo* shows the
+  error, focuses the input and sends nothing.
+- `valueChainEditor-browser.mjs`: focus after closing and saving (create → *Agregar nodo*; edit → node, map marker,
+  and a node saved back under another id); a new node selected, fully visible and in the data panel (also from a
+  double click at the right edge); Enter (nothing without a name, once when valid); Escape with and without the
+  unsaved question, leaving the canvas selection alone; curve error after leaving the input; footer still while
+  scrolling, targets ≥ 24px; change of type keeps values; choosing another type over a typed form asks; a failed save
+  keeps the form.
+- `canvasLayout-browser.mjs`: at the three sizes, with the create form open, tools do not meet the panel, the
+  header and footer buttons stay inside it and do not move on scroll, no sideways scroll, 40px controls, one-line
+  labels (well form). Well form: content 1109px; scroll 545 / 625 / 577px at 1440×800 / 1280×720 / 1024×768.
+
 ## Conventions
 
 - Tests live next to the code under `backend/src/test/java`, mirroring the class
@@ -404,7 +641,7 @@ executions differ; for every other class they are the same number. No class uses
 | `version.controller.VersionAccessHttpTest` | Integration | 15 | 15 |
 | `version.controller.VersionBranchAccessHttpTest` | Integration | 25 | 29 |
 | `version.controller.VersionConflictsListAccessHttpTest` | Integration | 8 | 8 |
-| `version.controller.VersionControllerTest` | Web | 28 | 28 |
+| `version.controller.VersionControllerTest` | Web | 31 | 31 |
 | `version.controller.VersionGetJsonOpenInViewHttpTest` | Integration | 1 | 1 |
 | `version.controller.VersionGetJsonWithoutOpenInViewHttpTest` | Integration | 3 | 3 |
 | `version.controller.VersionInactiveAccessHttpTest` | Integration | 5 | 5 |
@@ -428,8 +665,9 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionLineageTest` | Unit | 10 | 10 |
 | `version.service.VersionMemberServiceTest` | Unit | 39 | 39 |
 | `version.service.VersionNodeCsvImportAllKindsTest` | Integration | 2 | 2 |
+| `version.service.VersionNodeCsvImportDuplicatesTest` | Integration | 7 | 7 |
 | `version.service.VersionNodeCsvImportIdentityTest` | Integration | 7 | 7 |
-| `version.service.VersionNodeCsvImportServiceTest` | Unit | 36 | 48 |
+| `version.service.VersionNodeCsvImportServiceTest` | Unit | 41 | 53 |
 | `version.service.VersionNodeCsvImportTemplatesTest` | Integration | 3 | 3 |
 | `version.service.VersionQueryServiceTest` | Unit | 10 | 10 |
 | `version.service.VersionServiceTest` | Unit | 70 | 70 |
@@ -567,10 +805,11 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
 | `version.service.VersionNodeCsvImportAllKindsPostgreSqlIT` | 2 inherited from `VersionNodeCsvImportAllKindsTest` | 2 |
+| `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
 | `version.service.VersionNodeCsvImportIdentityPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportIdentityTest` | 7 |
 | `version.service.VersionNodeCsvImportTemplatesPostgreSqlIT` | 3 inherited from `VersionNodeCsvImportTemplatesTest` | 3 |
 | `version.repository.VersionMemberRepositoryPostgreSqlIT` | 16 | 16 |
-| **Total (13 classes)** | | **124** |
+| **Total (14 classes)** | | **131** |
 
 `ProjectRepositoryPostgreSqlIT` and `ProjectVersionCreationPostgreSqlIT` are new
 in the 2026-11-15 section; the two new `VersionMemberRepositoryPostgreSqlIT`
@@ -3192,9 +3431,9 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `summaryVisuals.test.mjs` | 9 | Summary charts. |
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
-| `importVersionCsvModal.test.mjs` | 9 | Import window markup: Spanish file picker, templates, collapsed help, economic permission, confirm button. |
+| `importVersionCsvModal.test.mjs` | 16 (was 9; duplicate-node confirmation 6 and the 409 flow 1, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
 | `scenarioReadiness.test.mjs` | 6 | Reasons a scenario cannot be simulated, and the comparison tile. |
-| `versionCsvImport.test.mjs` | 54 (was 27; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
+| `versionCsvImport.test.mjs` | 71 (was 27; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
 | `versionRoles.test.mjs` | 18 | `utils/versionRoles.ts`: role labels, grant ordering, "project administrator administers every version", explicit versus inherited access, `canManageRoles` (not `canManage`) deciding who manages roles, assignable people, role choices, one request per vertical, last-role detection, the version tree and its filters, default version, sorting. |

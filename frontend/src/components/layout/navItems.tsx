@@ -236,6 +236,18 @@ export function breadcrumbsFor(pathname: string, projectName: string | null): Cr
   return [{ label: title }];
 }
 
+/**
+ * Full-height screens without a PageHeader show their title in the top bar,
+ * where the trail would go, as the page's only h1 (option C of the value-chain
+ * mock-up). Only the value-chain editor, today; its document title keeps the
+ * longer module title.
+ */
+const TOP_BAR_TITLES: Record<string, string> = { '/editor': 'Cadena de valor' };
+
+export function topBarTitleFor(pathname: string): string | null {
+  return TOP_BAR_TITLES[pathname] ?? null;
+}
+
 export function documentSectionFor(
   pathname: string,
   projectName: string | null,

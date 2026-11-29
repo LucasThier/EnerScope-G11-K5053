@@ -128,7 +128,7 @@ The seeded `admin@enerscope.org` is the bootstrap `ADMIN`.
 | `PATCH` | `/version/{id}` | admin / project editor (re-parenting also needs to manage the version and edit the new parent) | Rename a version or re-parent it |
 | `DELETE` | `/version/{id}` | admin / project admin or version admin, of **every** version in the subtree | Delete a version and every version below it, in one transaction (**physical** delete, with its scenarios); `403` (naming no version) and nothing deleted if any is refused; `409` (nothing deleted) when the version or any version below it has simulation jobs, saved evaluations or saved comparison items |
 | `POST` `PATCH` `DELETE` | `/version/{id}/node[/{nodeId}]` | admin / project editor | Add, edit or remove a node in a version |
-| `POST` | `/version/{versionId}/nodes/import` | admin / project editor | Import up to 10,000 typed nodes, connections and optional economic data from a CSV file (max 10 MB) |
+| `POST` | `/version/{versionId}/nodes/import[?allowDuplicates=true]` | admin / project editor | Import up to 10,000 typed nodes, connections and optional economic data from a CSV file (max 10 MB); `409` `DUPLICATE_NODES_IN_VERSION` (nothing imported) when rows repeat nodes of the version, unless `allowDuplicates=true` |
 | `POST` `PATCH` `DELETE` | `/version/{id}/connection[/{connectionId}]` | admin / project editor | Add, edit or remove a connection in a version |
 | `PATCH` | `/version/merge/{subId}` | admin / admin of the destination version (project or version admin) who may also edit the changed verticals | Merge a subversion into its parent |
 | `POST` | `/version/{id}/members` | admin / **project admin** | Grant a user a version role (`ADMIN`/`EDITOR`+vertical/`SIMULATOR`) |
@@ -169,6 +169,17 @@ The upload is limited to 10 MB and 10,000 data rows, and any invalid node or
 economic data rolls back the entire import. The response count includes only
 nodes, not connection or scenario rows. Invalid input returns `400`; a request
 over the server multipart limit returns `413`.
+
+Repeated nodes: before anything is saved, every `NODE` row is compared with the
+nodes the version shows (every state but `REMOVED`) by name, ignoring case and
+extra spaces, and by `type.nodeType`. Any match refuses the whole file with
+`409` and `data = { "code": "DUPLICATE_NODES_IN_VERSION", "duplicateCount": <rows>,
+"duplicateNames": [<at most 5>] }` (message in Spanish), unless the request has
+`?allowDuplicates=true`, which imports the copies as before. File errors
+(`400`/`403`) come first. A row whose `identity` the version already has is
+still refused with `400` by the identity check, with or without the parameter.
+Adding a node by hand (`POST /version/{id}/node`) does not compare names. See
+`docs/importador-csv-nodos.md`.
 
 A `CONNECTION` row's optional `identity` must be new: one that another
 connection of the destination version already has, or that two rows share,

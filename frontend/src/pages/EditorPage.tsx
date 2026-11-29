@@ -10,11 +10,11 @@ import { useLocalPreference } from '../hooks/useLocalPreference';
 import { MapView } from '../components/editor/MapView';
 import { NodeDataPanel } from '../components/editor/NodeDataPanel';
 import { NodeFormPanel, type NodeFormInitial } from '../components/editor/NodeFormPanel';
-import { NodePalette } from '../components/editor/NodePalette';
+import { NodeTypeMenu } from '../components/editor/NodeTypeMenu';
 import { DeleteElementsDialog } from '../components/editor/DeleteElementsDialog';
 import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
 import { NodeSidePanel } from '../components/editor/NodeSidePanel';
-import { nodePanelContent } from '../components/editor/nodePanel';
+import { findCreatedNode, nodePanelContent } from '../components/editor/nodePanel';
 import { CanvasHelp } from '../components/editor/CanvasHelp';
 import { emptyDiagramMessage } from '../components/editor/canvasHelpText';
 import {
@@ -23,21 +23,20 @@ import {
   type DeletionRequest,
 } from '../components/editor/diagramInteraction';
 import {
-  ALERTS_LEFT,
+  CANVAS_BOTTOM_CLEARANCE,
+  CANVAS_CONTROL_SLOTS,
   CANVAS_TOOLS_CLEARANCE,
   CANVAS_TOOLS_INSET,
+  TOOL_ROW_GRID,
+  areaCenter,
   canvasRightInset,
   minimapOpenKey,
   newNodeArea,
   nodePanelPlacement,
-  paletteCollapsedKey,
-  paletteRightEdge,
-  paletteState,
 } from '../components/editor/canvasLayout';
 import {
   SegmentedControl,
   ToolCard,
-  ToolDivider,
   type SegmentOption,
 } from '../components/editor/CanvasTools';
 import {
@@ -94,6 +93,33 @@ function editStateFromDetail(detail: NodeDetail): EditState {
   };
 }
 
+/** Only the latest focus request is alive: an older one must not take the focus back from it. */
+let latestFocusRequest = 0;
+
+/**
+ * Focuses what `find` returns as soon as it can take the focus: closing the node form changes the panel and the
+ * canvas over the next frames, and a node just drawn is not focusable at once. It keeps watching for a few frames,
+ * because a saved node may come back from the server under another id and replace the element just focused. It
+ * focuses again only if the focus was lost that way, and stops as soon as the person moves it somewhere else.
+ */
+function focusWhenReady(find: () => HTMLElement | null | undefined) {
+  const request = ++latestFocusRequest;
+  let placed: HTMLElement | null = null;
+  const attempt = (frames: number) => {
+    if (request !== latestFocusRequest) return;
+    const active = document.activeElement;
+    const lost = active === null || active === document.body;
+    if (placed && !lost && active !== placed) return;
+    if (!placed || lost) {
+      const element = find();
+      element?.focus();
+      if (element && document.activeElement === element) placed = element;
+    }
+    if (frames > 0) requestAnimationFrame(() => attempt(frames - 1));
+  };
+  requestAnimationFrame(() => attempt(60));
+}
+
 /** The help popover's width (`w-80`) plus the 12px gaps either side: alerts keep clear of it while it is open. */
 const HELP_POPOVER_CLEARANCE = 320 + 2 * CANVAS_TOOLS_INSET;
 
@@ -141,6 +167,8 @@ function EditorWorkspace() {
   const [panelMode, setPanelMode] = useState<PanelMode>('data');
   const [createPos, setCreatePos] = useState<{ x: number; y: number }>({ x: 120, y: 120 });
   const [createType, setCreateType] = useState<NodeType | null>(null);
+  // Bumped every time a create form is asked for, so it starts again even if one was already open.
+  const [createRequest, setCreateRequest] = useState(0);
   const [editState, setEditState] = useState<EditState | null>(null);
   const [isNewVersionModalOpen, setIsNewVersionModalOpen] = useState(false);
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
@@ -148,9 +176,9 @@ function EditorWorkspace() {
   const [selectedDetail, setSelectedDetail] = useState<NodeDetail | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<DeletionRequest | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const bottomRowRef = useRef<HTMLDivElement | null>(null);
   const placerRef = useRef<NewNodePlacer | null>(null);
   const { user } = useAuth();
-  const [paletteCollapsed, setPaletteCollapsed] = useLocalPreference<boolean>(paletteCollapsedKey(user?.id), false);
   const [minimapOpen, setMinimapOpen] = useLocalPreference<boolean>(minimapOpenKey(user?.id), false);
   const [helpOpen, setHelpOpen] = useState(false);
   const selectedIdentityRef = useRef<string | null>(null);
@@ -213,13 +241,28 @@ function EditorWorkspace() {
     moveNodeGraph: moveNodeGraphRaw,
     moveNodeGeo: moveNodeGeoRaw,
   } = useDiagram(versionId || null);
+  const diagramRef = useRef(diagram);
+  diagramRef.current = diagram;
+  // The create request in flight: its node is selected once the reloaded diagram shows it.
+  const pendingCreatedRef = useRef<Parameters<typeof findCreatedNode>[1] | null>(null);
 
   // Every mutation re-checks its permission here, so no entry point (button,
   // double click, key, drag, drop) can write without it.
   const addNode = useCallback<typeof addNodeRaw>(
     async (...args) => {
       if (!canEdit) return;
-      await addNodeRaw(...args);
+      const [spec, base] = args;
+      pendingCreatedRef.current = {
+        knownIds: new Set(diagramRef.current?.nodes.map((n) => n.id)),
+        name: base.name,
+        nodeType: spec.type,
+      };
+      try {
+        await addNodeRaw(...args);
+      } catch (err) {
+        pendingCreatedRef.current = null;
+        throw err;
+      }
     },
     [canEdit, addNodeRaw],
   );
@@ -311,6 +354,7 @@ function EditorWorkspace() {
   // that switches organization, project or version, so the node-detail effect
   // never sees a selection that belongs to the context being left.
   const clearNodeSelection = useCallback(() => {
+    pendingCreatedRef.current = null;
     closePanel();
     setSelectedNodeId(null);
     setSelectedDetail(null);
@@ -366,25 +410,18 @@ function EditorWorkspace() {
   }
 
   // A double click on empty canvas opens the create form (in the node panel) for a node at that point.
+  // No type was chosen yet: the form's first field, which takes the focus, is the type selector.
   const openCreateAt = useCallback(
-    (flowX: number, flowY: number, type?: NodeType | null) => {
+    (flowX: number, flowY: number) => {
       if (!canEdit) return;
       guardPanel(() => {
         setCreatePos({ x: flowX, y: flowY });
-        setCreateType(type ?? null);
+        setCreateType(null);
         setPanelMode('create');
+        setCreateRequest((request) => request + 1);
       });
     },
     [canEdit, guardPanel],
-  );
-
-  // Dropping a palette tile onto the canvas opens the create form for the drop
-  // point, pre-selected to the dropped node type (the user still names it).
-  const handleDropNode = useCallback(
-    (type: NodeType, flowX: number, flowY: number) => {
-      openCreateAt(flowX, flowY, type);
-    },
-    [openCreateAt],
   );
 
   const handleEditData = useCallback(
@@ -526,11 +563,6 @@ function EditorWorkspace() {
     [diagram, connectingFrom],
   );
 
-  const palette = paletteState(
-    { hasDiagram: Boolean(versionId && diagram), diagramMode: mode === 'diagram', canEdit },
-    paletteCollapsed,
-  );
-
   const panelContent = nodePanelContent({
     hasDiagram: Boolean(versionId && diagram),
     panelMode,
@@ -542,41 +574,71 @@ function EditorWorkspace() {
   // Only a panel floating over the canvas (under the tool row) pushes what floats on the canvas's right side below the row.
   const rightInset = canvasRightInset(panelPlacement, panelOpen);
 
-  // A node added by click or button goes in the middle of what is visible of the
-  // canvas — right of the palette, left of the node panel as it will be once the
-  // form opens, under the tool row — clear of every other node. Drops and double
-  // clicks keep their own point.
+  // A node added from the «Agregar nodo» menu goes in the middle of what is visible of the
+  // canvas — between the two tool rows, left of the node panel as it will be once the
+  // form opens — clear of every other node. A double click keeps its own point.
   const newNodePosition = useCallback(() => {
     const rect = canvasWrapRef.current?.getBoundingClientRect();
     const fallback = { x: 120, y: 120 };
     if (!rect || !placerRef.current) return fallback;
-    const area = newNodeArea(rect, palette, { placement: panelPlacement, open: panelOpen });
-    return placerRef.current({ x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 }) ?? fallback;
-  }, [palette, panelPlacement, panelOpen]);
+    const area = newNodeArea(rect, { placement: panelPlacement, open: panelOpen });
+    return placerRef.current(areaCenter(area)) ?? fallback;
+  }, [panelPlacement, panelOpen]);
 
-  // Clicking a palette tile (or Enter/space on it) adds that node type in the visible middle.
-  const handlePickFromPalette = useCallback(
+  // Choosing a type in the «Agregar nodo» menu opens the create form on that type; the node
+  // is created only when the form is sent.
+  const handlePickType = useCallback(
     (type: NodeType) => {
       if (!canEdit) return;
       guardPanel(() => {
         setCreatePos(newNodePosition());
         setCreateType(type);
         setPanelMode('create');
+        setCreateRequest((request) => request + 1);
       });
     },
     [canEdit, newNodePosition, guardPanel],
   );
 
-  function toggleCreate() {
-    if (!canEdit) return;
+  // The node just created is selected as soon as the diagram brings it; the canvas then keeps it in view.
+  useEffect(() => {
+    const pending = pendingCreatedRef.current;
+    if (!pending || !diagram) return;
+    const created = findCreatedNode(diagram.nodes, pending);
+    if (!created) return;
+    pendingCreatedRef.current = null;
+    setConnectingFrom(null);
+    setSelectedNodeId(created.id);
+  }, [diagram]);
+
+  // The node form's ✕, «Cancelar», Escape and a successful save. The focus goes back to what the form came from:
+  // «Agregar nodo» after creating (or not), the node after editing. Asks first if something would be lost.
+  function closeForm() {
+    const from = panelMode;
+    const edited = editState;
     guardPanel(() => {
-      if (panelMode === 'create') {
-        closePanel();
-      } else {
-        setCreatePos(newNodePosition());
-        setCreateType(null);
-        setPanelMode('create');
+      closePanel();
+      if (from === 'create') {
+        // On the map there is no «Agregar nodo»: the current view takes the focus instead. In the diagram the
+        // button is waited for, since it stays disabled until the save is over.
+        focusWhenReady(() =>
+          mode === 'map'
+            ? canvasWrapRef.current?.querySelector<HTMLElement>(
+                `[data-slot="${CANVAS_CONTROL_SLOTS.view}"] button[aria-pressed="true"]`,
+              )
+            : bottomRowRef.current?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not(:disabled)'),
+        );
+        return;
       }
+      focusWhenReady(() => {
+        const nodes = diagramRef.current?.nodes;
+        const node = nodes?.find((n) => n.id === edited?.nodeId) ?? nodes?.find((n) => n.identity === edited?.identity);
+        if (!node) return null;
+        const id = CSS.escape(node.id);
+        return canvasWrapRef.current?.querySelector<HTMLElement>(
+          `.react-flow__node[data-id="${id}"], [data-node-id="${id}"]`,
+        );
+      });
     });
   }
 
@@ -611,104 +673,108 @@ function EditorWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <h1 className="sr-only">Cadena de valor</h1>
-      {/* Editor body — the canvas/map, with its tools, palette, alerts and hints floating on top.
-          In the DOM the tools and the palette come first, so the tab order is tools → palette → canvas. */}
+      {/* The screen's title is the h1 in the top bar (TopBar, topBarTitleFor). Editor body — the canvas/map,
+          with its tools, alerts and hints floating on top. In the DOM the top tools come first and the
+          bottom ones next, before the canvas, so the tab order is top row → «Agregar nodo» → canvas → panel. */}
       <div ref={bodyRef} className="relative flex min-h-0 flex-1">
-        <div ref={canvasWrapRef} className="relative min-h-0 min-w-0 flex-1">
-          {/* Tool row: version and view at the top left, «Agregar nodo» and the help at the top right */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-3">
-            <ToolCard className="min-w-0 flex-wrap">
-              <div className="flex min-w-0 items-center gap-2 pl-1.5">
-                <label htmlFor={versionSelectId} className="text-sm text-ink-500">
-                  Versión
-                </label>
-                <select
-                  id={versionSelectId}
-                  className={`${controlCompact} min-w-0 max-w-48`}
-                  value={versionId}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    guardPanel(() => {
-                      clearNodeSelection();
-                      setVersionId(next);
-                    });
-                  }}
-                  disabled={versions.length === 0}
-                >
-                  {versions.length === 0 && <option value="">Sin versiones</option>}
-                  {versions.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {canCreateVersion && (
-                <Button
-                  variant="ghost"
-                  onClick={() => setIsNewVersionModalOpen(true)}
-                  disabled={!projectId}
-                  size="compact"
-                  className="w-10 px-0!"
-                  aria-label="Nueva versión"
-                  title="Nueva versión"
-                >
-                  <PlusIcon className="h-4 w-4" />
-                </Button>
-              )}
-              <ToolDivider />
-              <SegmentedControl label="Vista" options={MODE_OPTIONS} value={mode} onChange={setMode} />
-              {mode === 'map' && (
-                <SegmentedControl
-                  label="Proyección"
-                  options={PROJECTION_OPTIONS}
-                  value={projection}
-                  onChange={setProjection}
-                />
-              )}
-              {(loading || busy) && (
-                <Spinner className="mx-1 h-4 w-4 text-brand-600" />
-              )}
-            </ToolCard>
-            {versionId && diagram && (
-              <ToolCard className="shrink-0">
-                {canAddNode && (
-                  <Button size="compact" onClick={toggleCreate} disabled={busy}>
-                    {panelMode === 'create' ? (
-                      'Cancelar'
-                    ) : (
-                      <>
-                        <PlusIcon className="h-4 w-4" />
-                        Agregar nodo
-                      </>
-                    )}
+        <div ref={canvasWrapRef} data-canvas-bounds="" className="relative min-h-0 min-w-0 flex-1">
+          {/* Top tool row: the version at the left, the view in the middle, the help at the right */}
+          <div className={`pointer-events-none absolute inset-x-0 top-0 z-30 items-start p-3 ${TOOL_ROW_GRID}`}>
+            <div data-slot={CANVAS_CONTROL_SLOTS.version} className="flex justify-start">
+              <ToolCard>
+                <div className="flex min-w-0 items-center gap-2 pl-1.5">
+                  <label htmlFor={versionSelectId} className="text-sm text-ink-500">
+                    Versión
+                  </label>
+                  <select
+                    id={versionSelectId}
+                    className={`${controlCompact} min-w-0 max-w-48`}
+                    value={versionId}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      guardPanel(() => {
+                        clearNodeSelection();
+                        setVersionId(next);
+                      });
+                    }}
+                    disabled={versions.length === 0}
+                  >
+                    {versions.length === 0 && <option value="">Sin versiones</option>}
+                    {versions.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {canCreateVersion && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setIsNewVersionModalOpen(true)}
+                    disabled={!projectId}
+                    size="compact"
+                    className="w-10 px-0!"
+                    aria-label="Nueva versión"
+                    title="Nueva versión"
+                  >
+                    <PlusIcon className="h-4 w-4" />
                   </Button>
                 )}
-                <CanvasHelp
-                  open={helpOpen}
-                  onOpenChange={setHelpOpen}
-                  mode={mode}
-                  canEdit={canEdit}
-                  canEditConnections={canEditConnections}
-                />
+                {(loading || busy) && (
+                  <Spinner className="mx-1 h-4 w-4 text-brand-600" />
+                )}
               </ToolCard>
-            )}
+            </div>
+            <div data-slot={CANVAS_CONTROL_SLOTS.view} className="flex justify-center">
+              <ToolCard>
+                <SegmentedControl label="Vista" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+              </ToolCard>
+            </div>
+            <div data-slot={CANVAS_CONTROL_SLOTS.help} className="flex justify-end">
+              {versionId && diagram && (
+                <ToolCard>
+                  <CanvasHelp
+                    open={helpOpen}
+                    onOpenChange={setHelpOpen}
+                    mode={mode}
+                    canEdit={canEdit}
+                    canEditConnections={canEditConnections}
+                  />
+                </ToolCard>
+              )}
+            </div>
           </div>
 
-          {palette !== 'hidden' && (
-            <NodePalette
-              onPick={handlePickFromPalette}
-              disabled={busy}
-              collapsed={palette === 'collapsed'}
-              onToggle={() => setPaletteCollapsed(!paletteCollapsed)}
-            />
+          {/* Bottom tool row, in the middle of the visible canvas: «Agregar nodo» in the diagram, the projection
+              on the map. Zoom (bottom left) and «Minimapa» (bottom right) belong to the diagram and the map. */}
+          {versionId && diagram && (
+            <div
+              ref={bottomRowRef}
+              data-slot={mode === 'diagram' ? CANVAS_CONTROL_SLOTS.addNode : CANVAS_CONTROL_SLOTS.projection}
+              className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3"
+              style={{ right: rightInset }}
+            >
+              {mode === 'map' ? (
+                <ToolCard>
+                  <SegmentedControl
+                    label="Proyección"
+                    options={PROJECTION_OPTIONS}
+                    value={projection}
+                    onChange={setProjection}
+                  />
+                </ToolCard>
+              ) : canAddNode ? (
+                <ToolCard>
+                  <NodeTypeMenu onPick={handlePickType} disabled={busy} />
+                </ToolCard>
+              ) : null}
+            </div>
           )}
 
-          {/* Alerts and hints, under the tool row, right of the palette, clear of the open help and of a
-              node panel floating over the canvas */}
+          {/* Alerts and hints, under the top tool row, clear of the open help and of a node panel floating
+              over the canvas */}
           <div
-            className={`pointer-events-none absolute ${ALERTS_LEFT[palette]} top-18 z-30 flex flex-col items-start gap-2`}
+            className="pointer-events-none absolute left-3 top-18 z-30 flex flex-col items-start gap-2"
             style={{ right: rightInset + (helpOpen ? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET) }}
           >
             {showFirstVersionMessage && (
@@ -777,12 +843,10 @@ function EditorWorkspace() {
                   onConnect={handleConnect}
                   onRequestDelete={setPendingDeletion}
                   onCreateAt={(flowX, flowY) => openCreateAt(flowX, flowY)}
-                  onDropNode={handleDropNode}
                   onEditNode={openEditNode}
                   connecting={!!connectingFrom}
                   canEdit={canEdit}
                   canEditConnections={canEditConnections}
-                  palette={palette}
                   placerRef={placerRef}
                   minimapOpen={minimapOpen}
                   onToggleMinimap={() => setMinimapOpen(!minimapOpen)}
@@ -804,23 +868,20 @@ function EditorWorkspace() {
             </div>
           )}
 
-          {/* An empty diagram says so in the free part of the canvas, with the main action for who may edit. */}
+          {/* An empty diagram says so in the free part of the canvas; who may edit is pointed to «Agregar nodo». */}
           {empty && (
             <div
               className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-3"
-              style={{ paddingLeft: paletteRightEdge(palette) + CANVAS_TOOLS_INSET, paddingTop: CANVAS_TOOLS_CLEARANCE, paddingRight: rightInset + CANVAS_TOOLS_INSET }}
+              style={{
+                paddingLeft: CANVAS_TOOLS_INSET,
+                paddingTop: CANVAS_TOOLS_CLEARANCE,
+                paddingBottom: CANVAS_BOTTOM_CLEARANCE,
+                paddingRight: rightInset + CANVAS_TOOLS_INSET,
+              }}
             >
               <Card className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 text-center">
                 <p className="text-sm font-semibold text-ink-800">{empty.title}</p>
-                {empty.hint && (
-                  <>
-                    <p className="text-sm text-ink-600">{empty.hint}</p>
-                    <Button size="compact" onClick={toggleCreate} disabled={busy || panelMode === 'create'}>
-                      <PlusIcon className="h-4 w-4" />
-                      Agregar el primer nodo
-                    </Button>
-                  </>
-                )}
+                {empty.hint && <p className="text-sm text-ink-600">{empty.hint}</p>}
               </Card>
             </div>
           )}
@@ -832,10 +893,11 @@ function EditorWorkspace() {
           <NodeSidePanel content={panelContent} placement={panelPlacement}>
             {panelContent === 'create' ? (
               <NodeFormPanel
+                key={createRequest}
                 mode="create"
                 busy={busy}
                 initialType={createType ?? undefined}
-                onClose={() => guardPanel(closePanel)}
+                onClose={closeForm}
                 onDirtyChange={setPanelDirty}
                 onSubmit={(spec, base, typeFields) =>
                   addNode(spec, base, typeFields, createPos.x, createPos.y)
@@ -847,7 +909,7 @@ function EditorWorkspace() {
                   mode="edit"
                   busy={busy}
                   initial={editState.initial}
-                  onClose={() => guardPanel(closePanel)}
+                  onClose={closeForm}
                   onDirtyChange={setPanelDirty}
                   onSubmit={(spec, base, typeFields) =>
                     editNodeData(

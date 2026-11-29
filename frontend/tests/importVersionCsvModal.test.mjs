@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { createLoader } from './loadModule.mjs';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -13,8 +14,8 @@ const { renderToStaticMarkup } = nodeRequire('react-dom/server');
 let flow;
 const idle = {
   stage: 'pick', fileName: null, readError: null, analysis: null, blockers: [], warnings: [], confirmed: false,
-  failure: null, importedCount: null, canSubmit: false,
-  setConfirmed() {}, selectFile() {}, submit() {}, cancel() {}, downloadTemplate() {},
+  failure: null, reloadNote: null, existingWarning: null, importedCount: null, canSubmit: false,
+  setConfirmed() {}, selectFile() {}, submit() {}, confirmImport() {}, dismissConfirm() {}, cancel() {}, downloadTemplate() {},
 };
 const stubs = {
   'react-router-dom': { useNavigate: () => () => {} },
@@ -129,4 +130,79 @@ test('a file ready to confirm hides the examples and the help; a blocked one kee
   const blocked = render({ state: { ...state, blockers: ['Sin permiso'] } });
   assert.match(blocked, /Descargar plantilla/);
   assert.match(blocked, /<details/);
+});
+
+const cleanAnalysis = {
+  problems: [], hiddenProblemCount: 0, nodeCount: 2, connectionCount: 1, scenarioCount: 0,
+  hasEconomicProfiles: false, identityCount: 0, verticals: [], nodes: [],
+};
+const warning = {
+  title: 'Estos nodos ya están en la versión',
+  paragraphs: ['2 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «Planta de tratamiento 1» y «Gasoducto 1».'],
+};
+
+test('the templates help says they are alternatives and that importing twice duplicates, next to the examples', () => {
+  const { TEMPLATES_HELP } = load(resolve(root, 'utils/versionCsvImport.ts'));
+  const html = render();
+  assert.ok(html.includes(TEMPLATES_HELP));
+  assert.ok(html.indexOf(TEMPLATES_HELP) > html.indexOf('con economía</button>'), 'under the example links');
+});
+
+test('repeated nodes stop the import on a warning with «Cancelar» first and «Importar igual»', () => {
+  const html = render({ state: { stage: 'confirm', fileName: 'a.csv', analysis: cleanAnalysis, confirmed: true, existingWarning: warning } });
+  assert.match(html, /role="alert"[^>]*>[\s\S]*Estos nodos ya están en la versión/);
+  assert.ok(html.includes('«Planta de tratamiento 1» y «Gasoducto 1»'));
+  assert.match(html, /¿Querés importar el archivo igual\?/);
+  const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+  const footer = buttons.slice(-2);
+  assert.deepEqual(footer, ['Cancelar', 'Importar igual'], 'Cancelar comes first, so the modal order and the focus start there');
+  assert.doesNotMatch(html, /Importar 2 nodos/, 'the usual confirm button is replaced while asking');
+  assert.equal(isDisabled(buttonTag(html, 'Importar igual')), false);
+  assert.match(html, /<input type="checkbox"[^>]*disabled=""/, 'the acknowledgement cannot change meanwhile');
+});
+
+test('the confirm step moves the focus to «Cancelar» and wires both buttons to the flow', () => {
+  const modal = readFileSync(resolve(root, 'components/versions/ImportVersionCsvModal.tsx'), 'utf8');
+  assert.match(modal, /if \(confirming\) \{\s+confirmRef\.current\?\.querySelector<HTMLButtonElement>\('button'\)\?\.focus\(\);/);
+  assert.match(modal, /<Button variant="ghost" onClick=\{flow\.dismissConfirm\}>\s+Cancelar/);
+  assert.match(modal, /onClick=\{\(\) => void flow\.confirmImport\(\)\}>\s+Importar igual/);
+});
+
+test('while the version is being checked the confirm button spins and nothing can be changed', () => {
+  const html = render({ state: { stage: 'checking', fileName: 'a.csv', analysis: cleanAnalysis, confirmed: true } });
+  assert.match(html, /Revisando los nodos que ya tiene la versión…/);
+  assert.match(buttonTag(html, 'Importar 2 nodos'), /aria-busy="true"/);
+  assert.match(html, /<input type="checkbox"[^>]*disabled=""/);
+});
+
+test('after a canceled import the window shows the uncertain result and what reading the version again found', () => {
+  const failure = { kind: 'uncertain', text: 'Cancelaste la importación.', line: null, detail: null };
+  const reloadNote = 'Volvimos a leer la versión y ya tiene 2 nodos con el mismo nombre y tipo que el archivo.';
+  const html = render({ state: { stage: 'review', fileName: 'a.csv', analysis: cleanAnalysis, failure, reloadNote } });
+  assert.match(html, /Resultado incierto\./);
+  assert.ok(html.indexOf(reloadNote) > html.indexOf('Cancelaste la importación.'));
+});
+
+test('the flow reads the version right before sending, asks when needed, and re-reads it after an uncertain result', () => {
+  const hook = readFileSync(resolve(root, 'hooks/useVersionCsvImport.ts'), 'utf8');
+  assert.match(hook, /diagramApi\.get\(versionId\)/, 'the existing diagram call, no new endpoint');
+  assert.match(
+    hook,
+    /setStage\('checking'\);[\s\S]*?diagram = await loadDiagram\(\);[\s\S]*?existingNodesWarning\(check, versionName\);[\s\S]*?allowOnConfirmRef\.current = confirmAllowsDuplicates\(check\);[\s\S]*?setStage\('confirm'\);\s+return;\s+\}[\s\S]*?await send\(false\);/,
+  );
+  assert.match(hook, /const confirmImport = useCallback\(async \(\) => \{\s+if \(stage !== 'confirm'\) \{\s+return;\s+\}\s+await send\(allowOnConfirmRef\.current\);/);
+  assert.match(hook, /attemptImport\(\{\s+analysis,[\s\S]*?loadDiagram,/);
+  assert.match(hook, /const step = importStepAfter\(attempt, versionName\);/);
+  assert.match(hook, /setReloadNote\(step\.reloadNote\);/);
+});
+
+test('the flow sends allowDuplicates only on «Importar igual», and a 409 for repeats opens that step', () => {
+  const hook = readFileSync(resolve(root, 'hooks/useVersionCsvImport.ts'), 'utf8');
+  assert.match(hook, /importVersionNodesCsv\(versionId, file, controller\.signal, allowDuplicates\)/);
+  assert.equal((hook.match(/await send\(/g) ?? []).length, 2, 'one normal send and one confirmed send');
+  assert.match(hook, /duplicates: getDuplicateNodesConflict\(error\),/);
+  assert.match(
+    hook,
+    /if \(step\.stage === 'confirm'\) \{[\s\S]*?allowOnConfirmRef\.current = step\.allowDuplicates;\s+setExistingWarning\(step\.warning\);\s+setStage\('confirm'\);/,
+  );
 });

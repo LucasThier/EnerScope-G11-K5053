@@ -21,6 +21,18 @@ export function nodePanelContent(state: {
   return state.hasSelectedNode ? 'data' : null;
 }
 
+/**
+ * The node a create request just added, found in the reloaded diagram: one that was not there before, of that type,
+ * preferably with the name that was sent. `null` while the diagram does not show it yet.
+ */
+export function findCreatedNode<T extends { id: string; name: string; type: { nodeType: string } }>(
+  nodes: T[],
+  created: { knownIds: ReadonlySet<string>; name: string; nodeType: string },
+): T | null {
+  const added = nodes.filter((node) => !created.knownIds.has(node.id) && node.type.nodeType === created.nodeType);
+  return added.find((node) => node.name === created.name) ?? (added.length === 1 ? added[0] : null);
+}
+
 export const NODE_PANEL_LABEL: Record<Exclude<NodePanelContent, null>, string> = {
   data: 'Datos del nodo',
   create: 'Agregar nodo',

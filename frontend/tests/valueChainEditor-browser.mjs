@@ -3,9 +3,10 @@
  * confirmation, keyboard selection and moves, focus, permissions, the
  * floating canvas tools and the top bar's project switcher (grouped by
  * organization, with «Crear proyecto» for an organization without projects)
- * and the floating node palette: tab order, Enter/space/click/drag, folding,
- * tooltips on focus and hover, the folded state kept on reload, and new nodes
- * placed in the visible middle without landing on each other; and (paso 2c)
+ * and (paso 2e) the «Agregar nodo» menu: tab order, Enter/space/arrows/Home/
+ * End/Escape/click outside, focus, one node of each group created from it in
+ * the visible middle without landing on each other, «Cancelar» with and
+ * without typed data, the double click at its point, no drag left; and (paso 2c)
  * the node panel docked at the right in the diagram and on the map, its close
  * button, the question before unsaved edits are lost, the «?» help, and the
  * minimap folded by default and kept on reload.
@@ -88,11 +89,11 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
   await page.goto(APP + '/editor');
   await page.locator('.react-flow__node').first().waitFor();
   await page.waitForTimeout(500);
-  return { context, page, writes, errors };
+  return { context, page, writes, errors, data };
 }
 
 try {
-  const { context, page, writes, errors } = await open();
+  const { context, page, writes, errors, data } = await open();
   const dialog = page.getByRole('dialog');
   const first = page.locator('.react-flow__node[data-id="a"]');
   const settle = () => page.waitForTimeout(300);
@@ -196,23 +197,27 @@ try {
   await page.getByRole('heading', { name: 'Editar nodo' }).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.value), 'Pozo Norte');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await settle();
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-id')), 'a', 'closing the edit form does not return to the node');
   await page.getByRole('button', { name: 'Agregar nodo', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Pozo', exact: true }).click();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'node-form-type');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await settle();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Agregar nodo');
 
   // The rejected-connection warning has a 24px close target.
   await page.locator('.react-flow__node[data-id="b"]').click();
   await page.getByRole('button', { name: 'Conectar con otro nodo…' }).click();
   // Two nodes at zoom 2 do not fit beside the docked panel: keeping «Red Sur» in view pushed «Pozo Norte» out.
-  // Focused with the keyboard, it is brought back clear of the palette and the tools (WCAG 2.4.11).
+  // Focused with the keyboard, it is brought back clear of the tool rows (WCAG 2.4.11).
   // (A key first, so Chrome treats the focus as keyboard focus, `:focus-visible`, as a Tab would.)
   await page.keyboard.press('Shift');
   await first.focus();
   await page.waitForTimeout(300);
   const revealed = await first.boundingBox();
-  const paletteEdge = await page.getByRole('complementary', { name: 'Paleta de nodos' }).locator('.rounded-card').boundingBox();
   const canvasEdge = await page.locator('.react-flow').boundingBox();
-  assert.ok(revealed.x >= paletteEdge.x + paletteEdge.width && revealed.x + revealed.width <= canvasEdge.x + canvasEdge.width,
+  assert.ok(revealed.x >= canvasEdge.x && revealed.x + revealed.width <= canvasEdge.x + canvasEdge.width,
     `the focused node is covered: ${JSON.stringify(revealed)}`);
   await page.keyboard.press('Enter');
   const close = page.getByRole('button', { name: 'Cerrar', exact: true });
@@ -221,58 +226,96 @@ try {
   await close.click();
 
   // The floating tools: the version select (no organization or project select is left), then «Nueva versión»,
-  // the view group and «Agregar nodo», in that tab order, each with a visible focus ring.
+  // the view group, «Ayuda» and «Agregar nodo», in that tab order, each with a visible focus ring.
   assert.equal(await page.getByLabel('Organización', { exact: true }).count(), 0);
   assert.equal(await page.getByLabel('Proyecto', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('group', { name: 'Vista' }).getByRole('button').count(), 2);
   await page.getByLabel('Versión', { exact: true }).focus();
   const order = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     await page.keyboard.press('Tab');
     order.push(await page.evaluate(() => {
       const el = document.activeElement;
       return `${el.getAttribute('aria-label') ?? el.textContent.trim()}|${getComputedStyle(el).boxShadow !== 'none'}`;
     }));
   }
-  assert.deepEqual(order, ['Nueva versión|true', 'Diagrama|true', 'Mapa|true', 'Agregar nodo|true']);
-  await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Ayuda');
+  assert.deepEqual(order, ['Nueva versión|true', 'Diagrama|true', 'Mapa|true', 'Ayuda|true', 'Agregar nodo|true']);
   const helpBox = await page.getByRole('button', { name: 'Ayuda', exact: true }).boundingBox();
   assert.ok(helpBox.width >= 32 && helpBox.height >= 32, JSON.stringify(helpBox));
   const addBox = await page.getByRole('button', { name: 'Agregar nodo', exact: true }).boundingBox();
   assert.equal(Math.round(addBox.height), 40);
 
-  // The palette comes next in the tab order: its fold button, then the tiles, with a focus ring each.
-  const palette = page.getByRole('complementary', { name: 'Paleta de nodos' });
+  // «Agregar nodo» is a menu button: Enter opens it on the first type, the arrows wrap, Home and End jump,
+  // Escape closes it and gives the focus back; space opens it too, a click outside closes it.
+  const addButton = page.getByRole('button', { name: 'Agregar nodo', exact: true });
+  const typeMenu = page.getByRole('menu', { name: 'Tipo de nodo' });
   const focused = () => page.evaluate(() => {
     const el = document.activeElement;
     return `${el.getAttribute('aria-label') ?? el.textContent.trim()}|${getComputedStyle(el).boxShadow !== 'none'}`;
   });
-  await page.keyboard.press('Tab');
-  assert.equal(await focused(), 'Plegar paleta de nodos|true');
-  assert.equal(await palette.getByRole('button', { name: 'Plegar paleta de nodos' }).getAttribute('aria-expanded'), 'true');
-  await page.keyboard.press('Tab');
+  assert.equal(await addButton.getAttribute('aria-haspopup'), 'menu');
+  assert.equal(await addButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('[draggable="true"]').count(), 0, 'something can still be dragged onto the canvas');
+  await page.keyboard.press('Enter');
+  await typeMenu.waitFor();
+  assert.equal(await addButton.getAttribute('aria-expanded'), 'true');
+  assert.equal(await addButton.getAttribute('aria-controls'), await typeMenu.getAttribute('id'));
   assert.equal(await focused(), 'Pozo|true');
-  for (const name of ['Planta de licuefacción en tierra', 'Conexión de gasoducto', 'Consumo industrial']) {
-    const tile = palette.getByRole('button', { name, exact: true });
-    assert.equal((await tile.textContent()).trim(), name, 'the full name shows');
-    assert.equal(await tile.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `${name} is cut`);
+  assert.deepEqual(
+    await typeMenu.getByRole('group').evaluateAll((groups) =>
+      groups.map((g) => `${document.getElementById(g.getAttribute('aria-labelledby')).textContent}:${g.querySelectorAll('[role="menuitem"]').length}`)),
+    ['Extracción y tratamiento:3', 'Transporte:3', 'Licuefacción y exportación:4', 'Consumo:2'],
+  );
+  for (const [key, name] of [['ArrowDown', 'Red de recolección'], ['End', 'Consumo industrial'], ['ArrowDown', 'Pozo'], ['ArrowUp', 'Consumo industrial'], ['Home', 'Pozo']]) {
+    await page.keyboard.press(key);
+    assert.equal(await focused(), `${name}|true`, key);
   }
+  for (const item of await typeMenu.getByRole('menuitem').all()) {
+    const b = await item.boundingBox();
+    assert.ok(b.height >= 24 && b.width >= 24, `${await item.textContent()}: ${JSON.stringify(b)}`);
+    assert.equal(await item.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `${await item.textContent()} is cut`);
+  }
+  await page.keyboard.press('Escape');
+  await typeMenu.waitFor({ state: 'detached' });
+  assert.equal(await addButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Agregar nodo');
+  await page.keyboard.press('Space');
+  await typeMenu.waitFor();
+  const outside = await page.locator('.react-flow').boundingBox();
+  await page.mouse.click(outside.x + 40, outside.y + 100);
+  await typeMenu.waitFor({ state: 'detached' });
 
-  // Enter, space and a click each open the form on that type; the new nodes go to the visible middle and
-  // never land on another node.
+  // One type of each group, chosen with Enter, space and a click: the form opens on that type with the focus on
+  // its first field; the new nodes go to the visible middle and never land on another node.
   const created = [];
-  for (const [name, how, type] of [['Red de recolección', 'Enter', 'GATHERING_NETWORK'], ['Gasoducto', 'Space', 'PIPELINE'], ['Buque metanero', 'click', 'LNG_CAMER']]) {
-    const tile = palette.getByRole('button', { name, exact: true });
-    if (how === 'click') await tile.click();
-    else { await tile.focus(); await page.keyboard.press(how); }
+  for (const [name, how, type] of [['Red de recolección', 'Enter', 'GATHERING_NETWORK'], ['Gasoducto', 'Space', 'PIPELINE'], ['Buque metanero', 'click', 'LNG_CAMER'], ['Consumo interno', 'click', 'INTERNAL_CONSUMPTION']]) {
+    await addButton.click();
+    const item = typeMenu.getByRole('menuitem', { name, exact: true });
+    if (how === 'click') await item.click();
+    else { await item.focus(); await page.keyboard.press(how); }
     await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+    assert.equal(await typeMenu.count(), 0, `${how}: the menu stays open`);
     assert.equal(await page.locator('#node-form-type').inputValue(), type, how);
-    await page.getByLabel('Nombre', { exact: true }).fill(`Nuevo ${how}`);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'node-form-type', `${how}: the focus is not on the form`);
+    // The form's footer has the only «Cancelar»; «Agregar nodo» stays in the bottom row.
+    assert.equal(await page.getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 1, how);
+    assert.equal(await page.getByRole('button', { name: 'Cancelar', exact: true }).count(), 1);
+    await page.getByLabel('Nombre', { exact: true }).fill(`Nuevo ${how} ${type}`);
     await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
     await page.getByRole('button', { name: 'Crear nodo', exact: true }).waitFor({ state: 'hidden' });
-    await page.locator(`.react-flow__node:has-text("Nuevo ${how}")`).waitFor();
-    created.push(writes.find((w) => w.method === 'POST' && w.body.name === `Nuevo ${how}`).body.graphData.graphPosition);
+    await page.locator(`.react-flow__node:has-text("Nuevo ${how} ${type}")`).waitFor();
+    // The new node ends selected, with its data in the panel, and the focus back on «Agregar nodo».
+    await page.locator(`.react-flow__node.selected:has-text("Nuevo ${how} ${type}")`).waitFor();
+    await settle();
+    assert.equal(await page.getByRole('complementary', { name: 'Datos del nodo' }).getByLabel('Nombre', { exact: true }).inputValue(), `Nuevo ${how} ${type}`);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Agregar nodo', how);
+    await page.waitForTimeout(300);
+    const newBox = await page.locator('.react-flow__node.selected').boundingBox();
+    const canvasBox = await page.locator('.react-flow').boundingBox();
+    assert.ok(newBox.x >= canvasBox.x + 11 && newBox.x + newBox.width <= canvasBox.x + canvasBox.width - 11
+      && newBox.y >= canvasBox.y + 71 && newBox.y + newBox.height <= canvasBox.y + canvasBox.height - 71,
+      `${how}: the new node is not fully visible ${JSON.stringify([newBox, canvasBox])}`);
+    created.push(writes.find((w) => w.method === 'POST' && w.body.name === `Nuevo ${how} ${type}`).body.graphData.graphPosition);
   }
   const rects = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
     const r = el.getBoundingClientRect();
@@ -283,44 +326,186 @@ try {
       assert.ok(!overlapsBox(rects[i], rects[j]), `${rects[i].name} lands on ${rects[j].name}`);
     }
   }
-  const [newFirst] = rects.filter((r) => r.name.includes('Nuevo Enter'));
-  const paletteBox = await palette.locator('.rounded-card').boundingBox();
   const flowBox = await page.locator('.react-flow').boundingBox();
-  // The data panel of «Pozo Norte» is open, docked: the canvas already ends at the panel.
-  assert.ok(newFirst.x > paletteBox.x + paletteBox.width && newFirst.x + newFirst.width < flowBox.x + flowBox.width - 12,
-    `the first new node is not in the visible middle: ${JSON.stringify(newFirst)}`);
-  assert.equal(new Set(created.map((p) => `${p.x},${p.y}`)).size, 3, JSON.stringify(created));
+  assert.equal(new Set(created.map((p) => `${p.x},${p.y}`)).size, 4, JSON.stringify(created));
 
-  // Dragging a tile onto the canvas opens the form at the drop point, on that type.
-  await palette.getByRole('button', { name: 'Planta compresora', exact: true })
-    .dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: flowBox.width / 2, y: flowBox.height - 60 } });
+  // «Cancelar» without anything typed closes the form at once, creates nothing and gives the focus back.
+  writes.length = 0;
+  await addButton.click();
+  await typeMenu.getByRole('menuitem', { name: 'Planta compresora', exact: true }).click();
   await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
-  assert.equal(await page.locator('#node-form-type').inputValue(), 'COMPRESSING_PLANT');
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor({ state: 'detached' });
+  await settle();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Agregar nodo');
+  // With a name typed, «Cancelar» and «Cerrar» ask first; «Seguir editando» keeps it, «Descartar cambios» drops it.
+  const discardDialog = page.getByRole('dialog');
+  await addButton.click();
+  await typeMenu.getByRole('menuitem', { name: 'Terminal portuaria', exact: true }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill('A medias');
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await discardDialog.getByRole('button', { name: 'Seguir editando', exact: true }).click();
+  assert.equal(await page.getByLabel('Nombre', { exact: true }).inputValue(), 'A medias');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await discardDialog.getByRole('button', { name: 'Seguir editando', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await discardDialog.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor({ state: 'detached' });
+  assert.deepEqual(writes.filter((w) => w.method === 'POST'), [], 'a cancelled form created a node');
 
-  // Folded: 36px icons named by the full type name, the name in a tooltip on keyboard focus and on hover.
-  await palette.getByRole('button', { name: 'Plegar paleta de nodos' }).click();
-  const unfold = palette.getByRole('button', { name: 'Desplegar paleta de nodos' });
-  assert.equal(await unfold.getAttribute('aria-expanded'), 'false');
-  const tooltip = palette.locator('span[aria-hidden="true"].whitespace-nowrap');
-  await unfold.focus();
-  await page.keyboard.press('Tab');
-  assert.equal(await focused(), 'Pozo|true');
-  const pozo = await palette.getByRole('button', { name: 'Pozo', exact: true }).boundingBox();
-  assert.equal(Math.round(pozo.width), 36);
-  assert.equal(Math.round(pozo.height), 36);
-  assert.equal(await tooltip.textContent(), 'Pozo');
-  const tipBox = await tooltip.boundingBox();
-  assert.ok(tipBox.x > pozo.x + pozo.width && tipBox.y < pozo.y + pozo.height && tipBox.y + tipBox.height > pozo.y, JSON.stringify(tipBox));
+  // A double click on empty canvas opens the form on the type selector (the type is not chosen yet), and the
+  // node goes to that point.
+  const spot = { x: 120, y: flowBox.height - 150 };
+  const [tx, ty, zoom] = await page.locator('.react-flow__viewport').evaluate((el) => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    return [m.e, m.f, m.a];
+  });
+  await page.locator('.react-flow__pane').dblclick({ position: spot });
+  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'node-form-type');
+  await page.locator('#node-form-type').selectOption('SEAPORT_TERMINAL');
+  await page.getByLabel('Nombre', { exact: true }).fill('Por doble clic');
+  await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
+  await page.locator('.react-flow__node:has-text("Por doble clic")').waitFor();
+  const atSpot = writes.find((w) => w.method === 'POST' && w.body.name === 'Por doble clic').body;
+  assert.equal(atSpot.type.nodeType ?? atSpot.type, 'SEAPORT_TERMINAL');
+  assert.ok(Math.abs(atSpot.graphData.graphPosition.x - (spot.x - tx) / zoom) < 1 && Math.abs(atSpot.graphData.graphPosition.y - (spot.y - ty) / zoom) < 1,
+    `the double-clicked node is not at the point: ${JSON.stringify(atSpot.graphData.graphPosition)}`);
+  await page.locator('.react-flow__node.selected:has-text("Por doble clic")').waitFor();
+
+  // A double click at the right edge with the panel closed: opening it narrows the canvas over that point, and
+  // the node created there still ends selected and in view.
+  await page.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
+  await settle();
+  const wide = await page.locator('.react-flow').boundingBox();
+  await page.locator('.react-flow__pane').dblclick({ position: { x: wide.width - 60, y: wide.height / 2 + 120 } });
+  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+  await page.locator('#node-form-type').selectOption('SEAPORT_TERMINAL');
+  await page.getByLabel('Nombre', { exact: true }).fill('Al borde');
+  await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
+  const edgeNode = page.locator('.react-flow__node.selected:has-text("Al borde")');
+  await edgeNode.waitFor();
+  await page.waitForTimeout(600);
+  const edgeBox = await edgeNode.boundingBox();
+  const narrow = await page.locator('.react-flow').boundingBox();
+  assert.ok(edgeBox.x >= narrow.x && edgeBox.x + edgeBox.width <= narrow.x + narrow.width, `the new node is out of view: ${JSON.stringify([edgeBox, narrow])}`);
+  writes.length = 0;
+
+  // Keyboard. Enter in a field does nothing without a name; Escape closes an untouched form back to «Agregar nodo».
+  const openForm = async (name) => {
+    await addButton.click();
+    await typeMenu.getByRole('menuitem', { name, exact: true }).click();
+    await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+  };
+  const formHeading = page.getByRole('heading', { name: 'Agregar nodo' });
+  const nameField = page.getByLabel('Nombre', { exact: true });
+  const curve = page.getByLabel('Declinación anual (puntos porcentuales)', { exact: true });
+  const curveError = page.getByText('Completá los parámetros', { exact: false });
+  await openForm('Pozo');
+  assert.equal(await curveError.count(), 0, 'the curve complains before any interaction');
+  await nameField.press('Enter');
+  await settle();
+  assert.equal(await formHeading.count(), 1);
   await page.keyboard.press('Escape');
-  assert.equal(await tooltip.count(), 0, 'Escape closes the tooltip');
-  await palette.getByRole('button', { name: 'Planta de licuefacción en tierra', exact: true }).hover();
-  assert.equal(await tooltip.textContent(), 'Planta de licuefacción en tierra');
-  // A folded tile still adds by click.
-  await palette.getByRole('button', { name: 'Consumo interno', exact: true }).click();
-  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
-  assert.equal(await page.locator('#node-form-type').inputValue(), 'INTERNAL_CONSUMPTION');
-  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await formHeading.waitFor({ state: 'detached' });
+  await settle();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Agregar nodo');
+  assert.deepEqual(writes, []);
+
+  // With something typed Escape asks; Escape again keeps editing and the focus returns to the field. The canvas
+  // selection is left alone.
+  const selectedBefore = await page.locator('.react-flow__node.selected').count();
+  await openForm('Pozo');
+  await nameField.fill('Con Escape');
+  await nameField.press('Escape');
+  await discardDialog.waitFor();
+  await settle();
+  await page.keyboard.press('Escape');
+  await discardDialog.waitFor({ state: 'hidden' });
+  assert.equal(await nameField.inputValue(), 'Con Escape');
+  assert.equal(await nameField.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await page.locator('.react-flow__node.selected').count(), selectedBefore);
+
+  // The curve complains once its input is left, and Enter with it invalid sends nothing and focuses it.
+  await curve.focus();
+  await page.keyboard.press('Tab');
+  await curveError.waitFor();
+  await nameField.press('Enter');
+  await settle();
+  assert.equal(await curve.evaluate((el) => el === document.activeElement), true);
+  assert.deepEqual(writes, []);
+
+  // The footer stays put while the fields scroll.
+  const submit = page.getByRole('button', { name: 'Crear nodo', exact: true });
+  const submitAt = await submit.boundingBox();
+  const scroller = page.locator('aside form > .overflow-y-auto');
+  assert.ok(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight), 'nothing to scroll');
+  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  assert.deepEqual(await submit.boundingBox(), submitAt);
+  for (const name of ['Cerrar', 'Cancelar', 'Crear nodo']) {
+    const b = await page.getByRole('button', { name, exact: true }).boundingBox();
+    assert.ok(b.width >= 24 && b.height >= 24, name);
+  }
+
+  // Changing the type keeps what was typed: shared fields carry over and the rest comes back with its type.
+  await page.getByLabel('Riqueza del gas (0–1)', { exact: true }).fill('0.5');
+  await page.locator('#node-form-type').selectOption('PIPELINE');
+  await page.getByLabel('Longitud', { exact: true }).fill('12');
+  await page.locator('#node-form-type').selectOption('GATHERING_NETWORK');
+  assert.equal(await page.getByLabel('Longitud', { exact: true }).inputValue(), '12');
+  await page.locator('#node-form-type').selectOption('WELL');
+  assert.equal(await page.getByLabel('Riqueza del gas (0–1)', { exact: true }).inputValue(), '0.5');
+  assert.equal(await discardDialog.count(), 0);
+
+  // Choosing a type in the menu over a form with data asks, and discarding starts a new form.
+  await addButton.click();
+  await typeMenu.getByRole('menuitem', { name: 'Gasoducto', exact: true }).click();
+  await discardDialog.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+  await settle();
+  assert.equal(await page.locator('#node-form-type').inputValue(), 'PIPELINE');
+  assert.equal(await nameField.inputValue(), '');
+
+  // A failed save keeps the form as typed, without an unhandled error.
+  const refuse = (route) => route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, json: { success: false, message: 'Internal error' } })
+    : route.fallback();
+  await context.route('**/api/v1/version/v1/node', refuse);
+  await nameField.fill('Con Enter');
+  await nameField.press('Enter');
+  await page.getByText('El servidor tuvo un problema', { exact: false }).waitFor();
+  assert.equal(await nameField.inputValue(), 'Con Enter');
+  await context.unroute('**/api/v1/version/v1/node', refuse);
+
+  // Enter in a field sends a valid form once.
+  writes.length = 0;
+  await nameField.press('Enter');
+  await page.locator('.react-flow__node.selected:has-text("Con Enter")').waitFor();
+  assert.equal(writes.filter((w) => w.method === 'POST').length, 1);
+  assert.deepEqual(errors.filter((e) => !/500/.test(e)), []);
+
+  // Saving an edit may bring the node back under another id (clone on write): the focus follows it.
+  const cloned = async (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    const target = data.nodes.find((n) => n.id === 'b');
+    Object.assign(target, { id: 'b2' });
+    await route.fulfill({ json: { success: true, data: target, message: 'OK' } });
+  };
+  await context.route('**/api/v1/version/v1/node/b', cloned);
+  await page.locator('.react-flow__node[data-id="b"]').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByRole('heading', { name: 'Editar nodo' }).waitFor();
+  await page.getByLabel('Nombre', { exact: true }).press('Enter');
+  await page.getByRole('heading', { name: 'Editar nodo' }).waitFor({ state: 'detached' });
+  await page.locator('.react-flow__node[data-id="b2"]').waitFor();
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-id')), 'b2');
+  data.nodes.find((n) => n.id === 'b2').id = 'b';
+  await context.unroute('**/api/v1/version/v1/node/b', cloned);
+  await page.reload();
+  await page.locator('.react-flow__node[data-id="b"]').waitFor();
+  await page.waitForTimeout(500);
+  writes.length = 0;
   // The minimap starts folded behind a named button; open, it is kept for this person after a reload too.
   const minimapButton = page.getByRole('button', { name: 'Minimapa', exact: true });
   assert.equal(await minimapButton.getAttribute('aria-expanded'), 'false');
@@ -331,15 +516,13 @@ try {
   // No lock among the zoom controls: zoom in, zoom out and fit only.
   assert.deepEqual(await page.locator('.react-flow__controls button').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
     ['Acercar', 'Alejar', 'Ajustar la vista']);
-  // The folded state is kept for this person after a reload; unfold again.
+  // The minimap's state is kept for this person after a reload.
   await page.reload();
   await page.locator('.react-flow__node').first().waitFor();
   await page.locator('.react-flow__minimap').waitFor();
   assert.equal(await minimapButton.getAttribute('aria-expanded'), 'true');
   await minimapButton.click();
   assert.equal(await page.locator('.react-flow__minimap').count(), 0);
-  await page.getByRole('button', { name: 'Desplegar paleta de nodos' }).click();
-  await page.getByRole('button', { name: 'Plegar paleta de nodos' }).waitFor();
 
   // The «?» help: a popover with aria-expanded; Escape closes it and gives the focus back, a click outside closes it.
   const helpButton = page.getByRole('button', { name: 'Ayuda', exact: true });
@@ -384,6 +567,8 @@ try {
   await dataPanel.getByRole('button', { name: 'Editar', exact: true }).click();
   await page.getByRole('heading', { name: 'Editar nodo' }).waitFor();
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await settle();
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-node-id')), 'b', 'the focus is not on the marker');
   await page.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
   await dataPanel.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Diagrama', exact: true }).click();
@@ -453,7 +638,8 @@ try {
   assert.equal(await reader.page.getByRole('button', { name: 'Nueva organización' }).count(), 0);
   assert.equal(await reader.page.getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 0);
   assert.equal(await reader.page.getByRole('button', { name: 'Nueva versión', exact: true }).count(), 0);
-  assert.equal(await reader.page.getByRole('complementary', { name: 'Paleta de nodos' }).count(), 0, 'no palette without permission');
+  assert.equal(await reader.page.getByRole('menu', { name: 'Tipo de nodo' }).count(), 0, 'no type menu without permission');
+  assert.equal(await reader.page.locator('[data-slot="bottom-center"] button').count(), 0, 'nothing to add from the bottom row');
   const readOnly = reader.page.locator('.react-flow__node[data-id="a"]');
   await readOnly.focus();
   await reader.page.keyboard.press('Enter');
@@ -470,7 +656,7 @@ try {
   assert.match(readerHelp, /solo lectura/);
   assert.deepEqual(reader.writes, []);
   assert.deepEqual(reader.errors, []);
-  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher with «Crear proyecto» and read-only role.');
+  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, «Agregar nodo» menu (keyboard, one node per group, cancel, double click), docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher with «Crear proyecto» and read-only role.');
 } finally {
   await browser.close();
 }

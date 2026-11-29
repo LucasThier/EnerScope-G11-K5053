@@ -411,6 +411,37 @@ export function getBackendMessage(error: unknown): string | null {
   return null;
 }
 
+/** The stable code the node CSV importer answers (409) when rows repeat nodes of the version. */
+export const DUPLICATE_NODES_CODE = 'DUPLICATE_NODES_IN_VERSION';
+
+/** What the 409 `DUPLICATE_NODES_IN_VERSION` carries: how many rows repeat, and up to five of their names. */
+export interface DuplicateNodesConflict {
+  count: number;
+  names: string[];
+}
+
+/**
+ * The repeats of a node CSV import refused with 409 `DUPLICATE_NODES_IN_VERSION`, or null for any other error. The
+ * screen shows them in its own «Importar igual» step instead of an error text.
+ */
+export function getDuplicateNodesConflict(error: unknown): DuplicateNodesConflict | null {
+  if (!(error instanceof AxiosError) || error.response?.status !== 409) {
+    return null;
+  }
+  const data = (error.response.data as ApiResponse<unknown> | undefined)?.data as
+    | { code?: unknown; duplicateCount?: unknown; duplicateNames?: unknown }
+    | null
+    | undefined;
+  if (!data || data.code !== DUPLICATE_NODES_CODE) {
+    return null;
+  }
+  const names = Array.isArray(data.duplicateNames)
+    ? data.duplicateNames.filter((name): name is string => typeof name === 'string')
+    : [];
+  const count = typeof data.duplicateCount === 'number' && data.duplicateCount > 0 ? data.duplicateCount : names.length;
+  return { count, names };
+}
+
 export function isRequestCanceled(error: unknown): boolean {
   return error instanceof AxiosError && error.code === AxiosError.ERR_CANCELED;
 }
