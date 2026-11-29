@@ -3832,3 +3832,45 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   `defaultScenario`) el texto es neutro y no se bloquea nada. (3) No se relee al enviar: un cambio hecho con la
   ventana abierta no se refleja en el texto. (4) **Siguen como decisiones del equipo:** la plantilla con economía y
   qué hacer con un borrador pendiente al importar (responder `409` o borrarlo).
+
+- 2026-11-29 — **Top bar y encabezados: propuesta C, en 4 tandas.** Decidido: el `h1` va en la página (como en
+  *Inicio*), la barra muestra solo los niveles superiores y el editor es la excepción (su `h1` queda en la barra).
+  **Tanda 1 (hecha): fallas de uso y accesibilidad, sin cambiar el patrón.** (1) La barra no desborda a 320px ni con
+  zoom 200 %: cede solo el selector de proyecto; a 320px quedan unos pocos caracteres del nombre, que sigue completo en
+  el tooltip y para lectores de pantalla. (2) Los estados de carga y error de *Configuración de escenario*, *Resultado
+  de comparación* y *Equipo del proyecto*, y la carga de *Versionado*, tienen `PageHeader`. **Excepción a la regla
+  del nombre genérico:** en *Equipo del proyecto* la lista de proyectos suele estar cargada antes que los integrantes,
+  así que el título es el nombre del proyecto desde el inicio. (3) «Volver» dice su destino; no cambió ningún destino.
+  La lista de escenarios de una versión ya no repite el nombre de la versión en el «volver» (está en el `h1`).
+  **Quedan:** **tanda 2**, el patrón (mover títulos y cambiar qué muestra la barra y el breadcrumb); **tanda 3**,
+  `h2`/`h3` y ritmo vertical; **tanda 4**, el `h1` de 18px del editor y el orden de encabezados. Sin tanda asignada:
+  unificar los nombres *Simulación* / *Comparaciones*. **Visto y sin cambiar:** mientras `ProjectRouteGuard` espera la
+  lista de proyectos (carga en frío de una ruta de proyecto) la pantalla es solo el `PageLoader`, sin `h1`; y en
+  *Inicio* a 320px, con nombres largos, el título de la tarjeta *Escenarios* queda debajo del botón *Comparar*.
+
+- 2026-11-29 — **Top bar y encabezados, tanda 2 (hecha): qué muestra la barra y el «volver».** (1) Desde `md` la
+  barra enlaza los **niveles superiores** (`upperLevelsFor`), nunca la página actual ni el proyecto; en pantallas de
+  primer nivel el centro queda vacío; el editor conserva su `h1`. `breadcrumbsFor` queda solo para el título de la
+  pestaña. (2) El «volver» de `PageHeader` pasa a `md:hidden`: **su destino tiene que ser el último nivel de la ruta**
+  (lo exige `headingStates.test.mjs`). Un enlace de volver con otra función va fuera de `PageHeader`: *← Volver a
+  elegir escenarios* (comparación con error o ya no disponible; esos dos estados no suman el de `PageHeader` para no
+  repetirlo) y *Volver a las versiones* (error de la redirección económica vieja). Se agregó el «volver» donde faltaba:
+  equipo de una organización y carga de configuración de escenario y de resultado de comparación. El paso (*Paso 1 de
+  2*) se ve en todos los anchos. (3) *Equipo del proyecto*: ese es el `h1` en todos los estados y el nombre del
+  proyecto es el subtítulo; desaparece *Integrantes del proyecto*. Reemplaza la excepción anotada en la tanda 1.
+  (4) **Nombres: manda el sidebar** (su `label` visible). **Quedan distintos, a decidir por el equipo:**
+
+  | Barra / sidebar | Otro nombre del mismo módulo |
+  | --- | --- |
+  | *Escenarios* | *Configuración de escenarios* (`h1`, pestaña y «volver») |
+  | *Simulaciones* | *Simulación de Escenarios* (nombre accesible y tooltip del sidebar, pestaña, «volver»); el `h1` de la versión dice *Simulación de escenarios* |
+  | *Comparaciones* | *Comparación de Escenarios* (nombre accesible, tooltip y pestaña); el `h1` dice *Comparar escenarios* y el «volver», *Comparar otros escenarios* |
+  | *Proyectos* | con el grupo desplegado la fila de la lista dice *Todos los proyectos* |
+
+  La barra usa el texto visible, no el `fullLabel`; para pasar a los largos se cambia `moduleLabel` en
+  `navItems.tsx`. *Escenarios de la versión* no es un módulo del sidebar. (5) **No se hizo** el `h1` durante la carga
+  en frío de una ruta de proyecto (`ProjectRouteGuard`): cada pantalla titula distinto, y ponerlo ahí pide otra tabla
+  de títulos por ruta o un título que cambia al cargar. **Quedan:** **tanda 3**, `h2`/`h3`, ritmo vertical, pestañas
+  de *Historial y Resultados* y estilos de los `h2` de la comparación; **tanda 4**, el `h1` de 18px del editor y el
+  orden de encabezados. Sin tanda asignada: unificar nombres y el título de la tarjeta *Escenarios* de *Inicio*, que a
+  320px queda debajo de *Comparar*.

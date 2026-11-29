@@ -6,6 +6,9 @@ import { useMyOrganizations } from '../../hooks/useMyOrganizations';
 import { projectSwitcherGroups, switcherHasMenu } from '../../utils/projectSwitcherGroups';
 import { CheckIcon, ChevronDownIcon, FolderIcon } from '../ui/icons';
 
+/** The plain labels (loading, failed, nothing to show): one line that gives way, with the whole text as tooltip. */
+const statusClass = 'min-w-0 truncate text-sm text-ink-500';
+
 const itemClass =
   'flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ' +
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus';
@@ -48,18 +51,20 @@ export function ProjectSwitcher() {
   }, [isOpen, activeId]);
 
   if (isLoading) {
-    return <span className="text-sm text-ink-500">Cargando proyectos…</span>;
+    return <span className={statusClass} title="Cargando proyectos…">Cargando proyectos…</span>;
   }
   if (error) {
-    return <span className="text-sm text-ink-500">Proyectos no disponibles</span>;
+    return <span className={statusClass} title="Proyectos no disponibles">Proyectos no disponibles</span>;
   }
 
   if (!switcherHasMenu(groups, activeId)) {
-    if (!activeProject) return <span className="text-sm text-ink-500">Sin proyectos</span>;
+    if (!activeProject) return <span className={statusClass} title="Sin proyectos">Sin proyectos</span>;
     return (
-      <span className="flex h-10 max-w-[7.5rem] items-center gap-2 px-1 sm:max-w-[12rem] lg:max-w-[22rem]">
+      <span className="flex h-10 min-w-0 max-w-[7.5rem] items-center gap-2 px-1 sm:max-w-[12rem] lg:max-w-[22rem]">
         <FolderIcon className="h-4 w-4 shrink-0 text-ink-500" />
         <span className="truncate text-sm" title={`${activeProject.organizationName} / ${activeProject.name}`}>
+          {/* Below sm the organization is not drawn, but a screen reader still hears it. */}
+          <span className="sr-only sm:hidden">{activeProject.organizationName} / </span>
           <span className="hidden text-ink-500 sm:inline">{activeProject.organizationName} / </span>
           <span className="font-medium text-ink-800">{activeProject.name}</span>
         </span>
@@ -117,7 +122,9 @@ export function ProjectSwitcher() {
     : 'Elegí un proyecto';
 
   return (
-    <div ref={ref} className="relative">
+    // Below sm the wrapper is not positioned, so the menu hangs from the header's right edge: anchored to this narrow
+    // button it would start off screen.
+    <div ref={ref} className="flex min-w-0 sm:relative">
       <button
         ref={triggerRef}
         type="button"
@@ -128,7 +135,7 @@ export function ProjectSwitcher() {
         aria-label={triggerLabel}
         title={activeProject ? `${activeProject.organizationName} / ${activeProject.name}` : undefined}
         className={
-          'flex h-control-compact max-w-[7.5rem] items-center gap-2 rounded-control border border-control-border bg-nav px-2.5 ' +
+          'flex h-control-compact min-w-0 max-w-[7.5rem] items-center gap-2 rounded-control border border-control-border bg-nav px-2.5 ' +
           'transition-colors hover:bg-nav-hover focus:outline-none focus-visible:ring-2 ' +
           'focus-visible:ring-focus sm:max-w-[12rem] lg:max-w-[22rem]'
         }
@@ -157,7 +164,7 @@ export function ProjectSwitcher() {
           aria-label="Cambiar de proyecto"
           onKeyDown={handleMenuKeyDown}
           className={
-            'absolute right-0 z-20 mt-2 max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto ' +
+            'absolute right-4 top-full z-20 mt-2 max-h-96 sm:right-0 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto ' +
             'rounded-xl border border-ink-100 bg-raised py-1 shadow-float'
           }
         >
@@ -165,7 +172,7 @@ export function ProjectSwitcher() {
             const headingId = `${menuId}-${group.organizationId}`;
             return (
               <li key={group.organizationId} role="none" className="border-t border-ink-100 first:border-t-0">
-                <p id={headingId} className="px-3 pb-1 pt-2 text-sm font-semibold text-ink-500">
+                <p id={headingId} className="break-words px-3 pb-1 pt-2 text-sm font-semibold text-ink-500">
                   {group.organizationName}
                 </p>
                 <ul role="group" aria-labelledby={headingId}>

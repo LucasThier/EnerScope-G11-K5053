@@ -52,7 +52,7 @@ test('the description sits under the title in the standard subtitle style', () =
   const tree = PageHeader({ title: 'Usuarios', description: 'Todas las cuentas.' });
   const [description] = byType(tree, 'p');
   assert.equal(text(description), 'Todas las cuentas.');
-  assert.equal(description.props.className, 'mt-1 text-sm text-ink-500');
+  assert.equal(description.props.className, 'mt-1 break-words text-sm text-ink-500');
 });
 
 test('the back link goes to its target in the standard link style, above the title', () => {
@@ -60,10 +60,27 @@ test('the back link goes to its target in the standard link style, above the tit
   const [link] = byType(tree, 'a');
   assert.equal(link.props.href, '/projects');
   assert.equal(text(link), '← Proyectos');
-  assert.equal(link.props.className, 'text-sm font-semibold text-brand-800 hover:underline');
+  assert.match(link.props.className, /^text-sm font-semibold text-brand-800 hover:underline /);
+  assert.match(link.props.className, /focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/);
   const order = all(tree).filter((node) => node === link || node.type === 'h1');
   assert.equal(order[0], link);
   assert.match(order[1].props.className, /\bmt-2\b/);
+});
+
+test('the back link is only for narrow screens: from md the top bar links there, and the gap under it goes too', () => {
+  const back = { to: '/projects', label: '← Proyectos' };
+  const tree = PageHeader({ title: 'Versionado', back });
+  assert.match(byType(tree, 'a')[0].props.className, /\bmd:hidden\b/);
+  assert.match(byType(tree, 'h1')[0].props.className, /\bmt-2 md:mt-0\b/);
+  // Without a back link nothing is hidden or reset.
+  assert.doesNotMatch(byType(PageHeader({ title: 'A' }), 'h1')[0].props.className, /md:/);
+});
+
+test('the step line shows at every width; only its gap under the back link goes from md', () => {
+  const [step] = byType(PageHeader({ title: 'R', eyebrow: 'Paso 2 de 2', back: { to: '/x', label: '← x' } }), 'p');
+  assert.match(step.props.className, /\bmt-3 md:mt-0\b/);
+  const [alone] = byType(PageHeader({ title: 'C', eyebrow: 'Paso 1 de 2' }), 'p');
+  assert.doesNotMatch(alone.props.className, /hidden|mt-3/);
 });
 
 test('the eyebrow sits between the back link and the title', () => {
@@ -103,6 +120,12 @@ test('children render under the description, inside the title column', () => {
 test('it adds the bottom margin by default and drops it when the parent spaces its children', () => {
   assert.match(PageHeader({ title: 'A' }).props.className, /\bmb-6\b/);
   assert.doesNotMatch(PageHeader({ title: 'A', spaced: false }).props.className, /\bmb-6\b/);
+});
+
+test('a long name without spaces breaks instead of overflowing: the h1 wraps words inside a column that can shrink', () => {
+  const tree = PageHeader({ title: 'N'.repeat(200) });
+  assert.match(byType(tree, 'h1')[0].props.className, /\bbreak-words\b/);
+  assert.match(byType(tree, 'div')[0].props.className, /\bmin-w-0\b/);
 });
 
 test('a long title and a custom class are kept', () => {

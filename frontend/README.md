@@ -564,6 +564,35 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   The switcher only picks: projects are not created in the top bar (use
   *Proyectos*, or *Nuevo proyecto* on Inicio), and organizations are created in
   *Administración › Organizaciones*.
+- **Where am I: the h1 in the page, the levels above in the top bar.** Every
+  screen's title is its `PageHeader` (24px, like *Inicio*). From `md` (768px)
+  the top bar links to the levels **above** a nested screen
+  (`upperLevelsFor(pathname)` in `navItems.tsx`), each followed by «/»; it
+  never shows the current page nor the project (the switcher names it), and on
+  a first-level screen its middle is empty. Under `md` it shows none, and
+  `PageHeader`'s `back` link is the page's first line instead (it is
+  `md:hidden`, so **`back.to` must be the route's last upper level**). The
+  editor is the exception: its h1 stays in the bar.
+
+  | Screen | Bar (≥ 768px) | «Volver» (< 768px) |
+  | --- | --- | --- |
+  | A version's scenarios (configuration) and a scenario's configuration | *Escenarios* | *← Configuración de escenarios* |
+  | A version's simulations | *Simulaciones* | *← Simulación de Escenarios* |
+  | A scenario's *Historial* and *Resultados* | *Simulaciones / Escenarios de la versión* | *← Escenarios de la versión* |
+  | A comparison's result | *Comparaciones* | *← Comparar otros escenarios* |
+  | A project's *Versionado* and *Equipo del proyecto* | *Proyectos* | *← Proyectos* |
+  | An organization's team | *Mis organizaciones* | *← Mis organizaciones* |
+
+  Module levels take the sidebar's visible name. A link under an error message
+  (*← Volver a elegir escenarios*, *Volver a las versiones*) is the way out of
+  that error and shows at every width. The tab title still comes from
+  `breadcrumbsFor`, which keeps the current page and the project name.
+- **Top bar on narrow screens** (320px, or 200% zoom). The right block is the
+  only one that gives way: the switcher shrinks and truncates the name, which
+  stays whole in its tooltip and for screen readers; the menu button, the brand
+  and the user menu keep their size. Below `sm` the switcher's menu hangs from
+  the header's right edge, so it does not start off screen. Measured by
+  `tests/topBarHeadings-browser.mjs`.
 - **Cadena de valor: deleting and keyboard.**
   - **Deleting always asks first** (`DeleteElementsDialog`, a `Modal` with the
     focus on *Cancelar*): `Backspace` or `Delete` on a selected node or
@@ -587,8 +616,16 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   - A page title is `<PageHeader title description back eyebrow actions>`: one
     `h1` per page, `text-2xl font-semibold text-ink-800`, `mb-6` below. Inside a
     container that already spaces its children (`flex gap-6`, `space-y-*`) pass
-    `spaced={false}`. Sign-in keeps its own; the editor has a screen-reader-only
-    `h1`.
+    `spaced={false}`. Sign-in keeps its own; the editor's `h1` is in the top
+    bar. `back` shows only under `md` (see *Where am I*, above); the `eyebrow`
+    (*Paso 1 de 2*) at every width. **Loading and error states carry it too**: until the entity's name is
+    known the title is the screen's (*Configuración de escenario*, *Resultado de
+    la comparación*, *Versionado*, *Equipo del proyecto*; the last one keeps
+    that title once loaded, with the project's name as its subtitle). Long names break
+    (`break-words`). A «volver» link says where it goes, with the module's name
+    from `navItems.tsx` when it goes to one. A text link takes `linkFocus`
+    (`ui/focusClasses.ts`); `PageHeader`'s back link and the scenario tables
+    already do.
   - A data table takes its cells from `ui/tableClasses.ts`: `tableHeaderCell` /
     `tableBodyCell` (`px-4 py-3`, for a table that is the content of a page) or
     the `…Compact` pair (`px-3 py-2`, for a modal, a side panel or a dense

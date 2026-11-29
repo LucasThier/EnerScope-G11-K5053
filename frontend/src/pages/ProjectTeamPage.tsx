@@ -36,6 +36,7 @@ const TABS = [
   { id: 'roles', label: 'Roles por versión' },
 ];
 const TABS_PREFIX = 'project-team';
+const SCREEN_TITLE = 'Equipo del proyecto';
 
 export function ProjectTeamPage() {
   const { projectId } = useParams();
@@ -160,7 +161,16 @@ export function ProjectTeamPage() {
     return <Navigate to="/projects" replace />;
   }
   if (loadedFor !== projectId) {
-    return <PageLoader />;
+    return (
+      <div>
+        <PageHeader
+          back={{ to: '/projects', label: '← Proyectos' }}
+          title={SCREEN_TITLE}
+          description={project?.name}
+        />
+        <PageLoader height="min-h-64" />
+      </div>
+    );
   }
 
   const callerMembership = members.find((member) => member.userId === caller?.id);
@@ -175,9 +185,13 @@ export function ProjectTeamPage() {
     <div>
       <PageHeader
         back={{ to: '/projects', label: '← Proyectos' }}
-        title={project?.name ?? 'Integrantes del proyecto'}
-        description="Quiénes integran el proyecto y qué puede hacer cada persona en cada versión. Los Administradores del proyecto gestionan el equipo, asignan los roles de cada versión y administran todas las versiones."
+        title={SCREEN_TITLE}
+        description={project?.name}
       >
+        <p className="mt-1 text-sm text-ink-500">
+          Quiénes integran el proyecto y qué puede hacer cada persona en cada versión. Los Administradores del proyecto
+          gestionan el equipo, asignan los roles de cada versión y administran todas las versiones.
+        </p>
         {callerRoleLabel && (
           <p className="mt-1 text-sm text-ink-700">
             Tu rol en el proyecto:{' '}

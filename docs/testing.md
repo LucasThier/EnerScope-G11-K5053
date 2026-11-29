@@ -14,8 +14,8 @@ skips. Current totals (2026-11-29, see
 [*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29)): Surefire
 **115 classes / 1918 executions** (`mvn -o clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
 executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
-Frontend **663 tests in 63 files** (`npm test`, 2026-11-29, see
-[*Nombre del escenario en el modal de CSV*](#nombre-del-escenario-en-el-modal-de-csv--2026-11-29)), 0 failures and
+Frontend **689 tests in 65 files** (`npm test`, 2026-11-29, see
+[*Top bar y niveles, tanda 2*](#top-bar-y-niveles-tanda-2--2026-11-29)), 0 failures and
 skips. The browser scripts
 are not part of `npm test`: see [*Browser scripts: current state*](#browser-scripts-current-state).
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
@@ -311,7 +311,7 @@ routes `topBarTitleFor` names). `tsc -b`, `eslint .` and `npm run build` clean.
 | the open menu grows up to the top tool row and scrolls inside past it | `addMenuMaxHeight` (513 at 1280×720; min 160); the canvas marks `data-canvas-bounds`. |
 | every canvas control sits where option C of the mock-up puts it | `CANVAS_CONTROL_SLOTS`; `data-slot` order version → view → help; bottom row addNode/projection left of an overlaying panel; React Flow and MapLibre zoom at the bottom left; *Minimapa* at the bottom right. |
 | the side columns of a tool row never shrink below their content, so the middle moves aside instead of overlapping | `TOOL_ROW_GRID`; DOM order top row → menu → canvas → panel; 72px bottom clearance in the fit padding. |
-| the title is the top bar's h1 on this screen, and the editor has no hidden one | `topBarTitleFor('/editor')` = *Cadena de valor*, `null` elsewhere; rendered `TopBar` has one h1 there (no trail) and none on `/projects`; `EditorPage` has no h1. |
+| the title is the top bar's h1 on this screen, and the editor has no hidden one | `topBarTitleFor('/editor')` = *Cadena de valor*, `null` elsewhere; rendered `TopBar` has one h1 there (no upper levels) and none on `/projects`; `EditorPage` has no h1. |
 
 ### Browser scripts (paso 2e)
 
@@ -3568,7 +3568,7 @@ single script also runs on its own with `node tests/<name>-browser.mjs`.
 - **No backend, database or seed:** each script mocks the API with its own fixtures, and the `/api` proxy points at a
   dead port, so an unmocked request fails instead of reaching the local backend.
 - **Other variables:** `BROWSER_TIMEOUT_MS` (limit per script, default 180000), `BROWSER_CPU_THROTTLE=4` (CPU four
-  times slower), `SHOT_DIR` (`homeLayout`, `configurationLayout`), `RESULTS_SCREENSHOTS` (`results`).
+  times slower), `SHOT_DIR` (`homeLayout`, `configurationLayout`, `topBarHeadings`), `RESULTS_SCREENSHOTS` (`results`).
 
 State on **2026-11-29**: *before* is each script as it was, one run; *now* is three full runs in a row plus one with
 `BROWSER_CPU_THROTTLE=4`. Times are from a local, unthrottled run. After tanda E (same day): one full run, 16 of 16
@@ -3591,6 +3591,7 @@ with `BROWSER_CPU_THROTTLE=4` (their times below are from the full run).
 | `scenarioPresentation` | fail (timeout on a removed link) | pass 4/4 | 3 s | Index → form, section tabs, keyboard, mobile, no writes. |
 | `sidebarLayout` | pass | pass 4/4 | 5 s | Fixed sidebar and drawer. |
 | `startup` | fail (*Buscar escenario* no longer exists) | pass 4/4 | 5 s | Login, sidebar, project switcher, old routes, admin routes refused. |
+| `topBarHeadings` | new (tanda 1 of the top bar) | pass 1/1 | 57 s | Top bar with very long names (320 and 640px); one h1 on every screen; upper levels in the bar at 768 and 1280px, «volver» under 768px (tandas 1 and 2). |
 | `summaryVisuals` | fail (version-level API) | pass 4/4 | 4 s | Probabilistic summary: charts, missing values, CSV. |
 | `valueChainEditor` | pass | pass 4/4 | 40 s | Editor: delete, keyboard, focus, add menu, panel, name limit, unsaved changes (closing the session too), expired session notice, read-only. |
 | `routes-live` | not run | **not run**, excluded from the command | — | Read-only against a **real** API: needs `APP_URL`, `TEST_EMAIL`, `TEST_PASSWORD`. Only its port rule changed. |
@@ -3633,7 +3634,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `buttonLink.test.mjs` | 6 | New 2026-11-23. `ButtonLink` is an anchor to its `to` with the label inside; for every variant and size it wears exactly the classes a `Button` of the same variant and size renders (both read `buttonClasses`); the default is the primary button at control height; `compact` is the 40px control and the `link` variant has no box; every variant keeps the standard focus ring and `secondary` is the neutral fill; a custom class and the router props (`replace`) go through. |
 | `economicsControls.test.mjs` | 6 | New 2026-11-23. Static scan of the economic module: the scan reaches it; no hand-written `<select>` (use `SelectField` / `FilterSelect`); no hand-written `<button>` beyond an exact, documented list (the two section menus and the Operación / Económico segmented tablist; the count is exact, so removing one without updating the list also fails); no card drawn by hand (rounded border + `bg-surface`) in the economic components and `ScenarioConfigurationPage`; no native `<dialog>` / `showModal()` anywhere in `src/`; and `SimulationDialog` is a `Modal` that ignores close requests while it submits. |
 | `emptyState.test.mjs` | 5 | New 2026-11-23. `EmptyState` is the centred `px-4 py-8 text-sm text-ink-500` block; its action goes in a `mt-4` wrapper and only when given; `LoadingState` is a `role="status"` paragraph with the same look; a custom class is appended to both; and a static scan: no screen under `src/` writes `px-4 py-8 text-center` itself. |
-| `pageHeader.test.mjs` | 10 | New 2026-11-23. `PageHeader`: the title is the only `h1` and carries `text-2xl font-semibold text-ink-800`; description, back link, eyebrow and actions are absent unless given; the description and back link use the standard classes and sit in the right order (back link, eyebrow, title); actions stack below the title under `sm` (`flex-col sm:flex-row`); children render under the description; `mb-6` by default and none with `spaced={false}`; a long title and a custom class are kept; and a static scan: no file under `src/` writes an `<h1>` except `PageHeader` and the sign-in page. |
+| `pageHeader.test.mjs` | 13 | New 2026-11-23. `PageHeader`: the title is the only `h1` and carries `text-2xl font-semibold text-ink-800`; description, back link, eyebrow and actions are absent unless given; the description and back link use the standard classes and sit in the right order (back link, eyebrow, title); actions stack below the title under `sm` (`flex-col sm:flex-row`); children render under the description; `mb-6` by default and none with `spaced={false}`; a long title and a custom class are kept; and a static scan: no file under `src/` writes an `<h1>` except `PageHeader` and the sign-in page. Since 2026-11-29: the h1 breaks long words (`break-words` inside a `min-w-0` column) and the back link has the app focus ring. |
 | `resultsCsv.test.mjs` | 4 | Results CSV export. |
 | `scenarioConfiguration.test.mjs` | 8 | Scenario configuration adapter. |
 | `sidebarMode.test.mjs` | 5 | New 2026-11-23. The sidebar's two modes (fixed ≥ `80rem`, drawer below), the layout of each, the one-off removal of the retired `sidebarPinned` key (also with a throwing or missing storage), and that `SidebarProvider` asks only `FIXED_QUERY`. |
@@ -5145,3 +5146,79 @@ Two older cases of `versionCsvImport.test.mjs` (still 79) now expect the neutral
 Browser: `csvImportDuplicates-browser.mjs` **PASS**. Case 3 runs twice, with a default scenario «Demo - Costos altos»
 (not the first of the list) and with the scenario list answering `500`: introduction, warning, *Importar igual* step
 and success message; the neutral run still imports.
+
+## Top bar y encabezados, tanda 1 — 2026-11-29
+
+Frontend **675 tests in 64 files** (`npm test`), 675 pass, 0 fail, 0 skipped (was 663 in 63). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `pageHeader.test.mjs` (now 11) | a long name without spaces breaks instead of overflowing… | The h1 has `break-words` and its column `min-w-0`. The back-link and description cases now expect the focus ring and `break-words`. |
+| `headingStates.test.mjs` (new, 11) | the scenario configuration has its h1 while it loads and when it fails | One `PageHeader` titled «Configuración de escenario», with the loading text or the error. |
+| `headingStates.test.mjs` | the comparison result has its h1 while it loads and when it fails, and keeps the way back | «Resultado de la comparación» in both; the error keeps *← Volver a elegir escenarios*. |
+| `headingStates.test.mjs` | an unsaved comparison that is gone has its h1 too | Same title on the read-only result that is no longer available. |
+| `headingStates.test.mjs` | versioning keeps its header over the loader… | Title, project name and back link while loading; the loader is not full screen height. |
+| `headingStates.test.mjs` | versioning with a failed list keeps the same h1 | «Versionado». |
+| `headingStates.test.mjs` | the project team is titled with the screen until the project name is known | «Equipo del proyecto», or the name when the project list already has it. |
+| `headingStates.test.mjs` | a failed project team has its h1… | The same two titles, with the error. |
+| `headingStates.test.mjs` | a loaded project team without a known project name keeps its previous title | «Integrantes del proyecto», unchanged. |
+| `headingStates.test.mjs` | the «volver» of a version’s scenarios names the module list it goes to | Both modes: text equals `moduleTitleFor` of the destination; destinations unchanged. |
+| `headingStates.test.mjs` | the «volver» of a scenario’s evaluations goes to the scenarios of the version and says so | *← Escenarios de la versión* to the version's simulation list. |
+| `headingStates.test.mjs` | the links inside the scenario tables use the app focus ring | Static: every `<Link>` in the tables of `VersionScenariosPage`, `EconomicsPage` and `ScenariosPage` uses `linkFocus`. |
+
+`canvasTools.test.mjs` keeps its cases: one expects the switcher's organization heading to wrap (`break-words`).
+
+`headingStates` runs each page with a minimal hook runtime and a stubbed API; it does not mount a DOM.
+
+Browser: `topBarHeadings-browser.mjs` (new, fully mocked API). At **320×720** and **640×720** (a 1280px window at 200%
+zoom), with organization and project names of 88 and 106 characters without spaces: the five states of the project
+switcher (menu, single project, loading, unavailable, no projects) and 15 screens (loading, failed and loaded). It
+checks that neither the bar nor the document is wider than the viewport; menu button, switcher and user menu are whole
+on screen; both menus open on screen without being cut sideways; the full name is the tooltip and accessible name; one
+h1, inside the screen, and no sideways scroll of `<main>`; the three «volver» texts, targets and focus ring.
+`startup` now follows *← Escenarios de la versión* and `scenarioPresentation` counts one h1. Run on 2026-11-29:
+`configurationLayout`, `homeLayout`, `projectScoping`, `scenarioPresentation`, `sidebarLayout`, `startup` and
+`topBarHeadings`, plus `canvasLayout` and `valueChainEditor` (the editor draws the same bar), **PASS** (9 of 9, one
+unthrottled run). The other scripts were not run.
+
+## Top bar y niveles, tanda 2 — 2026-11-29
+
+Frontend **689 tests in 65 files** (`npm test`), 689 pass, 0 fail, 0 skipped (was 675 in 64). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `topBarLevels.test.mjs` (new, 9) | each nested route gets its upper levels… | `upperLevelsFor` for the 11 nested route shapes, with and without a trailing slash: labels, order and destinations. |
+| `topBarLevels.test.mjs` | the levels never include the current page | No level points to the route itself, repeats, or carries the page's module title. |
+| `topBarLevels.test.mjs` | first-level and unknown routes have no upper level | Empty list for 11 first-level and 8 unknown or redirected routes, without throwing. |
+| `topBarLevels.test.mjs` | ids in the destinations are kept as the address writes them | Encoded ids are not decoded nor encoded twice. |
+| `topBarLevels.test.mjs` | the module levels are named as the sidebar writes them | Equal to the sidebar rows' visible `label`s and to *Mis organizaciones*. |
+| `topBarLevels.test.mjs` | the tab title keeps coming from breadcrumbsFor… | Still *Proyectos / project / page*. |
+| `topBarLevels.test.mjs` | on a nested screen the bar links to the upper levels… | Rendered `TopBar`: nav *Ubicación* with only the links, each followed by «/», their classes and focus ring; no `aria-current`, no h1, no read of the projects. |
+| `topBarLevels.test.mjs` | the levels are drawn only from md… | `hidden md:flex shrink-0`. Real widths are measured in the browser script. |
+| `topBarLevels.test.mjs` | the middle of the bar is empty on a first-level screen… | No nav and no h1; the editor keeps *Cadena de valor* and has no levels. |
+| `pageHeader.test.mjs` (now 13) | the back link is only for narrow screens… | `md:hidden` on the link; the h1's gap is `mt-2 md:mt-0`. |
+| `pageHeader.test.mjs` | the step line shows at every width… | The eyebrow is never hidden; `mt-3 md:mt-0` under a back link. |
+| `headingStates.test.mjs` (now 14) | the project team is titled with the screen while it loads… | *Equipo del proyecto*, with the project name as subtitle once known; *← Proyectos*. |
+| `headingStates.test.mjs` | a failed project team keeps the same h1 and subtitle | Same, with the error. |
+| `headingStates.test.mjs` | a loaded project team keeps the explanation under the project name… | The explanatory text moved under the subtitle; *Integrantes del proyecto* is gone. |
+| `headingStates.test.mjs` | every «volver» of a PageHeader goes to the last level the top bar links to… | For 8 screens, `back.to` equals the last `upperLevelsFor` level, so hiding it from `md` loses no destination. |
+| `headingStates.test.mjs` | the «volver» of an organization’s team names the module it goes to | New *← Mis organizaciones* link to `/organizations`. |
+| `headingStates.test.mjs` | the loaded screens write the same «volver» as their loading states… | Scenario configuration and comparison result have it while loading too; the comparisons list has none. |
+
+The three project-team cases replace the three of tanda 1 that held the project name as title and *Integrantes del
+proyecto* as fallback. No other case changed: the ones that call `breadcrumbsFor` still hold the tab title.
+
+Browser: `topBarHeadings-browser.mjs` now covers 17 nested screens at 320, 640, 768 and 1280px (plus *Resultados* at
+767px and, in the dark theme, at 1280px) and 9 first-level screens at 320, 640 and 1280px. Under 768px: no levels in
+the bar, the «volver» is above everything else in the page, with its target and focus ring (the failed comparison keeps
+only its link under the message). From 768px: the exact levels and targets, nothing else in the nav, no `aria-current`
+or h1 in the bar, levels whole and clear of the switcher, bar height and no overflow, no «volver» in the page, keyboard
+focus ring on the first level. One h1 everywhere. One state of tanda 1 was timing-dependent and is now stable: *sin
+proyectos* mocked an organization, which gives the switcher a menu (*Elegí un proyecto*) once organizations load; it
+now mocks none.
+
+`startup` runs at 1440px: it now goes back through the *Escenarios de la versión* level of the top bar, checks that the
+page's «volver» is hidden there, and then follows that «volver» at 640px, where the level is gone.
+
+Full battery on 2026-11-29 (`npm run test:browser`, one unthrottled run): **17 of 17 PASS**; `routes-live` excluded. A
+first full run was 16 of 17: `startup` still looked for the «volver» at 1440px; it passed after the change above.

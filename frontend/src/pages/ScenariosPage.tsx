@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { economicsApi } from '../api/economics';
 import { getErrorMessage, getErrorStatus } from '../api/errors';
+import { linkFocus } from '../components/ui/focusClasses';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
@@ -62,9 +63,9 @@ function VersionsWorkspace({ projectId }: { projectId: string }) {
             {filtered.map(version => {
               const rights = scenarioPermissions(access, version.id);
               return <tr key={version.id} className="border-b border-ink-100"><td className={`${tableBodyCell} font-medium`}>
-                <Link className="text-brand-800 underline" to={opensTo(version.id)}>{version.name}</Link>
+                <Link className={`text-brand-800 underline ${linkFocus}`} to={opensTo(version.id)}>{version.name}</Link>
               </td><td className={tableBodyCell}>{formatDate(version.lastModified)}</td><td className={tableBodyCell}>
-                {rights.canView ? <Link className="text-brand-800 underline" to={opensTo(version.id)}>Ver escenarios</Link> : <span className="text-ink-500">Sin acceso a esta versión</span>}
+                {rights.canView ? <Link className={`text-brand-800 underline ${linkFocus}`} to={opensTo(version.id)}>Ver escenarios</Link> : <span className="text-ink-500">Sin acceso a esta versión</span>}
               </td></tr>;
             })}
           </tbody></table>{!filtered.length && <EmptyState>No hay versiones que coincidan con la búsqueda.</EmptyState>}</div>}

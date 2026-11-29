@@ -123,7 +123,10 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   catch(e){setError(getErrorMessage(e,'No se pudieron descartar los cambios.'));}
   finally{inFlight.current=false;setBusy(false);}
  }
- if(!snapshot||!form||!scenario)return error?<Alert tone="error">{error}</Alert>:<p role="status">Cargando configuración…</p>;
+ if(!snapshot||!form||!scenario)return <div className="space-y-6">
+  <PageHeader spaced={false} back={{to:projectVersionsPath(projectId),label:'← Configuración de escenarios'}} title="Configuración de escenario"/>
+  {error?<Alert tone="error">{error}</Alert>:<p role="status">Cargando configuración…</p>}
+ </div>;
  const disabled=!canEdit||conflict;
  const status=scenarioStatusView(scenario.status);
  return <div className="space-y-6">

@@ -14,6 +14,7 @@ import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
 import { tableBodyCell, tableHeaderCell } from '../components/ui/tableClasses';
+import { linkFocus } from '../components/ui/focusClasses';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -46,7 +47,7 @@ function Results({projectId,versionId,scenarioId,tab,evaluationId}:{projectId:st
  },[projectId,versionId,scenarioId,evaluationId,refresh,reloadProjects]);
  const selected=detail ?? (!evaluationId?evaluations[0]:null);
  return <div className="space-y-6"><PageHeader spaced={false}
-  back={{to:versionSimulationsPath(projectId,versionId),label:<>← Simulación de Escenarios / {name}</>}}
+  back={{to:versionSimulationsPath(projectId,versionId),label:'← Escenarios de la versión'}}
   title={`Evaluación del escenario${name?`: ${name}`:''}`}>
   {status&&<p className="mt-1 text-sm text-ink-600">Estado: <strong>{status.label}</strong>{status.label==='Desactualizado'?' — La base cambió: revisá este escenario.':''}</p>}
  </PageHeader>
@@ -58,7 +59,7 @@ function Results({projectId,versionId,scenarioId,tab,evaluationId}:{projectId:st
  {!canViewResults?null:loading?<LoadingState>Cargando evaluaciones…</LoadingState>:tab==='history'?<Card>
  <div className="mb-4 flex justify-between gap-3"><h2 className="text-lg font-semibold">Evaluaciones guardadas</h2><Button variant="ghost" onClick={()=>setRefresh(n=>n+1)}>Actualizar</Button></div>
  {!evaluations.length?<EmptyState>Todavía no hay evaluaciones guardadas.</EmptyState>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Fecha y hora','Moneda','WACC','VAN / media','TIR / media calculable','Acción'].map(h=><th key={h} className={tableHeaderCell}>{h}</th>)}</tr></thead><tbody>
- {evaluations.map(e=><tr className="border-t border-ink-100" key={e.id}><td className={tableBodyCell}>{dateTime(e.createdAt)}</td><td className={tableBodyCell}>{e.snapshot.configuration?.currency ?? '—'}</td><td className={tableBodyCell}>{percent(e.snapshot.configuration?.wacc)}</td><td className={tableBodyCell}>{money(e.snapshot.summary?.npv.mean ?? e.snapshot.result?.npv,e.snapshot.configuration?.currency)}</td><td className={tableBodyCell}>{e.snapshot.summary?percent(e.snapshot.summary.irr.mean):irrText(e.snapshot.result?.indicators?.irr)}</td><td className={tableBodyCell}><Link className="text-brand-800 underline" to={scenarioResultsPath(projectId,versionId,scenarioId,e.id)}>Ver evaluación →</Link></td></tr>)}
+ {evaluations.map(e=><tr className="border-t border-ink-100" key={e.id}><td className={tableBodyCell}>{dateTime(e.createdAt)}</td><td className={tableBodyCell}>{e.snapshot.configuration?.currency ?? '—'}</td><td className={tableBodyCell}>{percent(e.snapshot.configuration?.wacc)}</td><td className={tableBodyCell}>{money(e.snapshot.summary?.npv.mean ?? e.snapshot.result?.npv,e.snapshot.configuration?.currency)}</td><td className={tableBodyCell}>{e.snapshot.summary?percent(e.snapshot.summary.irr.mean):irrText(e.snapshot.result?.indicators?.irr)}</td><td className={tableBodyCell}><Link className={`text-brand-800 underline ${linkFocus}`} to={scenarioResultsPath(projectId,versionId,scenarioId,e.id)}>Ver evaluación →</Link></td></tr>)}
  </tbody></table></div>}
  </Card>:tab==='results'?<>
  <Alert>Resultados guardados. Los cambios actuales no modifican esta evaluación.</Alert>

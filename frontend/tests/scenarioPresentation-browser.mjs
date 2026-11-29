@@ -51,6 +51,7 @@ try {
  await page.waitForURL('**/versions/v1/scenarios/s1/configuration');
  await page.getByRole('heading',{level:1,name:'Configuración de escenario: Escenario base',exact:true}).waitFor();
  await page.getByText('Versión (base física): Version A.',{exact:false}).waitFor();
+ assert.equal(await page.locator('h1').count(),1,'one h1 on the scenario configuration');
  const sidebarEntry=page.locator('aside').getByRole('link',{name:'Escenarios',exact:true});
  assert.equal(await sidebarEntry.getAttribute('aria-current'),'page');
  assert.equal(await page.getByRole('link',{name:'Editar operación en la versión',exact:true}).getAttribute('href'),'/editor?versionId=v1');

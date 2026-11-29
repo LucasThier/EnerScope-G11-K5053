@@ -43,7 +43,7 @@ function Workspace({ projectId }: { projectId: string }) {
   const { versions, error } = state;
   const emptyReason = versions ? emptyIndexReason(versions, access) : null;
 
-  return <div className="space-y-4">
+  return <div className="space-y-6">
     <PageHeader spaced={false} title="Configuración de escenarios" />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {error ? (

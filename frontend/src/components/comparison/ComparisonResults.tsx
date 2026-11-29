@@ -33,7 +33,7 @@ import { MetricBars } from './MetricBars';
 export function ComparisonResults({ result }: { result: ComparisonResult }) {
   const names = scenarioNames(result);
   const gone = deletedCount(result);
-  return <div className="space-y-8">
+  return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
       <p className="font-semibold">{gone === 1 ? '1 escenario eliminado' : `${gone} escenarios eliminados`}</p>
       <p className="mt-1">Se {DELETED_NOTE} Los marcados «(eliminado)» ya no existen, pero la comparación conserva su simulación.</p>
@@ -102,7 +102,7 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
       <span className="text-sm font-semibold text-brand-800 group-open:hidden">Mostrar</span>
       <span className="hidden text-sm font-semibold text-brand-800 group-open:inline">Ocultar</span>
     </summary>
-    <div className="space-y-8 border-t border-ink-100 pb-6">
+    <div className="space-y-6 border-t border-ink-100 pb-6">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>{header}</thead>

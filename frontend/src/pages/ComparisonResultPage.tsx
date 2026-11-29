@@ -9,6 +9,9 @@ import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
 import { PREVIEW_ID, scenarioNames, selectionToQuery } from '../utils/comparison';
 
+/** The title while there is no comparison whose name or scenarios could be it. */
+const RESULT_TITLE = 'Resultado de la comparación';
+
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; comparison: SavedComparison };
 
 export function ComparisonResultPage() {
@@ -25,6 +28,7 @@ export function ComparisonResultPage() {
 function UnsavedResultView({ projectId, result }: { projectId: string; result: ComparisonResult | null }) {
   const back = `/projects/${projectId}/comparisons`;
   if (!result) return <div className="space-y-4">
+    <PageHeader spaced={false} title={RESULT_TITLE} />
     <Alert tone="info">Esta comparación no se guardó y ya no está disponible. Volvé a elegir los escenarios.</Alert>
     <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
   </div>;
@@ -61,8 +65,12 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
   }, [projectId, comparisonId]);
 
   const back = `/projects/${projectId}/comparisons`;
-  if (state.status === 'loading') return <p role="status" className="text-sm text-ink-500">Cargando la comparación…</p>;
+  if (state.status === 'loading') return <div className="space-y-4">
+    <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={RESULT_TITLE} />
+    <p role="status" className="text-sm text-ink-500">Cargando la comparación…</p>
+  </div>;
   if (state.status === 'error') return <div className="space-y-4">
+    <PageHeader spaced={false} title={RESULT_TITLE} />
     <Alert tone="error">{state.message}</Alert>
     <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
   </div>;

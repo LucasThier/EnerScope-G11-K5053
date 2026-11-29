@@ -1,18 +1,18 @@
-import { Link, useLocation, useMatch } from 'react-router-dom';
-import { PROJECT_ROUTE_PATTERN, useActiveProject } from '../../hooks/useActiveProject';
+import { Link, useLocation } from 'react-router-dom';
 import { useSidebar } from '../../hooks/useSidebar';
 import { useTheme } from '../../hooks/useTheme';
+import { linkFocus } from '../ui/focusClasses';
 import { CloseIcon, MenuIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
-import { breadcrumbsFor, topBarTitleFor } from './navItems';
+import { topBarTitleFor, upperLevelsFor } from './navItems';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { UserMenu } from './UserMenu';
 
 /**
- * The application header: the menu button and brand on the left, the trail to
- * the current location next to them, and the active project and signed-in user
- * on the right (a full-height screen such as the editor shows its title, its
- * h1, in place of the trail). It spans the full width and sits above the sidebar, so the
+ * The application header: the menu button and brand on the left, links to the
+ * levels above a nested screen next to them, and the active project and
+ * signed-in user on the right (a full-height screen such as the editor shows
+ * its title, its h1, in place of the links). It spans the full width and sits above the sidebar, so the
  * project shown here reads as scoping the whole app rather than one section.
  *
  * The horizontal padding is 24px, and the menu button pulls 8px back into it so
@@ -22,12 +22,7 @@ export function TopBar() {
   const { isFixed, isVisible, menuId, menuButtonRef, toggle } = useSidebar();
   const { resolved } = useTheme();
   const { pathname } = useLocation();
-  const routeMatch = useMatch(PROJECT_ROUTE_PATTERN);
-  const { projects } = useActiveProject();
-
-  const routeProjectId = routeMatch?.params.projectId ?? null;
-  const projectName = projects.find((project) => project.id === routeProjectId)?.name ?? null;
-  const crumbs = breadcrumbsFor(pathname, projectName);
+  const levels = upperLevelsFor(pathname);
   const title = topBarTitleFor(pathname);
   const action = isVisible ? 'Cerrar menú' : 'Abrir menú';
 
@@ -62,8 +57,8 @@ export function TopBar() {
           </button>
         )}
         {/* Fixed, the green sidebar runs the full height and carries the logo
-            over this cell, which stays as an empty 240px spacer so the trail
-            still starts to the rail's right. */}
+            over this cell, which stays as an empty 240px spacer so the levels
+            still start to the rail's right. */}
         {!isFixed && (
           <Link
             to="/app"
@@ -75,8 +70,8 @@ export function TopBar() {
         )}
       </div>
 
-      {/* A full-height screen's title (the editor): its h1, where the trail would go. Below md the trail is
-          hidden and so is the title, which stays for screen readers. */}
+      {/* A full-height screen's title (the editor): its h1, where the upper levels would go. Below md those
+          are hidden and so is the title, which stays for screen readers. */}
       {title && (
         <div className="min-w-0 flex-1 lg:pl-6">
           <h1 className="sr-only text-sm font-medium text-ink-800 md:not-sr-only">
@@ -85,51 +80,37 @@ export function TopBar() {
         </div>
       )}
 
-      {!title && crumbs.length > 1 && (
-        <nav aria-label="Ubicación" className="hidden min-w-0 flex-1 items-center md:flex lg:pl-6">
-          <ol className="flex min-w-0 items-center gap-1.5">
-            {crumbs.map((crumb, index) => {
-              const isLast = index === crumbs.length - 1;
-              return (
-                <li key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1.5">
-                  {index > 0 && (
-                    <span aria-hidden="true" className="shrink-0 text-ink-400">
-                      /
-                    </span>
-                  )}
-                  {crumb.to && !isLast ? (
-                    <Link
-                      to={crumb.to}
-                      className={
-                        'truncate rounded text-sm text-ink-500 transition-colors hover:text-ink-700 ' +
-                        'hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus'
-                      }
-                    >
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span
-                      aria-current={isLast ? 'page' : undefined}
-                      title={crumb.label}
-                      className={
-                        'truncate text-sm ' +
-                        (isLast ? 'font-medium text-ink-800' : 'text-ink-500')
-                      }
-                    >
-                      {crumb.label}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
+      {/* Where one comes from: the levels above a nested screen, never the screen itself (its h1 is in the page) nor
+          the project (the switcher names it). Under md the page's «volver» takes their place. It does not shrink, so a
+          long project name cannot squeeze it out: the switcher gives way. */}
+      {!title && levels.length > 0 && (
+        <nav aria-label="Ubicación" className="hidden shrink-0 grow items-center md:flex lg:pl-6">
+          <ol className="flex items-center gap-1.5">
+            {levels.map((level) => (
+              <li key={level.to} className="flex items-center gap-1.5">
+                <Link
+                  to={level.to}
+                  className={`whitespace-nowrap text-sm text-ink-500 transition-colors hover:text-ink-700 ${linkFocus}`}
+                >
+                  {level.label}
+                </Link>
+                <span aria-hidden="true" className="text-sm text-ink-400">
+                  /
+                </span>
+              </li>
+            ))}
           </ol>
         </nav>
       )}
 
-      <div className="ml-auto flex shrink-0 items-center gap-1 px-4 sm:gap-2 lg:px-6">
+      {/* The one block that gives way on a narrow screen: the project's name truncates, while the menu button, the
+          brand and the user menu keep their size. Below sm it has no left padding (the left block's is enough). */}
+      <div className="ml-auto flex min-w-0 items-center gap-1 pr-4 sm:gap-2 sm:pl-4 lg:px-6">
         <ProjectSwitcher />
-        <div className="hidden h-8 w-px bg-ink-100 sm:block" aria-hidden="true" />
-        <UserMenu />
+        <div className="hidden h-8 w-px shrink-0 bg-ink-100 sm:block" aria-hidden="true" />
+        <div className="shrink-0">
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

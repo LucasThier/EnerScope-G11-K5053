@@ -4,6 +4,7 @@ import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { MY_ORGANIZATIONS } from '../components/layout/navItems';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Modal } from '../components/ui/Modal';
@@ -108,6 +109,7 @@ export function OrganizationTeamPage() {
   return (
     <div>
       <PageHeader
+        back={{ to: MY_ORGANIZATIONS.to, label: `← ${MY_ORGANIZATIONS.label}` }}
         title={organization?.name ?? 'Equipo'}
         description="Quiénes integran tu organización. Podés agregar y quitar personas; el nombre y el estado de la organización los administra la plataforma."
         actions={
