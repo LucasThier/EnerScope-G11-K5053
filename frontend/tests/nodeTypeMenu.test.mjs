@@ -11,8 +11,8 @@ import { createLoader } from './loadModule.mjs';
  * The value-chain editor, paso 2e: no fixed palette; «Agregar nodo» opens a
  * menu of the 12 node types, grouped along the value chain, and choosing one
  * opens the create form on that type; the double click keeps its point; the
- * canvas controls sit where option C of the mock-up puts them; the title is
- * the top bar's h1. Real window sizes, keyboard and focus:
+ * canvas controls sit where option C of the mock-up puts them; the top bar
+ * carries no title. Real window sizes, keyboard and focus:
  * canvasLayout-browser.mjs and valueChainEditor-browser.mjs.
  */
 const root = fileURLToPath(new URL('../src/', import.meta.url));
@@ -42,7 +42,7 @@ const load = createLoader((name) => {
 const { NODE_TYPE_SPECS, NODE_TYPE_GROUPS, VERTICAL_LABELS } = load(resolve(root, 'components/editor/nodeCatalog.ts'));
 const layout = load(resolve(root, 'components/editor/canvasLayout.ts'));
 const { NodeTypeMenu, NodeTypeMenuList, NODE_TYPE_MENU_LABEL, CANVAS_BOUNDS_ATTRIBUTE } = load(resolve(root, 'components/editor/NodeTypeMenu.tsx'));
-const { topBarTitleFor } = load(resolve(root, 'components/layout/navItems.tsx'));
+const navItems = load(resolve(root, 'components/layout/navItems.tsx'));
 const { TopBar } = load(resolve(root, 'components/layout/TopBar.tsx'));
 
 const renderList = () => renderToStaticMarkup(React.createElement(NodeTypeMenuList, { id: 'm', onPick() {} }));
@@ -233,38 +233,68 @@ test('every canvas control sits where option C of the mock-up puts it', () => {
   // Top row: version, view, help, in that order, each in its column.
   const slots = [...editor.matchAll(/data-slot=\{CANVAS_CONTROL_SLOTS\.(\w+)\}/g)].map((m) => m[1]);
   assert.deepEqual(slots, ['version', 'view', 'help']);
-  assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.version\} className="flex justify-start">\s+<ToolCard>\s+<div[^>]*>\s+<label htmlFor=\{versionSelectId\}/);
-  assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.view\} className="flex justify-center">\s+<ToolCard>\s+<SegmentedControl label="Vista"/);
-  assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.help\} className="flex justify-end">[\s\S]*?<CanvasHelp/);
+  assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.version\} className=\{TOOL_ROW_CELLS\.version\}>\s+<ToolCard className="min-w-0 max-w-full">\s+<div[^>]*>\s+<label htmlFor=\{versionSelectId\}/);
+  assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.view\} className=\{TOOL_ROW_CELLS\.view\}>\s+<ToolCard>\s+<SegmentedControl label="Vista"/);
+  assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.help\} className=\{TOOL_ROW_CELLS\.help\}>[\s\S]*?<CanvasHelp/);
   // Bottom row: «Agregar nodo» in the diagram, the projection on the map, centred left of an overlaying panel.
   assert.match(editor, /data-slot=\{mode === 'diagram' \? CANVAS_CONTROL_SLOTS\.addNode : CANVAS_CONTROL_SLOTS\.projection\}\s+className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3"\s+style=\{\{ right: rightInset \}\}/);
   assert.match(editor, /mode === 'map' \? \(\s+<ToolCard>\s+<SegmentedControl\s+label="Proyección"/);
   // Zoom at the bottom left in the diagram and on the map; «Minimapa» at the bottom right.
-  assert.match(canvasSource, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} showInteractive=\{false\} position=\{CANVAS_CONTROL_SLOTS\.zoom\} \/>/);
+  assert.match(canvasSource, /<Controls fitViewOptions=\{buttonFitOptions\} showInteractive=\{false\} position=\{CANVAS_CONTROL_SLOTS\.zoom\} className=\{ZOOM_CONTROLS_CLASSES\} \/>/);
   assert.match(mapSource, /addControl\(new maplibregl\.NavigationControl\(\), CANVAS_CONTROL_SLOTS\.mapZoom\)/);
   assert.match(canvasSource, /style=\{\{ right: MINIMAP_MARGIN\.right \+ rightInset \}\}\s+className=\{\s+'absolute bottom-3/);
 });
 
-test('the side columns of a tool row never shrink below their content, so the middle moves aside instead of overlapping', () => {
-  assert.equal(layout.TOOL_ROW_GRID, 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-3');
-  assert.match(editor, /className=\{`pointer-events-none absolute inset-x-0 top-0 z-30 items-start p-3 \$\{TOOL_ROW_GRID\}`\}/);
+test('on a wide canvas the side columns of the top row never shrink below their content, so the middle moves aside instead of overlapping', () => {
+  assert.ok(layout.TOOL_ROW_GRID.split(' ').includes('@min-[600px]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]'));
+  assert.match(editor, /className=\{`items-start p-3 \$\{TOOL_ROW_GRID\}`\}/);
   // The tab order: top row, then «Agregar nodo», then the canvas, then the panel.
   const order = ['<SegmentedControl label="Vista"', '<CanvasHelp', '<NodeTypeMenu', '<DiagramCanvas', '<NodeSidePanel'].map((s) => editor.indexOf(s));
   assert.ok(order.every((index, i) => index > 0 && (i === 0 || index > order[i - 1])), JSON.stringify(order));
-  // Both rows are 72px deep: the first fit, the reveal and new nodes keep clear of them.
+  // On a wide canvas both rows are 72px deep: the first fit, the reveal and new nodes keep clear of them.
   assert.equal(layout.CANVAS_BOTTOM_CLEARANCE, 72);
-  assert.deepEqual(layout.fitViewOptions().padding, { top: '72px', right: '24px', bottom: '72px', left: '24px' });
+  // The fit keeps 4px less than that, and always more than the cards take (inset and card, 66px).
+  assert.deepEqual(layout.fitViewOptions().padding, { top: '68px', right: '24px', bottom: '68px', left: '24px' });
+  assert.ok(layout.CANVAS_TOOLS_CLEARANCE - layout.FIT_CLEARANCE_TRIM > layout.CANVAS_TOOLS_INSET + layout.CANVAS_TOOLS_HEIGHT);
 });
 
-test('the title is the top bar\'s h1 on this screen, and the editor has no hidden one', () => {
-  assert.equal(topBarTitleFor('/editor'), 'Cadena de valor');
-  for (const path of ['/app', '/projects', '/projects/p1/versions', '/admin/users']) assert.equal(topBarTitleFor(path), null, path);
-  route.pathname = '/editor';
-  const bar = renderToStaticMarkup(React.createElement(TopBar));
-  assert.match(bar, /<h1 class="sr-only text-sm font-medium text-ink-800 md:not-sr-only">Cadena de valor<\/h1>/);
-  assert.equal((bar.match(/<h1\b/g) ?? []).length, 1);
-  assert.doesNotMatch(bar, /aria-label="Ubicación"/);
-  route.pathname = '/projects';
-  assert.doesNotMatch(renderToStaticMarkup(React.createElement(TopBar)), /<h1\b/);
-  assert.doesNotMatch(editor, /<h1\b/);
+test('the top bar has no title on this screen: it is the same bar as on Inicio', () => {
+  assert.equal('topBarTitleFor' in navItems, false);
+  const bar = (pathname) => {
+    route.pathname = pathname;
+    return renderToStaticMarkup(React.createElement(TopBar));
+  };
+  assert.doesNotMatch(bar('/editor'), /<h1\b|Cadena de valor|aria-label="Ubicación"/);
+  assert.equal(bar('/editor'), bar('/app'));
+});
+
+test('under 600px of canvas the top row takes two lines, and what keeps clear of it moves down with it', () => {
+  assert.equal(layout.TOOL_ROW_STACK_BELOW, 600);
+  // The classes repeat the number the geometry uses.
+  assert.ok(layout.TOOL_ROW_GRID.startsWith('grid grid-cols-[minmax(0,1fr)_auto] gap-3 '));
+  assert.ok(layout.TOOL_ROW_GRID.includes(`@min-[${layout.TOOL_ROW_STACK_BELOW}px]:`));
+  assert.ok(source('components/editor/CanvasHelp.tsx').includes(`@max-[${layout.TOOL_ROW_STACK_BELOW - 1}px]:`));
+  // The version takes the whole first line and may shrink; Diagrama/Mapa and the «?» share the second.
+  assert.deepEqual(layout.TOOL_ROW_CELLS, {
+    version: 'col-span-2 flex min-w-0 justify-start @min-[600px]:col-span-1',
+    view: 'flex justify-start @min-[600px]:justify-center',
+    help: 'flex justify-end',
+  });
+  assert.match(editor, /<div className="@container pointer-events-none absolute inset-x-0 top-0 z-30">/);
+  for (const [width, stacked] of [[0, false], [320, true], [375, true], [599, true], [600, false], [768, false], [1040, false]]) {
+    assert.equal(layout.toolsStacked(width), stacked, String(width));
+    const top = stacked ? 138 : 72;
+    assert.equal(layout.topClearance(width), top, String(width));
+    assert.equal(layout.fitViewOptions(width).padding.top, `${top - 4}px`);
+    assert.equal(layout.initialFitViewOptions(width).padding.top, `${top - 4}px`);
+    assert.equal(layout.revealArea({ width, height: 700 }).top, top);
+    assert.equal(layout.addMenuMaxHeight(661, 64, width), 661 - 12 - (64 + top));
+  }
+  // A docked panel never leaves the canvas narrow enough to stack the row.
+  assert.ok(layout.MIN_DOCKED_CANVAS >= layout.TOOL_ROW_STACK_BELOW);
+});
+
+test('on a narrow canvas «Minimapa» is only its icon, still named, and 40px both ways', () => {
+  assert.match(canvasSource, /inline-flex h-10 min-w-10 items-center justify-center/);
+  assert.match(canvasSource, /toolsStacked\(canvasWidth\) \? 'sr-only' : undefined\}>Minimapa</);
 });

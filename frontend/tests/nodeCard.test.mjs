@@ -48,6 +48,14 @@ test('the card is 216 to 220px wide and EnerNode takes its width and minimum hei
   assert.doesNotMatch(source('components/editor/EnerNode.tsx'), /w-\[\d+px\]/, 'no width of its own');
 });
 
+test('the card is lifted like the cards on Inicio, its name in ink-800, and keeps the vertical\'s colour on its border', () => {
+  const html = render(card());
+  assert.match(html, /^<div class="[^"]*\brounded-xl border-2 bg-surface\b[^"]*\bshadow-raise\b/);
+  assert.doesNotMatch(html, /\bshadow-sm\b/);
+  assert.match(html, /<div class="[^"]*\bline-clamp-2\b[^"]*\btext-ink-800\b/);
+  assert.match(html, /style="[^"]*border-color:#[0-9a-f]{6};border-style:dashed/);
+});
+
 test('the name shows whole on up to two lines, with the full name in its title', () => {
   const html = render(card());
   assert.match(html, new RegExp(`<div class="[^"]*\\bline-clamp-2\\b[^"]*" title="${LONG}">${LONG}</div>`));
@@ -109,7 +117,7 @@ test('the first fit stops where the smallest node text is still 9px; the handles
   assert.equal(initial.minZoom, 0.75);
   assert.equal('minZoom' in layout.fitViewOptions(), false, 'the fit button can show a whole large network');
   assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
-  assert.match(canvas, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\}/);
+  assert.match(canvas, /<Controls fitViewOptions=\{buttonFitOptions\}/);
   assert.doesNotMatch(canvas, /\bminZoom=/, 'manual zoom keeps React Flow\'s 0.5');
 });
 

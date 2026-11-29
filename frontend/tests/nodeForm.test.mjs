@@ -87,11 +87,11 @@ test('long type labels take the whole row; short ones share it', () => {
 
 test('edit shows the type under the title instead of a disabled selector', () => {
   const edit = render('edit', 'WELL');
-  assert.match(edit, />Editar nodo<\/h3><p class="text-xs text-ink-500">Pozo<\/p>/);
+  assert.match(edit, />Editar nodo<\/h2><p class="text-xs text-ink-500">Pozo<\/p>/);
   assert.doesNotMatch(edit, /node-form-type|disabled=""[^>]*>\s*<option/);
   const create = render('create', 'WELL');
   assert.match(create, /id="node-form-type"/);
-  assert.match(create, />Agregar nodo<\/h3><\/div>/);
+  assert.match(create, />Agregar nodo<\/h2><\/div>/);
 });
 
 test('the close button is a named icon button and the actions sit outside the scrolling fields', () => {

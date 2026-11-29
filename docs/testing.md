@@ -14,8 +14,8 @@ skips. Current totals (2026-11-29, see
 [*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29)): Surefire
 **115 classes / 1918 executions** (`mvn -o clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
 executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
-Frontend **689 tests in 65 files** (`npm test`, 2026-11-29, see
-[*Top bar y niveles, tanda 2*](#top-bar-y-niveles-tanda-2--2026-11-29)), 0 failures and
+Frontend **711 tests in 68 files** (`npm test`, 2026-11-29, see
+[*Editor como Inicio y 320 px*](#editor-como-inicio-y-320-px--2026-11-29)), 0 failures and
 skips. The browser scripts
 are not part of `npm test`: see [*Browser scripts: current state*](#browser-scripts-current-state).
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
@@ -3591,7 +3591,7 @@ with `BROWSER_CPU_THROTTLE=4` (their times below are from the full run).
 | `scenarioPresentation` | fail (timeout on a removed link) | pass 4/4 | 3 s | Index → form, section tabs, keyboard, mobile, no writes. |
 | `sidebarLayout` | pass | pass 4/4 | 5 s | Fixed sidebar and drawer. |
 | `startup` | fail (*Buscar escenario* no longer exists) | pass 4/4 | 5 s | Login, sidebar, project switcher, old routes, admin routes refused. |
-| `topBarHeadings` | new (tanda 1 of the top bar) | pass 1/1 | 57 s | Top bar with very long names (320 and 640px); one h1 on every screen; upper levels in the bar at 768 and 1280px, «volver» under 768px (tandas 1 and 2). |
+| `topBarHeadings` | new (tanda 1 of the top bar) | pass 1/1 | 57 s | Top bar with very long names (320 and 640px); one h1 on every screen; upper levels in the bar at 768 and 1280px, «volver» under 768px; the editor's h1 and a comparison with a very long name (tandas 1 to 4). |
 | `summaryVisuals` | fail (version-level API) | pass 4/4 | 4 s | Probabilistic summary: charts, missing values, CSV. |
 | `valueChainEditor` | pass | pass 4/4 | 40 s | Editor: delete, keyboard, focus, add menu, panel, name limit, unsaved changes (closing the session too), expired session notice, read-only. |
 | `routes-live` | not run | **not run**, excluded from the command | — | Read-only against a **real** API: needs `APP_URL`, `TEST_EMAIL`, `TEST_PASSWORD`. Only its port rule changed. |
@@ -5209,7 +5209,8 @@ The three project-team cases replace the three of tanda 1 that held the project 
 proyecto* as fallback. No other case changed: the ones that call `breadcrumbsFor` still hold the tab title.
 
 Browser: `topBarHeadings-browser.mjs` now covers 17 nested screens at 320, 640, 768 and 1280px (plus *Resultados* at
-767px and, in the dark theme, at 1280px) and 9 first-level screens at 320, 640 and 1280px. Under 768px: no levels in
+767px and, with the system asking for a dark scheme, at 1280px; that run is drawn in light, see tanda 4) and 9
+first-level screens at 320, 640 and 1280px. Under 768px: no levels in
 the bar, the «volver» is above everything else in the page, with its target and focus ring (the failed comparison keeps
 only its link under the message). From 768px: the exact levels and targets, nothing else in the nav, no `aria-current`
 or h1 in the bar, levels whole and clear of the switcher, bar height and no overflow, no «volver» in the page, keyboard
@@ -5248,3 +5249,69 @@ and `probabilistic` find the VAN badge by its text, since it is no longer a head
 unchanged.
 
 Full battery on 2026-11-29 (`npm run test:browser`): **17 of 17 PASS**; `routes-live` excluded.
+
+## Editor y nombres, tanda 4 — 2026-11-29
+
+Frontend **704 tests in 68 files** (`npm test`), 704 pass, 0 fail, 0 skipped (was 696 in 66). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `moduleNames.test.mjs` (new, 4) | for each module the bar, the tab and the «volver» use the sidebar name, and the h1 its own | Table of the families *Escenarios*, *Simulaciones*, *Comparaciones*, *Proyectos*: sidebar label, tab name and `documentSectionFor` on every route of the module, upper levels of the nested ones, and (static) the «volver» and `h1` as each page writes them. |
+| `moduleNames.test.mjs` | the other tab titles follow the sidebar too, organizations included | *Cadena de valor*, *Mis organizaciones* (also an organization's team), *Usuarios*, *Organizaciones*, *Versionado*, *Equipo del proyecto*, *Inicio*. |
+| `moduleNames.test.mjs` | the module is written in one case everywhere… | Static: no «de Escenarios» with a capital E in the files that name those modules. |
+| `moduleNames.test.mjs` | every sidebar row is named by its visible text… | Rendered `Sidebar`: no `aria-label` on a link or button; the long descriptions are the `title`. |
+| `editorHeadings.test.mjs` (new, 4) | the editor's h1 is 18px semibold from md and for screen readers only below it | Rendered `TopBar` on `/editor`. *Replaced the same day: see* Editor como Inicio y 320 px. |
+| `editorHeadings.test.mjs` | with the help and either node panel open, the headings go h1, h2, h3 without skipping a level | Rendered bar, canvas help, data panel and the form for every node type, create and edit: one `h1`, no skipped level, each panel starts at `h2`. |
+| `editorHeadings.test.mjs` | each editor heading wears its shared class | `popoverHeading` in the help, `blockHeading` for the panels' titles, `subHeading` for the form's three sections. |
+| `editorHeadings.test.mjs` | the folded section's summary keeps its weight under the heading | The summary line stays `font-normal`, 12px. |
+
+Changed, with the same coverage: the editor's `h1` classes (`canvasTools`, `nodeTypeMenu`, `pageHeader`, which also
+holds its container, now `shrink-0 grow`); the node form's title is an `h2` (`nodeForm`); the editor's three
+exceptions left `headingHierarchy` and its shared-class check now takes `popoverHeading`, only in `CanvasHelp`; the new
+module names (`economicNavigation`, `headingStates`, `configurationIndex`) and the recased `fullLabel`s
+(`sidebarActive`, `homeScenarios`, `permissionsNav.golden.json`). In `topBarLevels`, «a level is never named like the
+current page» now covers only the team and the versions: a screen nested in a module has the module's name in its tab.
+
+Browser: `topBarHeadings-browser.mjs` adds the editor with long names at 320, 640, 767, 768, 900, 1024 and 1280px (from
+768px the `h1` is one 18px/600 line, uncut and clear of the switcher, and the bar does not overflow; below, 1px for
+screen readers) and a comparison result at 320 and 1280px with a 100-character name without spaces (the name wraps, no
+sideways scroll, and *Modificar la selección* is as wide as with a short name, one 48px line, not under the title).
+Without the fix that case fails at 1280px (121px instead of 175px). `startup` and `economic` follow the sidebar by its
+visible names (*Simulaciones*, scoped to the sidebar), as `routes-live` (not run) does with the «volver».
+
+**Known pending: the browser scripts do not test the dark theme through the system preference.** The app takes its theme
+from `localStorage`, so the one `visit(…, 'dark')` of `topBarHeadings` (tanda 2) only emulates the system's preference
+and is drawn in light; it is commented as such. The comparison and tab checks of tanda 3 do set the stored theme and
+check that it applied.
+
+## Editor como Inicio y 320 px — 2026-11-29
+
+Frontend **711 tests in 68 files** (`npm test`), 711 pass, 0 fail, 0 skipped (was 704 in 68). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `editorHeadings.test.mjs` (now 6) | the editor's h1 is the same as Inicio's, 24px, and visible at every width | The `PageHeader` as `EditorPage` writes it: `text-2xl`, no `sr-only` nor breakpoint classes; its padding adds up to `EDITOR_HEADER_HEIGHT` (72) with the same 32px on top as `PaddedMain`; no «volver». Replaces the 18px / `sr-only` case. |
+| `editorHeadings.test.mjs` | the top bar of the editor has no title | Rendered `TopBar` on `/editor`: no `h1`, no *Cadena de valor*. |
+| `editorHeadings.test.mjs` | the editor has one main, named by its h1… | Static: one `<main aria-labelledby>` around header and canvas, the node panel after it; neither the shell nor an editor component has another. |
+| `editorHeadings.test.mjs` | «Datos» is an h3 under the data panel's h2, and its text and controls are 14px and 40px | Rendered `NodeDataPanel` with detail: levels 1, 2, 2, 3; both lists `text-sm`; every input, select and button is the compact (40px) one; no 12px or uppercase text. |
+| `nodeCard.test.mjs` (+1) | the card is lifted like the cards on Inicio, its name in ink-800… | `shadow-raise`, `text-ink-800`; the vertical's colour and the state's border style stay. |
+| `nodeTypeMenu.test.mjs` (+2) | under 600px of canvas the top row takes two lines… | The threshold and the classes that repeat it; `topClearance` at seven widths, and fit, reveal and menu height following it; a docked panel never leaves a canvas that narrow. |
+| `nodeTypeMenu.test.mjs` | on a narrow canvas «Minimapa» is only its icon… | Static: the label is `sr-only` there and the button at least 40×40. |
+| `pageHeader.test.mjs` (+1) | titleId names the h1… | The id reaches the `h1`; none without it. |
+
+Changed because the title left the top bar (the intent of these cases changed, as asked): *the screen's h1 is…*
+(`canvasTools`), *the top bar has no title on this screen* (`nodeTypeMenu`), the static `h1` scan (`pageHeader`: the
+`TopBar` is no longer allowed one) and *the middle of the bar is empty…* (`topBarLevels`, now the editor too). Values
+only: tool row and slot classes, fit padding (68px), alerts' `top`, `Controls` props, *Minimapa*'s markup, the side
+panel's `max-w-full` and floating offsets, and `newNodeArea` on a 360px canvas.
+
+Browser (17 of 17 pass): `canvasLayout-browser.mjs` checks the header (h1 24px from the left and 32px under the bar,
+72px high, none in the bar), the panel at full height, the zoom controls (32px buttons, same radius, border, shadow and
+fill as a tool card) and prints the first fit; at **320, 375, 768 and 1280px**, with a short and a very long version
+name, that the h1 sits where *Inicio*'s does, one `h1`, one `<main>` named by it, no floating control cut off, covered
+or (tool rows) under 36px, one or two tool lines by canvas width, help, form and map controls inside the window and no
+sideways overflow. An open *Agregar nodo* menu is only required to clear the top row there. `topBarHeadings-browser.mjs`
+compares the editor's bar and h1 with *Inicio*'s at seven widths (264, 96 at 1280px).
+
+First fit of the 11-node reference diagram (`canvasLayout` fixtures), before → after: 1440×900 1.172 → 1.172;
+1440×800 1.128 → 1.006; 1280×720 0.975 → 0.853; 1024×768 0.993 → 0.945; 768, 375 and 320px stay at the 0.75 floor.

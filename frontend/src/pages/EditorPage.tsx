@@ -26,9 +26,11 @@ import {
 import {
   CANVAS_BOTTOM_CLEARANCE,
   CANVAS_CONTROL_SLOTS,
-  CANVAS_TOOLS_CLEARANCE,
   CANVAS_TOOLS_INSET,
+  NODE_PANEL_COLUMN,
+  TOOL_ROW_CELLS,
   TOOL_ROW_GRID,
+  topClearance,
   areaCenter,
   canvasRightInset,
   minimapOpenKey,
@@ -59,6 +61,7 @@ import { GRAPH_CYCLE_MESSAGE } from '../utils/versionCsvImport';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { PageHeader } from '../components/ui/PageHeader';
 import { controlCompact } from '../components/ui/controlClasses';
 import { PlusIcon } from '../components/ui/icons';
 import { Spinner } from '../components/ui/Spinner';
@@ -128,8 +131,9 @@ const HELP_POPOVER_CLEARANCE = 320 + 2 * CANVAS_TOOLS_INSET;
 
 /**
  * The visual editor of the active project (picked in the top bar): choose a version on the
- * canvas, then edit the diagram on a canvas or a map. The canvas fills everything under the
- * top bar; its tools, alerts and hints float over it. The node panel is a column docked to
+ * canvas, then edit the diagram on a canvas or a map. Like Inicio, the page names itself in
+ * its own `h1` (a `PageHeader` over the canvas column, inside `main`), not in the top bar;
+ * the canvas fills the rest, and its tools, alerts and hints float over it. The node panel is a column docked to
  * its right, open only while a node is selected or a node form is open.
  */
 export function EditorPage() {
@@ -603,6 +607,9 @@ function EditorWorkspace() {
   const panelOpen = panelContent !== null;
   // Only a panel floating over the canvas (under the tool row) pushes what floats on the canvas's right side below the row.
   const rightInset = canvasRightInset(panelPlacement, panelOpen);
+  // A docked panel takes its column out of the canvas; a floating one does not. The width says how deep the tool row is.
+  const toolsClearance = topClearance(bodyWidth - (panelOpen && panelPlacement === 'docked' ? NODE_PANEL_COLUMN : 0));
+  const titleId = useId();
 
   // A node added from the «Agregar nodo» menu goes in the middle of what is visible of the
   // canvas — between the two tool rows, left of the node panel as it will be once the
@@ -703,224 +710,231 @@ function EditorWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* The screen's title is the h1 in the top bar (TopBar, topBarTitleFor). Editor body — the canvas/map,
-          with its tools, alerts and hints floating on top. In the DOM the top tools come first and the
-          bottom ones next, before the canvas, so the tab order is top row → «Agregar nodo» → canvas → panel. */}
+      {/* Editor body: the canvas column (the page's title, then the canvas/map with its tools, alerts and hints
+          floating on top) and the node panel beside it. In the DOM the top tools come first and the bottom ones
+          next, before the canvas, so the tab order is top row → «Agregar nodo» → canvas → panel. */}
       <div ref={bodyRef} className="relative flex min-h-0 flex-1">
-        <div ref={canvasWrapRef} data-canvas-bounds="" className="relative min-h-0 min-w-0 flex-1">
-          {/* Top tool row: the version at the left, the view in the middle, the help at the right */}
-          <div className={`pointer-events-none absolute inset-x-0 top-0 z-30 items-start p-3 ${TOOL_ROW_GRID}`}>
-            <div data-slot={CANVAS_CONTROL_SLOTS.version} className="flex justify-start">
-              <ToolCard>
-                <div className="flex min-w-0 items-center gap-2 pl-1.5">
-                  <label htmlFor={versionSelectId} className="text-sm text-ink-500">
-                    Versión
-                  </label>
-                  <select
-                    id={versionSelectId}
-                    className={`${controlCompact} min-w-0 max-w-48`}
-                    value={versionId}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      guardPanel(() => {
-                        clearNodeSelection();
-                        setVersionId(next);
-                      });
-                    }}
-                    disabled={versions.length === 0}
-                  >
-                    {versions.length === 0 && <option value="">Sin versiones</option>}
-                    {versions.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
-                    ))}
-                  </select>
+        <main aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* The same header and place as Inicio's: 24px from the left and 32px under the top bar. */}
+          <PageHeader spaced={false} title="Cadena de valor" titleId={titleId} className="shrink-0 px-6 pt-8 pb-2" />
+          <div ref={canvasWrapRef} data-canvas-bounds="" className="relative min-h-0 min-w-0 flex-1">
+            {/* Top tool row: the version at the left, the view in the middle, the help at the right; on a narrow
+                canvas, two lines (TOOL_ROW_GRID) */}
+            <div className="@container pointer-events-none absolute inset-x-0 top-0 z-30">
+              <div className={`items-start p-3 ${TOOL_ROW_GRID}`}>
+                <div data-slot={CANVAS_CONTROL_SLOTS.version} className={TOOL_ROW_CELLS.version}>
+                  <ToolCard className="min-w-0 max-w-full">
+                    <div className="flex min-w-0 items-center gap-2 pl-1.5">
+                      <label htmlFor={versionSelectId} className="text-sm text-ink-500">
+                        Versión
+                      </label>
+                      <select
+                        id={versionSelectId}
+                        className={`${controlCompact} min-w-0 max-w-48`}
+                        value={versionId}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          guardPanel(() => {
+                            clearNodeSelection();
+                            setVersionId(next);
+                          });
+                        }}
+                        disabled={versions.length === 0}
+                      >
+                        {versions.length === 0 && <option value="">Sin versiones</option>}
+                        {versions.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {canCreateVersion && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => setIsNewVersionModalOpen(true)}
+                        disabled={!projectId}
+                        size="compact"
+                        className="w-10 px-0!"
+                        aria-label="Nueva versión"
+                        title="Nueva versión"
+                      >
+                        <PlusIcon className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {(loading || busy) && (
+                      <Spinner className="mx-1 h-4 w-4 text-brand-600" />
+                    )}
+                  </ToolCard>
                 </div>
-                {canCreateVersion && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => setIsNewVersionModalOpen(true)}
-                    disabled={!projectId}
-                    size="compact"
-                    className="w-10 px-0!"
-                    aria-label="Nueva versión"
-                    title="Nueva versión"
+                <div data-slot={CANVAS_CONTROL_SLOTS.view} className={TOOL_ROW_CELLS.view}>
+                  <ToolCard>
+                    <SegmentedControl label="Vista" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+                  </ToolCard>
+                </div>
+                <div data-slot={CANVAS_CONTROL_SLOTS.help} className={TOOL_ROW_CELLS.help}>
+                  {versionId && diagram && (
+                    <ToolCard>
+                      <CanvasHelp
+                        open={helpOpen}
+                        onOpenChange={setHelpOpen}
+                        mode={mode}
+                        canEdit={canEdit}
+                        canEditConnections={canEditConnections}
+                      />
+                    </ToolCard>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom tool row, in the middle of the visible canvas: «Agregar nodo» in the diagram, the projection
+                on the map. Zoom (bottom left) and «Minimapa» (bottom right) belong to the diagram and the map. */}
+            {versionId && diagram && (
+              <div
+                ref={bottomRowRef}
+                data-slot={mode === 'diagram' ? CANVAS_CONTROL_SLOTS.addNode : CANVAS_CONTROL_SLOTS.projection}
+                className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3"
+                style={{ right: rightInset }}
+              >
+                {mode === 'map' ? (
+                  <ToolCard>
+                    <SegmentedControl
+                      label="Proyección"
+                      options={PROJECTION_OPTIONS}
+                      value={projection}
+                      onChange={setProjection}
+                    />
+                  </ToolCard>
+                ) : canAddNode ? (
+                  <ToolCard>
+                    <NodeTypeMenu onPick={handlePickType} disabled={busy} />
+                  </ToolCard>
+                ) : null}
+              </div>
+            )}
+
+            {/* Alerts and hints, under the top tool row, clear of the open help and of a node panel floating
+                over the canvas */}
+            <div
+              className="pointer-events-none absolute left-3 z-30 flex flex-col items-start gap-2"
+              style={{ top: toolsClearance, right: rightInset + (helpOpen ? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET) }}
+            >
+              {showFirstVersionMessage && (
+                <p className="pointer-events-auto rounded-control border border-ink-100 bg-surface px-3 py-2 text-sm text-ink-600 shadow-raise">
+                  {FIRST_VERSION_ADMIN_MESSAGE}
+                </p>
+              )}
+              {accessFailure && (
+                <div className="pointer-events-auto w-full max-w-xl">
+                  <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
+                </div>
+              )}
+              {(error || selectorError) && (
+                <div className="pointer-events-auto w-full max-w-xl">
+                  <Alert tone="error">{error ?? selectorError}</Alert>
+                </div>
+              )}
+
+              {/* Rejected-connection warning, or the notice that the new connection closed a cycle */}
+              {connectError && (
+                <div role="status" aria-live="polite" className="pointer-events-auto flex items-center gap-3 rounded-full border border-warn-200 bg-warn-50 px-4 py-2 text-sm text-warn-800 shadow-float">
+                  <span>{connectError}</span>
+                  <button
+                    onClick={() => setConnectError(null)}
+                    className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
                   >
-                    <PlusIcon className="h-4 w-4" />
-                  </Button>
-                )}
-                {(loading || busy) && (
-                  <Spinner className="mx-1 h-4 w-4 text-brand-600" />
-                )}
-              </ToolCard>
+                    Cerrar
+                  </button>
+                </div>
+              )}
+
+              {/* Connect-mode hint */}
+              {connectingFrom && (
+                <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm text-brand-800 shadow-float">
+                  <span>
+                    Conectando desde <strong>{connectingNode?.name ?? 'nodo'}</strong>: hacé clic en el nodo de
+                    destino
+                  </span>
+                  <button
+                    onClick={() => setConnectingFrom(null)}
+                    className="inline-flex min-h-6 items-center rounded-full px-2 text-xs font-semibold text-brand-900 hover:bg-brand-100"
+                  >
+                    Cancelar (Esc)
+                  </button>
+                </div>
+              )}
             </div>
-            <div data-slot={CANVAS_CONTROL_SLOTS.view} className="flex justify-center">
-              <ToolCard>
-                <SegmentedControl label="Vista" options={MODE_OPTIONS} value={mode} onChange={setMode} />
-              </ToolCard>
-            </div>
-            <div data-slot={CANVAS_CONTROL_SLOTS.help} className="flex justify-end">
-              {versionId && diagram && (
-                <ToolCard>
-                  <CanvasHelp
-                    open={helpOpen}
-                    onOpenChange={setHelpOpen}
-                    mode={mode}
+
+            {!versionId ? (
+              <div className="flex h-full w-full items-center justify-center p-8 pt-20 text-center text-sm text-ink-500">
+                {selectorError ? null : canvasMessage}
+              </div>
+            ) : !diagram ? (
+              <div className="flex h-full w-full items-center justify-center">
+                <Spinner className="h-6 w-6 text-brand-600" />
+              </div>
+            ) : (
+              <div className="absolute inset-0">
+                {mode === 'diagram' ? (
+                  <DiagramCanvas
+                    key={versionId}
+                    diagram={diagram}
+                    selectedNodeId={selectedNodeId}
+                    onSelectNode={selectNode}
+                    onMoveNode={moveNodeGraph}
+                    onConnect={handleConnect}
+                    onRequestDelete={setPendingDeletion}
+                    onCreateAt={(flowX, flowY) => openCreateAt(flowX, flowY)}
+                    onEditNode={openEditNode}
+                    connecting={!!connectingFrom}
                     canEdit={canEdit}
                     canEditConnections={canEditConnections}
+                    placerRef={placerRef}
+                    minimapOpen={minimapOpen}
+                    onToggleMinimap={() => setMinimapOpen(!minimapOpen)}
+                    rightInset={rightInset}
+                    selectionEpoch={selectionEpoch}
                   />
-                </ToolCard>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom tool row, in the middle of the visible canvas: «Agregar nodo» in the diagram, the projection
-              on the map. Zoom (bottom left) and «Minimapa» (bottom right) belong to the diagram and the map. */}
-          {versionId && diagram && (
-            <div
-              ref={bottomRowRef}
-              data-slot={mode === 'diagram' ? CANVAS_CONTROL_SLOTS.addNode : CANVAS_CONTROL_SLOTS.projection}
-              className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3"
-              style={{ right: rightInset }}
-            >
-              {mode === 'map' ? (
-                <ToolCard>
-                  <SegmentedControl
-                    label="Proyección"
-                    options={PROJECTION_OPTIONS}
-                    value={projection}
-                    onChange={setProjection}
+                ) : (
+                  <MapView
+                    key={versionId}
+                    diagram={diagram}
+                    projection={projection}
+                    selectedNodeId={selectedNodeId}
+                    onSelectNode={selectNode}
+                    onMoveGeo={moveNodeGeo}
+                    canEdit={canEdit}
+                    rightInset={rightInset}
                   />
-                </ToolCard>
-              ) : canAddNode ? (
-                <ToolCard>
-                  <NodeTypeMenu onPick={handlePickType} disabled={busy} />
-                </ToolCard>
-              ) : null}
-            </div>
-          )}
-
-          {/* Alerts and hints, under the top tool row, clear of the open help and of a node panel floating
-              over the canvas */}
-          <div
-            className="pointer-events-none absolute left-3 top-18 z-30 flex flex-col items-start gap-2"
-            style={{ right: rightInset + (helpOpen ? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET) }}
-          >
-            {showFirstVersionMessage && (
-              <p className="pointer-events-auto rounded-control border border-ink-100 bg-surface px-3 py-2 text-sm text-ink-600 shadow-raise">
-                {FIRST_VERSION_ADMIN_MESSAGE}
-              </p>
-            )}
-            {accessFailure && (
-              <div className="pointer-events-auto w-full max-w-xl">
-                <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
-              </div>
-            )}
-            {(error || selectorError) && (
-              <div className="pointer-events-auto w-full max-w-xl">
-                <Alert tone="error">{error ?? selectorError}</Alert>
+                )}
               </div>
             )}
 
-            {/* Rejected-connection warning, or the notice that the new connection closed a cycle */}
-            {connectError && (
-              <div role="status" aria-live="polite" className="pointer-events-auto flex items-center gap-3 rounded-full border border-warn-200 bg-warn-50 px-4 py-2 text-sm text-warn-800 shadow-float">
-                <span>{connectError}</span>
-                <button
-                  onClick={() => setConnectError(null)}
-                  className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
-                >
-                  Cerrar
-                </button>
+            {/* An empty diagram says so in the free part of the canvas; who may edit is pointed to «Agregar nodo». */}
+            {empty && (
+              <div
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-3"
+                style={{
+                  paddingLeft: CANVAS_TOOLS_INSET,
+                  paddingTop: toolsClearance,
+                  paddingBottom: CANVAS_BOTTOM_CLEARANCE,
+                  paddingRight: rightInset + CANVAS_TOOLS_INSET,
+                }}
+              >
+                <Card className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 text-center">
+                  <p className="text-sm font-semibold text-ink-800">{empty.title}</p>
+                  {empty.hint && <p className="text-sm text-ink-600">{empty.hint}</p>}
+                </Card>
               </div>
             )}
 
-            {/* Connect-mode hint */}
-            {connectingFrom && (
-              <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm text-brand-800 shadow-float">
-                <span>
-                  Conectando desde <strong>{connectingNode?.name ?? 'nodo'}</strong>: hacé clic en el nodo de
-                  destino
-                </span>
-                <button
-                  onClick={() => setConnectingFrom(null)}
-                  className="inline-flex min-h-6 items-center rounded-full px-2 text-xs font-semibold text-brand-900 hover:bg-brand-100"
-                >
-                  Cancelar (Esc)
-                </button>
-              </div>
-            )}
           </div>
-
-          {!versionId ? (
-            <div className="flex h-full w-full items-center justify-center p-8 pt-20 text-center text-sm text-ink-500">
-              {selectorError ? null : canvasMessage}
-            </div>
-          ) : !diagram ? (
-            <div className="flex h-full w-full items-center justify-center">
-              <Spinner className="h-6 w-6 text-brand-600" />
-            </div>
-          ) : (
-            <div className="absolute inset-0">
-              {mode === 'diagram' ? (
-                <DiagramCanvas
-                  key={versionId}
-                  diagram={diagram}
-                  selectedNodeId={selectedNodeId}
-                  onSelectNode={selectNode}
-                  onMoveNode={moveNodeGraph}
-                  onConnect={handleConnect}
-                  onRequestDelete={setPendingDeletion}
-                  onCreateAt={(flowX, flowY) => openCreateAt(flowX, flowY)}
-                  onEditNode={openEditNode}
-                  connecting={!!connectingFrom}
-                  canEdit={canEdit}
-                  canEditConnections={canEditConnections}
-                  placerRef={placerRef}
-                  minimapOpen={minimapOpen}
-                  onToggleMinimap={() => setMinimapOpen(!minimapOpen)}
-                  rightInset={rightInset}
-                  selectionEpoch={selectionEpoch}
-                />
-              ) : (
-                <MapView
-                  key={versionId}
-                  diagram={diagram}
-                  projection={projection}
-                  selectedNodeId={selectedNodeId}
-                  onSelectNode={selectNode}
-                  onMoveGeo={moveNodeGeo}
-                  canEdit={canEdit}
-                  rightInset={rightInset}
-                />
-              )}
-            </div>
-          )}
-
-          {/* An empty diagram says so in the free part of the canvas; who may edit is pointed to «Agregar nodo». */}
-          {empty && (
-            <div
-              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-3"
-              style={{
-                paddingLeft: CANVAS_TOOLS_INSET,
-                paddingTop: CANVAS_TOOLS_CLEARANCE,
-                paddingBottom: CANVAS_BOTTOM_CLEARANCE,
-                paddingRight: rightInset + CANVAS_TOOLS_INSET,
-              }}
-            >
-              <Card className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 text-center">
-                <p className="text-sm font-semibold text-ink-800">{empty.title}</p>
-                {empty.hint && <p className="text-sm text-ink-600">{empty.hint}</p>}
-              </Card>
-            </div>
-          )}
-
-        </div>
+        </main>
 
         {/* The node panel: docked to the right of the canvas, in the diagram and on the map alike. */}
         {panelContent && (
-          <NodeSidePanel content={panelContent} placement={panelPlacement}>
+          <NodeSidePanel content={panelContent} placement={panelPlacement} toolsClearance={toolsClearance}>
             {panelContent === 'create' ? (
               <NodeFormPanel
                 key={createRequest}

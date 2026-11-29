@@ -88,7 +88,7 @@ test('the index is titled Configuración de escenarios', () => {
 test('the form is titled after its scenario and goes back to the index by name', () => {
   assert.equal(routes.projectVersionsPath('p1'), '/projects/p1/scenario-configurations');
   const form = readFileSync(resolve(root, 'pages/ScenarioConfigurationPage.tsx'), 'utf8');
-  assert.match(form, /back=\{\{to:projectVersionsPath\(projectId\),label:'← Configuración de escenarios'\}\}/);
+  assert.match(form, /back=\{\{to:projectVersionsPath\(projectId\),label:'← Escenarios'\}\}/);
   assert.match(form, /title=\{`Configuración de escenario: \$\{scenario\.name\}`\}/);
 });
 

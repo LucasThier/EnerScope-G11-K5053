@@ -37,14 +37,14 @@ await page.waitForURL('**/projects/p2/scenario-configurations');
 await page.getByRole('heading',{level:1,name:'Configuración de escenarios',exact:true}).waitFor();
 const sidebar=page.locator('aside');
 const current=name=>sidebar.getByRole('link',{name,exact:typeof name==='string'}).getAttribute('aria-current');
-await sidebar.getByRole('link',{name:'Simulación de Escenarios',exact:true}).click();
+await sidebar.getByRole('link',{name:'Simulaciones',exact:true}).click();
 await page.waitForURL('**/projects/p2/simulations');
 await page.getByLabel('Buscar versión').waitFor();
 // A bookmark of the old version-level routes lands on the version's default scenario.
 await page.goto(APP + '/projects/p2/versions/v2/economics/history');
 await page.waitForURL('**/projects/p2/versions/v2/scenarios/s2/history');
 await page.getByRole('heading',{name:'Evaluación del escenario: Escenario base',exact:true}).waitFor();
-assert.equal(await current('Simulación de Escenarios'),'page');
+assert.equal(await current('Simulaciones'),'page');
 assert.equal(await current(/^Versionado/),null);
 assert.equal(await page.locator('h1').count(),1,'the evaluations screen has one h1');
 // Wide, the way back is the level in the top bar and the page's «volver» is hidden; narrow, the other way round.
@@ -67,7 +67,7 @@ await page.waitForURL('**/projects/p1/simulations');
 await page.goto(APP + '/projects/p1/versions');
 await page.getByRole('button',{name:'Nueva versión',exact:true}).first().waitFor();
 assert.equal(await current(/^Versionado/),'page');
-assert.equal(await current('Simulación de Escenarios'),null);
+assert.equal(await current('Simulaciones'),null);
 await switcher.click();await page.getByRole('menuitemradio',{name:'p2',exact:true}).click();
 await page.waitForURL('**/projects/p2/versions');
 // The URL changes one frame before the other project's list is drawn: wait for it, not for a button both screens have.

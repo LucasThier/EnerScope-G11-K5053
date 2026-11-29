@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card } from '../ui/Card';
-import { CANVAS_TOOLS_CLEARANCE, CANVAS_TOOLS_INSET, type NodePanelPlacement } from './canvasLayout';
+import { CANVAS_TOOLS_CLEARANCE, CANVAS_TOOLS_INSET, EDITOR_HEADER_HEIGHT, type NodePanelPlacement } from './canvasLayout';
 import { NODE_PANEL_LABEL, type NodePanelContent } from './nodePanel';
 
 /**
@@ -13,10 +13,13 @@ import { NODE_PANEL_LABEL, type NodePanelContent } from './nodePanel';
 export function NodeSidePanel({
   content,
   placement,
+  toolsClearance = CANVAS_TOOLS_CLEARANCE,
   children,
 }: {
   content: Exclude<NodePanelContent, null>;
   placement: NodePanelPlacement;
+  /** How deep the canvas's top tool row is (one line or two): a floating panel starts under it. */
+  toolsClearance?: number;
   children: ReactNode;
 }) {
   return (
@@ -24,12 +27,12 @@ export function NodeSidePanel({
       aria-label={NODE_PANEL_LABEL[content]}
       data-placement={placement}
       className={
-        'flex w-90 shrink-0 flex-col p-3 ' +
+        'flex w-90 max-w-full shrink-0 flex-col p-3 ' +
         (placement === 'overlay' ? 'pointer-events-none absolute bottom-0 right-0 z-20' : 'relative')
       }
-      // Floating, it starts under the tool row, which keeps the canvas's full width. z-20: under the tool row
+      // Floating, it starts under the page header and the tool row, which keeps the canvas's full width. z-20: under the tool row
       // (and its help popover) and under the sidebar drawer's scrim (z-30), above the canvas.
-      style={placement === 'overlay' ? { top: CANVAS_TOOLS_CLEARANCE - CANVAS_TOOLS_INSET } : undefined}
+      style={placement === 'overlay' ? { top: EDITOR_HEADER_HEIGHT + toolsClearance - CANVAS_TOOLS_INSET } : undefined}
     >
       <Card
         padded={false}

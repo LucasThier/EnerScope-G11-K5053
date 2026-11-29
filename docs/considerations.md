@@ -3891,3 +3891,45 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   `NodeDataPanel` / `NodeFormPanel`) y sus estilos; y los nombres de módulos. **Criterio decidido para la T4**
   (reemplaza el «a decidir por el equipo» de la tanda 2): la barra, el «volver» y la pestaña usan el nombre del
   sidebar (*Escenarios*, *Simulaciones*, *Comparaciones*) y el `h1` el más descriptivo.
+
+- 2026-11-29 — **Top bar y encabezados, tanda 4 (hecha): cierra las 4 tandas de la propuesta C.** Resultado de las
+  cuatro: la barra no desborda y las cargas y errores tienen `h1` (T1); la barra muestra solo los niveles superiores y
+  el «volver» es para pantallas angostas (T2); `h2`/`h3` comunes y ritmo de 24px (T3). En la T4: (1) el `h1` del editor
+  es de 18px semibold; no se encoge ni se parte: cede el selector. (2) En el editor, los títulos de *Datos del nodo* y
+  *Agregar / Editar nodo* son `h2` (18px) y las secciones del formulario `h3` (16px). **La ayuda del lienzo usa una
+  tercera clase, `popoverHeading` (14px)**: `blockHeading` agrandaba de forma notable el título de un popover de 320px.
+  (3) **Nombres, decisión:** la barra, el «volver», la pestaña y el nombre accesible del sidebar usan el nombre del
+  sidebar; el `h1`, el más descriptivo, en estilo oración. Los `fullLabel` quedan solo como tooltip, así que
+  *Equipo del proyecto* y *Versionado* ya no incluyen el proyecto en su nombre accesible (sigue en el tooltip). Las
+  pestañas de administración pasan a *Usuarios* y *Organizaciones*, y la del equipo de una organización a *Mis
+  organizaciones · <organización>*. **Quedan distintos a propósito o a revisar:** el tooltip *Mapa de la Cadena de
+  Valor*; los tooltips *Gestión de usuarios* y *Todas las organizaciones*; la fila *Todas* (con el grupo desplegado,
+  su nombre accesible es solo *Todas*); la fila *Todos los proyectos*; los `h1` *Gestión de usuarios* y *Gestión de
+  organizaciones*; *Mi perfil*, que no está en el sidebar. (4) En el resultado de una comparación, *Modificar la
+  selección* no se encoge con un nombre sin espacios.
+  **Tema oscuro: fuera de alcance, pendiente conocido.** No se cambió cómo se aplica (preferencia en `localStorage`).
+  El caso «dark» de la tanda 2 en `topBarHeadings-browser.mjs` se dibuja en claro y quedó comentado así. No se hizo
+  una revisión visual del tema oscuro. **También pendiente:** la carga en frío de una ruta de proyecto
+  (`ProjectRouteGuard`) sigue sin `h1`.
+
+
+- 2026-11-29 — **Frontend: el editor de Cadena de valor tiene la estructura de Inicio (opción P3).** Reemplaza dos
+  decisiones: «el lienzo ocupa todo lo que está bajo la barra» (paso 2a) y la excepción de la propuesta C por la que el
+  `h1` del editor vivía en la barra. (1) La barra ya no lleva títulos en ninguna pantalla (`topBarTitleFor` se borró).
+  El editor usa `PageHeader` en un encabezado de 72px **sobre la columna del lienzo**; el panel del nodo conserva todo
+  el alto. El título queda a 24px del borde de la columna: coincide con Inicio hasta unos 1568px de ventana; más ancho,
+  Inicio centra su contenido (`max-w-7xl`) y el editor no, para que el título no se mueva al abrir el panel.
+  (2) `<main aria-labelledby>` envuelve encabezado y lienzo; el panel (`aside`) queda al lado, no adentro. (3) **Costo
+  medido:** el lienzo pierde 72px de alto y el primer ajuste baja cuando la red está limitada por el alto (diagrama de
+  11 nodos: 0,975 → 0,853 a 1280×720; sin cambio a 1440×900). Para recuperar algo, el ajuste deja 68px por fila en vez
+  de 72 (`FIT_CLEARANCE_TRIM`); las tarjetas ocupan 66, así que no hay más margen sin tapar nodos. `minZoom` no
+  cambió. *Corrige el diagnóstico previo, que decía que el zoom no cambiaba: lo midió con un diagrama limitado por el
+  ancho.* (4) Con menos de 600px de lienzo la fila superior pasa a dos líneas y *Minimapa* queda en ícono; antes, a
+  320 y 375px, «Mapa» y «?» quedaban fuera de pantalla y *Minimapa* se pisaba con *Agregar nodo*. De paso: el panel
+  flotante no supera el ancho de la ventana (medía 360px a 320) y la ayuda no se sale por los costados ni llega a la
+  fila inferior (a 1280×720 pasa de 512 a 440px de alto como máximo y se desplaza adentro). (5) Pulido: zoom con el
+  aspecto de las tarjetas flotantes (botones de 32px, **menos que los 36px de la fila de herramientas**, a propósito);
+  nodo con `shadow-raise` y nombre `ink-800`; panel de datos con controles de 40px, texto de 14px y *Datos* como `h3`.
+  El título de la ayuda sigue en 14px (`popoverHeading`). **Sin cambiar:** los botones `secondary` del panel de datos
+  (Inicio usa `outline` para las acciones secundarias). Con la ayuda abierta en un lienzo muy angosto, las alertas se
+  quedan sin ancho (ya pasaba). Tema oscuro: no revisado.

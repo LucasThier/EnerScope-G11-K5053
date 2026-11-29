@@ -58,7 +58,7 @@ export function NodeTypeMenu({ onPick, disabled = false }: NodeTypeMenuProps) {
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const bounds = wrapRef.current?.closest(`[${CANVAS_BOUNDS_ATTRIBUTE}]`)?.getBoundingClientRect();
-    setMaxHeight(addMenuMaxHeight(triggerRef.current.getBoundingClientRect().top, bounds?.top ?? 0));
+    setMaxHeight(addMenuMaxHeight(triggerRef.current.getBoundingClientRect().top, bounds?.top ?? 0, bounds?.width));
   }, [open]);
 
   useEffect(() => {

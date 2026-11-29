@@ -5,6 +5,8 @@ import { linkFocus } from './focusClasses';
 interface PageHeaderProps {
   /** The page's only `h1`. */
   title: ReactNode;
+  /** The `h1`'s id, for a landmark that the title names (`aria-labelledby`). */
+  titleId?: string;
   /** One line under the title (`text-sm text-ink-500`). */
   description?: ReactNode;
   /**
@@ -29,6 +31,7 @@ interface PageHeaderProps {
 /** The header of a regular page: back link (narrow screens), eyebrow, title, description and actions. */
 export function PageHeader({
   title,
+  titleId,
   description,
   back,
   eyebrow,
@@ -56,7 +59,7 @@ export function PageHeader({
           <p className={`${back ? 'mt-3 md:mt-0' : ''} text-sm font-semibold text-brand-800`}>{eyebrow}</p>
         )}
         {/* Names are free text: one without spaces breaks instead of overflowing the column (`min-w-0` above). */}
-        <h1 className={`${titleGap} break-words text-2xl font-semibold text-ink-800`}>{title}</h1>
+        <h1 id={titleId} className={`${titleGap} break-words text-2xl font-semibold text-ink-800`}>{title}</h1>
         {description && <p className="mt-1 break-words text-sm text-ink-500">{description}</p>}
         {children}
       </div>

@@ -48,7 +48,7 @@ export function EnerNode({ data, selected }: NodeProps) {
   return (
     <div
       className={
-        'flex items-center gap-2.5 rounded-xl border-2 bg-surface px-3 py-2 shadow-sm ' +
+        'flex items-center gap-2.5 rounded-xl border-2 bg-surface px-3 py-2 shadow-raise ' +
         // The keyboard focus is on React Flow's wrapper, which drops its own outline.
         'in-focus-visible:outline-2 in-focus-visible:outline-offset-2 in-focus-visible:outline-focus'
       }
@@ -97,7 +97,7 @@ export function EnerNode({ data, selected }: NodeProps) {
         <NodeIcon type={d.nodeType} className="h-5 w-5" />
       </span>
       <div className="pointer-events-none z-[2] min-w-0 flex-1">
-        <div className="line-clamp-2 text-sm leading-tight font-semibold break-words text-ink-700" title={name}>
+        <div className="line-clamp-2 text-sm leading-tight font-semibold break-words text-ink-800" title={name}>
           {name}
         </div>
         {/* Type, then the state label; the label wraps under a long type instead of cutting it. */}

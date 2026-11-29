@@ -8,3 +8,6 @@ export const blockHeading = 'text-lg font-semibold text-ink-800';
 
 /** An `h3` inside a block: 16/24px. */
 export const subHeading = 'text-base font-semibold text-ink-800';
+
+/** The `h2` of a small popover (the canvas help): 14/20px, so that it does not outweigh what it holds. */
+export const popoverHeading = 'text-sm font-semibold text-ink-800';

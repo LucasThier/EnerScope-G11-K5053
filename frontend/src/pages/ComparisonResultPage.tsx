@@ -43,7 +43,7 @@ function UnsavedResultView({ projectId, result }: { projectId: string; result: C
       title={result.scenarios.map(s => names[s.evaluationId]).join(' vs ')}
       description="Tu rol en el proyecto es de solo lectura: esta comparación no se guarda."
       actions={
-        <ButtonLink to={again} variant="secondary">
+        <ButtonLink to={again} variant="secondary" className="shrink-0 whitespace-nowrap">
           Modificar la selección
         </ButtonLink>
       }
@@ -91,7 +91,7 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
           con la última simulación que tenía cada escenario en ese momento.
         </>}
       actions={
-        <ButtonLink to={again} variant="secondary">
+        <ButtonLink to={again} variant="secondary" className="shrink-0 whitespace-nowrap">
           Modificar la selección
         </ButtonLink>
       }

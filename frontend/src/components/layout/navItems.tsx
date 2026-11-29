@@ -110,14 +110,14 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         label: 'Simulaciones',
-        fullLabel: 'Simulación de Escenarios',
+        fullLabel: 'Simulación de escenarios',
         icon: <FlaskIcon />,
         matchPattern: SIMULATION_PATTERN,
         requires: 'scenarioSimulation',
       },
       {
         label: 'Comparaciones',
-        fullLabel: 'Comparación de Escenarios',
+        fullLabel: 'Comparación de escenarios',
         icon: <CompareIcon />,
         matchPattern: COMPARISON_PATTERN,
         requires: 'scenarioComparison',
@@ -187,20 +187,25 @@ export function activeLeaf(groups: NavGroup[], pathname: string): NavItem | null
   return best;
 }
 
+/**
+ * The name of each route's module, as the sidebar writes it: what the browser tab says and what a «volver» to a module
+ * names. The longer, descriptive name of a screen is its `h1`. The team of one organization belongs to «Mis
+ * organizaciones»; «Mi perfil» is not in the sidebar.
+ */
 const MODULE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/app\/?$/, title: 'Inicio' },
-  { pattern: CONFIGURATION_PATTERN, title: 'Configuración de escenarios' },
-  { pattern: SIMULATION_PATTERN, title: 'Simulación de Escenarios' },
-  { pattern: COMPARISON_PATTERN, title: 'Comparación de Escenarios' },
+  { pattern: CONFIGURATION_PATTERN, title: 'Escenarios' },
+  { pattern: SIMULATION_PATTERN, title: 'Simulaciones' },
+  { pattern: COMPARISON_PATTERN, title: 'Comparaciones' },
   { pattern: VERSIONS_PATH_PATTERN, title: 'Versionado' },
   { pattern: /^\/projects\/[^/]+\/team(\/|$)/, title: 'Equipo del proyecto' },
   { pattern: /^\/projects\/?$/, title: 'Proyectos' },
   { pattern: /^\/versions\/?$/, title: 'Versionado' },
-  { pattern: /^\/editor(\/|$)/, title: 'Mapa de la Cadena de Valor' },
+  { pattern: /^\/editor(\/|$)/, title: 'Cadena de valor' },
   { pattern: /^\/organizations\/?$/, title: 'Mis organizaciones' },
-  { pattern: /^\/organizations\/[^/]+/, title: 'Gestión de organización' },
-  { pattern: /^\/admin\/users(\/|$)/, title: 'Gestión de usuarios' },
-  { pattern: /^\/admin\/organizations(\/|$)/, title: 'Gestión de organizaciones' },
+  { pattern: /^\/organizations\/[^/]+/, title: 'Mis organizaciones' },
+  { pattern: /^\/admin\/users(\/|$)/, title: 'Usuarios' },
+  { pattern: /^\/admin\/organizations(\/|$)/, title: 'Organizaciones' },
   { pattern: /^\/profile\/?$/, title: 'Mi perfil' },
 ];
 
@@ -290,18 +295,6 @@ export function upperLevelsFor(pathname: string): UpperLevel[] {
     }
   }
   return [];
-}
-
-/**
- * Full-height screens without a PageHeader show their title in the top bar,
- * where the upper levels would go, as the page's only h1 (option C of the value-chain
- * mock-up). Only the value-chain editor, today; its document title keeps the
- * longer module title.
- */
-const TOP_BAR_TITLES: Record<string, string> = { '/editor': 'Cadena de valor' };
-
-export function topBarTitleFor(pathname: string): string | null {
-  return TOP_BAR_TITLES[pathname] ?? null;
 }
 
 export function documentSectionFor(

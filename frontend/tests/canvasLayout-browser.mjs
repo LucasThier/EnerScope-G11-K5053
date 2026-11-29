@@ -8,7 +8,12 @@
  * or the open minimap cover each other, nor a node of the first fit; there is
  * no palette; the node panel docks beside the canvas (never over it) and the
  * selected node stays in view. On the map the projection takes the bottom
- * middle and MapLibre's zoom the bottom left. Prints how much of the window
+ * middle and MapLibre's zoom the bottom left. The page titles itself as Inicio
+ * does: its 24px h1 sits where Inicio's does, over the canvas column, and names
+ * the one <main>; the top bar has no title. At 320, 375, 768 and 1280px, with a
+ * short and a very long version name, no floating control is cut off or covers
+ * another (the tool row takes two lines under 600px of canvas) and nothing
+ * scrolls sideways. Prints how much of the window
  * the canvas gets, and how much of it no floating control covers.
  *   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/canvasLayout-browser.mjs   (port: BROWSER_PORT or --port, default 5231)
  */
@@ -33,7 +38,7 @@ const NODES = [
   graphData: { graphPosition: { x, y }, geographicalPosition: { longitude: -69 + i * 0.4, latitude: -38.5 + (i % 3) * 0.3 } },
 }));
 
-async function open(width, height) {
+async function open(width, height, { versionName = 'Base 2027', path: start = '/editor' } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   const user = { id: 'u1', mail: 'test@example.com', firstName: 'Test', lastName: 'User', platformRole: 'ADMIN' };
   await context.addInitScript((user) => {
@@ -47,7 +52,7 @@ async function open(width, height) {
     if (path === '/projects') return ok([{ id: 'p1', name: 'Vaca Muerta LNG', organizationId: 'o1', organizationName: 'YPF' }, { id: 'p2', name: 'Otro', organizationId: 'o1', organizationName: 'YPF' }]);
     if (path === '/organizations') return ok([{ id: 'o1', name: 'YPF' }]);
     if (path.endsWith('/access')) return ok({ projectId: 'p1', canCreateRootVersions: true, versions: [{ versionId: 'v1', canEdit: true, canEditConnections: true }] });
-    if (path.endsWith('/versions')) return ok([{ id: 'v1', name: 'Base 2027', nodes: [] }]);
+    if (path.endsWith('/versions')) return ok([{ id: 'v1', name: versionName, nodes: [] }]);
     if (path === '/version/v1/diagram') return ok({ versionId: 'v1', nodes: NODES, connections: [] });
     const detail = NODES.find((n) => path === `/version/v1/node/${n.id}`);
     if (detail) return ok({ ...detail, lifespanInMonths: 12, maintenanceIntervalInDays: 30, wastePercentage: 0, maintenanceDuration: 0, attributes: {} });
@@ -56,8 +61,9 @@ async function open(width, height) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(APP + '/editor');
-  await page.locator('.react-flow__node').first().waitFor();
+  await page.goto(APP + start);
+  if (start === '/editor') await page.locator('.react-flow__node').first().waitFor();
+  else await page.getByRole('heading', { level: 1 }).waitFor();
   await page.waitForTimeout(600);
   return { context, page, errors };
 }
@@ -116,9 +122,21 @@ try {
     for (const name of ['version', 'view', 'help', 'add node']) assert.ok(Math.round(t[name].height) <= 54, `${label}: ${name} wraps (${t[name].height}px)`);
     const centred = assertSlots(label, t, canvasClosed);
     assert.ok(centred, `${label}: the view switch has no room to be centred with the panel closed`);
-    // The title sits in the top bar, at the left, as the h1.
-    const title = await box(page.getByRole('heading', { level: 1, name: 'Cadena de valor' }));
-    assert.ok(title && title.y + title.height <= canvasClosed.y && title.x < width / 2, `${label}: the title is not in the top bar`);
+    // The title is the page's h1, in the 72px header over the canvas; the top bar has none.
+    const title = await box(page.getByRole('main').getByRole('heading', { level: 1, name: 'Cadena de valor' }));
+    const bar = await box(page.getByRole('banner'));
+    assert.ok(title && Math.round(title.y - (bar.y + bar.height)) === 32 && Math.round(title.x - canvasClosed.x) === 24, `${label}: the title is out of place ${JSON.stringify(title)}`);
+    assert.equal(Math.round(canvasClosed.y - (bar.y + bar.height)), 72, `${label}: the header is not 72px`);
+    assert.equal(await page.getByRole('banner').locator('h1').count(), 0, `${label}: a title in the top bar`);
+    const zoomButtons = await page.locator('.react-flow__controls button').evaluateAll((els) => els.map((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)]));
+    assert.deepEqual(zoomButtons, [[32, 32], [32, 32], [32, 32]], `${label}: zoom buttons`);
+    const looks = await page.evaluate(() => {
+      const of = (selector) => { const style = getComputedStyle(document.querySelector(selector)); return [style.borderRadius, style.borderTopColor, style.boxShadow, style.backgroundColor]; };
+      return { zoom: of('.react-flow__controls'), card: of('[data-slot="top-left"] > .rounded-card'), button: getComputedStyle(document.querySelector('.react-flow__controls button')).backgroundColor };
+    });
+    assert.deepEqual(looks.zoom, looks.card, `${label}: the zoom controls do not look like a tool card`);
+    assert.equal(looks.button, looks.card[3], `${label}: zoom button fill`);
+    console.log(`${label}: first fit ${(await page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)).toFixed(4)}`);
     assert.equal(await page.locator('.react-flow__minimap').count(), 0, `${label}: the minimap starts open`);
     noneMeet(label, t);
     const nodes = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
@@ -154,6 +172,8 @@ try {
     await page.waitForTimeout(400);
     assert.equal(await panelLocator.getAttribute('data-placement'), 'docked', `${label}: the panel is not docked`);
     const panel = await box(panelLocator);
+    // Docked, the panel keeps the whole height: the page header is only over the canvas.
+    assert.equal(Math.round(panel.y), Math.round(bar.y + bar.height), `${label}: the panel does not start under the bar`);
     const canvasOpen = await box(page.locator('.react-flow'));
     assert.ok(Math.round(canvasOpen.x + canvasOpen.width) <= Math.round(panel.x), `${label}: the panel covers the canvas`);
     assert.ok(panel.width >= 320 && panel.width <= 360, `${label}: panel ${panel.width}px wide`);
@@ -268,6 +288,85 @@ try {
     assert.ok(selected.x + selected.width <= panel.x, `960×700: the panel covers the selected node ${JSON.stringify(selected)}`);
     assert.deepEqual(errors, []);
     await context.close();
+  }
+  // Narrow windows and the two ends of the range: nothing cut off, nothing covering anything, nothing sideways.
+  const LONG_VERSION = 'Escenario de ampliación de capacidad con un nombre de versión larguísimo';
+  for (const [width, height] of [[320, 700], [375, 700], [768, 900], [1280, 720]]) {
+    const home = await open(width, height, { path: '/app' });
+    const homeTitle = await box(home.page.getByRole('heading', { level: 1 }));
+    await home.context.close();
+    for (const versionName of ['Base 2027', LONG_VERSION]) {
+      const { context, page, errors } = await open(width, height, { versionName });
+      const label = `${width}×${height}, versión «${versionName.slice(0, 12)}»`;
+      const window_ = { x: 0, y: 0, width, height };
+      const heading = page.getByRole('heading', { level: 1, name: 'Cadena de valor', exact: true });
+      const title = await box(heading);
+      assert.deepEqual([Math.round(title.x), Math.round(title.y), Math.round(title.height)], [Math.round(homeTitle.x), Math.round(homeTitle.y), 32], `${label}: the h1 is not where Inicio's is`);
+      assert.deepEqual(await heading.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, el.scrollWidth <= el.clientWidth]), ['24px', '600', true], label);
+      assert.equal(await page.locator('h1').count(), 1, `${label}: one h1`);
+      assert.equal(await page.locator('main, [role="main"]').count(), 1, `${label}: one main`);
+      assert.equal(await page.getByRole('main', { name: 'Cadena de valor', exact: true }).count(), 1, `${label}: the h1 names the main`);
+      assert.equal(await page.getByRole('banner').count(), 1, `${label}: one banner`);
+      assert.equal(await page.getByRole('contentinfo').count(), 0, label);
+
+      const check = async (step, extra = {}) => {
+        const all = { ...(await tools(page)), ...extra };
+        for (const [name, tool] of Object.entries(all)) assert.ok(tool && inside(tool, window_), `${label} ${step}: ${name} is cut off ${JSON.stringify(tool)}`);
+        noneMeet(`${label} ${step}`, all);
+        // `clientWidth` hides a clipped control; the boxes above do not. Nothing scrolls sideways either.
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), `${label} ${step}: sideways overflow`);
+        return all;
+      };
+      const t = await check('closed');
+      // Every control of the two tool rows is at least 36px both ways (the zoom buttons are 32px by design).
+      const targets = await page.locator('[data-slot] button, [data-slot] select').or(page.getByRole('button', { name: 'Minimapa', exact: true }))
+        .evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label') ?? el.textContent.slice(0, 20), w: r.width, h: r.height, spill: el.tagName === 'BUTTON' ? el.scrollWidth - el.clientWidth : 0 }; }));
+      assert.ok(targets.length >= 7, `${label}: ${targets.length} targets`);
+      for (const target of targets) assert.ok(target.w >= 36 && target.h >= 36 && target.spill <= 0, `${label}: ${JSON.stringify(target)}`);
+      // Each control is where a click lands, not under another layer.
+      for (const name of ['Diagrama', 'Mapa', 'Ayuda', 'Agregar nodo', 'Minimapa', 'Nueva versión']) {
+        const hit = await page.getByRole('button', { name, exact: true }).evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+        assert.ok(hit, `${label}: «${name}» is covered`);
+      }
+      const flow = await box(page.locator('.react-flow'));
+      const stacked = flow.width < 600;
+      assert.equal(t.help.y > t.version.y + t.version.height - 1, stacked, `${label}: ${stacked ? 'two lines' : 'one line'} of tools`);
+
+      await page.getByRole('button', { name: 'Ayuda', exact: true }).click();
+      const popover = await box(page.getByRole('region', { name: 'Cómo usar el diagrama' }).locator('xpath=..'));
+      assert.ok(inside(popover, window_), `${label}: the help is cut off ${JSON.stringify(popover)}`);
+      await page.keyboard.press('Escape');
+
+      await page.getByRole('button', { name: 'Agregar nodo', exact: true }).click();
+      const menu = await box(page.getByRole('menu', { name: 'Tipo de nodo' }));
+      assert.ok(inside(menu, window_), `${label}: the menu is cut off ${JSON.stringify(menu)}`);
+      // A popover: in a window this narrow it may lie over the bottom corners while open, never over the top row.
+      for (const name of ['version', 'view', 'help']) assert.ok(!overlaps(menu, t[name]), `${label}: the menu covers ${name}`);
+      await page.getByRole('menuitem', { name: 'Pozo', exact: true }).click();
+      const form = page.getByRole('complementary', { name: 'Agregar nodo' });
+      await form.waitFor();
+      await page.waitForTimeout(400);
+      const formCard = await box(form.locator('.rounded-card').first());
+      assert.ok(inside(formCard, window_), `${label}: the node form is cut off ${JSON.stringify(formCard)}`);
+      // Open, the panel covers no control of the top row, docked or floating.
+      const open_ = await tools(page);
+      noneMeet(`${label} form`, { version: open_.version, view: open_.view, help: open_.help, panel: formCard });
+      await form.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await form.waitFor({ state: 'detached' });
+
+      await page.getByRole('button', { name: 'Mapa', exact: true }).click();
+      await page.locator('.maplibregl-ctrl-zoom-in').waitFor();
+      await page.waitForTimeout(400);
+      const mapTools = {
+        version: await box(card(page, 'top-left')), view: await box(card(page, 'top-center')), help: await box(card(page, 'top-right')),
+        projection: await box(card(page, 'bottom-center')), zoom: await box(page.locator('.maplibregl-ctrl-zoom-in').locator('xpath=..')),
+      };
+      for (const [name, tool] of Object.entries(mapTools)) assert.ok(inside(tool, window_), `${label} map: ${name} is cut off`);
+      noneMeet(`${label} map`, mapTools);
+      assert.deepEqual(errors, [], label);
+      await context.close();
+    }
+    console.log(`${width}×${height}: no control cut off or covered, no sideways overflow`);
   }
   console.log('PASS: version, view, help, zoom, «Agregar nodo» and «Minimapa» in their slots; no palette; none of them, the open menu, the help, the connect hint, the open minimap and the docked panel meet, at three window sizes, in the diagram and on the map; the selected node stays visible; overlay below them.');
 } finally {

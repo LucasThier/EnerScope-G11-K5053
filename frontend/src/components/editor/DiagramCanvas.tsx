@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import {
   ReactFlow,
   Background,
@@ -27,7 +27,7 @@ import {
 } from './diagramInteraction';
 import {
   CANVAS_CONTROL_SLOTS,
-  FIT_VIEW_OPTIONS,
+  fitViewOptions,
   MINIMAP_MARGIN,
   NODE_SIZE,
   initialFitViewOptions,
@@ -35,6 +35,7 @@ import {
   revealArea,
   revealOffset,
   reuseFallbackLayout,
+  toolsStacked,
   type FallbackInput,
   type Point,
 } from './canvasLayout';
@@ -77,6 +78,16 @@ interface DiagramCanvasProps {
 }
 
 const nodeTypes = { ener: EnerNode };
+
+/*
+ * React Flow's zoom controls dressed as the floating tool cards (card radius, surface, ink-100 edge, raise shadow),
+ * with 32px buttons. The `!` beats React Flow's stylesheet. The focus ring is inside the button: the card clips.
+ */
+const ZOOM_CONTROLS_CLASSES =
+  'overflow-hidden rounded-card border border-ink-100 bg-surface shadow-raise! ' +
+  '[&>button]:size-8! [&>button]:border-ink-100! [&>button]:bg-surface! [&>button]:text-ink-700! ' +
+  '[&>button:hover]:bg-ink-50! [&>button:focus-visible]:rounded-full [&>button:focus-visible]:outline-2 ' +
+  '[&>button:focus-visible]:-outline-offset-4 [&>button:focus-visible]:outline-focus';
 
 /** The node's saved diagram position, or null when it has none (it is drawn on the fallback grid). */
 function savedPosition(node: DiagramNode): Point | null {
@@ -162,8 +173,11 @@ export function DiagramCanvas({
   const connectionMadeRef = useRef(false);
   // Where a node stood before the arrow keys started moving it.
   const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
-  // On open, never below INITIAL_FIT_MIN_ZOOM so node text is readable; the fit button (FIT_VIEW_OPTIONS) can go further.
-  const initialFitOptions = useMemo(() => initialFitViewOptions(), []);
+  // The canvas's width decides how deep the top tool row is (one line or two).
+  const [canvasWidth, setCanvasWidth] = useState(0);
+  // On open, never below INITIAL_FIT_MIN_ZOOM so node text is readable; the fit button (buttonFitOptions) can go further.
+  const initialFitOptions = useMemo(() => initialFitViewOptions(canvasWidth), [canvasWidth]);
+  const buttonFitOptions = useMemo(() => fitViewOptions(canvasWidth), [canvasWidth]);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // Keeps a node inside the part of the canvas nothing floats over, moving the
@@ -201,9 +215,11 @@ export function DiagramCanvas({
     const wrap = wrapRef.current;
     if (!wrap || typeof ResizeObserver === 'undefined') return;
     let width = wrap.clientWidth;
+    setCanvasWidth(width);
     const observer = new ResizeObserver(() => {
       if (wrap.clientWidth === width) return;
       width = wrap.clientWidth;
+      setCanvasWidth(width);
       revealRef.current(selectedRef.current);
     });
     observer.observe(wrap);
@@ -401,7 +417,7 @@ export function DiagramCanvas({
       >
         <Background />
         {/* Zoom in, zoom out and fit only: no lock, so nothing switches the editing off from here. */}
-        <Controls fitViewOptions={FIT_VIEW_OPTIONS} showInteractive={false} position={CANVAS_CONTROL_SLOTS.zoom} />
+        <Controls fitViewOptions={buttonFitOptions} showInteractive={false} position={CANVAS_CONTROL_SLOTS.zoom} className={ZOOM_CONTROLS_CLASSES} />
         {minimapOpen && (
           <MiniMap
             pannable
@@ -420,13 +436,13 @@ export function DiagramCanvas({
           title={minimapOpen ? 'Ocultar minimapa' : 'Mostrar minimapa'}
           style={{ right: MINIMAP_MARGIN.right + rightInset }}
           className={
-            'absolute bottom-3 z-10 inline-flex h-10 items-center gap-2 rounded-control border border-ink-100 ' +
-            'bg-surface px-3 text-sm font-semibold text-ink-700 shadow-raise transition-colors hover:bg-ink-50 ' +
+            'absolute bottom-3 z-10 inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-control border ' +
+            'border-ink-100 bg-surface px-3 text-sm font-semibold text-ink-700 shadow-raise transition-colors hover:bg-ink-50 ' +
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none'
           }
         >
           <LayersIcon className="h-4 w-4" />
-          Minimapa
+          <span className={toolsStacked(canvasWidth) ? 'sr-only' : undefined}>Minimapa</span>
         </button>
       )}
     </div>

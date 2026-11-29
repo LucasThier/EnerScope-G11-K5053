@@ -52,7 +52,7 @@ function VersionsWorkspace({ projectId }: { projectId: string }) {
   return <div className="space-y-6">
     <PageHeader
       spaced={false}
-      title="Simulación de Escenarios"
+      title="Simulación de escenarios"
       description="Cada versión es la base física de la red. Elegí una para simular sus escenarios y ver sus resultados."
     />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />

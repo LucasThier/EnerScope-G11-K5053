@@ -125,16 +125,16 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   finally{inFlight.current=false;setBusy(false);}
  }
  if(!snapshot||!form||!scenario)return <div className="space-y-6">
-  <PageHeader spaced={false} back={{to:projectVersionsPath(projectId),label:'← Configuración de escenarios'}} title="Configuración de escenario"/>
+  <PageHeader spaced={false} back={{to:projectVersionsPath(projectId),label:'← Escenarios'}} title="Configuración de escenario"/>
   {error?<Alert tone="error">{error}</Alert>:<p role="status">Cargando configuración…</p>}
  </div>;
  const disabled=!canEdit||conflict;
  const status=scenarioStatusView(scenario.status);
  return <div className="space-y-6">
  <PageHeader spaced={false}
-  back={{to:projectVersionsPath(projectId),label:'← Configuración de escenarios'}}
+  back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}
   title={`Configuración de escenario: ${scenario.name}`}
-  description={`Versión (base física): ${versionName || '—'}. Acá se configura la parte económica y de simulación; la ejecución se inicia desde Simulación de Escenarios.`}
+  description={`Versión (base física): ${versionName || '—'}. Acá se configura la parte económica y de simulación; la ejecución se inicia desde Simulación de escenarios.`}
   actions={<div className="flex flex-col items-end gap-1"><span role="status">{busy?'Guardando…':dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
    <span className="text-sm text-ink-600">Estado: <strong>{status.label}</strong></span>
    <Link className="text-sm text-brand-800 underline" to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Historial y resultados</Link></div>}/>

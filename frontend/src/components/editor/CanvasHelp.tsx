@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { buttonClasses } from '../ui/buttonClasses';
 import { Card } from '../ui/Card';
+import { popoverHeading } from '../ui/headingClasses';
 import { HELP_TITLE, canvasHelpItems, helpFootnote, type HelpContext } from './canvasHelpText';
 
 interface CanvasHelpProps extends HelpContext {
@@ -59,10 +60,15 @@ export function CanvasHelp({ open, onOpenChange, ...context }: CanvasHelpProps) 
           <Card
             padded={false}
             elevation="md"
-            className="absolute right-0 top-full z-40 mt-3 max-h-[min(32rem,calc(100vh-10rem))] w-80 overflow-y-auto bg-raised p-4"
+            // Its height leaves room for the bar, the page header and the tool row above it (one line or, on a narrow
+            // canvas, two) and for the bottom row under it; its width never passes a narrow window.
+            className={
+              'absolute right-0 top-full z-40 mt-3 max-h-[min(32rem,calc(100vh-17.5rem))] w-80 ' +
+              'max-w-[calc(100vw-2rem)] overflow-y-auto bg-raised p-4 @max-[599px]:max-h-[calc(100vh-21.75rem)]'
+            }
           >
             <div role="region" aria-labelledby={titleId}>
-              <h2 id={titleId} className="text-sm font-semibold text-ink-800">
+              <h2 id={titleId} className={popoverHeading}>
                 {HELP_TITLE[context.mode]}
               </h2>
               <dl className="mt-2 flex flex-col gap-2 text-sm">

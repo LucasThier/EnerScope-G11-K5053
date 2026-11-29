@@ -4,15 +4,15 @@ import { useTheme } from '../../hooks/useTheme';
 import { linkFocus } from '../ui/focusClasses';
 import { CloseIcon, MenuIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
-import { topBarTitleFor, upperLevelsFor } from './navItems';
+import { upperLevelsFor } from './navItems';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { UserMenu } from './UserMenu';
 
 /**
  * The application header: the menu button and brand on the left, links to the
  * levels above a nested screen next to them, and the active project and
- * signed-in user on the right (a full-height screen such as the editor shows
- * its title, its h1, in place of the links). It spans the full width and sits above the sidebar, so the
+ * signed-in user on the right. It never carries a screen's title: every
+ * screen, the editor included, has its h1 in the page. It spans the full width and sits above the sidebar, so the
  * project shown here reads as scoping the whole app rather than one section.
  *
  * The horizontal padding is 24px, and the menu button pulls 8px back into it so
@@ -23,7 +23,6 @@ export function TopBar() {
   const { resolved } = useTheme();
   const { pathname } = useLocation();
   const levels = upperLevelsFor(pathname);
-  const title = topBarTitleFor(pathname);
   const action = isVisible ? 'Cerrar menú' : 'Abrir menú';
 
   return (
@@ -70,20 +69,10 @@ export function TopBar() {
         )}
       </div>
 
-      {/* A full-height screen's title (the editor): its h1, where the upper levels would go. Below md those
-          are hidden and so is the title, which stays for screen readers. */}
-      {title && (
-        <div className="min-w-0 flex-1 lg:pl-6">
-          <h1 className="sr-only text-sm font-medium text-ink-800 md:not-sr-only">
-            {title}
-          </h1>
-        </div>
-      )}
-
       {/* Where one comes from: the levels above a nested screen, never the screen itself (its h1 is in the page) nor
           the project (the switcher names it). Under md the page's «volver» takes their place. It does not shrink, so a
           long project name cannot squeeze it out: the switcher gives way. */}
-      {!title && levels.length > 0 && (
+      {levels.length > 0 && (
         <nav aria-label="Ubicación" className="hidden shrink-0 grow items-center md:flex lg:pl-6">
           <ol className="flex items-center gap-1.5">
             {levels.map((level) => (

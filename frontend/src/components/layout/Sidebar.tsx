@@ -214,7 +214,6 @@ function NavModuleRow({ item, active, expandedState, onToggle, onNavigate }: Mod
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={item.fullLabel}
         title={item.fullLabel ?? item.label}
         className={`${itemBase} w-full text-left ${containsActive ? parentTone : restingTone}`}
       >
@@ -284,10 +283,10 @@ function NavItemRow({
     );
   }
 
+  /* The accessible name is the visible label; the longer description is only the tooltip. */
   const linkProps = {
     to: item.to,
     onClick: onNavigate,
-    'aria-label': item.fullLabel,
     title: fullName,
   };
 

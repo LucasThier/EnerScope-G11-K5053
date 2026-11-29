@@ -240,7 +240,7 @@ test('the loaded screens write the same «volver» as their loading states, and 
   const { readFile } = await import('node:fs/promises');
   const source = (name) => readFile(resolve(root, `pages/${name}.tsx`), 'utf8');
   const configuration = await source('ScenarioConfigurationPage');
-  assert.equal(configuration.split("back={{to:projectVersionsPath(projectId),label:'← Configuración de escenarios'}}").length - 1, 2);
+  assert.equal(configuration.split("back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}").length - 1, 2);
   const comparison = await source('ComparisonResultPage');
   assert.equal(comparison.split("back={{ to: back, label: '← Comparar otros escenarios' }}").length - 1, 3);
   // Step 1 is a first-level screen: its step line stays at every width, with nothing to go back to.
@@ -249,8 +249,8 @@ test('the loaded screens write the same «volver» as their loading states, and 
 
 test('the «volver» of a version’s scenarios names the module list it goes to', () => {
   for (const [mode, to, label] of [
-    ['configuration', '/projects/p1/scenario-configurations', '← Configuración de escenarios'],
-    ['simulation', '/projects/p1/simulations', '← Simulación de Escenarios'],
+    ['configuration', '/projects/p1/scenario-configurations', '← Escenarios'],
+    ['simulation', '/projects/p1/simulations', '← Simulaciones'],
   ]) {
     const tree = mount(page('VersionScenariosPage'), { mode }, { params: { projectId: 'p1', versionId: 'v1' } }).render();
     assert.deepEqual(header(tree).back, { to, label }, mode);

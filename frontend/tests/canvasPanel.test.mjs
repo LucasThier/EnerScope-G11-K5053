@@ -60,7 +60,8 @@ test('a node added from the menu lands left of the panel as it will be once the 
   assert.equal(layout.newNodeArea(canvas(0, 900), { placement: 'overlay', open: true }).right, 528);
   assert.equal(layout.newNodeArea(canvas(0, 900), { placement: 'overlay', open: true }).left, 12);
   // Too narrow for both: the whole canvas.
-  assert.deepEqual(layout.newNodeArea(canvas(0, 360), { placement: 'overlay', open: false }), { left: 0, right: 360, top: 136, bottom: 692 });
+  // A canvas under 600px has the tool row on two lines, so the area starts 138px down.
+  assert.deepEqual(layout.newNodeArea(canvas(0, 360), { placement: 'overlay', open: false }), { left: 0, right: 360, top: 202, bottom: 692 });
 });
 
 test('revealing a node moves the view as little as needed, and not at all when it is visible', () => {
@@ -95,14 +96,17 @@ test('the panel opens only with a form or a selected node, and closes when there
 
 test('the docked panel is a full-height card column that scrolls inside; the overlay floats under the tool row', () => {
   const docked = renderToStaticMarkup(React.createElement(NodeSidePanel, { content: 'data', placement: 'docked' }, 'x'));
-  assert.match(docked, /^<aside aria-label="Datos del nodo" data-placement="docked" class="flex w-90 shrink-0 flex-col p-3 relative">/);
+  assert.match(docked, /^<aside aria-label="Datos del nodo" data-placement="docked" class="flex w-90 max-w-full shrink-0 flex-col p-3 relative">/);
   for (const token of ['rounded-card', 'border-ink-100', 'bg-surface', 'shadow-raise', 'flex-1', 'overflow-y-auto']) {
     assert.ok(docked.includes(token), token);
   }
   const overlay = renderToStaticMarkup(React.createElement(NodeSidePanel, { content: 'create', placement: 'overlay' }, 'x'));
   assert.match(overlay, /aria-label="Agregar nodo"/);
-  // Floating, it starts under the tool row (72px), which keeps the canvas's full width.
-  assert.match(overlay, /absolute bottom-0 right-0 z-20" style="top:60px"/);
+  // Floating, it starts under the page header (72px) and the tool row (72px), which keeps the canvas's full width.
+  assert.match(overlay, /absolute bottom-0 right-0 z-20" style="top:132px"/);
+  // Under a two-line tool row (a narrow canvas) it starts one card lower.
+  const stacked = renderToStaticMarkup(React.createElement(NodeSidePanel, { content: 'data', placement: 'overlay', toolsClearance: layout.CANVAS_TOOLS_STACKED_CLEARANCE }, 'x'));
+  assert.match(stacked, /style="top:198px"/);
   assert.match(overlay, /shadow-float/);
 });
 
@@ -114,7 +118,7 @@ test('the panel comes after the canvas, in the diagram and on the map, so the ta
   const panel = editor.indexOf('<NodeSidePanel');
   assert.ok(tools > 0 && tools < addNode && addNode < diagram && diagram < map && map < panel);
   // Not gated by the view any more: on the map a selected node shows (and edits) its data too.
-  assert.match(editor, /\{panelContent && \(\s*<NodeSidePanel content=\{panelContent\} placement=\{panelPlacement\}>/);
+  assert.match(editor, /\{panelContent && \(\s*<NodeSidePanel content=\{panelContent\} placement=\{panelPlacement\} toolsClearance=\{toolsClearance\}>/);
   assert.doesNotMatch(editor, /mode === 'diagram' && \(\s*<FloatingPanel/);
   // Each selection starts its own data panel, which has a close button and reports unsaved edits.
   assert.match(editor, /<NodeDataPanel\s+key=\{selectedNode\.id\}/);
@@ -214,13 +218,13 @@ test('the minimap is folded by default behind a named button, remembered per per
   assert.match(editor, /useLocalPreference<boolean>\(minimapOpenKey\(user\?\.id\), false\)/);
   assert.match(canvasSource, /\{minimapOpen && \(\s*<MiniMap/);
   assert.match(canvasSource, /aria-expanded=\{minimapOpen\}/);
-  assert.match(canvasSource, /<LayersIcon className="h-4 w-4" \/>\s+Minimapa/);
+  assert.match(canvasSource, /<LayersIcon className="h-4 w-4" \/>\s+<span className=\{toolsStacked\(canvasWidth\) \? 'sr-only' : undefined\}>Minimapa<\/span>/);
   // Open, it stands 12px above its 40px button.
   assert.deepEqual(layout.MINIMAP_MARGIN, { right: 12, bottom: 64 });
 });
 
 test('the zoom controls keep zoom in, zoom out and fit, without the lock', () => {
-  assert.match(canvasSource, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} showInteractive=\{false\}/);
+  assert.match(canvasSource, /<Controls fitViewOptions=\{buttonFitOptions\} showInteractive=\{false\}/);
   const labels = flowAriaLabels(true, true);
   assert.equal(labels['controls.interactive.ariaLabel'], undefined);
   assert.equal(labels['controls.zoomIn.ariaLabel'], 'Acercar');

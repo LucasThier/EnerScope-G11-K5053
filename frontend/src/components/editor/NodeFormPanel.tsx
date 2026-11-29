@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { describeNodeSaveError } from '../../api/errors';
 import { useTheme } from '../../hooks/useTheme';
 import { Button } from '../ui/Button';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 import { ChevronDownIcon, CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
@@ -66,9 +67,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const titleId = useId();
   return (
     <div role="group" aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-ink-100 pt-3">
-      <h4 id={titleId} className="text-sm font-semibold text-ink-800">
+      <h3 id={titleId} className={subHeading}>
         {title}
-      </h4>
+      </h3>
       {children}
     </div>
   );
@@ -96,7 +97,7 @@ function CollapsibleSection({
   const contentId = useId();
   return (
     <div role="group" aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-ink-100 pt-2">
-      <h4>
+      <h3 className={subHeading}>
         <button
           type="button"
           onClick={onToggle}
@@ -108,18 +109,18 @@ function CollapsibleSection({
           className="flex min-h-10 w-full items-center gap-2 rounded-control text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <span className="min-w-0 flex-1">
-            <span id={titleId} className="block text-sm font-semibold text-ink-800">
+            <span id={titleId} className="block">
               {title}
             </span>
             {!open && (
-              <span id={summaryId} className="block text-xs leading-4 text-ink-500">
+              <span id={summaryId} className="block text-xs font-normal leading-4 text-ink-500">
                 {summary}
               </span>
             )}
           </span>
           <ChevronDownIcon className={`h-4 w-4 shrink-0 text-ink-500 ${open ? 'rotate-180' : ''}`} />
         </button>
-      </h4>
+      </h3>
       <div id={contentId} hidden={!open}>
         {children}
       </div>
@@ -381,9 +382,9 @@ export function NodeFormPanel({
           <NodeIcon type={type} className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="text-sm font-semibold text-ink-700">
+          <h2 id={titleId} className={blockHeading}>
             {mode === 'create' ? 'Agregar nodo' : 'Editar nodo'}
-          </h3>
+          </h2>
           {mode === 'edit' && <p className="text-xs text-ink-500">{spec?.label}</p>}
         </div>
         <Button

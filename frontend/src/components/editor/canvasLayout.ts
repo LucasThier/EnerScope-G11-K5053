@@ -4,10 +4,15 @@
  * are in the «Agregar nodo» menu. A tool row runs along the top (version at
  * the left, Diagrama/Mapa in the middle, «?» at the right) and another along
  * the bottom (zoom at the left, «Agregar nodo» in the middle, «Minimapa» at
- * the right). Both rows have a fixed height, so the alerts, the fitted diagram
+ * the right). On a canvas narrower than `TOOL_ROW_STACK_BELOW` the top row
+ * takes two lines (the version, then Diagrama/Mapa and the «?») and «Minimapa»
+ * is only its icon. Each row's height is known for a given canvas width, so the alerts, the fitted diagram
  * and new nodes keep clear of them. The node panel is not on the canvas: it is
  * a column docked to its right.
  */
+
+/** The height of the editor's page header over the canvas column: 32px, the 32px title line and 8px (`pt-8 pb-2`). */
+export const EDITOR_HEADER_HEIGHT = 72;
 
 /** Inset of the tool rows from the canvas edge, in px (Tailwind `p-3`). */
 export const CANVAS_TOOLS_INSET = 12;
@@ -15,6 +20,24 @@ export const CANVAS_TOOLS_INSET = 12;
 export const CANVAS_TOOLS_HEIGHT = 54;
 /** Where the space under the top tool row starts, in px (inset + card + a 6px gap; Tailwind `top-18`). */
 export const CANVAS_TOOLS_CLEARANCE = CANVAS_TOOLS_INSET + CANVAS_TOOLS_HEIGHT + 6;
+/**
+ * Below this canvas width (px) the top tool row takes two lines. Over it, one line fits even with the longest version
+ * name. The Tailwind classes that stack the row repeat the number (`@min-[600px]`, `@max-[599px]`).
+ */
+export const TOOL_ROW_STACK_BELOW = 600;
+/** The same space under a two-line row: one more card and the gap between them. */
+export const CANVAS_TOOLS_STACKED_CLEARANCE = CANVAS_TOOLS_CLEARANCE + CANVAS_TOOLS_HEIGHT + CANVAS_TOOLS_INSET;
+
+/** Whether the tool row is on two lines. A width not measured yet (0) counts as wide. */
+export function toolsStacked(canvasWidth: number): boolean {
+  return canvasWidth > 0 && canvasWidth < TOOL_ROW_STACK_BELOW;
+}
+
+/** Where the space under the top tool row starts on a canvas this wide. */
+export function topClearance(canvasWidth: number): number {
+  return toolsStacked(canvasWidth) ? CANVAS_TOOLS_STACKED_CLEARANCE : CANVAS_TOOLS_CLEARANCE;
+}
+
 /** Where the space above the bottom tool row ends, measured from the canvas's bottom edge (same 72px). */
 export const CANVAS_BOTTOM_CLEARANCE = CANVAS_TOOLS_CLEARANCE;
 
@@ -39,11 +62,20 @@ export const CANVAS_CONTROL_SLOTS = {
 } as const satisfies Record<string, CanvasSlot>;
 
 /**
- * A tool row's three columns: the middle one is centred while the sides have
- * room, and pushed aside (never overlapped) when they do not — the side
- * columns never shrink below their content. Used by both rows.
+ * The top tool row's columns. From `TOOL_ROW_STACK_BELOW` of canvas, three: the middle one is centred while the sides
+ * have room, and pushed aside (never overlapped) when they do not — the side columns never shrink below their content.
+ * Narrower, two lines: the version over the whole first one, Diagrama/Mapa and the «?» at the ends of the second.
+ * The widths are the canvas's, not the window's: the row's wrapper is the `@container`.
  */
-export const TOOL_ROW_GRID = 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-3';
+export const TOOL_ROW_GRID =
+  'grid grid-cols-[minmax(0,1fr)_auto] gap-3 @min-[600px]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]';
+
+/** Where each card of the top row sits in `TOOL_ROW_GRID`, in DOM (and tab) order. */
+export const TOOL_ROW_CELLS = {
+  version: 'col-span-2 flex min-w-0 justify-start @min-[600px]:col-span-1',
+  view: 'flex justify-start @min-[600px]:justify-center',
+  help: 'flex justify-end',
+} as const;
 
 /** The gap between the «Agregar nodo» button and its menu, in px (Tailwind `mb-3`). */
 export const ADD_MENU_GAP = CANVAS_TOOLS_INSET;
@@ -55,8 +87,8 @@ export const ADD_MENU_MIN_HEIGHT = 160;
  * up to the top tool row, so it never covers the version, the view switch or
  * the «?». Past that the menu scrolls inside.
  */
-export function addMenuMaxHeight(triggerTop: number, canvasTop: number): number {
-  return Math.max(ADD_MENU_MIN_HEIGHT, Math.floor(triggerTop - ADD_MENU_GAP - (canvasTop + CANVAS_TOOLS_CLEARANCE)));
+export function addMenuMaxHeight(triggerTop: number, canvasTop: number, canvasWidth = 0): number {
+  return Math.max(ADD_MENU_MIN_HEIGHT, Math.floor(triggerTop - ADD_MENU_GAP - (canvasTop + topClearance(canvasWidth))));
 }
 
 /** Per person, in this browser: whether the diagram's minimap is open. Closed by default. */
@@ -115,7 +147,7 @@ export function newNodeArea(canvas: ScreenArea, panel: { placement: NodePanelPla
     left = canvas.left;
     right = canvas.right;
   }
-  const top = Math.min(canvas.top + CANVAS_TOOLS_CLEARANCE, canvas.bottom);
+  const top = Math.min(canvas.top + topClearance(canvas.right - canvas.left), canvas.bottom);
   const bottom = Math.max(canvas.bottom - CANVAS_BOTTOM_CLEARANCE, top);
   return { left, right, top, bottom };
 }
@@ -133,7 +165,7 @@ export function areaCenter(area: ScreenArea): Point {
 export function revealArea(size: { width: number; height: number }, rightInset = 0): ScreenArea {
   return {
     left: CANVAS_TOOLS_INSET,
-    top: CANVAS_TOOLS_CLEARANCE,
+    top: topClearance(size.width),
     right: size.width - rightInset - CANVAS_TOOLS_INSET,
     bottom: size.height - CANVAS_BOTTOM_CLEARANCE,
   };
@@ -156,13 +188,19 @@ export function revealOffset(target: Rect, area: ScreenArea): Point {
   };
 }
 
+/**
+ * How much of a row's clearance the fit gives back to the diagram: the page header takes 72px of the canvas's height,
+ * so the fit keeps only 2px between the tool cards (which end 66px from the edge) and the nearest node.
+ */
+export const FIT_CLEARANCE_TRIM = 4;
+
 /** Fitting the diagram (on open and with the fit button) leaves both tool rows clear. */
-export function fitViewOptions() {
+export function fitViewOptions(canvasWidth = 0) {
   return {
     padding: {
-      top: `${CANVAS_TOOLS_CLEARANCE}px`,
+      top: `${topClearance(canvasWidth) - FIT_CLEARANCE_TRIM}px`,
       right: '24px',
-      bottom: `${CANVAS_BOTTOM_CLEARANCE}px`,
+      bottom: `${CANVAS_BOTTOM_CLEARANCE - FIT_CLEARANCE_TRIM}px`,
       left: '24px',
     },
   } as const;
@@ -176,8 +214,8 @@ export const FIT_VIEW_OPTIONS = fitViewOptions();
  * `INITIAL_FIT_MIN_ZOOM`, so the node text is readable from the start. The fit
  * button keeps `fitViewOptions` and can show a whole large network.
  */
-export function initialFitViewOptions() {
-  return { ...fitViewOptions(), minZoom: INITIAL_FIT_MIN_ZOOM } as const;
+export function initialFitViewOptions(canvasWidth = 0) {
+  return { ...fitViewOptions(canvasWidth), minZoom: INITIAL_FIT_MIN_ZOOM } as const;
 }
 
 /** The smallest text on a node card (type and state, `text-xs`), in px. */

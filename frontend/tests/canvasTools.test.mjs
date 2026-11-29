@@ -173,7 +173,7 @@ test('a tool card has the look of the home cards and receives clicks over a clic
   for (const token of ['rounded-card', 'border-ink-100', 'bg-surface', 'shadow-raise', 'pointer-events-auto']) {
     assert.ok(markup.includes(token), token);
   }
-  assert.match(editor, /pointer-events-none absolute inset-x-0 top-0 z-30 items-start p-3 \$\{TOOL_ROW_GRID\}/);
+  assert.match(editor, /<div className="@container pointer-events-none absolute inset-x-0 top-0 z-30">\s+<div className=\{`items-start p-3 \$\{TOOL_ROW_GRID\}`\}>/);
   assert.match(editor, /pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3/);
 });
 
@@ -194,24 +194,28 @@ test('«Nueva versión» is offered only with permission to create one', () => {
 
 test('the first fit of the diagram and the alerts start below the tool row; the node panel is beside the canvas', () => {
   assert.equal(CANVAS_TOOLS_CLEARANCE, 72);
-  assert.equal(FIT_VIEW_OPTIONS.padding.top, '72px');
+  // The fit gives 4px of that clearance back (FIT_CLEARANCE_TRIM): still under the cards, which end at 66px.
+  assert.equal(FIT_VIEW_OPTIONS.padding.top, '68px');
   // Paso 2c: the node panel no longer floats under the row; it is a column after the canvas (canvasPanel.test.mjs).
   assert.doesNotMatch(editor, /FloatingPanel|panelStyle|createAnchor/);
-  // Alerts and hints float under the row (top-18 = 72px) at the left (no palette since paso 2e), clear of the
+  // Alerts and hints float under the row (72px, or 138px under a two-line row) at the left (no palette since paso 2e), clear of the
   // open help and of a panel floating over the canvas.
-  assert.match(editor, /pointer-events-none absolute left-3 top-18 z-30/);
-  assert.match(editor, /style=\{\{ right: rightInset \+ \(helpOpen \? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET\) \}\}/);
+  assert.match(editor, /pointer-events-none absolute left-3 z-30/);
+  assert.match(editor, /style=\{\{ top: toolsClearance, right: rightInset \+ \(helpOpen \? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET\) \}\}/);
   const canvas = source('components/editor/DiagramCanvas.tsx');
   // Paso 2d: on open the fit stops at INITIAL_FIT_MIN_ZOOM (nodeCard.test.mjs); the fit button uses the plain options.
-  assert.match(canvas, /const initialFitOptions = useMemo\(\(\) => initialFitViewOptions\(\), \[\]\);/);
+  assert.match(canvas, /const initialFitOptions = useMemo\(\(\) => initialFitViewOptions\(canvasWidth\), \[canvasWidth\]\);/);
+  assert.match(canvas, /const buttonFitOptions = useMemo\(\(\) => fitViewOptions\(canvasWidth\), \[canvasWidth\]\);/);
   assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
-  assert.match(canvas, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} showInteractive=\{false\} position=\{CANVAS_CONTROL_SLOTS\.zoom\} \/>/);
+  assert.match(canvas, /<Controls fitViewOptions=\{buttonFitOptions\} showInteractive=\{false\} position=\{CANVAS_CONTROL_SLOTS\.zoom\} className=\{ZOOM_CONTROLS_CLASSES\} \/>/);
 });
 
-test('the screen\'s h1 is the top bar title and the rejected-connection hint has a 24px close target', () => {
-  // Paso 2e: the visible «Cadena de valor» of the top bar is the h1 (nodeTypeMenu.test.mjs); no hidden one is left.
+test('the screen\'s h1 is in the page, not in the top bar, and the rejected-connection hint has a 24px close target', () => {
+  // The editor titles itself with PageHeader, like every other screen (editorHeadings.test.mjs); it writes no h1 of
+  // its own and the top bar has none.
   assert.doesNotMatch(editor, /<h1\b/);
-  assert.match(source('components/layout/TopBar.tsx'), /<h1 className="sr-only text-sm font-medium text-ink-800 md:not-sr-only">/);
+  assert.match(editor, /<PageHeader spaced=\{false\} title="Cadena de valor" titleId=\{titleId\}/);
+  assert.doesNotMatch(source('components/layout/TopBar.tsx'), /<h1\b/);
   assert.match(editor, /setConnectError\(null\)\}\s*className="[^"]*\bmin-h-6 min-w-6\b[^"]*"\s*>\s*Cerrar/);
   assert.match(editor, /setConnectingFrom\(null\)\}\s*className="[^"]*\bmin-h-6\b/);
 });

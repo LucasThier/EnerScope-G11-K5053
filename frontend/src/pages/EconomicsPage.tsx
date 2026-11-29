@@ -68,7 +68,7 @@ function Results({projectId,versionId,scenarioId,tab,evaluationId}:{projectId:st
  </tbody></table></div>}
  </Card>:tab==='results'?<>
  <Alert>Resultados guardados. Los cambios actuales no modifican esta evaluación.</Alert>
- {selected ? selected.snapshot.schemaVersion===3?<ProbabilisticResults key={selected.id} evaluation={selected} projectId={projectId} scenarioId={scenarioId}/>:<ScenarioResults key={selected.id} evaluation={selected}/>:<Card>Todavía no hay resultados. Iniciá una ejecución desde Simulación de Escenarios.</Card>}
+ {selected ? selected.snapshot.schemaVersion===3?<ProbabilisticResults key={selected.id} evaluation={selected} projectId={projectId} scenarioId={scenarioId}/>:<ScenarioResults key={selected.id} evaluation={selected}/>:<Card>Todavía no hay resultados. Iniciá una ejecución desde Simulación de escenarios.</Card>}
  </>:<Alert>Sección no disponible.</Alert>}
  </div>;
 }

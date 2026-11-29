@@ -14,7 +14,7 @@ const load = createLoader((name) => {
   if (name === 'react-router-dom') return { Link: ({ to, ...props }) => ({ type: 'a', props: { href: to, ...props } }) };
   return undefined;
 });
-const { blockHeading, subHeading } = load(resolve(root, 'components/ui/headingClasses.ts'));
+const { blockHeading, subHeading, popoverHeading } = load(resolve(root, 'components/ui/headingClasses.ts'));
 
 const files = readdirSync(root, { recursive: true })
   .filter((file) => file.endsWith('.tsx'))
@@ -22,27 +22,27 @@ const files = readdirSync(root, { recursive: true })
 const headings = files.flatMap(({ name, source }) =>
   [...source.matchAll(/<h([23])\b[^>]*?className=(\{[^}]*\}[^}>]*\}|\{[^}]*\}|"[^"]*")/g)].map((m) => ({ name, level: m[1], classes: m[2] })),
 );
-const shared = ({ level, classes }) => {
+const shared = ({ name, level, classes }) => {
+  // The compact h2 is only for the canvas help's popover.
+  if (name === 'components/editor/CanvasHelp.tsx' && level === '2') return classes === '{popoverHeading}';
   const constant = level === '2' ? 'blockHeading' : 'subHeading';
   return classes === `{${constant}}` || classes.startsWith(`{\`\${${constant}}`);
 };
 
-/** Headings with a look of their own, as an exact count per file. The editor's three are left for T4. */
+/** Headings with a look of their own, as an exact count per file. */
 const OWN_STYLE = {
   'components/dashboard/RecentProjectHero.tsx': 1, // the project's name, the hero of Inicio
   'components/economics/OperationalResults.tsx': 1, // the label of a figure card
   'components/economics/SummaryVisuals.tsx': 1, // the label of a figure card
-  'components/editor/CanvasHelp.tsx': 1, // T4
-  'components/editor/NodeDataPanel.tsx': 1, // T4
-  'components/editor/NodeFormPanel.tsx': 1, // T4
   'components/users/UserDetailModal.tsx': 1, // an uppercase overline inside a dialog
   'pages/ComparisonsPage.tsx': 1, // sr-only
   'pages/LoginPage.tsx': 2, // the sign-in screen has its own type scale
 };
 
-test('the shared heading classes are 18px and 16px, semibold and ink-800', () => {
+test('the shared heading classes are 18px and 16px, and 14px in a popover, all semibold and ink-800', () => {
   assert.equal(blockHeading, 'text-lg font-semibold text-ink-800');
   assert.equal(subHeading, 'text-base font-semibold text-ink-800');
+  assert.equal(popoverHeading, 'text-sm font-semibold text-ink-800');
 });
 
 test('every h2 and h3 uses its shared class, apart from the listed ones', () => {

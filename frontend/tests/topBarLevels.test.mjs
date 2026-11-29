@@ -71,7 +71,10 @@ test('the levels never include the current page', () => {
       assert.notEqual(level.to, path, path);
       assert.deepEqual(upperLevelsFor(path).filter((other) => other.to === level.to).length, 1, path);
     }
-    // The team and the version list are not their own upper level, by name either.
+  }
+  // The team and the version list are screens of their own in the sidebar: not their own upper level, by name either.
+  // (A screen nested in a module is named after it, so its tab and its level do share the name.)
+  for (const path of ['/projects/p1/versions', '/projects/p1/team']) {
     assert.ok(!upperLevelsFor(path).some((level) => level.label === moduleTitleFor(path)), path);
   }
 });
@@ -127,9 +130,7 @@ test('the levels are drawn only from md, and the block does not shrink away', ()
   assert.ok(!list.includes('flex') && !list.includes('sm:flex'), classes);
 });
 
-test('the middle of the bar is empty on a first-level screen; the editor keeps its title and no levels', () => {
-  for (const path of FIRST_LEVEL.filter((path) => path !== '/editor')) assert.doesNotMatch(render(path), /<nav|<h1\b/, path);
-  const editor = render('/editor');
-  assert.match(editor, />Cadena de valor<\/h1>/);
-  assert.doesNotMatch(editor, /<nav/);
+test('the middle of the bar is empty on a first-level screen, the editor included: the bar never carries a title', () => {
+  for (const path of FIRST_LEVEL) assert.doesNotMatch(render(path), /<nav|<h1\b/, path);
+  assert.equal(render('/editor'), render('/app'));
 });

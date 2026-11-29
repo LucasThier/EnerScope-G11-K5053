@@ -119,7 +119,7 @@ const ORGANIZATION_UP = [['Mis organizaciones', '/organizations']];
 
 // The «volver» of the narrow screens: its text and the level it goes to (the last one of the bar).
 const backTo = (label, levels) => [label, levels.at(-1)[1]];
-const BACK_CONFIGURATION = backTo('← Configuración de escenarios', CONFIGURATION_UP);
+const BACK_CONFIGURATION = backTo('← Escenarios', CONFIGURATION_UP);
 const BACK_EVALUATION = backTo('← Escenarios de la versión', EVALUATION_UP);
 const BACK_COMPARISON = backTo('← Comparar otros escenarios', COMPARISON_UP);
 const BACK_PROJECTS = backTo('← Proyectos', PROJECTS_UP);
@@ -130,7 +130,7 @@ const NESTED = [
   { name: 'configuración, error', path: configurationPath, overrides: { '/projects/p1/scenarios/s1/configuration': broken }, title: 'Configuración de escenario', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'configuración, cargada', path: configurationPath, title: `Configuración de escenario: ${NAME}`, levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'escenarios de la versión', path: `${base1}/versions/v1/scenarios`, title: `Escenarios de la versión: ${NAME}`, levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
-  { name: 'simulación de la versión', path: `${base1}/versions/v1/simulations`, title: `Simulación de escenarios: ${NAME}`, levels: SIMULATION_UP, back: backTo('← Simulación de Escenarios', SIMULATION_UP) },
+  { name: 'simulación de la versión', path: `${base1}/versions/v1/simulations`, title: `Simulación de escenarios: ${NAME}`, levels: SIMULATION_UP, back: backTo('← Simulaciones', SIMULATION_UP) },
   { name: 'historial', path: `${scenarioPath}/history`, title: `Evaluación del escenario: ${NAME}`, levels: EVALUATION_UP, back: BACK_EVALUATION },
   { name: 'resultados', path: `${scenarioPath}/results`, title: `Evaluación del escenario: ${NAME}`, levels: EVALUATION_UP, back: BACK_EVALUATION },
   { name: 'comparación, carga', path: `${base1}/comparisons/c1`, overrides: { '/projects/p1/comparisons/c1': never }, title: 'Resultado de la comparación', status: 'Cargando la comparación…', levels: COMPARISON_UP, back: BACK_COMPARISON },
@@ -215,8 +215,12 @@ async function checkWide(page, width, screen, at) {
   await checkFocusRing(page, nav.getByRole('link').first(), at);
 }
 
-async function visit(width, screen, check, colorScheme) {
-  const { context, page, errors } = await open(width, { overrides: screen.overrides, colorScheme });
+/**
+ * `systemColorScheme` only emulates the system's preference. The app takes its theme from localStorage, so a visit with
+ * it is still drawn in light: it does NOT test the dark theme (pending, docs/considerations.md).
+ */
+async function visit(width, screen, check, systemColorScheme) {
+  const { context, page, errors } = await open(width, { overrides: screen.overrides, colorScheme: systemColorScheme });
   const at = `${width}px, ${screen.name}`;
   await page.goto(base + screen.path);
   await checkHeading(page, width, screen.title, at);
@@ -225,7 +229,7 @@ async function visit(width, screen, check, colorScheme) {
   await checkHeading(page, width, screen.title, at);
   if (screen.subtitle) assert.equal(await page.locator('h1 + p').innerText(), screen.subtitle, `${at}: subtitle`);
   await check(page, at);
-  await shot(page, `${width}${colorScheme ? `-${colorScheme}` : ''}-${screen.name.replaceAll(/[ ,]+/g, '-')}`);
+  await shot(page, `${width}${systemColorScheme ? `-sistema-${systemColorScheme}` : ''}-${screen.name.replaceAll(/[ ,]+/g, '-')}`);
   assert.deepEqual(errors, [], at);
   await context.close();
 }
@@ -323,7 +327,73 @@ try {
   for (const width of [768, 1280]) {
     for (const screen of NESTED) await visit(width, screen, (page, at) => checkWide(page, width, screen, at));
   }
+  // The system asking for a dark scheme does not break the layout. Drawn in light: see `visit`.
   await visit(1280, longest, (page, at) => checkWide(page, 1280, longest, at), 'dark');
+
+  // The editor's top bar is Inicio's: no title in it, at any width. Its h1 is in the page, 24px and visible, in the
+  // same place as Inicio's (the canvas under it: canvasLayout-browser.mjs).
+  for (const width of [320, 640, 767, 768, 900, 1024, 1280]) {
+    const measures = [];
+    for (const [path, title] of [['/app', null], ['/editor', 'Cadena de valor']]) {
+      const { context, page, errors } = await open(width);
+      const at = `${width}px, ${path}`;
+      await page.goto(base + path);
+      const h1 = title ? page.getByRole('heading', { level: 1, name: title, exact: true }) : page.locator('h1');
+      await h1.waitFor();
+      await page.getByRole('banner').getByRole('button', { name: /^Proyecto activo:/ }).waitFor();
+      measures.push(await page.evaluate(() => {
+        const header = document.querySelector('header');
+        const heading = document.querySelector('h1');
+        const box = heading.getBoundingClientRect();
+        const style = getComputedStyle(heading);
+        return {
+          barTitles: header.querySelectorAll('h1, h2').length, barHeight: header.getBoundingClientRect().height,
+          overflow: header.scrollWidth > header.clientWidth || document.documentElement.scrollWidth > innerWidth,
+          inMain: Boolean(heading.closest('main')), volver: Boolean(document.querySelector('main a[class*="md:hidden"]')),
+          x: Math.round(box.x), y: Math.round(box.y), size: style.fontSize, weight: style.fontWeight,
+        };
+      }));
+      assert.deepEqual(errors, [], at);
+      await context.close();
+    }
+    const [home, editor] = measures;
+    assert.ok(editor.barTitles === 0 && !editor.overflow && editor.inMain && !editor.volver, `${width}px: ${JSON.stringify(editor)}`);
+    assert.deepEqual(
+      [editor.barHeight, editor.x, editor.y, editor.size, editor.weight],
+      [home.barHeight, home.x, home.y, '24px', '600'],
+      `${width}px: the editor's bar and h1 as Inicio's`,
+    );
+    if (width === 1280) assert.deepEqual([editor.x, editor.y], [264, 96]);
+  }
+
+  // A comparison whose name is 100 characters without a space: the name wraps inside its column and «Modificar la
+  // selección» keeps its size, on one line. With a short name the button measures the same.
+  const unbroken = 'ComparacionConUnNombreLarguisimoSinEspacios'.repeat(3).slice(0, 100);
+  for (const width of [320, 1280]) {
+    const measures = [];
+    for (const name of ['Base vs alternativa', unbroken]) {
+      const { context, page, errors } = await open(width, { overrides: { '/projects/p1/comparisons/c1': { ...comparison, name } } });
+      const at = `${width}px, comparación «${name.slice(0, 20)}»`;
+      await page.goto(`${base}${base1}/comparisons/c1`);
+      await checkHeading(page, width, name, at);
+      const button = page.getByRole('link', { name: 'Modificar la selección', exact: true });
+      const measure = await button.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const h1 = document.querySelector('h1').getBoundingClientRect();
+        return {
+          width: box.width, height: box.height, left: box.left, right: box.right, spill: el.scrollWidth - el.clientWidth,
+          overlap: !(h1.right <= box.left || h1.bottom <= box.top || box.bottom <= h1.top),
+        };
+      });
+      assert.ok(measure.left >= 0 && measure.right <= width, `${at}: the button is off screen ${JSON.stringify(measure)}`);
+      assert.ok(measure.spill <= 0 && measure.height === 48 && !measure.overlap, `${at}: the button is squeezed ${JSON.stringify(measure)}`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${at}: the document scrolls sideways`);
+      measures.push(measure.width);
+      assert.deepEqual(errors, [], at);
+      await context.close();
+    }
+    assert.equal(measures[1], measures[0], `${width}px: the long name changes the button's width`);
+  }
 
   for (const width of [320, 640, 1280]) {
     for (const [path, title] of [...FIRST_LEVEL, ['/editor', 'Cadena de valor']]) {
@@ -335,7 +405,7 @@ try {
       else await page.locator('h1').first().waitFor();
       assert.equal(await page.locator('h1').count(), 1, `${at}: one h1`);
       assert.equal(await levelsNav(page).count(), 0, `${at}: nothing links up from a first-level screen`);
-      assert.equal(await page.getByRole('banner').locator('h1').count(), path === '/editor' ? 1 : 0, `${at}: only the editor has its title in the bar`);
+      assert.equal(await page.getByRole('banner').locator('h1').count(), 0, `${at}: no screen has its title in the bar`);
       assert.ok(await page.evaluate(() => { const header = document.querySelector('header'); return header.scrollWidth <= header.clientWidth; }), `${at}: the bar overflows`);
       assert.deepEqual(errors, [], at);
       await context.close();

@@ -70,7 +70,7 @@ const waccIs=value=>page.waitForFunction(v=>[...document.querySelectorAll('input
 const focusWindow=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
 /** Sidebar → versions → «Ver escenarios»: the table where a scenario is simulated. */
 const openSimulations=async()=>{
- await page.getByRole('link',{name:'Simulación de Escenarios',exact:true}).click();
+ await page.locator('aside').getByRole('link',{name:'Simulaciones',exact:true}).click();
  await page.waitForURL('**/projects/p1/simulations');
  await page.getByRole('link',{name:'Ver escenarios',exact:true}).click();
  await page.waitForURL('**/versions/v1/simulations');
@@ -131,7 +131,7 @@ try {
  assert.equal(saves,savesBeforeLogout);
  // The init script restores the session on the next load.
  await page.goto(base);await year().waitFor();await year().fill('2031');
- await page.getByRole('link',{name:'Simulación de Escenarios',exact:true}).click();
+ await page.locator('aside').getByRole('link',{name:'Simulaciones',exact:true}).click();
  await page.getByRole('button',{name:'Seguir editando',exact:true}).click();
  assert.equal(await year().inputValue(),'2031');
  await page.getByRole('button',{name:'Descartar cambios',exact:true}).first().click();
@@ -139,7 +139,7 @@ try {
  await openSimulations();
  await simulateButton().click();
  await page.getByRole('dialog').waitFor();
- assert.equal(await page.locator('aside').getByRole('link',{name:'Simulación de Escenarios',exact:true}).getAttribute('aria-current'),'page');
+ assert.equal(await page.locator('aside').getByRole('link',{name:'Simulaciones',exact:true}).getAttribute('aria-current'),'page');
  await screenshot('simulation-dialog');
  assert.equal(await page.getByLabel('Rondas (1–100)',{exact:true}).inputValue(),'10');
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();

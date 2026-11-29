@@ -33,7 +33,7 @@ assert.deepEqual(errors,[],path);
 console.log('PASS route',path);
 }
 await page.goto(app+economics+'/history');
-await page.getByRole('link',{name:/← Simulación de Escenarios/}).click();
+await page.getByRole('link',{name:/← Simulaciones/}).click();
 await page.waitForURL('**/simulations');
 await page.goto(app+root+'/versions');
 await page.getByRole('button',{name:'Nueva versión',exact:true}).click();

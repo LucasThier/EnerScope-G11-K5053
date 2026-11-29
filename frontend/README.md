@@ -277,7 +277,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   may edit that version (disabled with the reason at 20), uses the same name dialog as the version's list, stays on the
   index and refreshes that block. Its rules are in `utils/configurationIndex.ts` (tests: `tests/configurationIndex.test.mjs`;
   layout and menu: the manual `tests/configurationLayout-browser.mjs`).
-  `Simulación de Escenarios` (`/projects/:p/simulations`) first lists the **versions** ("Versión (base física)", with
+  **Simulaciones** (`/projects/:p/simulations`, h1 *Simulación de escenarios*) first lists the **versions** ("Versión (base física)", with
   search). A version has its scenario list (`/projects/:p/versions/:v/scenarios` for configuration, no longer reached from
   the index; `/versions/:v/simulations` for simulation): name, status (*Al día / Desactualizado / Sin simular / Simulando…*, read from the API), last simulation,
   and **Nuevo escenario** (the name is always typed), **Duplicar** (asks a name; copies only the economic configuration),
@@ -435,10 +435,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   ring. Never reuse those tokens elsewhere, and never point `nav-*` at them:
   the top bar and its popovers use `nav-*`. `tests/sidebarTheme.test.mjs` holds
   every pair to AA in both themes.
-- **Cadena de valor: layout («Lienzo», option C of the mock-up).** The canvas
-  fills everything under the top bar; there is no control row and no fixed
-  palette. The top bar shows **Cadena de valor** at the left as the page's h1
-  (`topBarTitleFor` in `navItems.tsx`; screen-reader only below `md`). The
+- **Cadena de valor: layout («Lienzo», option C of the mock-up).** The page is
+  built like *Inicio*: the top bar carries no title, and a 72px header
+  (`EDITOR_HEADER_HEIGHT`) over the canvas column holds the page's h1, a
+  `PageHeader` at *Inicio*'s place (24px from the left, 32px under the bar),
+  visible at every width. That column is the page's `<main>`, named by the h1
+  (`aria-labelledby`); the node panel is beside it, as tall as the editor. The
+  canvas fills the rest; there is no control row and no fixed palette. The
   project is picked only in the top bar's `ProjectSwitcher`. Over the canvas
   float, in `ToolCard`s (`components/editor/CanvasTools.tsx`), each in the slot
   `CANVAS_CONTROL_SLOTS` (`canvasLayout.ts`) gives it and marked `data-slot`:
@@ -448,13 +451,19 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   popover that Escape closes, giving the focus back, as does a click outside;
   its text, in `canvasHelpText.ts`, only lists what the person may do);
   **bottom left** the zoom; **bottom middle** **Agregar nodo** (diagram, only
-  for who may edit) or *Proyección* (map); **bottom right** *Minimapa*. Both
-  rows are three-column grids (`TOOL_ROW_GRID`): the middle is centred while
-  the sides leave room and pushed aside, never overlapped, when they do not
-  (the docked panel at 1280×720 and 1024×768). The rows are click-through
-  except for their cards. Alerts and hints float under the top row (`top-18`),
-  clear of the open help; the first fit, the reveal and new nodes keep clear of
-  both rows (`CANVAS_TOOLS_CLEARANCE`, `CANVAS_BOTTOM_CLEARANCE`, 72px each).
+  for who may edit) or *Proyección* (map); **bottom right** *Minimapa*. From
+  600px of canvas the top row is a three-column grid (`TOOL_ROW_GRID`): the
+  middle is centred while the sides leave room and pushed aside, never
+  overlapped, when they do not (the docked panel at 1280×720 and 1024×768).
+  **Under 600px** (`TOOL_ROW_STACK_BELOW`; a container query on the canvas's
+  width, not the window's) it takes two lines, the version over *Diagrama/Mapa*
+  and the «?», and *Minimapa* shows only its icon (still named). The rows are
+  click-through except for their cards. Alerts and hints float under the top
+  row, clear of the open help; the reveal and new nodes keep clear of both rows
+  (`topClearance(width)`: 72px, or 138px under two lines;
+  `CANVAS_BOTTOM_CLEARANCE`, 72px), and the fit keeps 4px less
+  (`FIT_CLEARANCE_TRIM`), still clear of the cards. The zoom controls look like
+  a tool card, with 32px buttons.
   An empty diagram shows a short message in the canvas that points who may
   edit to *Agregar nodo*.
   **Agregar nodo** (`NodeTypeMenu.tsx`) is a menu button (`aria-haspopup`,
@@ -532,7 +541,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `tests/canvasLayout-browser.mjs` checks the slots and the overlaps at
   1440×800, 1280×720 and 1024×768, with the node panel closed and open, the
   open menu, help, connect hint and minimap, in the diagram and on the map
-  (and the floating panel at 960×700).
+  (and the floating panel at 960×700), and at 320, 375, 768 and 1280px that no
+  control is cut off or covered and the h1 sits where *Inicio*'s does.
   The **node card** (`EnerNode.tsx`) is 218px wide and at least 78px tall
   (`NODE_SIZE`, `NODE_MIN_HEIGHT` in `canvasLayout.ts`; it grows with its
   content): category icon, the name on up to two lines (full name in its
@@ -572,17 +582,33 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   a first-level screen its middle is empty. Under `md` it shows none, and
   `PageHeader`'s `back` link is the page's first line instead (it is
   `md:hidden`, so **`back.to` must be the route's last upper level**). The
-  editor is the exception: its h1 stays in the bar.
+  bar never carries a screen's title; the editor, a first-level screen, has
+  its `PageHeader` over the canvas and no «volver».
 
   | Screen | Bar (≥ 768px) | «Volver» (< 768px) |
   | --- | --- | --- |
-  | A version's scenarios (configuration) and a scenario's configuration | *Escenarios* | *← Configuración de escenarios* |
-  | A version's simulations | *Simulaciones* | *← Simulación de Escenarios* |
+  | A version's scenarios (configuration) and a scenario's configuration | *Escenarios* | *← Escenarios* |
+  | A version's simulations | *Simulaciones* | *← Simulaciones* |
   | A scenario's *Historial* and *Resultados* | *Simulaciones / Escenarios de la versión* | *← Escenarios de la versión* |
   | A comparison's result | *Comparaciones* | *← Comparar otros escenarios* |
   | A project's *Versionado* and *Equipo del proyecto* | *Proyectos* | *← Proyectos* |
   | An organization's team | *Mis organizaciones* | *← Mis organizaciones* |
 
+  **One name per module.** The bar, a «volver» to a module, the browser tab and
+  the sidebar row's accessible name say the sidebar's visible name; the `h1` is
+  the more descriptive one, in sentence case. The sidebar row has no
+  `aria-label`: `fullLabel` is only its tooltip. `MODULE_TITLES` (`navItems.tsx`)
+  holds the tab names; `tests/moduleNames.test.mjs` holds the table.
+
+  | Module (bar, tab, sidebar) | `h1` of its first screen |
+  | --- | --- |
+  | *Escenarios* | *Configuración de escenarios* |
+  | *Simulaciones* | *Simulación de escenarios* |
+  | *Comparaciones* | *Comparar escenarios* |
+  | *Proyectos* | *Proyectos* |
+  | *Mis organizaciones* | *Mis organizaciones* |
+
+  A comparison's «volver», *Comparar otros escenarios*, names an action and stays.
   Module levels take the sidebar's visible name. A link under an error message
   (*← Volver a elegir escenarios*, *Volver a las versiones*) is the way out of
   that error and shows at every width. The tab title still comes from
@@ -616,8 +642,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   - A page title is `<PageHeader title description back eyebrow actions>`: one
     `h1` per page, `text-2xl font-semibold text-ink-800`, `mb-6` below. Inside a
     container that already spaces its children (`flex gap-6`, `space-y-*`) pass
-    `spaced={false}`. Sign-in keeps its own; the editor's `h1` is in the top
-    bar. `back` shows only under `md` (see *Where am I*, above); the `eyebrow`
+    `spaced={false}`. Sign-in keeps its own; `titleId` names the h1 for a
+    landmark it labels (the editor's `<main>`). `back` shows only under `md` (see *Where am I*, above); the `eyebrow`
     (*Paso 1 de 2*) at every width. **Loading and error states carry it too**: until the entity's name is
     known the title is the screen's (*Configuración de escenario*, *Resultado de
     la comparación*, *Versionado*, *Equipo del proyecto*; the last one keeps
@@ -670,8 +696,10 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   Take `title-section` and `title-block` from `ui/headingClasses.ts`
   (`blockHeading`, `subHeading`) and add only layout classes; no `h2` or `h3` is
   bigger than the `h1`. A badge or the label of a figure is not a heading.
-  `tests/headingHierarchy.test.mjs` fails on a heading with its own look, apart
-  from the listed exceptions (the editor's, sign-in, the hero of *Inicio*, figure
+  The canvas help's popover takes `popoverHeading` (14px), its only use. In the
+  editor the node panels are `h2`, and the form's sections and the data
+  panel's *Datos* `h3`, under the page's `h1`. `tests/headingHierarchy.test.mjs` fails on a heading with its own look,
+  apart from the listed exceptions (sign-in, the hero of *Inicio*, figure
   cards, one dialog overline and one `sr-only`).
   *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl` / `text-5xl`
   (`ProjectsCounter`, `EconomicSummary`, `ExecutiveSummary`, `MetricBars`),
@@ -767,7 +795,7 @@ dependency. `routes-live-browser.mjs` is left out because it needs a real API. S
 
 ## Scenario economics
 
-Open **Configuración de escenarios** (every version with its scenarios) or **Simulación de Escenarios** (pick a
+Open **Escenarios** (every version with its scenarios) or **Simulaciones** (pick a
 **version**, the physical base) with an active project, choose one of its **scenarios**, configure a simplified economic evaluation and inspect saved
 results (flow described under *Escenarios* above).
 See [economic frontend](../docs/economic-module/economic-frontend.md) for routes, assumptions,

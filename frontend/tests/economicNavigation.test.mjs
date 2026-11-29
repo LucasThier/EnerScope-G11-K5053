@@ -56,13 +56,13 @@ test('economic links are disabled with a reason and no destination without an ac
 });
 test('economic routes keep their module titles and project breadcrumbs', () => {
   for (const [suffix, title] of [
-    ['scenario-configurations', 'Configuración de escenarios'],
-    ['versions/v/economics/configuration', 'Configuración de escenarios'],
-    ['simulations', 'Simulación de Escenarios'],
-    ['versions/v/economics/history', 'Simulación de Escenarios'],
-    ['versions/v/economics/results/e', 'Simulación de Escenarios'],
-    ['comparisons', 'Comparación de Escenarios'],
-    ['comparisons/c1', 'Comparación de Escenarios'],
+    ['scenario-configurations', 'Escenarios'],
+    ['versions/v/economics/configuration', 'Escenarios'],
+    ['simulations', 'Simulaciones'],
+    ['versions/v/economics/history', 'Simulaciones'],
+    ['versions/v/economics/results/e', 'Simulaciones'],
+    ['comparisons', 'Comparaciones'],
+    ['comparisons/c1', 'Comparaciones'],
   ]) {
     const path = '/projects/p/' + suffix;
     assert.equal(nav.moduleTitleFor(path), title);

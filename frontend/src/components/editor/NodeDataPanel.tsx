@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 import { CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
@@ -92,7 +93,7 @@ export function NodeDataPanel({
           className="inline-block h-3 w-3 rounded-full"
           style={{ background: verticalColor(resolved, node.type.vertical) }}
         />
-        <h3 className="min-w-0 flex-1 text-sm font-semibold text-ink-700">Datos del nodo</h3>
+        <h2 className={`${blockHeading} min-w-0 flex-1`}>Datos del nodo</h2>
         {onClose && (
           <Button
             variant="ghost"
@@ -109,6 +110,7 @@ export function NodeDataPanel({
 
       <TextField
         label="Nombre"
+        density="compact"
         value={name}
         error={invalidName ?? undefined}
         disabled={!canEdit}
@@ -118,6 +120,7 @@ export function NodeDataPanel({
       <SelectField
         id="node-state"
         label="Estado"
+        density="compact"
         value={state}
         disabled={!canEdit}
         onChange={(e) => setState(e.target.value as NodeState)}
@@ -132,6 +135,7 @@ export function NodeDataPanel({
       <div className="flex gap-2">
         <Button
           variant="primary"
+          size="compact"
           loading={busy}
           disabled={!dirty || invalidName !== null}
           onClick={() => {
@@ -143,6 +147,7 @@ export function NodeDataPanel({
         </Button>
         <Button
           variant="secondary"
+          size="compact"
           disabled={!canEdit}
           onClick={() => {
             if (canEdit) onEditData(node.id);
@@ -153,7 +158,7 @@ export function NodeDataPanel({
         </Button>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-ink-100 pt-3 text-xs">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-ink-100 pt-3 text-sm">
         <dt className="text-ink-500">Tipo</dt>
         <dd className="text-ink-700">{nodeTypeLabel(node.type.nodeType)}</dd>
         <dt className="text-ink-500">Vertical</dt>
@@ -176,8 +181,8 @@ export function NodeDataPanel({
 
       {showDetail && (
         <div className="border-t border-ink-100 pt-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-ink-500">Datos</span>
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+          <h3 className={subHeading}>Datos</h3>
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
             <dt className="text-ink-500">Vida útil (meses)</dt>
             <dd className="text-ink-700">{fmt(detail.lifespanInMonths)}</dd>
             <dt className="text-ink-500">Intervalo de mantenimiento (días)</dt>
@@ -196,6 +201,7 @@ export function NodeDataPanel({
 
       <Button
         variant="secondary"
+        size="compact"
         disabled={!canEditConnections}
         onClick={() => {
           if (canEditConnections) onStartConnect(node.id);
@@ -207,6 +213,7 @@ export function NodeDataPanel({
       {removed ? (
         <Button
           variant="secondary"
+          size="compact"
           disabled={!canEdit}
           onClick={() => {
             if (canEdit) onRestore(node.id);
@@ -217,6 +224,7 @@ export function NodeDataPanel({
       ) : (
         <Button
           variant="ghost"
+          size="compact"
           className="text-danger-600!"
           disabled={!canEdit}
           onClick={() => {

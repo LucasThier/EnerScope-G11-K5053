@@ -66,9 +66,9 @@ test('route to current item matrix with a manageable project', () => {
     '/projects/p/scenario-configurations': 'Escenarios',
     '/projects/p/versions/v/economics': 'Escenarios',
     '/projects/p/versions/v/economics/configuration': 'Escenarios',
-    '/projects/p/simulations': 'Simulación de Escenarios',
-    '/projects/p/versions/v/economics/history': 'Simulación de Escenarios',
-    '/projects/p/versions/v/economics/results/e': 'Simulación de Escenarios',
+    '/projects/p/simulations': 'Simulación de escenarios',
+    '/projects/p/versions/v/economics/history': 'Simulación de escenarios',
+    '/projects/p/versions/v/economics/results/e': 'Simulación de escenarios',
     '/organizations': 'Mis organizaciones', '/organizations/o': 'Mis organizaciones',
     '/admin/organizations': 'Todas las organizaciones', '/admin/users': 'Gestión de usuarios', '/profile': null,
   };
