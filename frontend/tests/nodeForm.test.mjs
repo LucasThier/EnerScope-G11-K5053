@@ -26,7 +26,7 @@ const { NodeFormPanel } = load(resolve(root, 'components/editor/NodeFormPanel.ts
 const { NodeDataPanel } = load(resolve(root, 'components/editor/NodeDataPanel.tsx'));
 const { TextField } = load(resolve(root, 'components/ui/TextField.tsx'));
 const { NODE_TYPE_SPECS, operationalFields, defaultBaseValues } = load(resolve(root, 'components/editor/nodeCatalog.ts'));
-const { declineValid, showDeclineError } = load(resolve(root, 'components/editor/nodeFormRules.ts'));
+const { declineErrors, nodeFormErrors, visibleErrors } = load(resolve(root, 'components/editor/nodeFormRules.ts'));
 const { findCreatedNode } = load(resolve(root, 'components/editor/nodePanel.ts'));
 
 const noop = () => {};
@@ -52,9 +52,9 @@ test('every type keeps its full labels in order: basics, type fields, curve, the
 
 test('each block is a group named by its title', () => {
   const markup = render('create', 'WELL');
-  const titles = [...markup.matchAll(/<div role="group" aria-labelledby="([^"]+)"[^>]*><h4 id="([^"]+)"[^>]*>([^<]+)<\/h4>/g)];
-  assert.ok(titles.every((m) => m[1] === m[2]));
-  assert.deepEqual(titles.map((m) => m[3]), ['Parámetros de Pozo', 'Curva de declinación', 'Operación y mantenimiento']);
+  const ids = [...markup.matchAll(/<div role="group" aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+  const titles = ids.map((id) => markup.slice(markup.indexOf(` id="${id}"`)).match(/>([^<]+)</)[1]);
+  assert.deepEqual(titles, ['Parámetros de Pozo', 'Curva de declinación', 'Operación y mantenimiento']);
 });
 
 test('the form uses 40px controls, and the shared field keeps 48px for the screens that do not ask for compact', () => {
@@ -109,42 +109,47 @@ test('the close button is a named icon button and the actions sit outside the sc
   assert.match(render('edit', 'WELL'), /type="submit"[^>]*>Guardar nodo</);
 });
 
-test('the start-up date hint is only on edit, tied to its field, and the economics note has no link yet', () => {
+test('the start-up date hint is only on edit, tied to its field', () => {
   assert.doesNotMatch(render('create', 'WELL'), /no borrar/);
   const edit = render('edit', 'WELL');
   const hint = edit.match(/<p id="([^"]+-hint)"[^>]*>Una fecha ya cargada se puede cambiar, pero no borrar desde acá\.<\/p>/);
   assert.ok(hint);
   assert.ok(edit.includes(`aria-describedby="${hint[1]}"`));
-  assert.match(edit, />La configuración económica se edita en Escenarios\.</);
-  assert.doesNotMatch(edit, /<a /);
 });
 
-test('a new well opens without the curve error, with «Crear nodo» disabled only for the missing name', () => {
+test('a new well opens without errors or summary, and the submit button can be pressed to see them', () => {
   const markup = render('create', 'WELL');
-  assert.doesNotMatch(markup, /Completá los parámetros|role="status"/);
-  assert.match(markup, /<button type="submit"[^>]*disabled=""[^>]*>Crear nodo/);
-  // A named well with an empty curve can be sent: that is when the curve complains.
-  assert.doesNotMatch(render('edit', 'WELL'), /<button type="submit"[^>]*disabled=""/);
+  assert.doesNotMatch(markup, /aria-invalid="true"|role="alert"|Revisá|Ingresá|Escribí/);
+  assert.doesNotMatch(markup, /<button type="submit"[^>]*disabled=""/);
+  assert.match(markup, />\* Obligatorio</);
+  // Even a saved node that breaks a rule opens quiet.
+  const stored = render('edit', 'WELL', { initial: { type: 'WELL', base: { ...defaultBaseValues(), name: '' }, typeFields: { gasRichness: 2 } } });
+  assert.doesNotMatch(stored, /aria-invalid="true"|Revisá/);
 });
 
-test('the curve rules stay as they were', () => {
-  const valid = (type, a, b = '') => declineValid({ type, a, b });
-  assert.deepEqual(['0', '100', '', '-1', '101', 'x'].map((a) => valid('CONSTANT', a)), [true, true, false, false, false, false]);
-  assert.deepEqual([valid('UNIFORM', '1', '3'), valid('UNIFORM', '3', '3'), valid('UNIFORM', '1', '101'), valid('UNIFORM', '-1', '3'), valid('UNIFORM', '1', '')], [true, false, false, false, false]);
-  assert.deepEqual([valid('NORMAL', '-5', '1'), valid('NORMAL', '2', '0'), valid('NORMAL', '2', '')], [true, false, false]);
+test('the curve rules stay as they were, now naming the input to fix', () => {
+  const errors = (type, a, b = '') => Object.keys(declineErrors({ type, a, b }));
+  assert.deepEqual(['0', '100', '', '-1', '101', 'x'].map((a) => errors('CONSTANT', a).length === 0), [true, true, false, false, false, false]);
+  assert.deepEqual([errors('UNIFORM', '1', '3'), errors('UNIFORM', '3', '3'), errors('UNIFORM', '1', '101'), errors('UNIFORM', '-1', '3'), errors('UNIFORM', '1', '')],
+    [[], ['second'], ['second'], ['first'], ['second']]);
+  assert.deepEqual([errors('NORMAL', '-5', '1'), errors('NORMAL', '2', '0'), errors('NORMAL', '2', ''), errors('NORMAL', '', '1')], [[], ['second'], ['second'], ['first']]);
+  assert.equal(declineErrors({ type: 'CONSTANT', a: '', b: '' }).first, 'Ingresá un valor entre 0 y 100.');
+  assert.equal(declineErrors({ type: 'NORMAL', a: '2', b: '0' }).second, 'La desviación estándar tiene que ser mayor que 0.');
+  assert.equal(declineErrors({ type: 'UNIFORM', a: '3', b: '1' }).second, 'El máximo tiene que ser mayor que el mínimo y de hasta 100.');
 });
 
 test('the curve error waits for an interaction or an attempt to send', () => {
-  const none = { touchedFirst: false, touchedSecond: false, attempted: false };
-  const show = (type, a, b, interaction) => showDeclineError({ type, a, b }, { ...none, ...interaction });
-  assert.equal(show('CONSTANT', '', '', {}), false);
-  assert.equal(show('CONSTANT', '', '', { touchedFirst: true }), true);
-  assert.equal(show('CONSTANT', '', '', { attempted: true }), true);
-  assert.equal(show('CONSTANT', '8', '', { touchedFirst: true, attempted: true }), false);
+  const shown = (type, a, b, interaction) => Object.keys(visibleErrors(
+    nodeFormErrors({ name: 'Pozo', typeFields: [], decline: { type, a, b }, operations: [] }),
+    { touched: {}, attempted: false, ...interaction }));
+  assert.deepEqual(shown('CONSTANT', '', '', {}), []);
+  assert.deepEqual(shown('CONSTANT', '', '', { touched: { 'decline.first': true } }), ['decline.first']);
+  assert.deepEqual(shown('CONSTANT', '', '', { attempted: true }), ['decline.first']);
+  assert.deepEqual(shown('CONSTANT', '8', '', { attempted: true }), []);
   // Moving from a good minimum to the maximum does not complain yet.
-  assert.equal(show('UNIFORM', '1', '', { touchedFirst: true }), false);
-  assert.equal(show('UNIFORM', '200', '', { touchedFirst: true }), true);
-  assert.equal(show('UNIFORM', '1', '', { touchedFirst: true, touchedSecond: true }), true);
+  assert.deepEqual(shown('UNIFORM', '1', '', { touched: { 'decline.first': true } }), []);
+  assert.deepEqual(shown('UNIFORM', '200', '', { touched: { 'decline.first': true } }), ['decline.first']);
+  assert.deepEqual(shown('UNIFORM', '1', '', { touched: { 'decline.second': true } }), ['decline.second']);
 });
 
 test('the new node is found among the ones the reload added', () => {
@@ -166,7 +171,7 @@ test('the page remembers the create request, selects its node and drops the requ
 
 test('Enter sends through the form, Escape closes it without reaching the canvas, and a change of type keeps what was typed', () => {
   assert.match(formSource, /<form\s+ref=\{panelRef\}\s+noValidate\s+onSubmit=\{submit\}\s+onKeyDown=\{handleKeyDown\}/);
-  assert.match(formSource, /if \(busy \|\| sending\.current \|\| !spec \|\| !base\.name\.trim\(\)\) return;/);
+  assert.match(formSource, /if \(busy \|\| sending\.current \|\| !spec\) return;\s+if \(clientErrorCount > 0\) \{[\s\S]*?return;\s+\}\s+sending\.current = true;/);
   assert.match(formSource, /event\.key !== 'Escape'[\s\S]*?event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+if \(!busy\) onClose\(\);/);
   assert.doesNotMatch(formSource, /setTypeFields\(\{\}\)/);
 });

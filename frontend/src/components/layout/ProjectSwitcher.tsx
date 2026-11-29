@@ -1,28 +1,26 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useMemo, useRef, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { NO_PROJECTS_IN_ORGANIZATION, useActiveProject } from '../../hooks/useActiveProject';
 import { useDismissable } from '../../hooks/useDismissable';
 import { useMyOrganizations } from '../../hooks/useMyOrganizations';
 import { projectSwitcherGroups, switcherHasMenu } from '../../utils/projectSwitcherGroups';
-import { NewProjectModal } from '../projects/NewProjectModal';
-import { CheckIcon, ChevronDownIcon, FolderIcon, PlusIcon } from '../ui/icons';
+import { CheckIcon, ChevronDownIcon, FolderIcon } from '../ui/icons';
 
 const itemClass =
   'flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ' +
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus';
 
 /** The menu's items in DOM order, which is the order the arrow keys walk. */
-function menuItems(menu: HTMLUListElement | null): HTMLButtonElement[] {
-  return menu ? [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"], [role="menuitemradio"]')] : [];
+function menuItems(menu: HTMLUListElement | null): HTMLElement[] {
+  return menu ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')] : [];
 }
 
 /**
  * Picks the project the app is working on, the one place the whole app shows
  * it. The trigger names the organization and the project; the menu groups the
- * projects by organization and lists the organizations without projects, with
- * «Crear proyecto» where the person may create one (NewProjectModal, preset to
- * that organization). Organizations are created in Administración ›
- * Organizaciones, not here.
+ * projects by organization and lists the organizations without projects, with a
+ * link to Proyectos for who may create one there. It only picks: neither
+ * projects nor organizations are created here.
  *
  * It renders a plain label instead of a menu whenever there is nothing to offer
  * — while the list loads, when it failed, or with a single project and no empty
@@ -32,13 +30,12 @@ function menuItems(menu: HTMLUListElement | null): HTMLButtonElement[] {
  * rather than offering an action. Green marks the selected row inside the menu.
  */
 export function ProjectSwitcher() {
-  const { projects, activeProject, isLoading, error, selectProject, reload } = useActiveProject();
+  const { projects, activeProject, isLoading, error, selectProject } = useActiveProject();
   const { organizations } = useMyOrganizations();
   const { isOpen, ref, close, toggle } = useDismissable<HTMLDivElement>();
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
-  const [newProjectOrganization, setNewProjectOrganization] = useState<string | null>(null);
 
   const groups = useMemo(() => projectSwitcherGroups(projects, organizations), [projects, organizations]);
   const activeId = activeProject?.id ?? null;
@@ -56,22 +53,6 @@ export function ProjectSwitcher() {
   if (error) {
     return <span className="text-sm text-ink-500">Proyectos no disponibles</span>;
   }
-
-  const modal =
-    newProjectOrganization !== null &&
-    // The top bar blurs what is behind it, which would trap a fixed overlay inside it.
-    createPortal(
-      <NewProjectModal
-        open
-        defaultOrganizationId={newProjectOrganization}
-        onClose={() => setNewProjectOrganization(null)}
-        onCreated={async (createdId) => {
-          await reload();
-          if (createdId) selectProject(createdId);
-        }}
-      />,
-      document.body,
-    );
 
   if (!switcherHasMenu(groups, activeId)) {
     if (!activeProject) return <span className="text-sm text-ink-500">Sin proyectos</span>;
@@ -93,7 +74,7 @@ export function ProjectSwitcher() {
   }
 
   function handleMenuKeyDown(event: KeyboardEvent<HTMLUListElement>) {
-    const current = menuItems(menuRef.current).indexOf(document.activeElement as HTMLButtonElement);
+    const current = menuItems(menuRef.current).indexOf(document.activeElement as HTMLElement);
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
@@ -118,6 +99,13 @@ export function ProjectSwitcher() {
         break;
       case 'Tab':
         close();
+        break;
+      case ' ':
+        // Unlike a button, a link is not activated by the space bar on its own.
+        if (document.activeElement instanceof HTMLAnchorElement) {
+          event.preventDefault();
+          document.activeElement.click();
+        }
         break;
       default:
         break;
@@ -224,19 +212,18 @@ export function ProjectSwitcher() {
                       </li>
                       {group.canCreateProject && (
                         <li role="none">
-                          <button
-                              type="button"
+                          <Link
+                            to="/projects"
                             role="menuitem"
-                            aria-label={`Crear proyecto en ${group.organizationName}`}
+                            aria-describedby={headingId}
                             onClick={() => {
                               close();
-                              setNewProjectOrganization(group.organizationId);
+                              triggerRef.current?.focus();
                             }}
-                            className={itemClass + ' text-sm font-semibold text-brand-800 hover:bg-nav-hover'}
+                            className={itemClass + ' text-sm font-semibold text-brand-800 underline underline-offset-2 hover:bg-nav-hover'}
                           >
-                            <PlusIcon className="h-4 w-4 shrink-0" />
-                            Crear proyecto
-                          </button>
+                            Ir a Proyectos
+                          </Link>
                         </li>
                       )}
                     </>
@@ -247,7 +234,6 @@ export function ProjectSwitcher() {
           })}
         </ul>
       )}
-      {modal}
     </div>
   );
 }

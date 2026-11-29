@@ -12,10 +12,7 @@ import { useOrganizations } from '../../hooks/useOrganizations';
 interface NewProjectModalProps {
   open: boolean;
   onClose: () => void;
-  /** Receives the new project's id, so a caller can switch to it. */
-  onCreated: (projectId: string | undefined) => Promise<void>;
-  /** Organization preselected when the modal opens (the person can still change it). */
-  defaultOrganizationId?: string;
+  onCreated: () => Promise<void>;
 }
 
 const NAME_MIN = 2;
@@ -28,27 +25,25 @@ interface FieldErrors {
   description?: string;
 }
 
-export function NewProjectModal({ open, onClose, onCreated, defaultOrganizationId }: NewProjectModalProps) {
+export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalProps) {
   const organizationSelectId = useId();
   const { organizations, loading: loadingOrganizations } = useOrganizations();
   const [name, setName] = useState('');
-  const [organizationId, setOrganizationId] = useState(defaultOrganizationId ?? '');
+  const [organizationId, setOrganizationId] = useState('');
   const [description, setDescription] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      setOrganizationId(defaultOrganizationId ?? '');
-    } else {
+    if (!open) {
       setName('');
       setOrganizationId('');
       setDescription('');
       setFieldErrors({});
       setSubmitError(null);
     }
-  }, [open, defaultOrganizationId]);
+  }, [open]);
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
@@ -77,12 +72,12 @@ export function NewProjectModal({ open, onClose, onCreated, defaultOrganizationI
 
     setSubmitting(true);
     try {
-      const res = await projectsApi.create({
+      await projectsApi.create({
         name: name.trim(),
         description: description.trim(),
         organizationId,
       });
-      await onCreated(res.data.data?.id);
+      await onCreated();
       onClose();
     } catch (err) {
       setSubmitError(getErrorMessage(err, 'No se pudo crear el proyecto'));

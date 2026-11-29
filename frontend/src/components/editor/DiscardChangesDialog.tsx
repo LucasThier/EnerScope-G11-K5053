@@ -3,7 +3,8 @@ import { Modal, ModalFooter } from '../ui/Modal';
 
 /**
  * Asked before the node panel loses edits nobody saved: picking another node,
- * clearing the selection, closing the panel or opening another form.
+ * clearing the selection, closing the panel, opening another form, going to
+ * another screen or changing project.
  */
 export function DiscardChangesDialog({
   open,

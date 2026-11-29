@@ -3704,3 +3704,34 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   Riqueza del gas fuera de 0–1 responde `500`), secciones plegables, y el enlace a Escenarios **junto con** la
   protección al navegar: el editor no avisa si se cambia de pantalla con el formulario a medias.
 
+- 2026-11-29 — **Formulario de nodos de Cadena de valor, paso 3b (solo front).** (1) **Solo se valida lo ya
+  definido:** nombre obligatorio, Riqueza del gas 0–1 (`@DecimalMin/@DecimalMax` en
+  `backend/.../node/model/extraction/Well.java`; en el alta/edición salta recién al persistir y responde `500`), la
+  curva y «es un número» (vacío sigue enviando `0`). (2) **Reglas del backend encontradas y NO aplicadas en el
+  front, a decidir:** duración del mantenimiento ≥ 0 (`NodeService.applyMaintenanceDuration`, `400`); nombre de
+  hasta 320 caracteres (`BaseNode.name`); y en `ScenarioOperations.prepare` (valores de operación de escenarios, no
+  el alta/edición de nodos): números ≥ 0, enteros exactos en campos `int`, estado válido y nombre ≤ 320. Los DTO de
+  nodo no tienen anotaciones de validación y las migraciones no tienen `CHECK` sobre nodos. (3) **Navegación:** el
+  router ya es un data router, así que se usa `useBlocker`. No cubre cambiar de proyecto en `/editor` (no navega,
+  remonta el editor): para eso la pantalla registra una guarda que `selectProject` consulta. Para que «Crear
+  proyecto» desde la barra superior no desmonte el formulario, `EditorPage` ya no muestra «Cargando proyectos…» si
+  ya hay un proyecto activo. La misma protección cubre el nombre/estado sin guardar del panel de datos. (4) **Cerrar
+  sesión o perder la sesión no está protegido** (la ruta protegida desmonta el editor; no se probó). (5) La fecha de
+  puesta en marcha escrita a medias no se marca (no es un campo numérico). (6) El botón de enviar solo se
+  deshabilita guardando. (7) Alta de Pozo a 1280×720: contenido 815px y scroll 331px con «Operación y
+  mantenimiento» plegada (1125 / 641px abierta; antes 1109 / 625px). (8) **«Residuos contaminantes» sigue
+  pendiente:** la nota anterior vale; el campo sigue visible en Planta de tratamiento y no se tocó.
+
+- 2026-11-29 — **La barra superior ya no crea proyectos (solo front).** Reemplaza lo dicho sobre *Crear proyecto* en
+  la entrada del 2026-11-28 (paso 2a, punto 2) y en el paso 3b, punto 3. (1) El selector solo elige; una
+  organización sin proyectos muestra el texto y, para quien puede crear, el enlace *Ir a Proyectos* (`/projects`).
+  El enlace no preselecciona la organización en *Nuevo proyecto*, y un proyecto creado ya no queda activo solo: se
+  elige en el selector (o con *Ver versiones* en la tabla). (2) La creación queda en **Proyectos**. **Inicio
+  conserva su *Nuevo proyecto*** (tarjeta principal sin proyectos y *Accesos rápidos*), con el mismo
+  `NewProjectModal`: no se tocó; queda a decidir si también se quita. (3) *Proyectos* muestra *Nuevo proyecto* a
+  cualquiera, sin control en el front; el permiso lo aplica el backend (miembro de la organización o admin de
+  plataforma). (4) **Sin permiso hoy no se llega a ver:** las organizaciones sin proyectos salen de
+  `useMyOrganizations` (las propias, o todas para un admin), justo donde se puede crear. La condición
+  `canCreateProject` se conserva y está testeada con grupos armados a mano. (5) **`EditorPage` mantiene
+  `isLoading && !activeProject`:** no servía solo para el alta. `useGuardedProjectAccess` pide `reload()` ante un
+  `403` de `/access`, y ese `403` queda en caché; desmontando el editor en cada recarga, se repite en bucle.

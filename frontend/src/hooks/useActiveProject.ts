@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { ProjectSummary } from '../types/project';
+import type { LeaveGuard } from '../components/editor/unsavedChanges';
 
 /** Route pattern that scopes a page to one project; the URL wins over any stored preference. */
 export const PROJECT_ROUTE_PATTERN = '/projects/:projectId/*';
@@ -15,6 +16,8 @@ export interface ActiveProjectContextValue {
   isLoading: boolean;
   error: string | null;
   selectProject: (projectId: string) => void;
+  /** The screen on show may hold a change of project back to ask first; returns how to unregister. */
+  registerLeaveGuard: (guard: LeaveGuard) => () => void;
   reload: () => Promise<void>;
 }
 

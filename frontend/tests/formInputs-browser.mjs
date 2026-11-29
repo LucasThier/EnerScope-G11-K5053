@@ -37,6 +37,7 @@ try {
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
  await page.getByRole('button',{name:'Agregar nodo',exact:true}).click();
  await page.getByRole('menuitem',{name:'Pozo',exact:true}).click();
+ await page.getByRole('button',{name:'Operación y mantenimiento',exact:true}).click();
  const lifespan=page.getByLabel('Vida útil (meses)',{exact:true});
  assert.equal(await lifespan.inputValue(),'');
  const capacity=page.getByLabel('Capacidad máxima de recolección',{exact:true});
@@ -61,7 +62,7 @@ try {
   // An invalid curve is sent nowhere: saving shows why and takes the focus to the input to fix.
   const stored=nodePayload;
   await page.getByRole('button',{name:'Guardar nodo',exact:true}).click();
-  await page.getByText('Completá los parámetros',{exact:false}).waitFor();
+  await page.getByText(distribution.type==='NORMAL'?'La desviación estándar tiene que ser mayor que 0.':'El máximo tiene que ser mayor que el mínimo y de hasta 100.',{exact:true}).waitFor();
   assert.equal(await second.evaluate(el=>el===document.activeElement),true);
   assert.equal(nodePayload,stored);
   await second.fill(String(distribution.val_b));

@@ -1,5 +1,5 @@
 import { useActiveProject } from '../hooks/useActiveProject';
-import { useSearchParams } from 'react-router-dom';
+import { useBlocker, useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectsApi } from '../api/projects';
 import { getErrorMessage } from '../api/errors';
@@ -15,6 +15,7 @@ import { DeleteElementsDialog } from '../components/editor/DeleteElementsDialog'
 import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
 import { NodeSidePanel } from '../components/editor/NodeSidePanel';
 import { findCreatedNode, nodePanelContent } from '../components/editor/nodePanel';
+import { shouldBlockNavigation, warnBeforeUnload } from '../components/editor/unsavedChanges';
 import { CanvasHelp } from '../components/editor/CanvasHelp';
 import { emptyDiagramMessage } from '../components/editor/canvasHelpText';
 import {
@@ -131,15 +132,20 @@ const HELP_POPOVER_CLEARANCE = 320 + 2 * CANVAS_TOOLS_INSET;
  */
 export function EditorPage() {
   const { activeProject, isLoading } = useActiveProject();
-  if (isLoading) return <p role="status">Cargando proyectos…</p>;
+  // A reload of the list keeps the workspace, and what is typed in it, mounted. One is asked for from here when the
+  // project's access answers 403: unmounting would ask again on every remount, in a loop.
+  if (isLoading && !activeProject) return <p role="status">Cargando proyectos…</p>;
   return <EditorWorkspace key={activeProject?.id ?? 'empty'} />;
 }
 function EditorWorkspace() {
-  const { activeProject } = useActiveProject();
+  const { activeProject, registerLeaveGuard } = useActiveProject();
   const [searchParams] = useSearchParams();
   const preferredVersion = searchParams.get('versionId');
   // Changing project remounts this workspace (see EditorPage), which resets every selection.
   const projectId = activeProject?.id ?? '';
+  const scenariosPath = projectId
+    ? `/projects/${encodeURIComponent(projectId)}/scenario-configurations`
+    : undefined;
   const versionSelectId = useId();
   const [versionState, setVersionState] = useState<{ project: string; list: VersionSummary[]; selected: string }>({ project: '', list: [], selected: '' });
   const versions = versionState.project === projectId ? versionState.list : [];
@@ -214,14 +220,26 @@ function EditorWorkspace() {
     }
     setPendingDiscard(() => action);
   }, []);
+  // Leaving the screen (links, back button) is held by the router; a change of project, which does not navigate
+  // here, by the provider; reloading or closing the tab, by the browser's own warning.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    shouldBlockNavigation(panelDirtyRef.current, currentLocation, nextLocation));
+  useEffect(() => registerLeaveGuard(guardPanel), [registerLeaveGuard, guardPanel]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => warnBeforeUnload(panelDirtyRef.current, event);
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
   const discardAndContinue = () => {
     const action = pendingDiscard;
     panelDirtyRef.current = false;
     setPendingDiscard(null);
-    action?.();
+    if (blocker.state === 'blocked') blocker.proceed();
+    else action?.();
   };
   const keepEditing = () => {
     setPendingDiscard(null);
+    if (blocker.state === 'blocked') blocker.reset();
     setSelectionEpoch((epoch) => epoch + 1);
   };
 
@@ -230,6 +248,7 @@ function EditorWorkspace() {
     loading,
     error,
     busy,
+    reportError,
     addNode: addNodeRaw,
     removeNode: removeNodeRaw,
     restoreNode: restoreNodeRaw,
@@ -899,6 +918,8 @@ function EditorWorkspace() {
                 initialType={createType ?? undefined}
                 onClose={closeForm}
                 onDirtyChange={setPanelDirty}
+                scenariosPath={scenariosPath}
+                onDetachedError={reportError}
                 onSubmit={(spec, base, typeFields) =>
                   addNode(spec, base, typeFields, createPos.x, createPos.y)
                 }
@@ -911,6 +932,8 @@ function EditorWorkspace() {
                   initial={editState.initial}
                   onClose={closeForm}
                   onDirtyChange={setPanelDirty}
+                  scenariosPath={scenariosPath}
+                  onDetachedError={reportError}
                   onSubmit={(spec, base, typeFields) =>
                     editNodeData(
                       editState.nodeId,
@@ -950,7 +973,11 @@ function EditorWorkspace() {
         )}
       </div>
 
-      <DiscardChangesDialog open={pendingDiscard !== null} onKeepEditing={keepEditing} onDiscard={discardAndContinue} />
+      <DiscardChangesDialog
+        open={pendingDiscard !== null || blocker.state === 'blocked'}
+        onKeepEditing={keepEditing}
+        onDiscard={discardAndContinue}
+      />
 
       <DeleteElementsDialog
         description={deletion && diagram ? describeDeletion(deletion, diagram) : null}

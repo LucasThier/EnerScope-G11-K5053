@@ -477,11 +477,28 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   does not fit half the panel has `wide` in `nodeCatalog.ts` — set it on a new
   long label (`canvasLayout-browser.mjs` checks the well form only).
   Required fields use `requiredMark`: the asterisk sits outside the `<label>`,
-  so the accessible name is the label alone. Enter in a field sends the form
-  (not with an empty name or while saving); Escape inside the panel closes it,
-  asking first if something was typed. The curve's error shows after leaving
-  its input or on trying to send (`nodeFormRules.ts`). Changing the type keeps
-  what was typed; only the chosen type's fields are sent. Closing or saving
+  so the accessible name is the label alone. Enter in a field sends the form;
+  Escape inside the panel closes it, asking first if something was typed.
+  Changing the type keeps what was typed; only the chosen type's fields are
+  sent. *Operación y mantenimiento* folds (`aria-expanded`/`aria-controls`;
+  fields stay mounted): folded on create and on an edit whose values are empty
+  or default, with a one-line summary of the filled fields or *Sin datos
+  cargados*; an error inside unfolds it and keeps it open. Not persisted.
+  The economics note links *Escenarios* to the active project's
+  `/scenario-configurations`.
+  **Validation** (`nodeFormRules.ts`) covers only rules the code already
+  defines: *Nombre* required, *Riqueza del gas* 0–1 (backend `Well`), the
+  curve, and numeric inputs refusing text that is not a number
+  (`validity.badInput`; empty is still sent as `0`). Do not add ranges without
+  a backend or domain source. An error shows under its field (`aria-invalid`,
+  `aria-describedby`) after leaving it or trying to send; a blocked send shows
+  *Revisá N campos* in the footer and focuses the first invalid field.
+  **A failed save** keeps the form and is told only in its footer
+  (`role="alert"`): `describeNodeSaveError` (`api/errors.ts`) gives one plain
+  message for any 5xx and puts the `data` map of a *Validation error* on its
+  fields. So `useDiagram`'s `addNode`/`editNodeData` only reject; if the form
+  was closed meanwhile, the message goes to the canvas alert (`reportError`).
+  Closing or saving
   returns the focus to **Agregar nodo** (create) or to the node or its map
   marker (edit), and a created node ends selected and in view
   (`findCreatedNode`).
@@ -496,7 +513,12 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   floats over the canvas under the tool row instead. Its close button clears
   the selection and returns the focus to the node. Picking another node,
   clearing the selection, closing or opening another form with unsaved edits
-  in the panel asks first (`DiscardChangesDialog`). The diagram's **minimap**
+  in the panel asks first (`DiscardChangesDialog`). So does leaving
+  (`unsavedChanges.ts`): `useBlocker` for any navigation in the app, back
+  button included; `registerLeaveGuard` of the active-project context for a
+  change of project, which on `/editor` does not navigate; and `beforeunload`
+  for reload or close. react-router allows one blocker at a time. `EditorPage`
+  keeps its workspace mounted while the project list reloads. The diagram's **minimap**
   is folded behind a *Minimapa* button (bottom right, `aria-expanded`), kept per
   person in this browser (`valueChainMinimapOpen:<userId>`); the zoom controls
   are zoom in, zoom out and fit (no lock). On the map, MapLibre's zoom is at
@@ -531,11 +553,11 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from
   `useMyOrganizations` that have no project with *Esta organización no tiene
-  proyectos* and, where the person may create one, *Crear proyecto*
-  (`NewProjectModal` preset to that organization, rendered in a portal because
-  the top bar's backdrop blur would trap a fixed overlay). With one project and
-  no empty organization it is a plain label. Organizations are created in
-  *Administración › Organizaciones*, not here.
+  proyectos* and, where the person may create one, an *Ir a Proyectos* link
+  (`/projects`). With one project and no empty organization it is a plain label.
+  The switcher only picks: projects are not created in the top bar (use
+  *Proyectos*, or *Nuevo proyecto* on Inicio), and organizations are created in
+  *Administración › Organizaciones*.
 - **Cadena de valor: deleting and keyboard.**
   - **Deleting always asks first** (`DeleteElementsDialog`, a `Modal` with the
     focus on *Cancelar*): `Backspace` or `Delete` on a selected node or

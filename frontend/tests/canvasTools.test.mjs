@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createLoader } from './loadModule.mjs';
 
@@ -17,37 +18,41 @@ const root = fileURLToPath(new URL('../src/', import.meta.url));
 const source = (name) => readFileSync(resolve(root, name), 'utf8');
 const editor = source('pages/EditorPage.tsx');
 
-const state = { active: {}, organizations: [], open: false, organizationsForModal: [] };
+const state = { active: {}, organizations: [], open: false, groups: null };
 const load = createLoader((name) => {
   if (name.endsWith('/useActiveProject')) return { NO_PROJECTS_IN_ORGANIZATION, useActiveProject: () => state.active };
   if (name.endsWith('/useMyOrganizations')) return { useMyOrganizations: () => ({ organizations: state.organizations }) };
   if (name.endsWith('/useDismissable')) {
     return { useDismissable: () => ({ isOpen: state.open, ref: null, close() {}, toggle() {} }) };
   }
-  if (name.endsWith('/useOrganizations')) {
-    return { useOrganizations: () => ({ organizations: state.organizationsForModal, loading: false }) };
+  if (name.endsWith('/projectSwitcherGroups')) {
+    // The real grouping, unless a case hands the menu its own groups.
+    return {
+      projectSwitcherGroups: (...args) => state.groups ?? projectSwitcherGroups(...args),
+      switcherHasMenu,
+    };
   }
   return undefined;
 });
 const { NO_PROJECTS_IN_ORGANIZATION } = createLoader()(resolve(root, 'hooks/useActiveProject.ts'));
-const { projectSwitcherGroups, switcherHasMenu } = load(resolve(root, 'utils/projectSwitcherGroups.ts'));
+const { projectSwitcherGroups, switcherHasMenu } = createLoader()(resolve(root, 'utils/projectSwitcherGroups.ts'));
 const { ProjectSwitcher } = load(resolve(root, 'components/layout/ProjectSwitcher.tsx'));
 const { SegmentedControl, ToolCard } = load(resolve(root, 'components/editor/CanvasTools.tsx'));
 const { CANVAS_TOOLS_CLEARANCE, FIT_VIEW_OPTIONS } = load(resolve(root, 'components/editor/canvasLayout.ts'));
-const { NewProjectModal } = load(resolve(root, 'components/projects/NewProjectModal.tsx'));
 
 const project = (id, name, organizationId, organizationName) => ({ id, name, organizationId, organizationName });
 const demo = project('p1', 'Demo', 'o1', 'YPF');
 const other = project('p2', 'Otro', 'o1', 'YPF');
 const acme = project('p3', 'Planta', 'o3', 'Acme');
 
-function renderSwitcher({ projects, active = projects[0] ?? null, organizations = [], open = false }) {
+function renderSwitcher({ projects, active = projects[0] ?? null, organizations = [], open = false, groups = null }) {
   Object.assign(state, {
     open,
     organizations,
-    active: { projects, activeProject: active, isLoading: false, error: null, selectProject() {}, reload: async () => {} },
+    groups,
+    active: { projects, activeProject: active, isLoading: false, error: null, selectProject() {} },
   });
-  return renderToStaticMarkup(React.createElement(ProjectSwitcher));
+  return renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(ProjectSwitcher)));
 }
 
 test('the switcher groups projects by organization, alphabetically, and lists empty organizations', () => {
@@ -78,7 +83,7 @@ test('the trigger names the organization and the project', () => {
   assert.match(menu, /aria-haspopup="menu"/);
 });
 
-test('an organization without projects says so and offers to create one where allowed', () => {
+test('an organization without projects says so and links to Proyectos for who may create one', () => {
   const markup = renderSwitcher({
     projects: [demo, acme],
     organizations: [{ id: 'o1', name: 'YPF' }, { id: 'o2', name: 'Vacía' }],
@@ -87,27 +92,53 @@ test('an organization without projects says so and offers to create one where al
   assert.match(markup, /role="menu"/);
   assert.equal((markup.match(/role="group"/g) ?? []).length, 3);
   assert.ok(markup.includes(NO_PROJECTS_IN_ORGANIZATION));
-  assert.match(markup, /aria-label="Crear proyecto en Vacía"/);
-  assert.equal((markup.match(/Crear proyecto/g) ?? []).length, 2); // label and text of that one item
+  const links = markup.match(/<a [^>]*>[^<]*<\/a>/g) ?? [];
+  assert.equal(links.length, 1);
+  assert.match(links[0], />Ir a Proyectos<\/a>$/);
+  assert.match(links[0], /href="\/projects"/);
+  assert.match(links[0], /role="menuitem"/);
+  assert.match(links[0], /focus-visible:ring-focus/);
+  // Described by its organization's heading.
+  const heading = links[0].match(/aria-describedby="([^"]+)"/)[1];
+  assert.ok(markup.includes(`id="${heading}" class="px-3 pb-1 pt-2 text-sm font-semibold text-ink-500">Vacía</p>`));
+  assert.doesNotMatch(markup, /Crear proyecto|Nuevo proyecto/);
   assert.match(markup, /role="menuitemradio" aria-checked="true"[^>]*>.*Demo/);
 });
 
-test('the switcher creates projects with NewProjectModal, never with a browser prompt, and no organizations', () => {
+test('without permission to create, an organization without projects only says so', () => {
+  const markup = renderSwitcher({
+    projects: [demo],
+    open: true,
+    groups: [
+      { organizationId: 'o1', organizationName: 'YPF', projects: [demo], canCreateProject: false },
+      { organizationId: 'o2', organizationName: 'Vacía', projects: [], canCreateProject: false },
+    ],
+  });
+  assert.ok(markup.includes(NO_PROJECTS_IN_ORGANIZATION));
+  assert.doesNotMatch(markup, /<a |Ir a Proyectos|Crear proyecto/);
+});
+
+test('the switcher only picks: it creates no projects or organizations, and its link is a keyboard menu item', () => {
   const switcher = source('components/layout/ProjectSwitcher.tsx');
-  assert.match(switcher, /<NewProjectModal[\s\S]*defaultOrganizationId=\{newProjectOrganization\}/);
-  assert.match(switcher, /createPortal\(/);
+  assert.doesNotMatch(switcher, /NewProjectModal|createPortal|projectsApi|reload/);
+  // The arrows, Home and End walk links too, and the space bar activates the one in focus.
+  assert.match(switcher, /querySelectorAll<HTMLElement>\('\[role="menuitem"\], \[role="menuitemradio"\]'\)/);
+  assert.match(switcher, /case ' ':[\s\S]*?instanceof HTMLAnchorElement[\s\S]*?\.click\(\)/);
   assert.doesNotMatch(switcher + editor, /window\.prompt|\bprompt\(/);
   // Organizations are created in Administración › Organizaciones (AdminOrganizationsPage).
   assert.doesNotMatch(switcher + editor, /NewOrganizationModal|createOrganization|Nueva organización/);
   assert.match(source('pages/AdminOrganizationsPage.tsx'), /<NewOrganizationModal/);
 });
 
-test('the new-project modal opens on the organization it was given', () => {
-  state.organizationsForModal = [{ id: 'o1', name: 'YPF' }, { id: 'o2', name: 'Vacía' }];
-  const markup = renderToStaticMarkup(
-    React.createElement(NewProjectModal, { open: true, onClose() {}, onCreated: async () => {}, defaultOrganizationId: 'o2' }),
-  );
-  assert.match(markup, /<option value="o2" selected="">Vacía<\/option>/);
+test('Proyectos creates projects and reloads the list the switcher reads', () => {
+  const page = source('pages/ProjectsPage.tsx');
+  assert.match(page, /\breload\b[^;]*= useActiveProject\(\);/);
+  assert.match(page, /<NewProjectModal[\s\S]*?onCreated=\{reload\}/);
+});
+
+test('a reload of the project list keeps the editor mounted', () => {
+  // useGuardedProjectAccess reloads the list on a 403; unmounting here would repeat that forever.
+  assert.match(editor, /if \(isLoading && !activeProject\) return/);
 });
 
 test('the editor has no control row: organization and project selectors are gone', () => {

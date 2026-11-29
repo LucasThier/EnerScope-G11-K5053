@@ -2,7 +2,8 @@
  * Value chain editor in a real browser with a fully mocked API: delete
  * confirmation, keyboard selection and moves, focus, permissions, the
  * floating canvas tools and the top bar's project switcher (grouped by
- * organization, with «Crear proyecto» for an organization without projects)
+ * organization; an organization without projects links to Proyectos, where a
+ * project created shows up in it)
  * and (paso 2e) the «Agregar nodo» menu: tab order, Enter/space/arrows/Home/
  * End/Escape/click outside, focus, one node of each group created from it in
  * the visible middle without landing on each other, «Cancelar» with and
@@ -391,7 +392,7 @@ try {
   assert.ok(edgeBox.x >= narrow.x && edgeBox.x + edgeBox.width <= narrow.x + narrow.width, `the new node is out of view: ${JSON.stringify([edgeBox, narrow])}`);
   writes.length = 0;
 
-  // Keyboard. Enter in a field does nothing without a name; Escape closes an untouched form back to «Agregar nodo».
+  // Keyboard. Enter without a name sends nothing and says why; Escape closes an untouched form back to «Agregar nodo».
   const openForm = async (name) => {
     await addButton.click();
     await typeMenu.getByRole('menuitem', { name, exact: true }).click();
@@ -400,11 +401,15 @@ try {
   const formHeading = page.getByRole('heading', { name: 'Agregar nodo' });
   const nameField = page.getByLabel('Nombre', { exact: true });
   const curve = page.getByLabel('Declinación anual (puntos porcentuales)', { exact: true });
-  const curveError = page.getByText('Completá los parámetros', { exact: false });
+  const curveError = page.getByText('Ingresá un valor entre 0 y 100.', { exact: true });
   await openForm('Pozo');
   assert.equal(await curveError.count(), 0, 'the curve complains before any interaction');
+  assert.equal(await page.getByText('Escribí un nombre.', { exact: true }).count(), 0, 'the name complains on opening');
   await nameField.press('Enter');
-  await settle();
+  await page.getByText('Escribí un nombre.', { exact: true }).waitFor();
+  await page.getByText('Revisá 2 campos', { exact: true }).waitFor();
+  assert.equal(await nameField.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await nameField.getAttribute('aria-invalid'), 'true');
   assert.equal(await formHeading.count(), 1);
   await page.keyboard.press('Escape');
   await formHeading.waitFor({ state: 'detached' });
@@ -439,6 +444,7 @@ try {
   const submit = page.getByRole('button', { name: 'Crear nodo', exact: true });
   const submitAt = await submit.boundingBox();
   const scroller = page.locator('aside form > .overflow-y-auto');
+  await page.getByRole('button', { name: 'Operación y mantenimiento', exact: true }).click();
   assert.ok(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight), 'nothing to scroll');
   await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   assert.deepEqual(await submit.boundingBox(), submitAt);
@@ -472,7 +478,14 @@ try {
   await context.route('**/api/v1/version/v1/node', refuse);
   await nameField.fill('Con Enter');
   await nameField.press('Enter');
-  await page.getByText('El servidor tuvo un problema', { exact: false }).waitFor();
+  const serverAlert = page.getByRole('alert').filter({ hasText: 'El servidor no pudo guardar el nodo. Revisá los valores e intentá de nuevo.' });
+  await serverAlert.waitFor();
+  await settle();
+  // Told once, inside the panel; the button works again and keeps the keyboard in the form.
+  assert.equal(await page.getByRole('alert').count(), 1, 'the failure is repeated over the canvas');
+  assert.equal(await page.locator('aside form [role="alert"]').count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Crear nodo', exact: true }).isEnabled(), true);
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('aside form'))), true);
   assert.equal(await nameField.inputValue(), 'Con Enter');
   await context.unroute('**/api/v1/version/v1/node', refuse);
 
@@ -575,8 +588,8 @@ try {
   await page.locator('.react-flow__node').first().waitFor();
   writes.length = 0;
 
-  // The top bar names organization and project, groups the menu by organization and offers
-  // «Crear proyecto» under the organization that has none, through NewProjectModal.
+  // The top bar names organization and project, groups the menu by organization and links
+  // to Proyectos under the organization that has none. It creates nothing itself.
   const topBar = page.locator('header').first();
   const switcher = topBar.getByRole('button', { name: /^Proyecto activo:/ });
   assert.equal(await switcher.getAttribute('aria-label'), 'Proyecto activo: Proyecto p1, de Org');
@@ -591,18 +604,54 @@ try {
     ['Org', 'Org vacía'],
   );
   assert.equal(await menu.getByRole('menuitem', { name: EMPTY }).count(), 1);
+  const toProjects = menu.getByRole('menuitem', { name: 'Ir a Proyectos', exact: true });
+  const hasFocus = (locator) => locator.evaluate((el) => el === document.activeElement);
+  assert.equal(await menu.getByText(/Crear proyecto|Nuevo proyecto/).count(), 0);
   await page.keyboard.press('End');
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Crear proyecto en Org vacía');
+  assert.ok(await hasFocus(toProjects), 'End reaches the link');
+  assert.match(await toProjects.evaluate((el) => getComputedStyle(el).boxShadow), /inset/, 'visible focus ring');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-checked')), 'true', 'wraps to the first');
+  await page.keyboard.press('ArrowUp');
+  assert.ok(await hasFocus(toProjects));
+  await page.keyboard.press('Home');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-checked')), 'true');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+  assert.ok(await hasFocus(switcher), 'Escape returns to the trigger');
   await page.keyboard.press('Enter');
+  await menu.waitFor();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Tab');
+  await menu.waitFor({ state: 'detached' });
+  // Enter and the space bar follow the link.
+  for (const key of ['Enter', ' ']) {
+    await switcher.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press(key);
+    await page.waitForURL('**/projects');
+    await menu.waitFor({ state: 'detached' });
+    assert.ok(await hasFocus(switcher), `focus after ${JSON.stringify(key)}`);
+    if (key === 'Enter') {
+      await page.goBack();
+      await page.locator('.react-flow__node').first().waitFor();
+    }
+  }
+  // A project created in Proyectos shows up in the switcher and can be picked.
+  await page.getByRole('button', { name: 'Nuevo proyecto', exact: true }).first().click();
   const newProject = page.getByRole('dialog', { name: 'Nuevo proyecto' });
   await newProject.waitFor();
-  await page.waitForTimeout(300);
-  assert.equal(await newProject.getByLabel('Organización', { exact: true }).inputValue(), 'o2');
+  assert.equal(await newProject.getByLabel('Organización', { exact: true }).inputValue(), '');
   await newProject.getByLabel('Nombre del proyecto').fill('Proyecto nuevo');
+  await newProject.getByLabel('Organización', { exact: true }).selectOption('o2');
   await newProject.getByRole('button', { name: 'Crear proyecto', exact: true }).click();
-  await topBar.getByRole('button', { name: 'Proyecto activo: Proyecto nuevo, de Org vacía' }).waitFor();
+  await newProject.waitFor({ state: 'hidden' });
   assert.deepEqual(writes.filter((w) => w.path === '/projects').map((w) => w.body.organizationId), ['o2']);
-  assert.equal(new URL(page.url()).pathname, '/editor');
+  await switcher.click();
+  await menu.getByRole('menuitemradio', { name: 'Proyecto nuevo', exact: true }).click();
+  await topBar.getByRole('button', { name: 'Proyecto activo: Proyecto nuevo, de Org vacía' }).waitFor();
+  await page.locator('nav[aria-label="Secciones"] a[href="/editor"]').click();
   await page.locator('.react-flow__node').first().waitFor();
   // And back to the first project.
   await switcher.click();
@@ -624,6 +673,213 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Nueva organización' }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
+
+  // Paso 3b: errors by field, the folding section, server errors and the protection of unsaved changes.
+  {
+    const guarded = await open();
+    const { page } = guarded;
+    const wait = () => page.waitForTimeout(300);
+    const unsavedDialog = page.getByRole('dialog', { name: 'Hay cambios sin guardar' });
+    const keep = unsavedDialog.getByRole('button', { name: 'Seguir editando', exact: true });
+    const drop = unsavedDialog.getByRole('button', { name: 'Descartar cambios', exact: true });
+    const nameInput = page.getByLabel('Nombre', { exact: true });
+    const section = page.getByRole('button', { name: 'Operación y mantenimiento', exact: true });
+    const lifespanInput = page.getByLabel('Vida útil (meses)', { exact: true });
+    const heading = page.getByRole('heading', { name: 'Agregar nodo' });
+    const path = () => new URL(page.url()).pathname;
+    const sidebar = (href) => page.locator(`nav[aria-label="Secciones"] a[href="${href}"]`);
+    const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
+    const describedBy = (locator) => locator.evaluate((el) => (el.getAttribute('aria-describedby') ?? '')
+      .split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent).join(' '));
+    const newWell = async () => {
+      await page.getByRole('button', { name: 'Agregar nodo', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Pozo', exact: true }).click();
+      await heading.waitFor();
+    };
+
+    // Without changes nothing asks: not the sidebar, the project switcher or a reload.
+    const unloads = [];
+    page.on('dialog', (native) => { unloads.push(native.type()); void native.dismiss(); });
+    await newWell();
+    await sidebar('/app').click();
+    await page.waitForFunction(() => location.pathname !== '/editor');
+    assert.equal(await unsavedDialog.count(), 0);
+    await sidebar('/editor').click();
+    await page.locator('.react-flow__node').first().waitFor();
+    await wait();
+    await newWell();
+    await page.reload();
+    await page.locator('.react-flow__node').first().waitFor();
+    await wait();
+    assert.deepEqual(unloads, []);
+    // History to go back to, inside the app.
+    await sidebar('/app').click();
+    await page.waitForFunction(() => location.pathname !== '/editor');
+    await sidebar('/editor').click();
+    await page.locator('.react-flow__node').first().waitFor();
+    await wait();
+    await newWell();
+
+    // Folded on create, with its summary; unfolding is announced by the button.
+    assert.equal(await section.getAttribute('aria-expanded'), 'false');
+    assert.equal(await lifespanInput.isVisible(), false);
+    assert.equal(await describedBy(section), 'Intervalo de mantenimiento (días): 30');
+    await section.click();
+    assert.equal(await section.getAttribute('aria-expanded'), 'true');
+    await lifespanInput.fill('240');
+    await section.click();
+    assert.equal(await describedBy(section), 'Vida útil (meses): 240 · Intervalo de mantenimiento (días): 30');
+
+    // Gas richness 2: the error waits for the field to be left, then is tied to it and counted when sending.
+    await nameInput.fill('Pozo 3b');
+    await page.getByLabel('Declinación anual (puntos porcentuales)', { exact: true }).fill('8');
+    const richness = page.getByLabel('Riqueza del gas (0–1)', { exact: true });
+    await richness.fill('2');
+    assert.equal(await richness.getAttribute('aria-invalid'), null);
+    await richness.press('Tab');
+    assert.equal(await richness.getAttribute('aria-invalid'), 'true');
+    assert.equal(await describedBy(richness), 'Tiene que estar entre 0 y 1.');
+    await nameInput.press('Enter');
+    await page.getByText('Revisá 1 campo', { exact: true }).waitFor();
+    await wait();
+    assert.equal(await focused(richness), true);
+    assert.deepEqual(guarded.writes, []);
+    await richness.fill('0.8');
+    assert.equal(await richness.getAttribute('aria-invalid'), null);
+    assert.equal(await page.getByText('Revisá 1 campo', { exact: true }).count(), 0);
+
+    // Text that is not a number stays on screen, is marked, and clearing it clears the error (it sends 0).
+    const surface = page.getByLabel('Superficie', { exact: true });
+    await surface.pressSequentially('e');
+    await surface.press('Tab');
+    await wait();
+    assert.equal(await surface.getAttribute('aria-invalid'), 'true', 'text that is not a number passes');
+    assert.equal(await surface.evaluate((el) => el.validity.badInput), true, 'the typed text was wiped');
+    await nameInput.press('Enter');
+    await wait();
+    assert.equal(await focused(surface), true);
+    assert.deepEqual(guarded.writes, []);
+    await surface.press('ControlOrMeta+A');
+    await surface.press('Backspace');
+    assert.equal(await surface.getAttribute('aria-invalid'), null);
+
+    // An error inside the section keeps it open, and sending takes the focus there.
+    await section.click();
+    const losses = page.getByLabel('Pérdidas (%)', { exact: true });
+    await losses.pressSequentially('e');
+    await losses.press('Tab');
+    await wait();
+    // `force`: a person can still click what is marked aria-disabled.
+    await section.click({ force: true });
+    assert.equal(await section.getAttribute('aria-expanded'), 'true', 'the section hides an error');
+    await nameInput.press('Enter');
+    await wait();
+    assert.equal(await focused(losses), true);
+    await losses.press('ControlOrMeta+A');
+    await losses.press('Backspace');
+    assert.equal(await section.getAttribute('aria-expanded'), 'true', 'fixing the error folds the section');
+    await section.click();
+
+    // A server error by field unfolds the section and takes the focus to that field; others stay in the footer.
+    let answer = { status: 400, json: { success: false, message: 'Validation error', data: { wastePercentage: 'Rechazado por el servidor' } } };
+    const refuse = (route) => route.request().method() === 'POST' ? route.fulfill(answer) : route.fallback();
+    await guarded.context.route('**/api/v1/version/v1/node', refuse);
+    await nameInput.press('Enter');
+    await page.getByText('Rechazado por el servidor', { exact: true }).waitFor();
+    await wait();
+    assert.equal(await section.getAttribute('aria-expanded'), 'true');
+    assert.equal(await focused(losses), true);
+    assert.equal(await page.getByRole('alert').count(), 1);
+    await losses.fill('1');
+    assert.equal(await losses.getAttribute('aria-invalid'), null);
+    for (const [status, message, shown] of [
+      [403, 'You are not allowed to edit this version', 'No tenés permiso para editar esta versión.'],
+      [409, 'El escenario cambió desde otra pantalla', 'El escenario cambió desde otra pantalla.'],
+    ]) {
+      answer = { status, json: { success: false, message } };
+      await nameInput.press('Enter');
+      await page.getByRole('alert').filter({ hasText: shown }).waitFor();
+      assert.equal(await page.getByRole('alert').count(), 1, String(status));
+      assert.equal(await nameInput.inputValue(), 'Pozo 3b');
+    }
+    // No answer at all.
+    const down = (route) => route.request().method() === 'POST' ? route.abort() : route.fallback();
+    await guarded.context.route('**/api/v1/version/v1/node', down);
+    await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: 'No se pudo crear el nodo' }).waitFor();
+    assert.equal(await page.getByRole('alert').count(), 1);
+    await guarded.context.unroute('**/api/v1/version/v1/node', down);
+    await guarded.context.unroute('**/api/v1/version/v1/node', refuse);
+
+    // Leaving asks: sidebar, the link to Escenarios, the back button and the project switcher. «Seguir editando»
+    // takes the first focus, and keeping stays put with everything typed.
+    const kept = async (label) => {
+      await unsavedDialog.waitFor();
+      await wait();
+      assert.equal(await focused(keep), true, label);
+      await keep.click();
+      await unsavedDialog.waitFor({ state: 'hidden' });
+      await wait();
+      assert.equal(path(), '/editor', label);
+      assert.equal(await nameInput.inputValue(), 'Pozo 3b', label);
+    };
+    const switcher = page.locator('header').first().getByRole('button', { name: /^Proyecto activo:/ });
+    const chooseOther = async () => {
+      await switcher.click();
+      await page.getByRole('menuitemradio', { name: 'Proyecto p2', exact: true }).click();
+    };
+    const scenariosLink = page.locator('aside form').getByRole('link', { name: 'Escenarios', exact: true });
+    assert.equal(await scenariosLink.getAttribute('href'), '/projects/p1/scenario-configurations');
+    await sidebar('/app').click();
+    await kept('sidebar');
+    await scenariosLink.click();
+    await kept('Escenarios link');
+    await page.evaluate(() => history.back());
+    await kept('back button');
+    await chooseOther();
+    await kept('project switcher');
+    await switcher.click();
+    await page.getByRole('menuitem', { name: 'Ir a Proyectos', exact: true }).click();
+    await kept('link to Proyectos');
+    assert.match(await switcher.getAttribute('aria-label'), /Proyecto p1,/);
+    // Picking the project already in use asks nothing.
+    await switcher.click();
+    await page.getByRole('menuitemradio', { name: 'Proyecto p1', exact: true }).click();
+    await wait();
+    assert.equal(await unsavedDialog.count(), 0);
+    // Reload or close: the browser's own warning.
+    await nameInput.focus();
+    await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
+    await page.waitForTimeout(800);
+    assert.deepEqual(unloads, ['beforeunload']);
+    assert.equal(await nameInput.inputValue(), 'Pozo 3b');
+
+    // Discarding goes where the person was going: another project, another screen, back.
+    await chooseOther();
+    await drop.click();
+    await page.locator('header').first().getByRole('button', { name: 'Proyecto activo: Proyecto p2, de Org' }).waitFor();
+    await page.locator('.react-flow__node').first().waitFor();
+    await wait();
+    assert.equal(await heading.count(), 0);
+    await newWell();
+    await nameInput.fill('Se descarta');
+    await scenariosLink.click();
+    await drop.click();
+    await page.waitForURL(/\/projects\/p2\/scenario-configurations$/);
+    await page.evaluate(() => history.back());
+    await page.waitForURL(/\/editor$/);
+    await page.locator('.react-flow__node').first().waitFor();
+    await wait();
+    await newWell();
+    await nameInput.fill('Se descarta');
+    await page.evaluate(() => history.back());
+    await drop.click();
+    // The entry before the editor is where the person came from.
+    await page.waitForURL(/\/app$/);
+    assert.equal(unloads.length, 1);
+    assert.deepEqual(guarded.errors, []);
+    await guarded.context.close();
+  }
 
   // Confirming a connection deletion by double click deletes it.
   const second = await open();
@@ -656,7 +912,7 @@ try {
   assert.match(readerHelp, /solo lectura/);
   assert.deepEqual(reader.writes, []);
   assert.deepEqual(reader.errors, []);
-  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, «Agregar nodo» menu (keyboard, one node per group, cancel, double click), docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher with «Crear proyecto» and read-only role.');
+  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, «Agregar nodo» menu (keyboard, one node per group, cancel, double click), docked node panel (diagram and map), unsaved-changes question, help, minimap, project switcher (link to Proyectos, project created there) and read-only role.');
 } finally {
   await browser.close();
 }

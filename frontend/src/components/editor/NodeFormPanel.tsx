@@ -1,11 +1,27 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect, useId, useMemo, useRef, useState,
+  type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode,
+} from 'react';
+import { Link } from 'react-router-dom';
+import { describeNodeSaveError } from '../../api/errors';
 import { useTheme } from '../../hooks/useTheme';
 import { Button } from '../ui/Button';
-import { CloseIcon } from '../ui/icons';
+import { ChevronDownIcon, CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { NodeIcon } from './nodeIcons';
-import { declineFirstValid, declineValid, showDeclineError } from './nodeFormRules';
+import {
+  OPERATION_NUMBER_FIELDS,
+  STARTUP_LABEL,
+  nodeFormErrors,
+  operationsHaveData,
+  operationsSummary,
+  reviewSummary,
+  visibleErrors,
+  type FieldErrors,
+  type OperationNumberKey,
+  type OperationTexts,
+} from './nodeFormRules';
 import {
   NODE_STATES,
   NODE_STATE_LABELS,
@@ -39,6 +55,10 @@ interface NodeFormPanelProps {
   onClose: () => void;
   /** Told whether anything differs from how the form opened, so the page can ask before losing it. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** The «Escenarios» screen of the active project, linked from the note on economics. */
+  scenariosPath?: string;
+  /** A save that fails after the form was closed has nowhere here to say why. */
+  onDetachedError?: (message: string) => void;
 }
 
 /** A titled block of the form; the title names the group for assistive technology too. */
@@ -50,6 +70,59 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         {title}
       </h4>
       {children}
+    </div>
+  );
+}
+
+/** A section that folds under its title; folded, one line says what it holds. Its fields stay mounted. */
+function CollapsibleSection({
+  title,
+  summary,
+  open,
+  locked,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: string;
+  open: boolean;
+  /** It has an error to show, so it cannot be folded. */
+  locked: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  const summaryId = useId();
+  const contentId = useId();
+  return (
+    <div role="group" aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-ink-100 pt-2">
+      <h4>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={contentId}
+          aria-disabled={locked || undefined}
+          aria-labelledby={titleId}
+          aria-describedby={open ? undefined : summaryId}
+          className="flex min-h-10 w-full items-center gap-2 rounded-control text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <span className="min-w-0 flex-1">
+            <span id={titleId} className="block text-sm font-semibold text-ink-800">
+              {title}
+            </span>
+            {!open && (
+              <span id={summaryId} className="block text-xs leading-4 text-ink-500">
+                {summary}
+              </span>
+            )}
+          </span>
+          <ChevronDownIcon className={`h-4 w-4 shrink-0 text-ink-500 ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h4>
+      <div id={contentId} hidden={!open}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -69,6 +142,8 @@ export function NodeFormPanel({
   onSubmit,
   onClose,
   onDirtyChange,
+  scenariosPath,
+  onDetachedError,
 }: NodeFormPanelProps) {
   const [type, setType] = useState<NodeType>(initial?.type ?? initialType ?? 'WELL');
   const [base, setBase] = useState<NodeBaseValues>(initial?.base ?? { ...defaultBaseValues() });
@@ -87,7 +162,6 @@ export function NodeFormPanel({
   const { resolved } = useTheme();
   const panelRef = useRef<HTMLFormElement>(null);
   const titleId = useId();
-  const declineId = useId();
   // Opening the form moves the focus to its first editable field (the type is fixed on edit).
   useEffect(() => {
     panelRef.current
@@ -98,18 +172,28 @@ export function NodeFormPanel({
   const [declineType, setDeclineType] = useState<import('../../types/diagram').DeclineDistribution['type']>(initial?.base.declineCurve?.type ?? 'CONSTANT');
   const [declineA, setDeclineA] = useState(String(initial?.base.declineCurve?.val_a ?? initial?.typeFields.declineCurve ?? ''));
   const [declineB, setDeclineB] = useState(String(initial?.base.declineCurve?.val_b ?? ''));
-  const decline = { type: declineType, a: declineA, b: declineB };
-  const validDecline = type !== 'WELL' || declineValid(decline);
-  // The curve's error waits until the person leaves one of its inputs or tries to send the form.
-  const [touchedDecline, setTouchedDecline] = useState({ first: false, second: false });
+  // A field's error waits until the person leaves it or tries to send the form.
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [attempted, setAttempted] = useState(false);
-  const declineError = type === 'WELL'
-    && showDeclineError(decline, { touchedFirst: touchedDecline.first, touchedSecond: touchedDecline.second, attempted });
-  const declineErrorId = `${declineId}-error`;
+  // Fields where the browser holds text it cannot read as a number: their value reads "".
+  const [badInput, setBadInput] = useState<Record<string, boolean>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverFieldErrors, setServerFieldErrors] = useState<FieldErrors>({});
+  // Bumped to take the focus to the first field with an error, once it is shown (and its section unfolded).
+  const [focusRequest, setFocusRequest] = useState(0);
   const sending = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const submitRef = useRef<HTMLDivElement>(null);
 
   // Unsaved changes: anything that differs from the values the form opened with.
-  const snapshot = JSON.stringify([type, base, numericBase, startupDay, typeFields, declineType, declineA, declineB]);
+  const snapshot = JSON.stringify([type, base, numericBase, startupDay, typeFields, declineType, declineA, declineB,
+    Object.keys(badInput).filter((key) => badInput[key])]);
   const [openedWith] = useState(snapshot);
   const dirty = snapshot !== openedWith;
   useEffect(() => {
@@ -124,6 +208,90 @@ export function NodeFormPanel({
   const stateOptions: NodeState[] =
     base.state === 'REMOVED' ? ['REMOVED', ...NODE_STATES] : NODE_STATES;
 
+  const typeParameters = spec ? operationalFields(spec).filter((f) => f.key !== 'declineCurve') : [];
+  const errors = nodeFormErrors({
+    name: base.name,
+    typeFields: typeParameters.map((f) => ({
+      key: f.key, text: typeFields[f.key] ?? '', badInput: badInput[`type.${f.key}`],
+    })),
+    decline: type === 'WELL'
+      ? { type: declineType, a: declineA, b: declineB,
+          badFirst: badInput['decline.first'], badSecond: badInput['decline.second'] }
+      : null,
+    operations: OPERATION_NUMBER_FIELDS.map(({ key }) => ({
+      key, text: numericBase[key], badInput: badInput[`base.${key}`],
+    })),
+  });
+  const shown = visibleErrors(errors, { touched, attempted }, serverFieldErrors);
+  const clientErrorCount = Object.keys(errors).length;
+
+  const operationDefaults = defaultBaseValues() as unknown as Record<OperationNumberKey, number>;
+  // Unfolded from the start only when it already holds data. Not remembered between forms.
+  const [operationsOpen, setOperationsOpen] = useState(
+    () => mode === 'edit' && operationsHaveData(numericBase, startupDay, operationDefaults),
+  );
+  const operationsError = Object.keys(shown).some((key) => key.startsWith('base.'));
+  // An error unfolds the section, and it stays unfolded once the error is fixed.
+  if (operationsError && !operationsOpen) setOperationsOpen(true);
+
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    const field = panelRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    field?.focus();
+    // Brings the message under the input into view too.
+    field?.parentElement?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+  }, [focusRequest]);
+
+  // What every validated input shares. `onInput` also hears text that leaves the value as "" ("e", "-").
+  function checked(key: string) {
+    const track = (input: HTMLInputElement) => {
+      const bad = Boolean(input.validity?.badInput);
+      setBadInput((prev) => (Boolean(prev[key]) === bad ? prev : { ...prev, [key]: bad }));
+    };
+    return {
+      error: shown[key],
+      onInput: (e: FormEvent<HTMLInputElement>) => {
+        track(e.currentTarget);
+        forgetServerError(key);
+      },
+      onBlur: (e: FocusEvent<HTMLInputElement>) => {
+        track(e.currentTarget);
+        setTouched((prev) => ({ ...prev, [key]: true }));
+      },
+    };
+  }
+
+  // What the server said about a field no longer applies once it changes.
+  function forgetServerError(key: string) {
+    setServerFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  /** Drops what was known about inputs that are about to be replaced. */
+  function forgetFields(matches: (key: string) => boolean) {
+    const without = <T,>(record: Record<string, T>) =>
+      Object.fromEntries(Object.entries(record).filter(([key]) => !matches(key)));
+    setTouched(without);
+    setBadInput(without);
+    setServerFieldErrors(without);
+  }
+
+  const baseField = (key: OperationNumberKey) => ({
+    label: OPERATION_NUMBER_FIELDS.find((f) => f.key === key)!.label,
+    density: 'compact' as const,
+    type: 'number',
+    value: numericBase[key],
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      const { value } = e.target;
+      setNumericBase((b: OperationTexts) => ({ ...b, [key]: value }));
+    },
+    ...checked(`base.${key}`),
+  });
+
   function num(v: string): number {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
@@ -131,14 +299,17 @@ export function NodeFormPanel({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || sending.current || !spec || !base.name.trim()) return;
-    if (!validDecline) {
+    if (busy || sending.current || !spec) return;
+    if (clientErrorCount > 0) {
       setAttempted(true);
-      const invalid = declineFirstValid(decline) ? 'second' : 'first';
-      panelRef.current?.querySelector<HTMLElement>(`[data-decline="${invalid}"]`)?.focus();
+      setServerError(null);
+      if (Object.keys(errors).some((key) => key.startsWith('base.'))) setOperationsOpen(true);
+      setFocusRequest((request) => request + 1);
       return;
     }
     sending.current = true;
+    setServerError(null);
+    setServerFieldErrors({});
     try {
       await onSubmit(spec, { ...base,
         ...(type === 'WELL' ? { declineCurve: { type: declineType, val_a: Number(declineA), val_b: declineType === 'CONSTANT' ? null : Number(declineB) } } : {}),
@@ -150,8 +321,30 @@ export function NodeFormPanel({
           ? startupDay + 'T00:00:00Z'
           : initial?.base.startupDate ?? null,
       }, Object.fromEntries(Object.entries(typeFields).map(([key,value]) => [key,num(value)])));
-    } catch {
-      // The page already shows why it failed (useDiagram keeps the message); the form stays as typed.
+    } catch (error) {
+      const failure = describeNodeSaveError(
+        error,
+        mode === 'create' ? 'No se pudo crear el nodo' : 'No se pudo guardar el nodo',
+        typeParameters.map((f) => f.key),
+      );
+      if (!mounted.current) {
+        onDetachedError?.(failure.message);
+        return;
+      }
+      // The form stays open and as typed.
+      setServerError(failure.message);
+      setServerFieldErrors(failure.fieldErrors);
+      if (Object.keys(failure.fieldErrors).length > 0) {
+        if (Object.keys(failure.fieldErrors).some((key) => key.startsWith('base.'))) setOperationsOpen(true);
+        setFocusRequest((request) => request + 1);
+      } else {
+        // A submit button disabled while saving drops the focus; give it back so the keyboard stays in the form.
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) {
+            submitRef.current?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
+          }
+        });
+      }
       return;
     } finally {
       sending.current = false;
@@ -212,8 +405,14 @@ export function NodeFormPanel({
             label="Tipo"
             density="compact"
             value={type}
-            // What was typed is kept: only the fields of the chosen type are shown and sent.
-            onChange={(e) => setType(e.target.value as NodeType)}
+            // What was typed is kept: only the fields of the chosen type are shown and sent. The new fields have
+            // not been touched, so none of them complains yet.
+            onChange={(e) => {
+              setType(e.target.value as NodeType);
+              setAttempted(false);
+              setServerError(null);
+              forgetFields((key) => key.startsWith('type.') || key.startsWith('decline.'));
+            }}
           >
             {NODE_TYPE_SPECS.map((s) => (
               <option key={s.type} value={s.type}>
@@ -229,6 +428,7 @@ export function NodeFormPanel({
           requiredMark
           value={base.name}
           onChange={(e) => setBase((b) => ({ ...b, name: e.target.value }))}
+          {...checked('name')}
           placeholder="p. ej., Pozo Norte 1"
         />
 
@@ -237,7 +437,11 @@ export function NodeFormPanel({
           label="Estado"
           density="compact"
           value={base.state}
-          onChange={(e) => setBase((b) => ({ ...b, state: e.target.value as NodeState }))}
+          error={shown.state}
+          onChange={(e) => {
+            forgetServerError('state');
+            setBase((b) => ({ ...b, state: e.target.value as NodeState }));
+          }}
         >
           {stateOptions.map((s) => (
             <option key={s} value={s}>
@@ -248,8 +452,9 @@ export function NodeFormPanel({
 
         {spec && operationalFields(spec).length > 0 && (
           <Section title={`Parámetros de ${spec.label}`}>
-            <div className={FIELD_GRID}>
-              {operationalFields(spec).filter(f => f.key !== 'declineCurve').map((f) => (
+            {/* Keyed by type so no input keeps text of the previous type that its value cannot hold. */}
+            <div key={type} className={FIELD_GRID}>
+              {typeParameters.map((f) => (
                 <div key={f.key} className={f.wide ? 'col-span-2' : undefined}>
                   <TextField
                     label={f.label}
@@ -260,6 +465,7 @@ export function NodeFormPanel({
                     onChange={(e) =>
                       setTypeFields((prev) => ({ ...prev, [f.key]: e.target.value }))
                     }
+                    {...checked(`type.${f.key}`)}
                   />
                 </div>
               ))}
@@ -272,82 +478,92 @@ export function NodeFormPanel({
             <SelectField label="Distribución de declinación" id="decline-type" density="compact" value={declineType}
               onChange={e => {
                 setDeclineType(e.target.value as typeof declineType);
-                setTouchedDecline((t) => ({ ...t, second: false }));
+                forgetFields((key) => key === 'decline.second');
               }}>
               <option value="CONSTANT">Constante</option><option value="NORMAL">Normal</option><option value="UNIFORM">Uniforme</option>
             </SelectField>
             <TextField label={declineType === 'CONSTANT' ? 'Declinación anual (puntos porcentuales)' : declineType === 'NORMAL' ? 'Media anual (puntos porcentuales)' : 'Mínimo anual (puntos porcentuales)'}
-              density="compact" requiredMark type="number" step="any" data-decline="first" value={declineA}
-              {...(declineError ? { 'aria-describedby': declineErrorId } : {})}
-              onBlur={() => setTouchedDecline((t) => ({ ...t, first: true }))}
-              onChange={e => setDeclineA(e.target.value)} />
-            {declineType !== 'CONSTANT' && <TextField label={declineType === 'NORMAL' ? 'Desviación estándar' : 'Máximo anual (puntos porcentuales)'}
-              density="compact" requiredMark type="number" step="any" data-decline="second" value={declineB}
-              {...(declineError ? { 'aria-describedby': declineErrorId } : {})}
-              onBlur={() => setTouchedDecline((t) => ({ ...t, second: true }))}
-              onChange={e => setDeclineB(e.target.value)} />}
-            {declineError && <p id={declineErrorId} role="status" className="text-xs text-danger-600">Completá los parámetros: constante entre 0 y 100; uniforme con mínimo menor al máximo entre 0 y 100; normal con desviación mayor a cero.</p>}
+              density="compact" requiredMark type="number" step="any" value={declineA}
+              onChange={e => setDeclineA(e.target.value)} {...checked('decline.first')} />
+            {declineType !== 'CONSTANT' && <TextField key={declineType} label={declineType === 'NORMAL' ? 'Desviación estándar' : 'Máximo anual (puntos porcentuales)'}
+              density="compact" requiredMark type="number" step="any" value={declineB}
+              onChange={e => setDeclineB(e.target.value)} {...checked('decline.second')} />}
           </Section>
         )}
 
-        <Section title="Operación y mantenimiento">
+        <CollapsibleSection
+          title="Operación y mantenimiento"
+          summary={operationsSummary(numericBase, startupDay, operationDefaults)}
+          open={operationsOpen}
+          locked={operationsError}
+          onToggle={() => {
+            if (!operationsError) setOperationsOpen((open) => !open);
+          }}
+        >
           <div className={FIELD_GRID}>
-            <TextField
-              label="Vida útil (meses)"
-              density="compact"
-              type="number"
-              value={numericBase.lifespanInMonths}
-              onChange={(e) => setNumericBase((b) => ({ ...b, lifespanInMonths: e.target.value }))}
-            />
-            <TextField
-              label="Pérdidas (%)"
-              density="compact"
-              type="number"
-              step="any"
-              value={numericBase.wastePercentage}
-              onChange={(e) => setNumericBase((b) => ({ ...b, wastePercentage: e.target.value }))}
-            />
+            <TextField {...baseField('lifespanInMonths')} />
+            <TextField {...baseField('wastePercentage')} step="any" />
             <div className="col-span-2">
-              <TextField
-                label="Intervalo de mantenimiento (días)"
-                density="compact"
-                type="number"
-                value={numericBase.maintenanceIntervalInDays}
-                onChange={(e) => setNumericBase((b) => ({ ...b, maintenanceIntervalInDays: e.target.value }))}
-              />
+              <TextField {...baseField('maintenanceIntervalInDays')} />
+            </div>
+            <div className="col-span-2">
+              <TextField {...baseField('maintenanceDuration')} />
             </div>
             <div className="col-span-2">
               <TextField
-                label="Duración del mantenimiento (horas)"
-                density="compact"
-                type="number"
-                value={numericBase.maintenanceDuration}
-                onChange={(e) => setNumericBase((b) => ({ ...b, maintenanceDuration: e.target.value }))}
-              />
-            </div>
-            <div className="col-span-2">
-              <TextField
-                label="Puesta en marcha"
+                label={STARTUP_LABEL}
                 density="compact"
                 type="date"
                 value={startupDay}
+                error={shown['base.startupDate']}
                 hint={mode === 'edit' ? 'Una fecha ya cargada se puede cambiar, pero no borrar desde acá.' : undefined}
-                onChange={(e) => setStartupDay(e.target.value)}
+                onChange={(e) => {
+                  forgetServerError('base.startupDate');
+                  setStartupDay(e.target.value);
+                }}
               />
             </div>
           </div>
-        </Section>
+        </CollapsibleSection>
 
-        <p className="text-xs leading-4 text-ink-500">La configuración económica se edita en Escenarios.</p>
+        <p className="text-xs leading-4 text-ink-500">
+          La configuración económica se edita en{' '}
+          {scenariosPath ? (
+            <Link
+              to={scenariosPath}
+              className="rounded font-semibold text-brand-800 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              Escenarios
+            </Link>
+          ) : (
+            'Escenarios'
+          )}
+          .
+        </p>
       </div>
 
       <div className="flex shrink-0 flex-col gap-2 border-t border-ink-100 px-4 py-3">
-        <p className="text-xs text-ink-500">* Obligatorio</p>
-        <div className="flex justify-end gap-2">
+        {serverError ? (
+          <p role="alert" className="max-h-24 overflow-y-auto text-xs font-medium text-danger-600">
+            {serverError}
+          </p>
+        ) : (
+          <>
+            {/* Always in the page, so a screen reader announces the summary when it appears. */}
+            <p
+              aria-live="polite"
+              className={attempted && clientErrorCount > 0 ? 'text-xs font-medium text-danger-600' : 'sr-only'}
+            >
+              {attempted && clientErrorCount > 0 ? reviewSummary(clientErrorCount) : ''}
+            </p>
+            {!(attempted && clientErrorCount > 0) && <p className="text-xs text-ink-500">* Obligatorio</p>}
+          </>
+        )}
+        <div ref={submitRef} className="flex justify-end gap-2">
           <Button variant="ghost" size="compact" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" variant="primary" size="compact" loading={busy} disabled={!base.name.trim()}>
+          <Button type="submit" variant="primary" size="compact" loading={busy}>
             {mode === 'create' ? 'Crear nodo' : 'Guardar nodo'}
           </Button>
         </div>

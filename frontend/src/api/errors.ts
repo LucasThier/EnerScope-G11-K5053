@@ -445,3 +445,53 @@ export function getDuplicateNodesConflict(error: unknown): DuplicateNodesConflic
 export function isRequestCanceled(error: unknown): boolean {
   return error instanceof AxiosError && error.code === AxiosError.ERR_CANCELED;
 }
+
+export const NODE_SAVE_SERVER_ERROR =
+  'El servidor no pudo guardar el nodo. Revisá los valores e intentá de nuevo.';
+export const NODE_SAVE_FIELDS_ERROR = 'El servidor rechazó el nodo. Revisá los campos marcados.';
+
+/** Backend DTO names (compared without case: `dtmTime`/`DTMTime`) that differ from the node form's field keys. */
+const NODE_FORM_KEYS: Record<string, string> = {
+  name: 'name',
+  state: 'state',
+  startupdate: 'base.startupDate',
+  lifespaninmonths: 'base.lifespanInMonths',
+  wastepercentage: 'base.wastePercentage',
+  maintenanceintervalindays: 'base.maintenanceIntervalInDays',
+  maintenanceduration: 'base.maintenanceDuration',
+  'declinecurve.val_a': 'decline.first',
+  'declinecurve.val_b': 'decline.second',
+};
+
+/**
+ * Why saving a node failed, for the node form: a message for its footer and, when the answer carries errors by field
+ * (`data` of a «Validation error»), those on the fields the form shows. Any 5xx gets one plain message.
+ */
+export function describeNodeSaveError(
+  error: unknown,
+  fallback: string,
+  typeFieldKeys: readonly string[] = [],
+): { message: string; fieldErrors: Record<string, string> } {
+  const response = error instanceof AxiosError ? error.response : undefined;
+  if (response && response.status >= 500) {
+    return { message: NODE_SAVE_SERVER_ERROR, fieldErrors: {} };
+  }
+  const data = (response?.data as ApiResponse<unknown> | undefined)?.data;
+  const fieldErrors: Record<string, string> = {};
+  const unplaced: string[] = [];
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    for (const [field, text] of Object.entries(data)) {
+      if (typeof text !== 'string') continue;
+      const lower = field.toLowerCase();
+      const typeKey = typeFieldKeys.find((key) => key.toLowerCase() === lower);
+      const target = NODE_FORM_KEYS[lower] ?? (typeKey ? `type.${typeKey}` : undefined);
+      if (target) fieldErrors[target] = translateBackendMessage(text);
+      else unplaced.push(`${field}: ${translateBackendMessage(text)}`);
+    }
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return { message: [NODE_SAVE_FIELDS_ERROR, ...unplaced].join(' '), fieldErrors };
+  }
+  const message = getErrorMessage(error, fallback);
+  return { message: unplaced.length > 0 ? `${message} (${unplaced.join('; ')})` : message, fieldErrors };
+}

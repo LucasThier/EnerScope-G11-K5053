@@ -14,8 +14,8 @@ skips. Current totals (2026-11-29, see
 [*Importador CSV: 409 por nodos repetidos*](#importador-csv-409-por-nodos-repetidos--2026-11-29)): Surefire
 **113 classes / 1878 executions** (`mvn -o -B test`, 0 failures, errors and skips); failsafe **14 classes / 131
 executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
-Frontend **598 tests in 56 files** (`npm test`, 2026-11-29, see
-[*paso 3a*](#cadena-de-valor-paso-3a-formulario-de-nodos--2026-11-29)), 0 failures and skips.
+Frontend **618 tests in 57 files** (`npm test`, 2026-11-29, see
+[*selector sin creación de proyectos*](#selector-de-proyecto-sin-creación-de-proyectos--2026-11-29)), 0 failures and skips.
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
 failsafe 113 run / 0 failures / 0 errors / 0 skipped, `BUILD SUCCESS`.
 
@@ -96,16 +96,18 @@ Frontend **510 tests in 52 files** (`npm test`), 510 pass, 0 fail, 0 skipped (wa
 "empty organization" screen state, `selectedOrganizationId`): **19 → 14**. 13 new cases in `canvasTools.test.mjs`.
 `uiLegibility.test.mjs` keeps its count; its pixel-size table no longer lists `EditorPage.tsx` (the 10px caption is gone).
 
-### `canvasTools.test.mjs` — unit / component / static (13)
+### `canvasTools.test.mjs` — unit / component / static (15; 13 until 2026-11-29)
 
 | Case | What it verifies |
 | --- | --- |
 | the switcher groups projects by organization, alphabetically, and lists empty organizations | `projectSwitcherGroups`: order, empty groups, `canCreateProject` only for the person's organizations. |
 | the switcher only opens a menu when it has something to offer | `switcherHasMenu`: one project alone is a label; another project or an empty organization opens a menu. |
 | the trigger names the organization and the project | `ProjectSwitcher` as a label and as a menu trigger (*Proyecto activo: Demo, de YPF*). |
-| an organization without projects says so and offers to create one where allowed | Open menu: one `group` per organization, the empty text and *Crear proyecto en Vacía*, the active project checked. |
-| the switcher creates projects with NewProjectModal, never with a browser prompt, and no organizations | Static: modal in a portal, no `prompt`, no organization creation in editor or switcher; it stays in `AdminOrganizationsPage`. |
-| the new-project modal opens on the organization it was given | `NewProjectModal` with `defaultOrganizationId` preselects it. |
+| an organization without projects says so and links to Proyectos for who may create one | Open menu: one `group` per organization, the empty text and one *Ir a Proyectos* link (`/projects`, `menuitem`, focus ring, described by the organization's heading); no *Crear* or *Nuevo proyecto*; the active project checked. |
+| without permission to create, an organization without projects only says so | The menu given a group with `canCreateProject: false`: the empty text, no link. |
+| the switcher only picks: it creates no projects or organizations, and its link is a keyboard menu item | Static: no modal, portal, projects API or `reload`; the arrows walk any `menuitem`; space activates the link; no `prompt`, no organization creation in editor or switcher (it stays in `AdminOrganizationsPage`). |
+| Proyectos creates projects and reloads the list the switcher reads | Static: `ProjectsPage` renders `NewProjectModal` with the provider's `reload`. |
+| a reload of the project list keeps the editor mounted | Static: `isLoading && !activeProject`; without it a `403` on `/access` reloads the list in a loop. |
 | the editor has no control row: organization and project selectors are gone | Static: no row, no 10px uppercase captions, no 8px alert gap, no `emptyOrganizationId` in the context. |
 | the view switch is a named group of pressed buttons, not wrapped in a label | `SegmentedControl`: `role="group"` named *Vista*, `aria-pressed`, 40px, 14px text, no `<label>`. |
 | a tool card has the look of the home cards and receives clicks over a click-through row | `ToolCard` is a `Card` with `pointer-events-auto`; the row is `pointer-events-none`. |
@@ -510,6 +512,77 @@ Vite on port 5299, mocked API. `consumption-browser.mjs` not run (fixed to port 
 - `canvasLayout-browser.mjs`: at the three sizes, with the create form open, tools do not meet the panel, the
   header and footer buttons stay inside it and do not move on scroll, no sideways scroll, 40px controls, one-line
   labels (well form). Well form: content 1109px; scroll 545 / 625 / 577px at 1440×800 / 1280×720 / 1024×768.
+
+## Cadena de valor, paso 3b: validación, errores y cambios sin guardar — 2026-11-29
+
+Frontend only. **616 tests in 57 files** (was 598 in 56), 0 failures and skips.
+
+### `nodeFormValidation.test.mjs` — unit / component / static (18, new)
+
+| Case | What it verifies |
+| --- | --- |
+| the name is required, spaces included | `nodeFormErrors`. |
+| gas richness accepts empty and 0 to 1, as the Well entity does | Limits and message; reads `Well.java` so the source of the range cannot drift unnoticed. |
+| no other numeric field gets a range | Negative, large and decimal values pass elsewhere. |
+| text that is not a number is an error everywhere, while empty is still accepted (it is sent as 0) | Type, curve and operation fields, in form order; the form reads `validity.badInput`. |
+| an error shows only for a touched field or after trying to send, and server errors show at once | `visibleErrors`; *Revisá 1 campo* / *Revisá N campos*. |
+| a blocked send shows the summary, unfolds the section and moves to the first invalid field | Source of `NodeFormPanel`. |
+| the folded summary names every field with a value in full | Full labels, date as DD/MM/YYYY, *Sin datos cargados*. |
+| the section counts as holding data only beyond empty and default values | `operationsHaveData`. |
+| «Operación y mantenimiento» is folded on create and on an edit without data, and open with data | `aria-expanded`, `aria-controls`, hidden content that stays mounted; one toggle only. |
+| the note links to the Escenarios screen of the active project | `href` and the page passing the path to both forms. |
+| any server error gets the plain message | 500, 502, 503. |
+| 400, 403 and 409 say why in the footer, and a request without answer uses the fallback | `describeNodeSaveError`. |
+| errors by field go to their fields, and the rest stay in the footer | DTO names to form keys; unknown ones appended. |
+| a failed save is told only in the panel, which stays open | `useDiagram` does not set the canvas alert; `role="alert"` in the form; message kept if the form was closed. |
+| navigation is blocked only with unsaved changes and a different place, the query included | `shouldBlockNavigation`. |
+| reloading or closing the tab asks only with unsaved changes | `warnBeforeUnload`. |
+| a change of project goes through the guard of the screen, while it is registered | `createLeaveGuardRegistry`. |
+| the editor wires the router, the project change and the tab to the same question | Source of `EditorPage` and `ActiveProjectProvider`. |
+
+### Updated cases
+
+- `nodeForm.test.mjs` (15, kept): *each block is a group…* finds titles by id; *the start-up date hint…* no longer
+  states that there is no link; *a new well opens without the curve error, with «Crear nodo» disabled…* is now *a new
+  well opens without errors or summary, and the submit button can be pressed to see them*; the two curve cases use
+  `declineErrors` and `visibleErrors` (replacing `declineValid` and `showDeclineError`, removed); the Enter case
+  follows the new `submit`.
+- `canvasPanel.test.mjs`: the dialog also opens for a blocked navigation.
+- `nodeOperationalEditor.test.mjs` and `valueChainEditor.test.mjs`: unchanged, pass.
+
+### Browser scripts (paso 3b)
+
+Vite on port 5231, mocked API; all **PASS**: `formInputs`, `valueChainEditor`, `canvasLayout`, `projectScoping`,
+`nodeCard`. `consumption-browser.mjs` not run (fixed to port 5173).
+
+- `formInputs-browser.mjs`: unfolds the section; per-field curve messages.
+- `valueChainEditor-browser.mjs`: Enter without a name shows it; one friendly alert, only in the panel, for a 500;
+  new block: nothing asks without changes; summary and folding; richness 2; non-numeric text kept, marked and
+  clearable; error and server field error inside the section; 403, 409 and no answer; *Seguir editando* (initial
+  focus) from sidebar, *Escenarios* link, back button and project switcher; native `beforeunload`; *Descartar
+  cambios* goes on.
+- `canvasLayout-browser.mjs`: measures the create well form folded and unfolded. Content / scroll folded:
+  815 / 251, 331, 283px at 1440×800, 1280×720, 1024×768; unfolded: 1125 / 561, 641, 593px.
+
+## Selector de proyecto sin creación de proyectos — 2026-11-29
+
+Frontend only. **618 tests in 57 files** (was 616), 0 failures and skips. All in `canvasTools.test.mjs` (13 → 15,
+catalogued under *paso 2a*): **1 retired** (*the new-project modal opens on the organization it was given*: the
+preset organization was only used by the top bar and is gone), **2 replaced** (*…offers to create one where allowed*
+→ *…links to Proyectos…*; *the switcher creates projects with NewProjectModal…* → *the switcher only picks…*) and
+**3 new** (no permission, Proyectos creates and reloads, the editor stays mounted on a reload).
+
+Browser scripts, Vite on port 5231, mocked API:
+
+- `valueChainEditor-browser.mjs`: **PASS**. Replaces the creation from the top bar: no *Crear proyecto* in the menu;
+  End, Home, wrapping arrows, Escape and Tab with *Ir a Proyectos*; visible focus ring; Enter and space follow it and
+  the focus returns to the trigger; a project created in Proyectos is picked in the switcher; with the node form half
+  filled, the link asks before leaving.
+- `formInputs`, `projectScoping`, `canvasLayout`, `nodeCard`, `sidebarLayout`, `homeLayout`: **PASS**, unchanged
+  (`formInputs` creates its project from Proyectos).
+- `startup-browser.mjs` **still fails** waiting for *Buscar escenario*, as already noted under *paso 2a*.
+- One-off check, not kept as a script: with `/access` answering `403` on `/editor`, `GET /projects` was requested
+  3 times in 4s; with the former condition `if (isLoading)` in `EditorPage`, 83 times.
 
 ## Conventions
 

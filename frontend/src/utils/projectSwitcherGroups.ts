@@ -64,7 +64,7 @@ export function projectSwitcherGroups<P extends SwitcherProject>(
 
 /**
  * Whether the switcher has anything to offer beyond naming the active project: another project
- * to switch to, or an organization without projects to show (and maybe create one in).
+ * to switch to, or an organization without projects to show.
  */
 export function switcherHasMenu(groups: SwitcherGroup<SwitcherProject>[], activeProjectId: string | null): boolean {
   return groups.some(

@@ -156,7 +156,7 @@ test('unsaved panel edits are asked about before a selection change, a close or 
     assert.match(editor, pattern);
   }
   // Keeping the edits re-applies the kept selection on the canvas.
-  assert.match(editor, /<DiscardChangesDialog open=\{pendingDiscard !== null\} onKeepEditing=\{keepEditing\} onDiscard=\{discardAndContinue\} \/>/);
+  assert.match(editor, /<DiscardChangesDialog\s+open=\{pendingDiscard !== null \|\| blocker\.state === 'blocked'\}\s+onKeepEditing=\{keepEditing\}\s+onDiscard=\{discardAndContinue\}\s+\/>/);
   assert.match(canvasSource, /\[diagram\.nodes, fallbackSlots, selectedNodeId, canEdit, setNodes, selectionEpoch\]/);
 });
 
