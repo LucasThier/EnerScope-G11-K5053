@@ -13,7 +13,7 @@ Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executio
 skips. Current totals (2026-11-28, see
 [*Identity de conexión y grafo inválido*](#identity-de-conexión-y-grafo-inválido--2026-11-28)): Surefire
 **112 classes / 1863 executions** (`mvn -o -B test`, 0 failures, errors and skips); failsafe **13 classes / 124
-executions**, of which the changes of that date were not run on PostgreSQL locally. Frontend **458 tests in 48 files**
+executions**, of which the changes of that date were not run on PostgreSQL locally. Frontend **476 tests in 49 files**
 (`npm test`), 0 failures and skips.
 Run on 2026-11-22 with `mvn -B verify` against a throwaway PostgreSQL 16 on port 55432: Surefire 1822 run / 0 failures / 0 errors / 0 skipped,
 failsafe 113 run / 0 failures / 0 errors / 0 skipped, `BUILD SUCCESS`.
@@ -42,6 +42,56 @@ need a local Vite server and a Playwright install, see
 version-level endpoints (`/versions/:v/economics/...`) and were not run or updated for the scenario flow
 (`considerations.md`, *Deuda de escenarios*). Update them before relying on them, and keep them in sync when a screen
 changes.
+
+## Cadena de valor, tanda 1 — 2026-11-28
+
+Frontend **502 tests in 51 files** (`npm test`), 502 pass, 0 fail, 0 skipped (was 479 in 49; these figures supersede
+the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and its static scan now allows
+`EditorPage` exactly one `<h1 className="sr-only">`.
+
+### `valueChainEditor.test.mjs` — unit / component / static (19)
+
+| Case | What it verifies |
+| --- | --- |
+| both Backspace and Delete are delete keys | The keys handed to React Flow. |
+| deleting a node does not also delete the connections React Flow attaches to it | Attached edges are left out of the request. |
+| a connection selected on its own, or unrelated to the deleted nodes, is deleted | Standalone edges are kept; an empty selection asks nothing. |
+| a deletion keeps only what the permissions allow | Nodes need `canEdit`, connections `canEditConnections`. |
+| a deletion of something no longer in the diagram is dropped | No dialog for stale ids or without a diagram. |
+| the node confirmation names the node and mentions its connections only when it has them | Title and text. |
+| the connection confirmation names both ends | Title and text. |
+| a multiple selection states how much is deleted and which nodes | Title and text. |
+| the dialog is closed without a description and puts Cancel before the destructive button | Cancel is the first control of the `Modal` body, which takes the initial focus; `Modal` closes on Escape. |
+| the canvas never deletes on its own and never uses a browser confirm | `onBeforeDelete` returns `false`; the panel button goes through the dialog. |
+| a node is announced with its name, type and state | The node's `aria-label`. |
+| the screen reader help describes both delete keys, the confirmation and the arrow step | The text matches the behaviour. |
+| without permission the help does not offer to move or delete | Read-only wording. |
+| the organization shown is the empty one chosen, else the active project's | `selectedOrganizationId`. |
+| the top bar names no project while the organization shown has none | `ProjectSwitcher` with zero, one and two projects. |
+| both selectors share the empty text and selecting a project clears the state | Static wiring, including the reset on leaving the editor. |
+| only a platform admin is offered to create an organization, as the service requires | The row's **+** and `isPlatformAdmin`. |
+| the screen has a hidden h1, pressed view buttons and a 24px close target | Static accessibility guards. |
+| the node form focuses its first editable field when it opens | Static guard; the behaviour is in the browser script. |
+
+### `nodeColorContrast.test.mjs` — unit (4)
+
+| Case | What it verifies |
+| --- | --- |
+| every light category colour clears 3:1 against the canvas (`page`) | `VERTICAL_COLORS.light` and the fallback. |
+| every light category colour clears 3:1 against the node card (`surface`) | Same colours. |
+| every light category colour clears 3:1 against its icon (`on-accent`) | Same colours. |
+| each light category keeps its own colour | No two categories share a value. |
+
+### Browser scripts
+
+`valueChainEditor-browser.mjs` (new, fully mocked API, run on 2026-11-28 against Vite on port 5199: **PASS**): cancel
+and confirm by keyboard and mouse for nodes and connections, focus on *Cancelar*, Enter, held and Shift arrows with a
+single save per release, form focus, the 24px *Cerrar* target, the organization without projects and a read-only
+regular user. Not part of `npm test`. In the same run `formInputs-browser.mjs` passed after mocking
+`/projects/:id/access`. `projectScoping-browser.mjs` and `startup-browser.mjs` got that mock too and **still fail**
+further on: the first looks for a top-bar button named by the bare project name, the second waits for
+*Buscar escenario* on a later screen. Before this change both stopped even earlier, on the missing mock.
+`startup` and `formInputs` now honour `APP_URL`.
 
 ## Conventions
 
@@ -1615,7 +1665,7 @@ do not infer a pass from the fact that the feature was built.
 | M29 | The sign-in hero's subtitle contrast | Measure it in the **light** theme at 1440px and wider; it currently reads 4.21:1 against a 4.5:1 bar (known debt) | None | Pendiente de verificación |
 | M30 | A dropped connection mid-import is survivable | Start an import of more than 50 rows (so it goes out in several batches of 50), kill the backend halfway, and check: the progress stopped, the warning about possibly partial writes appears, the credentials of the batches already confirmed are downloadable, and the member list reflects whatever was created. Also press *Cancelar* mid-import and check the same | Real backend | Pendiente de verificación |
 | M31 | Scenario comparison against real evaluations | Simulate two scenarios of a project (one deterministic, one probabilistic), open *Comparaciones*, compare them, save, reopen by URL and delete; the values must match each scenario's results screen and nothing may show `0` where the results screen says unavailable | Real backend (PostgreSQL, V25 applied) | API verified 2026-11-12 on PostgreSQL 16 with `seed-comparison-demo.mjs --simulate` (preview, save, read, delete, cross-project 404; that script was replaced by `seed-local-demo.mjs` on 2026-11-22); the screen itself was only checked against a mock API — UI pass on the real backend pending |
-| M32 | The green sidebar, in both themes | In the light and the dark theme: rail `#114636`, white labels, section titles slightly dimmer, current row on a light-green pill with dark-green text and no side marker, its module (e.g. *Proyectos*) on the soft hover fill in semi-bold white, never a second pill; hover lightens the row; `Tab` shows a white ring on the rail and on a hovered row; *Proyectos* opened shows its children with a faint guide line; locked rows keep a white label with a dimmer icon and padlock. At ≥ `80rem` (always), the rail runs the full height with the logo, centred horizontally, in a cell as tall as the top bar, sitting 6px below that cell's centre (16px above it, 4px below) so it reads level between the top edge and *TRABAJO* without touching it and the top bar starts to its right; below `80rem` (the drawer, M18–M20) the logo is in the top bar | None | Pendiente de verificación |
+| M32 | The green sidebar, in both themes | In the light and the dark theme: rail `#114636`, white labels, section titles slightly dimmer, current row on a light-green pill with dark-green text and no side marker, its module (e.g. *Proyectos*) on the soft hover fill in semi-bold white, never a second pill; hover lightens the row; `Tab` shows a white ring on the rail and on a hovered row; *Proyectos* opened shows its children with a faint guide line; locked rows keep a white label with a dimmer icon and padlock. At ≥ `80rem` (always), the rail runs the full height with the logo, centred horizontally, in a cell as tall as the top bar, with the 36px mark 20px below the top edge and 8px above the cell's bottom, and the top bar starts to its right; below `80rem` (the drawer, M18–M20) the logo is in the top bar | None | Pendiente de verificación |
 
 ## `economic.controller.EconomicControllerTest` — Web
 
@@ -2953,8 +3003,8 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `resultsCsv.test.mjs` | 4 | Results CSV export. |
 | `scenarioConfiguration.test.mjs` | 8 | Scenario configuration adapter. |
 | `sidebarMode.test.mjs` | 5 | New 2026-11-23. The sidebar's two modes (fixed ≥ `80rem`, drawer below), the layout of each, the one-off removal of the retired `sidebarPinned` key (also with a throwing or missing storage), and that `SidebarProvider` asks only `FIXED_QUERY`. |
-| `sidebarTheme.test.mjs` | 26 | New 2026-11-23; per-theme since the dark sidebar entry. Every `--color-sidebar-*` token is declared in both themes; the light values are frozen exactly; the dark rail is its own (`#0e2f26`, 1.3–1.5:1 above the dark page, pill different from the light one); the same WCAG ratios on each theme's own tokens (text ≥ 4.5:1 on the rail, the hover and the active pill, the parent of the current row included; the current pill ≥ 1.8:1 against the rail; focus ring and locked icons ≥ 3:1); every opaque pixel of `logo-mark-sidebar.png` / `logo-full-sidebar.png` ≥ 3:1 on each theme's rail. |
-| `sidebarActive.test.mjs` | 6 | At most one current sidebar leaf on every route, with and without a project; *Proyectos* current on `/projects`; the route → current item matrix; *Versionado* as a single entry; analysis items without a project; the short and full label of *Configuración*. |
+| `sidebarTheme.test.mjs` | 27 | New 2026-11-23; per-theme since the dark sidebar entry. Every `--color-sidebar-*` token is declared in both themes; the light values are frozen exactly; the dark rail is its own (`#0e2f26`, 1.3–1.5:1 above the dark page, pill different from the light one); the same WCAG ratios on each theme's own tokens (text ≥ 4.5:1 on the rail, the hover and the active pill, the parent of the current row included; the current pill ≥ 1.8:1 against the rail; focus ring and locked icons ≥ 3:1); every opaque pixel of `logo-mark-sidebar.png` / `logo-full-sidebar.png` ≥ 3:1 on each theme's rail. 2026-11-28: the logo cell is `h-16` like the top bar, with the 36px mark 20px from the top (`pt-5`). |
+| `sidebarActive.test.mjs` | 6 | At most one current sidebar leaf on every route, with and without a project; *Proyectos* current on `/projects`; the route → current item matrix; *Versionado* as a single entry; analysis items without a project; the *Escenarios* entry (no other accessible name, layers icon). |
 | `tableClasses.test.mjs` | 4 | New 2026-11-23. Both header densities are the small uppercase `ink-500` label; the two densities differ only in padding (`px-4 py-3` standard, `px-3 py-2` compact); the body cell is `text-sm text-ink-700` and leaves vertical alignment to the table; and a static scan: no table defines its own `headerCell`/`bodyCell` literal or repeats the header classes outside `tableClasses.ts`. |
 | `darkThemeContrast.test.mjs` | 26 | New 2026-11-23. Reads the `html[data-theme='dark']` block of `index.css` and measures it: the tokens the contracts read are declared; `ink-500`…`ink-900` clear 4.5:1 on `surface`, `raised` and the hover fill `ink-50` (15 cases); a `brand-800` link clears 4.5:1 on `page`, `surface` and `raised` (3); the primary label `on-accent` clears 4.5:1 on `brand-800` and its hover `brand-900`, and on the neutral fills (secondary button, avatar, tooltips); every status tint keeps its text at 4.5:1 (`brand`, `danger`, `warn`, `info`); the focus ring and `control-border` clear 3:1 on `surface` and `raised` (2); the layers separate (`surface`/`page` ≥ 1.2:1, `raised`/`surface` ≥ 1.15:1); the inner highlight rule exists only under the dark selector. |
 | `themeTokens.test.mjs` | 5 | New 2026-11-23. Static scan of every `src/**/*.tsx`: the scan reaches the app and both patterns match what they should (and not `bg-surface`, `text-white`, `danger-*`, `warn-*`); no component paints a surface with the literal `bg-white` (use `bg-surface`, which follows the theme); no component uses `red-*` or `amber-*` (use `danger-*` and `warn-*`). Exceptions go in the `EXCEPTIONS` map of the file with a reason; it is empty. 2026-11-23 (dark theme, phase 2A): the same scan also rejects a literal `fill-white`, `stroke-white` or `text-white` outside `WHITE_INK_EXCEPTIONS` (today only `RecentProjectHero.tsx`, with its reason: the spotlight plate is the same in both themes), and a second case fails when an exception no longer needs to be one. |
@@ -4262,3 +4312,132 @@ Real services. Cases marked ×2 run for a wrong predecessor (`WELL → TREATMENT
 | an outdated simulation on a broken graph shows the reason instead of the simulate button | Rendered tile. |
 | other tiles keep their behaviour: configuration link, no link when unchecked, the button when ready | Rendered tile. |
 | the shared status chip is unaffected: no new status, and a broken scenario renders with the existing ones | `ScenarioStatusChip`. |
+
+## Índice de Configuración — 2026-11-28
+
+Frontend total after this change: **467 tests in 49 files** (`npm test`, 458 before plus the 9 below), 0 failures and
+skips; `tsc -b`, `eslint .` and `npm run build` clean. No backend change.
+
+### `frontend/tests/configurationIndex.test.mjs` — pure logic (`utils/configurationIndex.ts`), **9 cases**
+
+The components are not rendered here.
+
+| Case | Verification |
+| --- | --- |
+| the default scenario goes first and the rest keep the API order, without touching the input | `orderScenarios`, including an empty list. |
+| each version gets its own scenarios, asked for by project and version | `loadVersionScenarios` per version, each result ordered. |
+| a version that fails keeps its own error and the others still load | One of three lists fails: it carries a message, the other two are ready. |
+| the index says why it is empty: no versions, or none the person may view | `emptyIndexReason`, `showsScenarios` with one version hidden. |
+| without access data the lists are still asked for, and nothing can be created | Failed access check: lists shown, no *Nuevo escenario*. |
+| Nuevo escenario is offered only to who may edit that version | Per version; hidden for the read-only Ejecutivo. |
+| at 20 scenarios Nuevo escenario is disabled with the reason, and it waits for the list | 19 / 20, and disabled while the count is unknown. |
+| the scenario count reads in singular and plural | 0, 1 and 4. |
+| the form goes back to the Configuración index | The index path, and (read from the source) the form's back link and label. |
+
+### Browser: `frontend/tests/configurationLayout-browser.mjs` (manual, not part of `npm test`)
+
+Mocks the API (3 versions, 6 scenarios, long names, one empty version) and checks in light **and** dark: no vertical
+scroll in `<main>` at **1440×800** and **1280×720**, no horizontal overflow there or at **1024×768**, the default scenario
+first, two tab stops per row (the link and «⋯», height ≥ 24 px, nothing nested in the link), Tab moving through them,
+Enter opening the form, no page error, and the menu checks listed under *Menú «⋯» del índice de Configuración*. Same
+variables as `homeLayout-browser.mjs`:
+
+```
+cd frontend && npx vite --port 5199 --strictPort &
+APP_URL=http://127.0.0.1:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/configurationLayout-browser.mjs
+```
+
+Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless): PASS. It does not cover the create dialog or a failed list. `scenarioPresentation-browser.mjs` had its first steps moved to the new index, but it still
+mocks the old version-level endpoints (see the note at the top) and was **not run**.
+
+## Menú «⋯» del índice de Configuración — 2026-11-28
+
+Frontend total after this change: **475 tests in 49 files** (`npm test`, 467 before plus the 8 below), 0 failures and
+skips; `tsc -b`, `eslint .` and `npm run build` clean. No backend change. No existing case changed.
+
+### `frontend/tests/configurationIndex.test.mjs` — pure logic (`utils/configurationIndex.ts`), **8 new cases** (17 in the file)
+
+| Case | Verification |
+| --- | --- |
+| the menu offers Duplicar, Renombrar and Eliminar, all usable by who administers the version | `scenarioMenuItems`: actions, labels, no reason. |
+| there is no menu for who cannot edit the version | No edit right, the read-only Ejecutivo, and no access data. |
+| an editor who does not administer the version sees Eliminar disabled with the reason | Same reason as `scenarioPermissions`. |
+| at 20 scenarios only Duplicar is disabled, with the limit as reason | 19 / 20. |
+| the only scenario of a version keeps Eliminar enabled, as in the version list: the backend refuses it | `scenarioMenuItems` with a count of 1. |
+| deleting counts a scenario that is already gone as deleted, and passes any other failure on | `removeScenario`: 404 resolves; 403, 409 and 500 reject with the same error. |
+| arrows, Home and End move through the menu and wrap around | `menuFocusIndex`; other keys are ignored. |
+| the menu opens under its button, and above it when it would not fit below | `menuPosition`, including the clamp to the viewport. |
+
+### Browser: `frontend/tests/configurationLayout-browser.mjs` (manual), added checks
+
+At every size and theme, on the last row: «⋯» at least 24 × 24 px; Enter and Space open the menu on its first item; the
+three items in order; the menu inside the viewport, not covered, adding no scroll; arrows wrap; Esc returns the focus;
+cancelling the duplicate and delete dialogs returns it too; the row link is never followed. Against a stateful mock at
+1280×720: empty and repeated name (no request), a server 409 inside the dialog with the blocks still on screen, each
+action followed by one list request for that version only, focus back on «⋯» after renaming and on the version title
+after deleting, the default-scenario note, the 409 for the only scenario, both disabled items at 20 for a non
+administrator, scroll closing the menu, the menu opening above a row at the bottom edge, and no «⋯» without edit rights
+or for the Ejecutivo. Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless): PASS. The API is mocked: no real backend
+was exercised.
+
+## Sidebar logo size (2026-11-28)
+
+One case added to `sidebarTheme.test.mjs`: it reads the sources and holds the logo cell to `h-16 … items-start … pt-5`
+(the top bar is `lg:h-16`), without the old `translate-y-1.5`, and `<Logo size="md">` to `h-9` (36px) for the mark. It
+checks classes, not rendered positions. `sidebarLayout-browser.mjs` now also measures them at 1440 and 1280px (cell
+64px ending on the top bar's bottom line, mark 20px from the top, 36px tall, 640×332 proportion).
+
+Frontend total after this change: **476 tests in 49 files** (`npm test`, 475 before plus this one).
+
+## Título «Configuración de escenarios» (2026-11-28)
+
+The index title, its breadcrumb (and so the tab title) and the full name of the sidebar item (tooltip and accessible
+name) now read **Configuración de escenarios**; the visible sidebar label is still *Configuración*. One case added to
+`configurationIndex.test.mjs` (18 in the file): it reads the source and holds the page title. The breadcrumb and sidebar
+name are held by the existing cases of `economicNavigation.test.mjs` and `sidebarActive.test.mjs`, whose expected text
+changed, as did `nodeOperationalEditor.test.mjs` (the node form's note) and `permissionsNav.golden.json` (that string
+only). `scenarioReadiness.test.mjs` is unchanged: it mirrors a backend message that still uses the old name.
+
+The expected text was also changed in the manual browser scripts `configurationLayout-browser.mjs`,
+`scenarioPresentation-browser.mjs`, `economic-browser.mjs`, `projectScoping-browser.mjs` and `startup-browser.mjs`;
+none of them was **run** for this change.
+
+Frontend total after this change: **477 tests in 49 files** (`npm test`, 476 before plus this one), 0 failures and
+skips; `tsc -b`, `eslint .` and `npm run build` clean (the build keeps its chunk-size warning). No backend change.
+
+## Filas del índice «Configurar ›» y título del formulario (2026-11-28)
+
+Two cases added to `configurationIndex.test.mjs` (20 in the file). Frontend total: **479 tests in 49 files**
+(`npm test`, 477 before plus these two), 0 failures and skips; `tsc -b`, `eslint .` and `npm run build` clean (the build
+keeps its chunk-size warning). No backend change.
+
+| Case | Verification |
+| --- | --- |
+| the row paints hover and focus, stretches its one link and keeps «⋯» and the name above it | Reads the sources: the classes of the row, the link, the name, the cue with its hidden chevron and «⋯». It does not render. |
+| the row cue clears AA on the card and on the row hover, in both themes | `brand-800` on `surface` and `ink-50`, ≥ 4.5:1, from the tokens in `index.css`. |
+
+The existing back-link case now also holds the form's title, and expects both new texts.
+
+### Browser: `configurationLayout-browser.mjs` (manual), added checks
+
+Now asserts no vertical scroll at **1024×768** too, and runs read-only rows (Ejecutivo) at 1280×720 and 1024×768, in
+light and dark. Cue, in a 160px column, on one line: *Configurar ›* **95px**, *Ver configuración ›* **142px** (they were
+measured with the test browser's system font). On an editable row: the `li` alone paints the hover, also under «⋯» and
+while its menu is open; points at the row's edges hit the link, «⋯» and the name stay on top; no later row paints over
+the first row's menu; the keyboard ring is on the row for the link and on the button alone for «⋯». On a read-only row,
+a click on its corner opens the form. Run on 2026-11-28 with `PW_CHANNEL=chrome` (headless) against Vite on port 5199:
+PASS. The API is mocked.
+
+## Ítem «Escenarios» del sidebar (2026-11-28)
+
+The sidebar entry is *Escenarios*, with `LayersIcon`; page title, breadcrumb and route are unchanged. No case added:
+`sidebarActive.test.mjs` (label, no `fullLabel`, icon), `nodeOperationalEditor.test.mjs` (the node form's note) and
+`permissionsNav.golden.json` (that entry only, edited by hand) changed what they expect. `sidebarTheme.test.mjs` is
+unchanged: the icon inherits `currentColor` from the `sidebar-*` tokens it already holds. Frontend total: **479 tests in
+49 files** (`npm test`), 0 failures and skips; `tsc -b`, `eslint .` and `npm run build` clean (the build keeps its
+chunk-size warning). No backend change.
+
+The sidebar locator in `economic-browser.mjs`, `projectScoping-browser.mjs` and `startup-browser.mjs` now asks for
+*Escenarios* inside `aside`; they were **not run** (syntax check only). A temporary script, not kept in the repository,
+captured the entry at 1440px with a mocked API (Vite on port 5199), at rest, hovered and current, in light and dark: its
+tooltip is *Escenarios*, it has no `aria-label`, and it is `aria-current="page"` on the index.

@@ -4,6 +4,9 @@ import type { ProjectSummary } from '../types/project';
 /** Route pattern that scopes a page to one project; the URL wins over any stored preference. */
 export const PROJECT_ROUTE_PATTERN = '/projects/:projectId/*';
 
+/** Said by the project selectors while the chosen organization has no projects. */
+export const NO_PROJECTS_IN_ORGANIZATION = 'Esta organización no tiene proyectos';
+
 export interface ActiveProjectContextValue {
   projects: ProjectSummary[];
   /** The project the app is currently working on, or null while loading or with no projects. */
@@ -12,6 +15,9 @@ export interface ActiveProjectContextValue {
   isLoading: boolean;
   error: string | null;
   selectProject: (projectId: string) => void;
+  /** An organization without projects chosen on screen; selecting any project clears it. */
+  emptyOrganizationId: string | null;
+  showEmptyOrganization: (organizationId: string | null) => void;
   reload: () => Promise<void>;
 }
 

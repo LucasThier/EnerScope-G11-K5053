@@ -17,18 +17,18 @@ import type { Scenario } from '../types/economics';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { formatDate } from '../utils/date';
 import { scenarioPermissions } from '../utils/scenarioRules';
-import { versionScenariosPath, versionSimulationsPath } from '../utils/scenarioRoutes';
+import { versionSimulationsPath } from '../utils/scenarioRoutes';
 
 /**
- * Step 1 of the scenario flow: choose the version (the physical base). Its scenarios — the economic and simulation
- * configuration — are listed in the next screen, where they are created, configured and simulated.
+ * Step 1 of the simulation flow: choose the version (the physical base). Its scenarios are listed in the next screen,
+ * where they are simulated. (Configuration has its own index, `ConfigurationPage`.)
  */
-export function ScenariosPage({ configuration = false }: { configuration?: boolean }) {
+export function ScenariosPage() {
   const { projectId = '' } = useParams();
-  return <VersionsWorkspace key={projectId + String(configuration)} projectId={projectId} configuration={configuration} />;
+  return <VersionsWorkspace key={projectId} projectId={projectId} />;
 }
 
-function VersionsWorkspace({ projectId, configuration }: { projectId: string; configuration: boolean }) {
+function VersionsWorkspace({ projectId }: { projectId: string }) {
   const { reload: reloadProjects } = useActiveProject();
   const { access, failure: accessFailure, retry: retryAccess } = useGuardedProjectAccess(projectId);
   const [state, setState] = useState<{ project: string; versions: Scenario[]; error: string; loading: boolean }>({ project: '', versions: [], error: '', loading: true });
@@ -47,12 +47,12 @@ function VersionsWorkspace({ projectId, configuration }: { projectId: string; co
   }, [projectId, retry, reloadProjects]);
   const loading = state.loading || state.project !== projectId;
   const filtered = state.versions.filter(version => version.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  const opensTo = (versionId: string) => (configuration ? versionScenariosPath(projectId, versionId) : versionSimulationsPath(projectId, versionId));
+  const opensTo = (versionId: string) => versionSimulationsPath(projectId, versionId);
   return <div className="space-y-6">
     <PageHeader
       spaced={false}
-      title={configuration ? 'Configuración del Escenario' : 'Simulación de Escenarios'}
-      description={<>Cada versión es la base física de la red. Elegí una para {configuration ? 'ver y configurar sus escenarios: la parte económica y de simulación.' : 'simular sus escenarios y ver sus resultados.'}</>}
+      title="Simulación de Escenarios"
+      description="Cada versión es la base física de la red. Elegí una para simular sus escenarios y ver sus resultados."
     />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {loading ? <LoadingState>Cargando versiones…</LoadingState> : state.error ? <Alert tone="error">{state.error} <Button variant="ghost" onClick={() => { setState(s => ({ ...s, loading: true })); setRetry(n => n + 1); }}>Reintentar</Button></Alert> :

@@ -61,7 +61,7 @@ try {
  await page.getByLabel('Año de inversión',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Guardar y simular',exact:true}).count(),0);
  assert.equal(await page.getByLabel('Rondas (1–100)',{exact:true}).count(),0);
- assert.equal(await page.locator('aside').getByRole('link',{name:'Configuración del Escenario',exact:true}).getAttribute('aria-current'),'page');
+ assert.equal(await page.locator('aside').getByRole('link',{name:'Escenarios',exact:true}).getAttribute('aria-current'),'page');
  await screenshot('configuration');
  await page.getByRole('button',{name:'Operación',exact:true}).click();
  await screenshot('operation');

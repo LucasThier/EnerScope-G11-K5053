@@ -114,11 +114,11 @@ export function TeamIcon(props: IconProps) {
   );
 }
 
-export function SettingsIcon(props: IconProps) {
+export function LayersIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 2v3M12 19v3M22 12h-3M5 12H2M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1M18.4 18.4l-2.1-2.1M7.7 7.7 5.6 5.6" />
+      <path d="m12 3 9 5-9 5-9-5Z" />
+      <path d="m3 12.5 9 5 9-5M3 17l9 5 9-5" />
     </Icon>
   );
 }

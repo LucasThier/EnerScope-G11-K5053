@@ -9,7 +9,7 @@ import { useActiveProject } from '../hooks/useActiveProject';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { initialScenario, prepareScenario, scenarioConflict } from '../utils/scenarioConfiguration';
 import { OUTDATED_DETAIL, OUTDATED_NOTICE, IGNORED_OPERATIONS_NOTICE, scenarioPermissions, scenarioStatusView } from '../utils/scenarioRules';
-import { scenarioConfigurationPath, scenarioHistoryPath, versionOperationPath, versionScenariosPath } from '../utils/scenarioRoutes';
+import { scenarioConfigurationPath, scenarioHistoryPath, versionOperationPath, projectVersionsPath } from '../utils/scenarioRoutes';
 import type { ScenarioConfiguration, ScenarioSave } from '../types/scenarioConfiguration';
 import type { ScenarioSummary } from '../types/scenario';
 import { EconomicEditor } from '../components/economics/EconomicEditor';
@@ -122,8 +122,8 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  const status=scenarioStatusView(scenario.status);
  return <div className="space-y-6">
  <PageHeader spaced={false}
-  back={{to:versionScenariosPath(projectId,versionId),label:<>← Versión (base física){versionName?` / ${versionName}`:''} / {scenario.name}</>}}
-  title={`Configuración del Escenario: ${scenario.name}`}
+  back={{to:projectVersionsPath(projectId),label:'← Configuración de escenarios'}}
+  title={`Configuración de escenario: ${scenario.name}`}
   description={`Versión (base física): ${versionName || '—'}. Acá se configura la parte económica y de simulación; la ejecución se inicia desde Simulación de Escenarios.`}
   actions={<div className="flex flex-col items-end gap-1"><span role="status">{busy?'Guardando…':dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
    <span className="text-sm text-ink-600">Estado: <strong>{status.label}</strong></span>

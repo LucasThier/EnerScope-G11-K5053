@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   ReactFlow,
   Background,
@@ -13,13 +13,19 @@ import {
   type NodeMouseHandler,
   type EdgeMouseHandler,
   type ReactFlowInstance,
-  type AriaLabelConfig,
 } from '@xyflow/react';
 import { useTheme } from '../../hooks/useTheme';
 import type { Diagram, DiagramNode, NodeType } from '../../types/diagram';
 import { CONNECTION_COLORS, verticalColor } from './nodeCatalog';
 import { NODE_DRAG_TYPE } from './NodePalette';
 import { EnerNode, type EnerNodeData } from './EnerNode';
+import {
+  DELETE_KEYS,
+  deletionRequest,
+  flowAriaLabels,
+  nodeAriaLabel,
+  type DeletionRequest,
+} from './diagramInteraction';
 
 interface DiagramCanvasProps {
   diagram: Diagram;
@@ -27,8 +33,8 @@ interface DiagramCanvasProps {
   onSelectNode: (nodeId: string | null) => void;
   onMoveNode: (nodeId: string, x: number, y: number) => void;
   onConnect: (fromNodeId: string, toNodeId: string) => void;
-  onDeleteNode: (nodeId: string) => void;
-  onDeleteConnection: (connectionId: string) => void;
+  /** Delete keys or a double click on a connection. Nothing is removed here: the owner confirms first. */
+  onRequestDelete: (request: DeletionRequest) => void;
   /**
    * Double-click on empty canvas: create a node. `flowX/flowY` is the diagram
    * position for the new node; `localX/localY` is where to anchor the floating
@@ -55,31 +61,6 @@ interface DiagramCanvasProps {
 
 const nodeTypes = { ener: EnerNode };
 
-const MOVE_DIRECTIONS: Record<string, string> = {
-  up: 'arriba',
-  down: 'abajo',
-  left: 'la izquierda',
-  right: 'la derecha',
-};
-
-const FLOW_ARIA_LABELS: Partial<AriaLabelConfig> = {
-  'node.a11yDescription.default':
-    'Presioná Enter o la barra espaciadora para seleccionar un nodo. Presioná Suprimir para eliminarlo y Escape para cancelar.',
-  'node.a11yDescription.keyboardDisabled':
-    'Presioná Enter o la barra espaciadora para seleccionar un nodo. Después podés moverlo con las flechas. Presioná Suprimir para eliminarlo y Escape para cancelar.',
-  'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }) =>
-    `Se movió el nodo seleccionado hacia ${MOVE_DIRECTIONS[direction] ?? direction}. Nueva posición: x ${x}, y ${y}.`,
-  'edge.a11yDescription.default':
-    'Presioná Enter o la barra espaciadora para seleccionar una conexión. Después podés presionar Suprimir para eliminarla o Escape para cancelar.',
-  'controls.ariaLabel': 'Panel de controles',
-  'controls.zoomIn.ariaLabel': 'Acercar',
-  'controls.zoomOut.ariaLabel': 'Alejar',
-  'controls.fitView.ariaLabel': 'Ajustar la vista',
-  'controls.interactive.ariaLabel': 'Activar o desactivar la edición',
-  'minimap.ariaLabel': 'Minimapa',
-  'handle.ariaLabel': 'Punto de conexión',
-};
-
 function fallbackPosition(index: number): { x: number; y: number } {
   const perRow = 4;
   return { x: 80 + (index % perRow) * 220, y: 80 + Math.floor(index / perRow) * 140 };
@@ -103,6 +84,7 @@ function toRfNode(node: DiagramNode, index: number, selected: boolean, canEdit: 
     // Only the selected node can be dragged (select first, then move).
     draggable: selected && canEdit,
     deletable: canEdit,
+    ariaLabel: nodeAriaLabel(node),
     data,
   };
 }
@@ -121,16 +103,16 @@ function toRfEdge(
     type: 'smoothstep',
     deletable: canEditConnections,
     markerEnd: { type: MarkerType.ArrowClosed, width: 20, height: 20, color: stroke },
-    // `cursor: pointer` signals the edge is clickable (double-click removes it).
+    // `cursor: pointer` signals the edge is clickable (double-click asks to remove it).
     style: { stroke, strokeWidth: 1.75, cursor: 'pointer' },
   };
 }
 
 /**
- * The "diagram" view. Nodes must be selected (single click) before they can be
- * dragged; double-clicking empty canvas creates a node there; double-clicking a
- * connection removes it; dragging from one node's handle to another connects
- * them.
+ * The "diagram" view. Nodes must be selected (click, Enter or space) before they
+ * can be dragged or moved with the arrows; double-clicking empty canvas creates a
+ * node there; double-clicking a connection asks to remove it; dragging from one
+ * node's handle to another connects them.
  */
 export function DiagramCanvas({
   diagram,
@@ -138,8 +120,7 @@ export function DiagramCanvas({
   onSelectNode,
   onMoveNode,
   onConnect,
-  onDeleteNode,
-  onDeleteConnection,
+  onRequestDelete,
   onCreateAt,
   onDropNode,
   onEditNode,
@@ -155,6 +136,12 @@ export function DiagramCanvas({
   // a plain click (select), not a failed connection.
   const connectStartNodeRef = useRef<string | null>(null);
   const connectionMadeRef = useRef(false);
+  // Where a node stood before the arrow keys started moving it.
+  const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
+  const ariaLabels = useMemo(
+    () => flowAriaLabels(canEdit, canEditConnections),
+    [canEdit, canEditConnections],
+  );
 
   useEffect(() => {
     setNodes(diagram.nodes.map((n, i) => toRfNode(n, i, n.id === selectedNodeId, canEdit)));
@@ -213,10 +200,44 @@ export function DiagramCanvas({
 
   const handleEdgeDoubleClick: EdgeMouseHandler<Edge> = useCallback(
     (_event, edge) => {
-      if (canEditConnections) onDeleteConnection(edge.id);
+      if (canEditConnections) onRequestDelete({ nodeIds: [], connectionIds: [edge.id] });
     },
-    [onDeleteConnection, canEditConnections],
+    [onRequestDelete, canEditConnections],
   );
+
+  /** The id of the node that has the focus itself, if that is what the event is about. */
+  const focusedNodeId = (target: EventTarget) => {
+    const element = target as HTMLElement;
+    return element.classList.contains('react-flow__node') ? element.getAttribute('data-id') : null;
+  };
+
+  // Capture phase: runs before React Flow moves the node.
+  const rememberPosition = (event: React.KeyboardEvent) => {
+    const nodeId = focusedNodeId(event.target);
+    if (!canEdit || !nodeId || !event.key.startsWith('Arrow') || keyboardMoveRef.current) return;
+    const position = instanceRef.current?.getInternalNode(nodeId)?.position;
+    if (position) keyboardMoveRef.current = { nodeId, x: position.x, y: position.y };
+  };
+
+  // Like a drag, a keyboard move is saved once it ends: on key release, so a held
+  // arrow does not send a request per repetition, or when the node loses focus.
+  const saveKeyboardMove = () => {
+    const start = keyboardMoveRef.current;
+    if (!start) return;
+    keyboardMoveRef.current = null;
+    const position = instanceRef.current?.getInternalNode(start.nodeId)?.position;
+    if (canEdit && position && (position.x !== start.x || position.y !== start.y)) {
+      onMoveNode(start.nodeId, position.x, position.y);
+    }
+  };
+
+  // React Flow selects a node on Enter or space without calling onNodeClick, so the app is told here.
+  const handleNodeKeyDown = (event: React.KeyboardEvent) => {
+    const nodeId = focusedNodeId(event.target);
+    if (!nodeId || event.repeat) return;
+    if (event.key === 'Enter' || event.key === ' ') onSelectNode(nodeId);
+    else if (event.key === 'Escape') onSelectNode(null);
+  };
 
   const handleWrapperDoubleClick = useCallback(
     (event: React.MouseEvent) => {
@@ -240,6 +261,12 @@ export function DiagramCanvas({
         (connecting ? '[&_.react-flow__pane]:!cursor-crosshair' : '')
       }
       onDoubleClick={handleWrapperDoubleClick}
+      onKeyDownCapture={rememberPosition}
+      onKeyDown={handleNodeKeyDown}
+      onKeyUp={(event) => {
+        if (event.key.startsWith('Arrow')) saveKeyboardMove();
+      }}
+      onBlur={saveKeyboardMove}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
@@ -270,21 +297,22 @@ export function DiagramCanvas({
         onNodeDragStop={(_e, node) => {
           if (canEdit) onMoveNode(node.id, node.position.x, node.position.y);
         }}
-        onNodesDelete={(deleted) => {
-          if (canEdit) deleted.forEach((n) => onDeleteNode(n.id));
+        deleteKeyCode={DELETE_KEYS}
+        onBeforeDelete={async ({ nodes: doomedNodes, edges: doomedEdges }) => {
+          // React Flow has already left out what is not `deletable` for this person.
+          const request = deletionRequest(doomedNodes, doomedEdges);
+          if (request) onRequestDelete(request);
+          return false;
         }}
         nodesDraggable={canEdit}
         nodesConnectable={canEditConnections}
         onEdgeDoubleClick={handleEdgeDoubleClick}
-        onEdgesDelete={(deleted) => {
-          if (canEditConnections) deleted.forEach((e) => onDeleteConnection(e.id));
-        }}
         onPaneClick={() => onSelectNode(null)}
         zoomOnDoubleClick={false}
         colorMode={resolved}
         fitView
         proOptions={{ hideAttribution: true }}
-        ariaLabelConfig={FLOW_ARIA_LABELS}
+        ariaLabelConfig={ariaLabels}
       >
         <Background />
         <Controls />

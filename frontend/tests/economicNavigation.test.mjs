@@ -56,8 +56,8 @@ test('economic links are disabled with a reason and no destination without an ac
 });
 test('economic routes keep their module titles and project breadcrumbs', () => {
   for (const [suffix, title] of [
-    ['scenario-configurations', 'Configuración del Escenario'],
-    ['versions/v/economics/configuration', 'Configuración del Escenario'],
+    ['scenario-configurations', 'Configuración de escenarios'],
+    ['versions/v/economics/configuration', 'Configuración de escenarios'],
     ['simulations', 'Simulación de Escenarios'],
     ['versions/v/economics/history', 'Simulación de Escenarios'],
     ['versions/v/economics/results/e', 'Simulación de Escenarios'],

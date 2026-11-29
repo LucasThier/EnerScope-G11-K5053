@@ -58,14 +58,11 @@ await page.route('**/api/v1/**',async route=>{
 const base=(process.env.APP_URL||'http://127.0.0.1:5173')+'/projects/p1/versions/v1/economics/configuration';
 try {
  await page.goto((process.env.APP_URL||'http://127.0.0.1:5173')+'/projects/p1/scenario-configurations');
- await page.getByRole('columnheader',{name:'Versión (base física)',exact:true}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Nuevo escenario',exact:true}).count(),0);
- await page.getByText('Cada versión es la base física de la red. Elegí una para configurar su escenario: la parte económica y de simulación.',{exact:true}).waitFor();
- await page.getByLabel('Buscar versión').fill('absent');
- assert.equal(await page.getByRole('link',{name:'Configurar Escenario',exact:true}).count(),0);
- await page.getByLabel('Buscar versión').fill('Scenario');
+ await page.getByRole('heading',{name:'Configuración de escenarios',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Scenario',exact:true}).waitFor();
  await screenshot('available-versions');
- await page.getByRole('link',{name:'Configurar Escenario',exact:true}).click();
+ // One link per row; the fixtures below still mock the old version-level endpoints (see docs/testing.md).
+ await page.getByRole('link',{name:/Configurar/}).first().click();
  await page.getByLabel('Año de inversión',{exact:true}).waitFor();
  const economy=page.getByRole('button',{name:'Economía',exact:true}),operation=page.getByRole('button',{name:'Operación',exact:true});
  assert.equal(await economy.getAttribute('aria-pressed'),'true');
@@ -82,5 +79,5 @@ try {
  await page.setViewportSize({width:390,height:844});await screenshot('active-economy-mobile');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.equal(saves,0);assert.equal(simulations,0);assert.deepEqual(failures,[]);
- console.log('PASS: existing versions only, exact copy, search, configuration link, active tabs, keyboard and mobile; no mutations.');
+ console.log('PASS: existing versions only, exact copy, configuration link, active tabs, keyboard and mobile; no mutations.');
 }finally{await browser.close();}

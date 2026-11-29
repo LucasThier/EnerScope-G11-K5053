@@ -1,4 +1,4 @@
-import { useActiveProject } from '../hooks/useActiveProject';
+import { NO_PROJECTS_IN_ORGANIZATION, useActiveProject } from '../hooks/useActiveProject';
 import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useOrganizations } from '../hooks/useOrganizations';
@@ -10,6 +10,15 @@ import { MapView } from '../components/editor/MapView';
 import { NodeDataPanel } from '../components/editor/NodeDataPanel';
 import { NodeFormPanel, type NodeFormInitial } from '../components/editor/NodeFormPanel';
 import { NodePalette } from '../components/editor/NodePalette';
+import { DeleteElementsDialog } from '../components/editor/DeleteElementsDialog';
+import {
+  allowedDeletion,
+  describeDeletion,
+  type DeletionRequest,
+} from '../components/editor/diagramInteraction';
+import { useAuth } from '../hooks/useAuth';
+import { isPlatformAdmin } from '../permissions/access';
+import { selectedOrganizationId } from '../utils/activeProject';
 import {
   FIRST_VERSION_ADMIN_MESSAGE,
   NewVersionModal,
@@ -83,16 +92,30 @@ function FloatingPanel({ style, children }: { style: CSSProperties; children: Re
 
 /** The visual editor: pick org → project → version, then edit the diagram on a canvas or a map. */
 export function EditorPage() {
-  const { activeProject, isLoading } = useActiveProject();
+  const { activeProject, isLoading, showEmptyOrganization } = useActiveProject();
+  // The "organization without projects" state belongs to this screen: leaving it restores the top bar.
+  useEffect(() => () => showEmptyOrganization(null), [showEmptyOrganization]);
   if (isLoading) return <p role="status">Cargando proyectos…</p>;
   return <EditorWorkspace key={activeProject?.id ?? 'empty'} />;
 }
 function EditorWorkspace() {
-  const { activeProject, projects: allProjects, selectProject, reload: reloadProjects } = useActiveProject();
+  const {
+    activeProject,
+    projects: allProjects,
+    selectProject,
+    reload: reloadProjects,
+    emptyOrganizationId,
+    showEmptyOrganization,
+  } = useActiveProject();
+  const { user } = useAuth();
+  // Same rule as OrganizationService.createOrganization (platform admins only).
+  const canCreateOrganization = isPlatformAdmin(user);
   const [searchParams] = useSearchParams();
   const preferredVersion = searchParams.get('versionId');
   const { organizations, createOrganization } = useOrganizations();
-  const [orgId, setOrgId] = useState(activeProject?.organizationId ?? '');
+  // Only decides the organization while there is no active project at all.
+  const [fallbackOrgId, setFallbackOrgId] = useState('');
+  const orgId = selectedOrganizationId(emptyOrganizationId, activeProject, fallbackOrgId);
   const projects = allProjects.filter(p => p.organizationId === orgId);
   const projectId = activeProject?.organizationId === orgId ? activeProject.id : '';
   const setProjectId = selectProject;
@@ -128,6 +151,7 @@ function EditorWorkspace() {
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<NodeDetail | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<DeletionRequest | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const selectedIdentityRef = useRef<string | null>(null);
 
@@ -251,6 +275,7 @@ function EditorWorkspace() {
     setSelectedDetail(null);
     setConnectingFrom(null);
     setConnectError(null);
+    setPendingDeletion(null);
   }, [closePanel]);
 
   // Selecting a node shows its data panel — or completes a pending connection.
@@ -270,6 +295,24 @@ function EditorWorkspace() {
     },
     [connectingFrom, handleConnect],
   );
+
+  // Checked again at render time, so losing a permission closes the dialog.
+  const deletion = allowedDeletion(pendingDeletion, diagram, canEdit, canEditConnections);
+
+  async function confirmDeletion() {
+    if (!deletion) return;
+    setPendingDeletion(null);
+    if (selectedNodeId && deletion.nodeIds.includes(selectedNodeId)) {
+      setSelectedNodeId(null);
+      closePanel();
+    }
+    try {
+      for (const id of deletion.nodeIds) await removeNode(id);
+      for (const id of deletion.connectionIds) await deleteConnection(id);
+    } catch {
+      // useDiagram already put the reason in `error`, which the page shows.
+    }
+  }
 
   const openCreateAt = useCallback(
     (flowX: number, flowY: number, localX: number, localY: number, type?: NodeType | null) => {
@@ -397,8 +440,23 @@ function EditorWorkspace() {
 
   // Default the org selection once organizations load.
   useEffect(() => {
-    if (!orgId && organizations.length > 0) setOrgId(organizations[0].id);
+    if (!orgId && organizations.length > 0) setFallbackOrgId(organizations[0].id);
   }, [organizations, orgId]);
+
+  // With no active project there is nothing for the selected organization to contradict,
+  // but the top bar should still say the same as the row.
+  useEffect(() => {
+    if (!activeProject && fallbackOrgId) showEmptyOrganization(fallbackOrgId);
+  }, [activeProject, fallbackOrgId, showEmptyOrganization]);
+
+  // Picking an organization picks its first project; without one, both selectors show the empty state.
+  const selectOrganization = (id: string) => {
+    clearNodeSelection();
+    setFallbackOrgId(id);
+    const first = allProjects.find((p) => p.organizationId === id);
+    if (first) selectProject(first.id);
+    else showEmptyOrganization(id);
+  };
 
   const loadVersions = useCallback(async (selectId?: string) => {
     const request = ++versionRequest.current;
@@ -423,11 +481,12 @@ function EditorWorkspace() {
   }, [loadVersions, invalidateRequest]);
 
   async function handleCreateOrganization() {
+    if (!canCreateOrganization) return;
     const name = window.prompt('Nombre de la nueva organización');
     if (!name || !name.trim()) return;
     try {
       const created = await createOrganization(name.trim());
-      setOrgId(created.id);
+      selectOrganization(created.id);
     } catch (err) {
       setSelectorError(getErrorMessage(err, 'No se pudo crear la organización'));
     }
@@ -500,6 +559,7 @@ function EditorWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only">Cadena de valor</h1>
       {/* Toolbar */}
       <div className="flex flex-wrap items-end gap-3 border-b border-ink-100 bg-surface px-4 py-2.5">
         <Field label="Organización">
@@ -507,11 +567,7 @@ function EditorWorkspace() {
             <select
                 className={selectClass}
                 value={orgId}
-                onChange={(e) => {
-                  setOrgId(e.target.value);
-                  const first = allProjects.find(p => p.organizationId === e.target.value);
-                  if (first) selectProject(first.id);
-                }}
+                onChange={(e) => selectOrganization(e.target.value)}
             >
               {organizations.length === 0 && <option value="">Sin organizaciones</option>}
               {organizations.map((o) => (
@@ -520,9 +576,11 @@ function EditorWorkspace() {
                 </option>
               ))}
             </select>
-            <Button variant="ghost" size="compact" onClick={handleCreateOrganization} className="px-3" aria-label="Nueva organización" title="Nueva organización">
-              +
-            </Button>
+            {canCreateOrganization && (
+              <Button variant="ghost" size="compact" onClick={handleCreateOrganization} className="px-3" aria-label="Nueva organización" title="Nueva organización">
+                +
+              </Button>
+            )}
           </div>
         </Field>
 
@@ -537,7 +595,9 @@ function EditorWorkspace() {
               }}
               disabled={projects.length === 0}
             >
-              {projects.length === 0 && <option value="">Sin proyectos</option>}
+              {projects.length === 0 && (
+                <option value="">{orgId ? NO_PROJECTS_IN_ORGANIZATION : 'Sin proyectos'}</option>
+              )}
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -603,6 +663,9 @@ function EditorWorkspace() {
               <button
                 key={m}
                 onClick={() => setMode(m)}
+                aria-pressed={mode === m}
+                // The surrounding <label> would otherwise name the first button.
+                aria-label={MODE_LABELS[m]}
                 className={
                   'px-3 py-1.5 text-sm font-medium capitalize transition-colors ' +
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ' +
@@ -697,8 +760,7 @@ function EditorWorkspace() {
                   onSelectNode={selectNode}
                   onMoveNode={moveNodeGraph}
                   onConnect={handleConnect}
-                  onDeleteNode={removeNode}
-                  onDeleteConnection={deleteConnection}
+                  onRequestDelete={setPendingDeletion}
                   onCreateAt={openCreateAt}
                   onDropNode={handleDropNode}
                   onEditNode={openEditNode}
@@ -726,7 +788,7 @@ function EditorWorkspace() {
                   <span>{connectError}</span>
                   <button
                     onClick={() => setConnectError(null)}
-                    className="rounded-full px-2 py-0.5 text-xs font-semibold text-warn-700 hover:bg-warn-100"
+                    className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
                   >
                     Cerrar
                   </button>
@@ -801,11 +863,7 @@ function EditorWorkspace() {
                     onRestore={(id) => {
                       void restoreNode(id);
                     }}
-                    onDelete={(id) => {
-                      void removeNode(id);
-                      setSelectedNodeId(null);
-                      closePanel();
-                    }}
+                    onDelete={(id) => setPendingDeletion({ nodeIds: [id], connectionIds: [] })}
                   />
                 ) : (
                   <div className="p-4 text-sm text-ink-500">
@@ -818,6 +876,12 @@ function EditorWorkspace() {
           </>
         )}
       </div>
+
+      <DeleteElementsDialog
+        description={deletion && diagram ? describeDeletion(deletion, diagram) : null}
+        onConfirm={() => void confirmDeletion()}
+        onCancel={() => setPendingDeletion(null)}
+      />
 
       {projectId && (
         <NewVersionModal

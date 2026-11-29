@@ -8,8 +8,8 @@ import {
   FlaskIcon,
   FolderIcon,
   HomeIcon,
+  LayersIcon,
   ReportIcon,
-  SettingsIcon,
   UsersIcon,
   ValueChainIcon,
 } from '../ui/icons';
@@ -103,9 +103,8 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Análisis',
     items: [
       {
-        label: 'Configuración',
-        fullLabel: 'Configuración del Escenario',
-        icon: <SettingsIcon />,
+        label: 'Escenarios',
+        icon: <LayersIcon />,
         matchPattern: CONFIGURATION_PATTERN,
         requires: 'scenarioConfiguration',
       },
@@ -190,7 +189,7 @@ export function activeLeaf(groups: NavGroup[], pathname: string): NavItem | null
 
 const MODULE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/app\/?$/, title: 'Inicio' },
-  { pattern: CONFIGURATION_PATTERN, title: 'Configuración del Escenario' },
+  { pattern: CONFIGURATION_PATTERN, title: 'Configuración de escenarios' },
   { pattern: SIMULATION_PATTERN, title: 'Simulación de Escenarios' },
   { pattern: COMPARISON_PATTERN, title: 'Comparación de Escenarios' },
   { pattern: VERSIONS_PATH_PATTERN, title: 'Versionado' },

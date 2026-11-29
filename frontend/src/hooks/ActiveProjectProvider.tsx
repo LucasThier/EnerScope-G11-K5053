@@ -30,6 +30,8 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     null,
   );
 
+  const [emptyOrganizationId, showEmptyOrganization] = useState<string | null>(null);
+
   const routeMatch = useMatch(PROJECT_ROUTE_PATTERN);
   const routeProjectId = routeMatch?.params.projectId ?? null;
   const navigate = useNavigate();
@@ -64,6 +66,7 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
 
   const selectProject = useCallback(
     (projectId: string) => {
+      showEmptyOrganization(null);
       setLastProjectId(projectId);
       if (routeMatch) {
         const previous = routeMatch.params['*'] ?? '';
@@ -80,6 +83,8 @@ export function ActiveProjectProvider({ children }: { children: ReactNode }) {
     isLoading,
     error,
     selectProject,
+    emptyOrganizationId,
+    showEmptyOrganization,
     reload,
   };
 

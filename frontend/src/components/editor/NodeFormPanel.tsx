@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../../hooks/useTheme';
 import { Button } from '../ui/Button';
 import { SelectField } from '../ui/SelectField';
@@ -61,6 +61,13 @@ export function NodeFormPanel({
     Object.fromEntries(Object.entries(initial?.typeFields ?? {}).map(([key,value]) => [key,String(value)])),
   );
   const { resolved } = useTheme();
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Opening the form moves the focus to its first editable field (the type is fixed on edit).
+  useEffect(() => {
+    panelRef.current
+      ?.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')
+      ?.focus();
+  }, []);
 
   const [declineType, setDeclineType] = useState<import('../../types/diagram').DeclineDistribution['type']>(initial?.base.declineCurve?.type ?? 'CONSTANT');
   const [declineA, setDeclineA] = useState(String(initial?.base.declineCurve?.val_a ?? initial?.typeFields.declineCurve ?? ''));
@@ -99,7 +106,7 @@ export function NodeFormPanel({
   }
 
   return (
-    <div className="flex max-h-full flex-col gap-3 overflow-y-auto p-4">
+    <div ref={panelRef} className="flex max-h-full flex-col gap-3 overflow-y-auto p-4">
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-ink-700">
           <span
@@ -152,7 +159,7 @@ export function NodeFormPanel({
         ))}
       </SelectField>
 
-      <p className="text-xs text-ink-500">La configuración económica se edita en Configuración del Escenario.</p>
+      <p className="text-xs text-ink-500">La configuración económica se edita en Escenarios.</p>
 
       <div className="grid grid-cols-2 gap-2">
         <TextField

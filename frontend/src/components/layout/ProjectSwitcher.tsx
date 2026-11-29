@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
-import { useActiveProject } from '../../hooks/useActiveProject';
+import { NO_PROJECTS_IN_ORGANIZATION, useActiveProject } from '../../hooks/useActiveProject';
 import { useDismissable } from '../../hooks/useDismissable';
 import { CheckIcon, ChevronDownIcon, FolderIcon } from '../ui/icons';
 
@@ -15,7 +15,9 @@ import { CheckIcon, ChevronDownIcon, FolderIcon } from '../ui/icons';
  * the menu, where it genuinely means "this one".
  */
 export function ProjectSwitcher() {
-  const { projects, activeProject, isLoading, error, selectProject } = useActiveProject();
+  const { projects, activeProject, isLoading, error, selectProject, emptyOrganizationId } =
+    useActiveProject();
+  const emptyOrganization = Boolean(emptyOrganizationId);
   const { isOpen, ref, close, toggle } = useDismissable<HTMLDivElement>();
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -34,6 +36,11 @@ export function ProjectSwitcher() {
   if (error) {
     return <span className="text-sm text-ink-500">Proyectos no disponibles</span>;
   }
+  // Never name a project while the screen shows an organization that has none. With other
+  // projects to go back to, the menu below stays available under that same text.
+  if (emptyOrganization && (!activeProject || projects.length === 1)) {
+    return <span className="text-sm text-ink-500">{NO_PROJECTS_IN_ORGANIZATION}</span>;
+  }
   if (!activeProject) {
     return (
       <span className="text-sm text-ink-500">
@@ -51,6 +58,8 @@ export function ProjectSwitcher() {
       </span>
     );
   }
+
+  const triggerText = emptyOrganization ? NO_PROJECTS_IN_ORGANIZATION : activeProject.name;
 
   function focusItem(index: number) {
     const items = itemRefs.current;
@@ -99,8 +108,8 @@ export function ProjectSwitcher() {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
-        aria-label={`Proyecto activo: ${activeProject.name}`}
-        title={activeProject.name}
+        aria-label={emptyOrganization ? triggerText : `Proyecto activo: ${triggerText}`}
+        title={triggerText}
         className={
           'flex h-control-compact max-w-[7.5rem] items-center gap-2 rounded-control border border-control-border bg-nav px-2.5 ' +
           'transition-colors hover:bg-nav-hover focus:outline-none focus-visible:ring-2 ' +
@@ -108,7 +117,7 @@ export function ProjectSwitcher() {
         }
       >
         <FolderIcon className="h-4 w-4 shrink-0 text-ink-500" />
-        <span className="truncate text-sm font-medium text-ink-800">{activeProject.name}</span>
+        <span className="truncate text-sm font-medium text-ink-800">{triggerText}</span>
         <ChevronDownIcon
           className={`h-4 w-4 shrink-0 text-ink-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
         />
@@ -126,7 +135,7 @@ export function ProjectSwitcher() {
           }
         >
           {projects.map((project, index) => {
-            const isActive = project.id === activeProject.id;
+            const isActive = !emptyOrganization && project.id === activeProject.id;
             return (
               <li key={project.id}>
                 <button

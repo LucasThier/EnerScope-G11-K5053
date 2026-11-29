@@ -265,10 +265,21 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   The logic lives in `src/utils/homeScenarios.ts` (tests: `tests/homeScenarios.test.mjs`); the layout is checked by the
   manual `tests/homeLayout-browser.mjs`.
 - **Escenarios** (flow: version → its scenarios → one scenario). A **version** is the physical base; a **scenario** is the
-  economic and simulation configuration that rests on it. `Configuración del Escenario` (`/projects/:p/scenario-configurations`)
-  and `Simulación de Escenarios` (`/projects/:p/simulations`) first list the **versions** ("Versión (base física)", with
-  search); a version opens its scenarios (`/projects/:p/versions/:v/scenarios` for configuration, `/versions/:v/simulations`
-  for simulation): name, status (*Al día / Desactualizado / Sin simular / Simulando…*, read from the API), last simulation,
+  economic and simulation configuration that rests on it. `Configuración de escenarios` (`/projects/:p/scenario-configurations`,
+  sidebar entry **Escenarios**, layers icon) is one index (`ConfigurationPage`): a block per version ("Actualizada <date> · N
+  escenarios", **Nuevo escenario**) with its scenarios as rows, the default one first; the whole row is the single link to
+  the scenario's form, with *Configurar ›* (*Ver configuración ›* for who cannot edit) as its cue in `brand-800`, no
+  underline and a decorative chevron; hover and the keyboard ring cover the whole row, «⋯» included. The form is titled
+  *Configuración de escenario: <name>* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
+  **Renombrar** and **Eliminar**: same dialogs and rules as the version's list (below), an unavailable item shows its
+  reason, only that block reloads, and it works by keyboard (Enter/Space, arrows, Esc). Each version loads and fails on
+  its own; a version without view access says so. *Nuevo escenario* is shown to who
+  may edit that version (disabled with the reason at 20), uses the same name dialog as the version's list, stays on the
+  index and refreshes that block. Its rules are in `utils/configurationIndex.ts` (tests: `tests/configurationIndex.test.mjs`;
+  layout and menu: the manual `tests/configurationLayout-browser.mjs`).
+  `Simulación de Escenarios` (`/projects/:p/simulations`) first lists the **versions** ("Versión (base física)", with
+  search). A version has its scenario list (`/projects/:p/versions/:v/scenarios` for configuration, no longer reached from
+  the index; `/versions/:v/simulations` for simulation): name, status (*Al día / Desactualizado / Sin simular / Simulando…*, read from the API), last simulation,
   and **Nuevo escenario** (the name is always typed), **Duplicar** (asks a name; copies only the economic configuration),
   **Renombrar** and **Eliminar** (the confirmation says results and saved comparisons are kept). Buttons follow
   `/projects/:id/access` and deny by default (`utils/scenarioRules.ts`): create/duplicate/rename/edit need to edit the
@@ -406,6 +417,29 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   ring. Never reuse those tokens elsewhere, and never point `nav-*` at them:
   the top bar and its popovers use `nav-*`. `tests/sidebarTheme.test.mjs` holds
   every pair to AA in both themes.
+- **Cadena de valor: deleting, keyboard and selectors.**
+  - **Deleting always asks first** (`DeleteElementsDialog`, a `Modal` with the
+    focus on *Cancelar*): `Backspace` or `Delete` on a selected node or
+    connection, the panel's *Eliminar nodo* and a double click on a connection.
+    Deleting a node only marks it `REMOVED`: its connections stop being shown
+    and are **not** deleted. React Flow never removes anything itself
+    (`onBeforeDelete` returns `false`).
+  - **Keyboard.** `Enter` or space on a focused node selects it and opens its
+    data panel; `Escape` clears the selection. With edit permission the arrows
+    move the selected node 5 units (20 with Shift) and the position is saved on
+    key release, as at the end of a drag.
+  - Screen reader texts (node `aria-label`, canvas help) and the delete rules
+    are in `components/editor/diagramInteraction.ts`. The help only offers what
+    the person's permissions allow.
+  - The **+** for a new organization is shown to platform administrators only,
+    like `OrganizationService.createOrganization`.
+  - **Organization without projects:** the project selector in the row and the
+    one in the top bar both read *Esta organización no tiene proyectos*. The
+    state lives in `ActiveProjectProvider` (`emptyOrganizationId`); selecting
+    any project or leaving the editor clears it. The stored active project does
+    not change.
+  - Light category colours (`VERTICAL_COLORS`) must clear 3:1
+    (`tests/nodeColorContrast.test.mjs`).
 - **Surfaces come from tokens.** `body` carries the page background in
   `index.css`; a full-height page container must use `bg-ink-50` rather than a
   hard-coded white, so a change to the token reaches every screen.
@@ -413,7 +447,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   - A page title is `<PageHeader title description back eyebrow actions>`: one
     `h1` per page, `text-2xl font-semibold text-ink-800`, `mb-6` below. Inside a
     container that already spaces its children (`flex gap-6`, `space-y-*`) pass
-    `spaced={false}`. Sign-in and the editor keep their own.
+    `spaced={false}`. Sign-in keeps its own; the editor has a screen-reader-only
+    `h1`.
   - A data table takes its cells from `ui/tableClasses.ts`: `tableHeaderCell` /
     `tableBodyCell` (`px-4 py-3`, for a table that is the content of a page) or
     the `…Compact` pair (`px-3 py-2`, for a modal, a side panel or a dense
@@ -486,7 +521,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `docs/considerations.md`). `tests/uiLegibility.test.mjs` holds the arithmetic.
 - **Brand mark.** `<Logo variant="mark">` is the monogram for tight spots (the
   top bar); `<Logo variant="full">` adds the wordmark, for sign-in. Both are
-  sized by height only (`size="sm" | "md" | "lg"`; `md` — 44px for the mark — is the green sidebar's logo cell), never by width. `tone` names the
+  sized by height only (`size="sm" | "md" | "lg"`; `md` — 36px for the mark — is the green sidebar's logo cell), never by width. `tone` names the
   **artwork**, not the surface: the default `dark` is the charcoal original for
   light backgrounds, `tone="light"` is the white cut for `ink-900` ones, and
   `tone="sidebar"` is the white cut with its dark greens lifted to clear 3:1 on
@@ -537,8 +572,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
 
 ## Scenario economics
 
-Open **Configuración del Escenario** or **Simulación de Escenarios** with an active project: pick a **version**
-(the physical base), then one of its **scenarios**, configure a simplified economic evaluation and inspect saved
+Open **Configuración de escenarios** (every version with its scenarios) or **Simulación de Escenarios** (pick a
+**version**, the physical base) with an active project, choose one of its **scenarios**, configure a simplified economic evaluation and inspect saved
 results (flow described under *Escenarios* above).
 See [economic frontend](../docs/economic-module/economic-frontend.md) for routes, assumptions,
 permissions and historical compatibility.
@@ -572,7 +607,8 @@ See [economic module](../docs/economic-module/economic-module.md).
 
 ### Scenario creation
 
-Inside a version (`/projects/:p/versions/:v/scenarios`), users who may edit that version select **Nuevo escenario**
+In the Configuración index, or inside a version (`/projects/:p/versions/:v/scenarios`), users who may edit that version
+select **Nuevo escenario**
 and type a name (unique in the version ignoring case, up to 20 scenarios per version). It creates an empty
 **scenario**, never a version. **Duplicar** asks a name and copies only the economic configuration. A scenario has
 no map of its own: **Editar operación en la versión** opens the version's node editor. Project selection is shared
@@ -581,7 +617,7 @@ with the global header.
 
 ### Scenario configuration and simulation
 
-Configuration starts at `/projects/:projectId/scenario-configurations` (versions) and goes on to `/projects/:projectId/versions/:versionId/scenarios` and `.../scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` and goes on to `/versions/:versionId/simulations`, with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: economic-browser.mjs, projectScoping-browser.mjs, results-browser.mjs and probabilistic-browser.mjs under tests; set APP_URL and PLAYWRIGHT_MODULE for a local Vite server and Playwright installation.
+Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` and goes on to `/versions/:versionId/simulations`, with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: economic-browser.mjs, projectScoping-browser.mjs, results-browser.mjs and probabilistic-browser.mjs under tests; set APP_URL and PLAYWRIGHT_MODULE for a local Vite server and Playwright installation.
 
 ## Scenario comparison
 

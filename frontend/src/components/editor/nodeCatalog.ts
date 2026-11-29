@@ -198,12 +198,12 @@ export const DECLINE_LABELS: Record<DeclineDistribution['type'], string> = {
   UNIFORM: 'Uniforme',
 };
 
-/** Palette colour per vertical (from the brand tokens). */
+/** Palette colour per vertical (from the brand tokens). Each one clears 3:1 as a non-text colour. */
 export const VERTICAL_COLORS: Record<ResolvedTheme, Record<Vertical, string>> = {
   light: {
-    EXTRACTION: '#6dbe45',
+    EXTRACTION: '#5a9d39',
     TRANSPORTATION: '#3f8130',
-    LIQUEFACTION: '#55a238',
+    LIQUEFACTION: '#47922f',
     EXPORT: '#326626',
     INTERNAL_CONSUMPTION: '#6f767f',
   },

@@ -17,6 +17,7 @@ await page.route('**/api/v1/**',async route=>{
  const ok=data=>route.fulfill({json:{success:true,data,message:'OK'}});
  if(path==='/auth/refresh')return ok({user,accessToken:'test',refreshToken:'test'});
  if(path==='/projects')return ok(projects);
+ if(path.endsWith('/access'))return ok({projectId:path.split('/')[2],canCreateRootVersions:true,versions:['v1','v2'].map(versionId=>({versionId,canEdit:true,canEditConnections:true}))});
  if(path==='/organizations')return ok([{id:'o1',name:'Org'}]);
  if(path.endsWith('/organizations/owned')||path.endsWith('/members'))return ok([]);
  if(path==='/projects/p1/versions'){oldRequested=true;if(delay)await new Promise(r=>setTimeout(r,delay));return ok([{id:'v1',name:'Demo version',nodes:[]}]);}
@@ -48,7 +49,7 @@ await page.getByRole('listbox').getByRole('button',{name:/Prueba1/}).click();
 await page.waitForTimeout(700);
 assert.equal(await project.inputValue(),'p2');
 assert.equal(await version.locator('option[value="v1"]').count(),0);
-await page.getByRole('link',{name:'Configuración del Escenario',exact:true}).click();
+await page.locator('aside').getByRole('link',{name:'Escenarios',exact:true}).click();
 await page.getByText('Este proyecto todavía no tiene versiones disponibles.',{exact:true}).waitFor();
 assert.equal(await page.getByRole('button',{name:'Nuevo escenario',exact:true}).count(),0);
 assert.equal(submitted,null);

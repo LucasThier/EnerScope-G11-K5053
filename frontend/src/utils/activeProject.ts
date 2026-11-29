@@ -36,3 +36,15 @@ export function versionsIndexRedirect(activeProjectId: string | null): string | 
 export function isProjectAccessLoss(status: number | null): boolean {
   return status === 403 || status === 404;
 }
+
+/**
+ * The organization a screen is showing: an empty one chosen on purpose, else the active
+ * project's, so the organization and project selectors cannot disagree.
+ */
+export function selectedOrganizationId(
+  emptyOrganizationId: string | null,
+  activeProject: { organizationId: string } | null,
+  fallback: string,
+): string {
+  return emptyOrganizationId ?? activeProject?.organizationId ?? fallback;
+}

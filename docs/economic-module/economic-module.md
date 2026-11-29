@@ -580,7 +580,7 @@ Invoke-RestMethod -Uri "$base/evaluations/$evaluationId/rounds/1" -Headers $head
 
 ### Configuración y simulación separadas
 
-**Configuración del Escenario** lista las versiones del proyecto; cada versión abre sus escenarios y permite crear,
+**Configuración de escenarios** lista las versiones del proyecto; cada versión abre sus escenarios y permite crear,
 duplicar, renombrar y eliminar escenarios. El formulario conserva las secciones General, Inversión, Ingresos,
 Costos e Impuestos, utilizando exclusivamente el formulario simple. *(Nota: la pestaña **Operación**, que editaba las
 características físicas de los nodos desde el escenario, ya no existe; los valores de operación se editan en el nodo,

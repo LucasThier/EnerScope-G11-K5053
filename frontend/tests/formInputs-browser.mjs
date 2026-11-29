@@ -15,6 +15,7 @@ try {
   if(path==='/projects')return ok([{id:'p1',name:'Demo',organizationId:'o1',organizationName:'Org'}]);
   if(path==='/organizations')return ok([{id:'o1',name:'Org'}]);
   if(path.endsWith('/owned')||path.endsWith('/members'))return ok([]);
+  if(path.endsWith('/access'))return ok({projectId:'p1',canCreateRootVersions:true,versions:[{versionId:'v1',canEdit:true,canEditConnections:true}]});
   if(path.endsWith('/versions'))return ok([{id:'v1',name:'Scenario',nodes:[]}]);
   if(path.endsWith('/diagram'))return ok({versionId:'v1',nodes:nodePayload?[{id:'n1',identity:'identity',...nodePayload}]:[],connections:[]});
   if(path==='/version/v1/node/n1'){
@@ -24,7 +25,7 @@ try {
   if(path==='/version/v1/node'){nodePayload=route.request().postDataJSON();return ok({id:'n1',...nodePayload});}
   throw new Error('Unexpected API '+path);
  });
- await page.goto('http://localhost:5173/projects');
+ await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/projects');
  await page.getByRole('button',{name:'Nuevo proyecto',exact:true}).click();
  await page.getByLabel('Nombre del proyecto').fill('Optional description');
  await page.getByLabel('Organización',{exact:true}).selectOption('o1');
@@ -32,7 +33,7 @@ try {
  await page.getByRole('button',{name:'Crear proyecto',exact:true}).click();
  await page.getByRole('dialog').waitFor({state:'hidden'});
  assert.equal(projectPayload.description,'');
- await page.goto('http://localhost:5173/editor');
+ await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/editor');
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
  await page.getByRole('button',{name:'+ Agregar nodo',exact:true}).click();
  const lifespan=page.getByLabel('Vida útil (meses)',{exact:true});
