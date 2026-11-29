@@ -90,14 +90,13 @@ test('no <Button> carries a colour, border or radius its variant already sets (o
 /**
  * Arbitrary pixel sizes, with the step of the type scale each one is. The
  * count per file is exact. 11px is the "micro" step (badges, small captions,
- * the sidebar's section titles); the one 10px size is in the value-chain
- * editor's node card and sits below it.
+ * the sidebar's section titles). Nothing goes below it: the value-chain node
+ * card, which had the one 10px size, uses `text-xs` (12px) since paso 2d.
  */
 const PIXEL_SIZES = {
   'components/layout/Sidebar.tsx': 1, // micro: section title of the rail
   'components/projects/ProjectsTable.tsx': 1, // micro: "Activo" badge
   'pages/VersionsIndexPage.tsx': 1, // micro: badge
-  'components/editor/EnerNode.tsx': 1, // 10px, editor (below micro)
 };
 
 test('arbitrary pixel font sizes appear only where the scale documents them', () => {

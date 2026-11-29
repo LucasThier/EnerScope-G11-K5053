@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createLoader } from './loadModule.mjs';
+
+// The same (CommonJS) copy of React Flow the loaded component requires, so the provider is its own.
+const { ReactFlowProvider } = createRequire(import.meta.url)('@xyflow/react');
+
+/*
+ * The value-chain diagram node card (paso 2d): a wider card whose name shows
+ * on up to two lines, type and state in 12px text, 24px connection points, and
+ * the sizes the canvas derives from the card (new-node cells, the grid for
+ * nodes without a position, the first fit). Real measures, overlaps, focus,
+ * minimap and connecting: nodeCard-browser.mjs.
+ */
+const root = fileURLToPath(new URL('../src/', import.meta.url));
+const source = (name) => readFileSync(resolve(root, name), 'utf8');
+let theme = 'light';
+const load = createLoader((name) => {
+  if (name.endsWith('/useTheme')) return { useTheme: () => ({ resolved: theme }) };
+  return undefined;
+});
+const layout = load(resolve(root, 'components/editor/canvasLayout.ts'));
+const { EnerNode } = load(resolve(root, 'components/editor/EnerNode.tsx'));
+const { NODE_STATE_STYLES } = load(resolve(root, 'components/editor/nodeCatalog.ts'));
+const canvas = source('components/editor/DiagramCanvas.tsx');
+
+const LONG = 'Planta de tratamiento y acondicionamiento de gas natural Añelo Norte';
+const render = (data, selected = false) =>
+  renderToStaticMarkup(
+    React.createElement(ReactFlowProvider, null, React.createElement(EnerNode, { id: 'n1', data, selected, type: 'ener' })),
+  );
+const card = (overrides = {}) => ({ name: LONG, state: 'PROPOSED', vertical: 'EXTRACTION', nodeType: 'TREATMENT_PLANT', ...overrides });
+const meet = (a, b, gap = 0) =>
+  a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
+
+test('the card is 216 to 220px wide and EnerNode takes its width and minimum height from canvasLayout', () => {
+  assert.ok(layout.NODE_SIZE.width >= 216 && layout.NODE_SIZE.width <= 220, String(layout.NODE_SIZE.width));
+  assert.ok(layout.NODE_SIZE.height >= layout.NODE_MIN_HEIGHT);
+  const html = render(card());
+  assert.match(html, new RegExp(`width:${layout.NODE_SIZE.width}px`));
+  assert.match(html, new RegExp(`min-height:${layout.NODE_MIN_HEIGHT}px`));
+  assert.doesNotMatch(source('components/editor/EnerNode.tsx'), /w-\[\d+px\]/, 'no width of its own');
+});
+
+test('the name shows whole on up to two lines, with the full name in its title', () => {
+  const html = render(card());
+  assert.match(html, new RegExp(`<div class="[^"]*\\bline-clamp-2\\b[^"]*" title="${LONG}">${LONG}</div>`));
+  assert.doesNotMatch(html, /class="[^"]*\btruncate\b[^"]*" title="Planta de tratamiento y/);
+  assert.match(render(card({ name: '' })), /title="\(sin nombre\)">\(sin nombre\)</);
+});
+
+test('type and state read in 12px text, not 10px capitals, and the state label does not squeeze the type', () => {
+  const html = render(card());
+  assert.doesNotMatch(html, /text-\[10px\]|uppercase|tracking-wide/);
+  // One wrapping row in text-xs: the type first (cut only when longer than the whole row), then the label.
+  const row = html.match(/<div class="([^"]*\bflex-wrap\b[^"]*)">(.*?)<\/div>/);
+  assert.ok(row, 'the type and state row was not found');
+  assert.match(row[1], /\btext-xs\b/);
+  assert.match(row[2], /^<span class="max-w-full truncate text-ink-500" title="Planta de tratamiento">Planta de tratamiento<\/span><span class="shrink-0 [^"]*"[^>]*>Propuesto<\/span>$/);
+  const { bg, text } = NODE_STATE_STYLES.light.PROPOSED;
+  assert.match(row[2], new RegExp(`background:${bg};color:${text}`));
+});
+
+test('state borders and colours per theme are kept: dashed until the node runs', () => {
+  for (const [state, style] of [['RUNNING', 'solid'], ['PROPOSED', 'dashed'], ['PENDING', 'dashed']]) {
+    for (const t of ['light', 'dark']) {
+      theme = t;
+      const html = render(card({ state }));
+      assert.match(html, new RegExp(`border-style:${style}`), `${state} ${t}`);
+      assert.match(html, new RegExp(`color:${NODE_STATE_STYLES[t][state].text}`), `${state} ${t}`);
+    }
+  }
+  theme = 'light';
+});
+
+test('the keyboard focus on a node shows as an outline in the focus colour', () => {
+  assert.match(render(card()), /in-focus-visible:outline-2 in-focus-visible:outline-offset-2 in-focus-visible:outline-focus/);
+});
+
+test('each connection point is a HANDLE_HIT_SIZE square around a 12px dot', () => {
+  const html = render(card());
+  const handles = [...html.matchAll(/data-handleid="(in|out)"[^>]*style="([^"]*)"[^>]*>(.*?)<\/div>/g)];
+  assert.deepEqual(handles.map((h) => h[1]), ['in', 'out']);
+  for (const [, id, style, inner] of handles) {
+    assert.match(style, new RegExp(`width:${layout.HANDLE_HIT_SIZE}px;height:${layout.HANDLE_HIT_SIZE}px`), id);
+    assert.match(style, /background:transparent/, id);
+    assert.match(inner, /class="[^"]*\bsize-3\b[^"]*rounded-full/, id);
+  }
+  // Unselected, the body is still a connection source under the out point; the in point stays under it.
+  assert.match(html, /data-handleid="body"/);
+  assert.doesNotMatch(render(card(), true), /data-handleid="body"/);
+});
+
+test('the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there', () => {
+  assert.equal(layout.NODE_TEXT_MIN_PX, 12);
+  assert.equal(layout.INITIAL_FIT_MIN_ZOOM, 0.75);
+  assert.ok(layout.INITIAL_FIT_MIN_ZOOM > 0.5, 'above React Flow\'s own minimum, so zooming out still goes further');
+  assert.equal(layout.HANDLE_HIT_SIZE, 32);
+  assert.ok(layout.HANDLE_HIT_SIZE * layout.INITIAL_FIT_MIN_ZOOM >= 24);
+  for (const palette of ['hidden', 'open', 'collapsed']) {
+    const initial = layout.initialFitViewOptions(palette);
+    assert.deepEqual(initial.padding, layout.fitViewOptions(palette).padding, palette);
+    assert.equal(initial.minZoom, 0.75);
+    assert.equal('minZoom' in layout.fitViewOptions(palette), false, 'the fit button can show a whole large network');
+  }
+  assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
+  assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\}/);
+  assert.doesNotMatch(canvas, /\bminZoom=/, 'manual zoom keeps React Flow\'s 0.5');
+});
+
+test('new nodes keep the pointer areas of neighbours apart: the gap is wider than two half handles', () => {
+  assert.equal(layout.NEW_NODE_GAP, layout.HANDLE_HIT_SIZE + 8);
+  const size = layout.NODE_SIZE;
+  const occupied = [{ x: 0, y: 0, ...size }];
+  const placed = [];
+  for (let i = 0; i < 12; i++) {
+    const p = layout.placeNewNode({ x: size.width / 2, y: size.height / 2 }, [...occupied, ...placed]);
+    const rect = { ...p, ...size };
+    for (const other of [...occupied, ...placed]) {
+      assert.ok(!meet(rect, other, layout.NEW_NODE_GAP), JSON.stringify([rect, other]));
+    }
+    placed.push(rect);
+  }
+  // The nearest free cell next to the first card: one card plus the gap away (above, the shorter step).
+  assert.deepEqual(layout.placeNewNode({ x: size.width / 2, y: size.height / 2 }, occupied), { x: 0, y: -(size.height + layout.NEW_NODE_GAP) });
+  // A half handle sticks out on each side; between two neighbours there are still 8px.
+  const half = layout.HANDLE_HIT_SIZE / 2;
+  assert.equal(layout.NEW_NODE_GAP - 2 * half, 8);
+});
+
+test('nodes without a position fall on a grid of whole cards that never meet', () => {
+  const { stepX, stepY, perRow, origin } = layout.FALLBACK_GRID;
+  assert.equal(stepX, layout.NODE_SIZE.width + 48);
+  assert.equal(stepY, layout.NODE_SIZE.height + 42);
+  assert.deepEqual(layout.fallbackPosition(0), { x: origin, y: origin });
+  assert.deepEqual(layout.fallbackPosition(perRow), { x: origin, y: origin + stepY });
+  const rects = Array.from({ length: 13 }, (_, i) => ({ ...layout.fallbackPosition(i), ...layout.NODE_SIZE }));
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) assert.ok(!meet(rects[i], rects[j], layout.NEW_NODE_GAP), `${i} and ${j}`);
+  }
+  // DiagramCanvas uses it, and only for nodes without a saved position.
+  assert.match(canvas, /pos && pos\.x != null && pos\.y != null \? \{ x: pos\.x, y: pos\.y \} : fallbackPosition\(index\)/);
+  assert.doesNotMatch(canvas, /function fallbackPosition/);
+});

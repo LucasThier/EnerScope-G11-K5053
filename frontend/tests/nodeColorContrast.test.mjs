@@ -41,3 +41,31 @@ test('each light category keeps its own colour', () => {
   const values = Object.values(VERTICAL_COLORS.light);
   assert.equal(new Set(values).size, values.length);
 });
+
+/*
+ * Paso 2d: the text on the node card, light and dark, at 4.5:1 (it is 12–14px
+ * text): each state label on its own ground, and the name (ink-700) and the
+ * type (ink-500) on the card (surface). The category colours, darkened in
+ * tanda 1, only paint the icon tile and the border (3:1 above).
+ */
+const { NODE_STATE_STYLES } = createLoader()(resolve(root, 'components/editor/nodeCatalog.ts'));
+// Every declaration of a token: the first is light, the second the dark override.
+const tokens = (name) => [...css.matchAll(new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`, 'g'))].map((m) => m[1]);
+const themeToken = (name, theme) => tokens(name)[theme === 'light' ? 0 : 1];
+
+for (const theme of ['light', 'dark']) {
+  test(`every ${theme} state label on a node clears 4.5:1 on its own ground`, () => {
+    for (const [state, { bg, text }] of Object.entries(NODE_STATE_STYLES[theme])) {
+      const found = ratio(text, bg);
+      assert.ok(found >= 4.5, `${state} ${text} on ${bg} is ${found.toFixed(2)}:1`);
+    }
+  });
+
+  test(`the ${theme} node name and type clear 4.5:1 on the card`, () => {
+    assert.equal(tokens('surface').length >= 2 && tokens('ink-500').length >= 2 && tokens('ink-700').length >= 2, true);
+    for (const ink of ['ink-700', 'ink-500']) {
+      const found = ratio(themeToken(ink, theme), themeToken('surface', theme));
+      assert.ok(found >= 4.5, `${ink} on surface is ${found.toFixed(2)}:1`);
+    }
+  });
+}

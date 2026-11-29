@@ -177,11 +177,14 @@ try {
   await discard.getByRole('button', { name: 'Seguir editando', exact: true }).click();
   await discard.waitFor({ state: 'hidden' });
   assert.equal(await page.getByLabel('Nombre', { exact: true }).inputValue(), 'Pozo Nort');
-  // Another node asks too; Escape keeps the edit and the selection.
-  await page.locator('.react-flow__node[data-id="b"]').click();
+  // Another node asks too; Escape keeps the edit and the selection. The wider node card puts the middle of
+  // «b» under the docked panel, so it is clicked near its top left corner; the canvas shows the page's
+  // selection again once the question closes, so it is read after a settle.
+  await page.locator('.react-flow__node[data-id="b"]').click({ position: { x: 24, y: 24 } });
   await discard.waitFor();
   await page.keyboard.press('Escape');
   await discard.waitFor({ state: 'hidden' });
+  await settle();
   assert.equal(await page.getByLabel('Nombre', { exact: true }).inputValue(), 'Pozo Nort');
   assert.equal(await page.locator('.react-flow__node.selected').getAttribute('data-id'), 'a');
   // «Descartar cambios» goes on to the form, which starts from the saved values.

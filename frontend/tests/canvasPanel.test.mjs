@@ -66,14 +66,14 @@ test('a node added by click or button lands left of the panel as it will be once
 test('revealing a node moves the view as little as needed, and not at all when it is visible', () => {
   const area = layout.revealArea({ width: 840, height: 736 }, 'open');
   assert.deepEqual(area, { left: 248, top: 72, right: 828, bottom: 724 });
-  const node = (x, y) => ({ x, y, width: 172, height: 55 });
+  const node = (x, y) => ({ x, y, ...layout.NODE_SIZE }); // 218×96
   assert.deepEqual(layout.revealOffset(node(400, 300), area), { x: 0, y: 0 });
   // Cut by the right edge (the panel opened): moved left just enough.
-  assert.deepEqual(layout.revealOffset(node(800, 300), area), { x: -144, y: 0 });
+  assert.deepEqual(layout.revealOffset(node(800, 300), area), { x: -190, y: 0 });
   // Under the palette or the tool row: moved right or down just enough.
   assert.deepEqual(layout.revealOffset(node(200, 40), area), { x: 48, y: 32 });
   // Under the bottom edge.
-  assert.deepEqual(layout.revealOffset(node(400, 700), area), { x: 0, y: -31 });
+  assert.deepEqual(layout.revealOffset(node(400, 700), area), { x: 0, y: -72 });
   // Bigger than the area: aligned to its left and top edges.
   assert.deepEqual(layout.revealOffset({ x: 100, y: 10, width: 900, height: 800 }, area), { x: 148, y: 62 });
   // A panel floating over the canvas narrows the area.

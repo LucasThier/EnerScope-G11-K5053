@@ -171,10 +171,66 @@ export function fitViewOptions(palette: PaletteState = 'hidden') {
 /** Fitting the diagram (on open and with the fit button) leaves the tool row clear. */
 export const FIT_VIEW_OPTIONS = fitViewOptions();
 
-/** A node card on the canvas, in diagram units (EnerNode is `w-[172px]`, 55px tall). */
-export const NODE_SIZE = { width: 172, height: 55 } as const;
-/** Free space kept around a new node, in diagram units. */
-export const NEW_NODE_GAP = 24;
+/**
+ * The fit when the diagram opens: the same padding, but never below
+ * `INITIAL_FIT_MIN_ZOOM`, so the node text is readable from the start. The fit
+ * button keeps `fitViewOptions` and can show a whole large network.
+ */
+export function initialFitViewOptions(palette: PaletteState = 'hidden') {
+  return { ...fitViewOptions(palette), minZoom: INITIAL_FIT_MIN_ZOOM } as const;
+}
+
+/** The smallest text on a node card (type and state, `text-xs`), in px. */
+export const NODE_TEXT_MIN_PX = 12;
+/**
+ * The initial fit never zooms out further than this, so the smallest node
+ * text still renders at 9px (12 × 0.75) and the name at 10.5px. A network that
+ * does not fit at that scale opens partly off-screen; the zoom-out button, the
+ * wheel and the «Ajustar la vista» button still go down to React Flow's 0.5.
+ */
+export const INITIAL_FIT_MIN_ZOOM = 9 / NODE_TEXT_MIN_PX;
+
+/**
+ * A node card on the canvas, in diagram units. EnerNode takes its width and
+ * its minimum height from here (`NODE_MIN_HEIGHT`: a name on two lines, type
+ * and state on one); `height` is the tallest a card usually gets (95px
+ * measured: two-line name, the state label wrapped under a long type), so
+ * layout estimates for a node not measured yet never fall short.
+ */
+export const NODE_MIN_HEIGHT = 78;
+export const NODE_SIZE = { width: 218, height: 96 } as const;
+/**
+ * The pointer area of a connection point, in diagram units: 24px on screen
+ * (WCAG 2.5.8) at the smallest initial fit, so 24 / 0.75 = 32 (32px at zoom 1).
+ * The visible dot inside stays a 12px dot. It is centred on the card's edge,
+ * so half of it (16px) sticks out of the card.
+ */
+export const HANDLE_HIT_SIZE = Math.ceil(24 / INITIAL_FIT_MIN_ZOOM);
+/**
+ * Free space kept around a new node, in diagram units: the two half handles
+ * that stick out between neighbours side by side (16 + 16) plus 8px, so the
+ * pointer areas of nearby nodes never touch and a drop is never ambiguous.
+ */
+export const NEW_NODE_GAP = HANDLE_HIT_SIZE + 8;
+
+/**
+ * Where a node without a saved position is drawn (in diagram units): a grid of
+ * four per row, one card plus a gap apart, so those nodes never overlap each
+ * other. Only for display: nothing is saved until the node is moved.
+ */
+export const FALLBACK_GRID = {
+  perRow: 4,
+  origin: 80,
+  stepX: NODE_SIZE.width + 48,
+  stepY: NODE_SIZE.height + 42,
+} as const;
+
+export function fallbackPosition(index: number): Point {
+  return {
+    x: FALLBACK_GRID.origin + (index % FALLBACK_GRID.perRow) * FALLBACK_GRID.stepX,
+    y: FALLBACK_GRID.origin + Math.floor(index / FALLBACK_GRID.perRow) * FALLBACK_GRID.stepY,
+  };
+}
 
 export interface Point {
   x: number;

@@ -169,7 +169,9 @@ test('the first fit of the diagram and the alerts start below the tool row; the 
   assert.match(editor, /style=\{\{ right: rightInset \+ \(helpOpen \? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET\) \}\}/);
   const canvas = source('components/editor/DiagramCanvas.tsx');
   assert.match(canvas, /const fitOptions = useMemo\(\(\) => fitViewOptions\(palette\), \[palette\]\);/);
-  assert.match(canvas, /fitViewOptions=\{fitOptions\}/);
+  // Paso 2d: on open the fit stops at INITIAL_FIT_MIN_ZOOM (nodeCard.test.mjs); the fit button uses the plain options.
+  assert.match(canvas, /const initialFitOptions = useMemo\(\(\) => initialFitViewOptions\(palette\), \[palette\]\);/);
+  assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
   assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\} showInteractive=\{false\} className=\{ZOOM_CONTROLS_CLASS\[palette\]\} \/>/);
 });
 

@@ -151,13 +151,14 @@ test('what sits beside the palette clears it: alerts, zoom controls and the firs
 });
 
 test('a new node goes to the middle of the visible canvas when that spot is free', () => {
-  assert.deepEqual(layout.placeNewNode({ x: 500, y: 300 }, []), { x: 414, y: 273 });
+  // A 218×96 card (NODE_SIZE) centred on the point.
+  assert.deepEqual(layout.placeNewNode({ x: 500, y: 300 }, []), { x: 391, y: 252 });
   const far = [rectAt({ x: 2000, y: 2000 })];
-  assert.deepEqual(layout.placeNewNode({ x: 500, y: 300 }, far), { x: 414, y: 273 });
+  assert.deepEqual(layout.placeNewNode({ x: 500, y: 300 }, far), { x: 391, y: 252 });
 });
 
 test('new nodes never land on top of another node, however many are added', () => {
-  const occupied = [rectAt({ x: 414, y: 273 }), rectAt({ x: 600, y: 280 })];
+  const occupied = [rectAt({ x: 391, y: 252 }), rectAt({ x: 600, y: 280 })];
   const before = JSON.stringify(occupied);
   const placed = [];
   for (let i = 0; i < 25; i++) {
@@ -168,8 +169,8 @@ test('new nodes never land on top of another node, however many are added', () =
   // Saved and imported positions are only read, never moved.
   assert.equal(JSON.stringify(occupied), before);
   // The nearest free cell first: the second node sits next to the first, not far away.
-  const second = layout.placeNewNode({ x: 500, y: 300 }, [rectAt({ x: 414, y: 273 })]);
-  assert.ok(Math.hypot(second.x - 414, second.y - 273) <= layout.NODE_SIZE.width + layout.NEW_NODE_GAP, JSON.stringify(second));
+  const second = layout.placeNewNode({ x: 500, y: 300 }, [rectAt({ x: 391, y: 252 })]);
+  assert.ok(Math.hypot(second.x - 391, second.y - 252) <= layout.NODE_SIZE.width + layout.NEW_NODE_GAP, JSON.stringify(second));
 });
 
 test('click and «Agregar nodo» use the visible middle; the six-step diagonal is gone', () => {

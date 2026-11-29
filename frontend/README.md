@@ -460,6 +460,20 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `tests/canvasLayout-browser.mjs` checks the overlaps at 1440×800, 1280×720 and
   1024×768, with the palette open and folded and the node panel closed and
   open (and the floating panel at 960×700).
+  The **node card** (`EnerNode.tsx`) is 218px wide and at least 78px tall
+  (`NODE_SIZE`, `NODE_MIN_HEIGHT` in `canvasLayout.ts`; it grows with its
+  content): category icon, the name on up to two lines (full name in its
+  `title` and in the node's accessible name *nombre, tipo, estado*), then the
+  type and a compact state label in 12px text, the label wrapping under a long
+  type. Borders and colours per category and state are unchanged
+  (`NODE_STATE_STYLES` in `nodeCatalog.ts`). Each connection point is a 32×32
+  pointer area (`HANDLE_HIT_SIZE`, ≥ 24px on screen at the first fit) around a
+  12px dot; keyboard focus outlines the card. The first fit never zooms out
+  below **0.75** (`INITIAL_FIT_MIN_ZOOM`: 12px text stays ≥ 9px); the zoom
+  buttons, the wheel and *Ajustar la vista* still reach React Flow's 0.5. New
+  nodes keep `NEW_NODE_GAP` (40) from the others, and nodes without a saved
+  position fall on a 266 × 138 grid (`FALLBACK_GRID`); saved and imported
+  positions are never moved. `tests/nodeCard-browser.mjs` measures it.
 - **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
   The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from

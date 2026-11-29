@@ -107,6 +107,11 @@ test('the canvas never deletes on its own and never uses a browser confirm', () 
 test('a node is announced with its name, type and state', () => {
   assert.equal(nodeAriaLabel(diagram.nodes[1]), 'Planta, Planta de tratamiento, Propuesto');
   assert.equal(nodeAriaLabel(node('z', '', 'PENDING')), '(sin nombre), Pozo, Pendiente');
+  // Paso 2d: the card shows at most two lines of the name; the accessible name always carries all of it.
+  const long = 'Planta de tratamiento y acondicionamiento de gas natural Añelo Norte';
+  assert.equal(nodeAriaLabel(node('y', long, 'RUNNING')), `${long}, Pozo, En operación`);
+  const canvas = source('components/editor/DiagramCanvas.tsx');
+  assert.match(canvas, /ariaLabel: nodeAriaLabel\(node\),/);
 });
 
 test('the screen reader help describes both delete keys, the confirmation and the arrow step', () => {

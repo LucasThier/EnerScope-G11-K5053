@@ -205,6 +205,30 @@ export const NODE_STATE_LABELS: Record<NodeState, string> = {
   REMOVED: 'Eliminado',
 };
 
+export interface NodeStateStyle {
+  /** Ground and text of the state label on the node card (text clears 4.5:1 on its ground). */
+  bg: string;
+  text: string;
+  /** Border of the node card: dashed while the node is not running yet. */
+  border: 'solid' | 'dashed';
+}
+
+/** How each state shows on a diagram node, per theme (moved unchanged from EnerNode). */
+export const NODE_STATE_STYLES: Record<ResolvedTheme, Record<NodeState, NodeStateStyle>> = {
+  light: {
+    RUNNING: { bg: '#d6efc6', text: '#326626', border: 'solid' },
+    PROPOSED: { bg: '#eaf6de', text: '#3a752a', border: 'dashed' },
+    PENDING: { bg: '#fbf0d6', text: '#805812', border: 'dashed' },
+    REMOVED: { bg: '#f3dede', text: '#993939', border: 'solid' },
+  },
+  dark: {
+    RUNNING: { bg: '#23401c', text: '#a8dd8e', border: 'solid' },
+    PROPOSED: { bg: '#1e3a2a', text: '#9ad4a6', border: 'dashed' },
+    PENDING: { bg: '#3d2f10', text: '#e8c781', border: 'dashed' },
+    REMOVED: { bg: '#3f2022', text: '#e59a9a', border: 'solid' },
+  },
+};
+
 export const VERTICAL_LABELS: Record<Vertical, string> = {
   EXTRACTION: 'Extracción',
   TRANSPORTATION: 'Transporte',

@@ -3582,3 +3582,33 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   (`canvasLayout-browser.mjs`, palette open, share of the window free of the palette, panel closed → open):
   1440×800 66 % → 43 %, 1280×720 60 % → 35 %, 1024×768 76 % → 44 %; folded palette 74 % → 51 %, 71 % → 45 %,
   88 % → 56 %. The open panel costs 360px of canvas by design (it used to cover 336px of it).
+- 2026-11-29 — **Frontend: Cadena de valor, paso 2d (diagram node card).** **(1)** The card went from 172×55 to
+  **218px wide** and at least 78px tall (`NODE_SIZE` / `NODE_MIN_HEIGHT` in `canvasLayout.ts`, read by `EnerNode`;
+  measured 78 or 95px): the name shows on up to two lines (`line-clamp-2`; **42 of 68** characters of a long name
+  before the ellipsis, 15 before) with the whole name in `title` and in the node's `aria-label`; under it the type
+  and the state as a compact 12px label (no 10px capitals), which wraps under a long type instead of cutting it.
+  `NODE_SIZE.height` (96) is the tallest usual card, so estimates for a node not measured yet never fall short.
+  The state colours moved unchanged from `EnerNode` to `NODE_STATE_STYLES` (`nodeCatalog.ts`) so their 4.5:1 is
+  tested in both themes; the category colours only paint the icon tile and border (3:1, already tested). Removed
+  nodes keep `opacity: 0.5` but are filtered out of the diagram (`visibleDiagram`). **(2)** Connection points: a
+  32×32 transparent pointer area (`HANDLE_HIT_SIZE` = ⌈24 / 0.75⌉, so ≥ 24px on screen at the smallest first fit)
+  around a 12px dot. The `in` point stays **under** the body handle (no z-index): its inner half still starts a
+  connection *from* this node, as the rest of the body does, so pressing near the left edge never starts a reversed
+  connection; the outer half, the drop and `connectionRadius` 45 are unchanged. Below zoom 0.75 (manual zoom) the
+  areas shrink under 24px on screen. **(3)** First fit: `initialFitViewOptions` adds `minZoom` **0.75**
+  (`INITIAL_FIT_MIN_ZOOM` = 9 / 12: the smallest node text, 12px, stays ≥ 9px and the name ≥ 10.5px). Only the fit on
+  open uses it; *Ajustar la vista*, the zoom buttons and the wheel keep React Flow's 0.5–2, so a large network can
+  still be seen whole (a 48-node network opens at 0.75 and the button fits it at 0.5). The demo diagram fits at 0.93
+  (1440×800), 0.77 (1280×720) and 0.75 (1024×768), so it still opens whole at the three sizes. **(4)** Sizes derived
+  from the card: `NEW_NODE_GAP` 24 → **40** (two half handles + 8px, so the pointer areas of neighbours never
+  touch); `FALLBACK_GRID` (nodes without a position) 220 × 140 → **266 × 138** (card + 48 / card + 42), moved from
+  `DiagramCanvas` to `canvasLayout.ts` as `fallbackPosition`. **Saved and imported positions are never moved.**
+  Example data with the new size (and the old one): seed `NEUQUINA_NODES` 0 overlapping pairs (min. horizontal gap
+  32px: handle areas touch, do not overlap), `AUSTRAL_NODES` 0, the CSV templates carry no position (they use the
+  fallback grid), the browser mocks 0; only the backend golden `version-get.json` has 4 nodes at (0, 0) — 6 pairs
+  with any size; it is an API fixture, never drawn. Proposal, not implemented: if a saved diagram ever shows
+  overlaps, offer an explicit «Ordenar diagrama» that lays out only what the person confirms, and space the seed's
+  columns 260px apart (today 250). **(5)** The minimap needed no change (it draws the measured size). **(6)** The
+  `valueChainEditor-browser` unsaved-changes step clicked the middle of «b», which the wider card puts under the
+  docked panel, and asserted the kept selection as the question closed (a race): it now clicks near the corner and
+  waits a settle.

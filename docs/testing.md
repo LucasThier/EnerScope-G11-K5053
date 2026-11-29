@@ -219,6 +219,61 @@ Run on 2026-11-29 against Vite on port 5199 with a fully mocked API:
   move now waits for its request instead of a fixed 300ms.
 - `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
 
+## Cadena de valor, paso 2d (nodos del diagrama) — 2026-11-29
+
+Frontend **550 tests in 55 files** (`npm test`), 550 pass, 0 fail, 0 skipped (was 537 in 54): 9 new cases in
+`nodeCard.test.mjs` and 4 in `nodeColorContrast.test.mjs` (4 → 8). Counts kept, assertions updated:
+`nodePalette.test.mjs` (13: a new node is centred as a 218×96 card, at 391/252 instead of 414/273),
+`canvasPanel.test.mjs` (14: the reveal case uses `NODE_SIZE`, so the right/bottom shifts are −190/−72),
+`canvasTools.test.mjs` (13: the first fit uses `initialFitOptions`, the zoom controls keep `fitOptions`),
+`valueChainEditor.test.mjs` (14: the accessible name carries a long name whole and comes from `nodeAriaLabel`) and
+`uiLegibility.test.mjs` (8: its pixel-size table no longer lists `EnerNode.tsx`, the 10px text is gone).
+`tsc -b`, `eslint .` and `npm run build` clean.
+
+### `nodeCard.test.mjs` — unit / component / static (9)
+
+| Case | What it verifies |
+| --- | --- |
+| the card is 216 to 220px wide and EnerNode takes its width and minimum height from canvasLayout | `NODE_SIZE.width` (218) in range; rendered `EnerNode` has `width:218px` and `min-height:78px`; no `w-[…px]` of its own. |
+| the name shows whole on up to two lines, with the full name in its title | `line-clamp-2` + `title` with the whole name, no `truncate`; *(sin nombre)* when empty. |
+| type and state read in 12px text, not 10px capitals, and the state label does not squeeze the type | No `text-[10px]`, `uppercase` or `tracking-wide`; one wrapping `text-xs` row: type (`max-w-full truncate`, `title`), then the label with `NODE_STATE_STYLES` colours. |
+| state borders and colours per theme are kept: dashed until the node runs | Light and dark: `RUNNING` solid, `PROPOSED`/`PENDING` dashed, label text colour per theme. |
+| the keyboard focus on a node shows as an outline in the focus colour | `in-focus-visible:outline-2 outline-offset-2 outline-focus` on the card (React Flow drops the wrapper's outline). |
+| each connection point is a HANDLE_HIT_SIZE square around a 12px dot | `in` and `out` are 32×32 transparent areas with a `size-3` dot; the body handle exists only while not selected. |
+| the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there | `INITIAL_FIT_MIN_ZOOM` = 9 / 12 = 0.75; `HANDLE_HIT_SIZE` = 32 (≥ 24 at 0.75); `initialFitViewOptions` = same padding + `minZoom`; `fitViewOptions` has none; no `minZoom` prop (manual 0.5). |
+| new nodes keep the pointer areas of neighbours apart: the gap is wider than two half handles | `NEW_NODE_GAP` = 32 + 8; 12 placements keep the gap; nearest free cell is one card + gap away; 8px between neighbouring handle areas. |
+| nodes without a position fall on a grid of whole cards that never meet | `FALLBACK_GRID` = card + 48 / card + 42 (266 × 138); 13 positions keep the gap; `DiagramCanvas` uses `fallbackPosition` only without a saved position. |
+
+### Added to `nodeColorContrast.test.mjs` (4)
+
+| Case | What it verifies |
+| --- | --- |
+| every light state label on a node clears 4.5:1 on its own ground | `NODE_STATE_STYLES.light`: 5.55, 4.99, 5.58, 5.44 :1. |
+| the light node name and type clear 4.5:1 on the card | `ink-700` 11.91:1 and `ink-500` 5.69:1 on `surface`. |
+| every dark state label on a node clears 4.5:1 on its own ground | `NODE_STATE_STYLES.dark`: 7.36, 7.29, 8.01, 6.54 :1. |
+| the dark node name and type clear 4.5:1 on the card | `ink-700` 11.42:1 and `ink-500` 7.17:1 on `surface`. |
+
+### Browser scripts (paso 2d)
+
+Run on 2026-11-29 against Vite on port 5199 with a fully mocked API:
+
+- `nodeCard-browser.mjs` (new): **PASS**. Demo diagram of the mock-up (11 nodes, one 68-character name), light and
+  dark: every card 218px wide, 78 or 95px tall; **0** overlapping pairs at 1440×800 and 1280×720; no text under 12px
+  and none in capitals; the long name takes two lines, **42 of 68** characters show before the ellipsis (15 before),
+  and the node's `aria-label` carries all of it; first fit 0.932 (1440×800) and 0.769 (1280×720); connection points
+  30×30 and 25×25 on screen with a 12px dot; the keyboard focus outlines that one card; the open minimap draws 11
+  nodes at 218 × 78–95. Three nodes 40px apart (`NEW_NODE_GAP`): the pointer areas of neighbours stay 10px apart on
+  screen; a mouse drag connects a → b (not its neighbour d) and «Conectar con otro nodo…» + click connects b → c without
+  dragging. A 48-node network at 1280×720 opens at 0.750, the buttons zoom out to 0.500 and in to 2.000, and «Ajustar
+  la vista» goes to 0.500.
+- `canvasLayout-browser.mjs`: **PASS**, unchanged (the wider cards still clear the tools, palette, zoom and minimap at
+  the three sizes).
+- `valueChainEditor-browser.mjs`: **PASS** (5 of 5 runs). Changed: the unsaved-changes step clicks «b» near its top
+  left corner, since with the wider card its middle lies under the docked panel, and reads the selection after a
+  settle — it was asserted as the question closed, a race the new card size exposed (unchanged, it failed 3 of 3 runs
+  with the new card; at HEAD it passed 4 of 4).
+- `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
+
 ## Conventions
 
 - Tests live next to the code under `backend/src/test/java`, mirroring the class

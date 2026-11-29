@@ -30,7 +30,9 @@ import {
   MINIMAP_MARGIN,
   NODE_SIZE,
   ZOOM_CONTROLS_CLASS,
+  fallbackPosition,
   fitViewOptions,
+  initialFitViewOptions,
   placeNewNode,
   revealArea,
   revealOffset,
@@ -85,11 +87,6 @@ interface DiagramCanvasProps {
 }
 
 const nodeTypes = { ener: EnerNode };
-
-function fallbackPosition(index: number): { x: number; y: number } {
-  const perRow = 4;
-  return { x: 80 + (index % perRow) * 220, y: 80 + Math.floor(index / perRow) * 140 };
-}
 
 function toRfNode(node: DiagramNode, index: number, selected: boolean, canEdit: boolean): Node {
   const pos = node.graphData?.graphPosition;
@@ -170,6 +167,8 @@ export function DiagramCanvas({
   // Where a node stood before the arrow keys started moving it.
   const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
   const fitOptions = useMemo(() => fitViewOptions(palette), [palette]);
+  // On open, never below INITIAL_FIT_MIN_ZOOM so node text is readable; the fit button can go further.
+  const initialFitOptions = useMemo(() => initialFitViewOptions(palette), [palette]);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // Keeps a node inside the part of the canvas nothing floats over, moving the
@@ -416,7 +415,7 @@ export function DiagramCanvas({
         zoomOnDoubleClick={false}
         colorMode={resolved}
         fitView
-        fitViewOptions={fitOptions}
+        fitViewOptions={initialFitOptions}
         proOptions={{ hideAttribution: true }}
         ariaLabelConfig={ariaLabels}
       >
