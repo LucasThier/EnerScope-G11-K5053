@@ -3934,3 +3934,46 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   (Inicio usa `outline` para las acciones secundarias). Con la ayuda abierta en un lienzo muy angosto, las alertas se
   quedan sin ancho (ya pasaba). Tema oscuro: no revisado.
 - 2026-11-29 — **Operating values are checked before simulating** (`simulator.SimulationParameters`, called from the `Simulator` constructor, so `freeze`, readiness and the worker all see it). Losses are percentages of the gas that passes: `lossPerKm × length` (pipeline), `lossPerMeter × length` (gathering network), `processWaste + gasConsumption` (compressor) and liquefaction `gasConsumption` must be 0–100; capacities, storages, lengths, loss rates, `mtpaRatio`, carrier `shipCapacity` and consumptions must be ≥ 0; `gasRichness` 0–100 (it is used as a contaminant percentage). Before, a value out of range made a node hand on negative gas and the **next** node failed the annual check with `Invalid simulator quantity for node <uuid>` — reproduced for each of those parameters; 80 random graphs with values in range never failed. The message is `Invalid parameter <field> = <value> for node '<name>' (must be …)`, translated by regex in `frontend/src/api/errors.ts` and treated as a diagram reason. The annual check message keeps its prefix and now adds the node name, metric and values. `null` values are left to the simulator, as before. Labels in the editor still do not say that losses are percentages (e.g. *Pérdidas por metro* with a length in metres): worth a UI hint.
+- 2026-11-29 — **Scenario readiness rules; saving still drafts, only simulating answers 400** (complements the
+  2026-10-01 entry "Guardar persists incomplete editor strings…"). One source of truth, `ScenarioReadinessRules`
+  (backend, pure): blocking — at least one income rule, and every node a rule uses operates within the horizon
+  (useful life > 0, start-up not after 31 Dec of `startYear + years`); warning only — no costs, no investment assets.
+  - **Saving keeps the 2026-10-01 behaviour**: `PUT …/configuration` answers `200`; any `ERROR` stores the draft, now
+    reporting **every** missing item in `missing` `{section, path, message, severity}` (Spanish messages; `errors`
+    keeps the blocking strings). Warnings alone publish. It never answers `400` for missing data.
+  - **Simulating** (`POST …/scenarios/{s}/simulations`, also the version-level `evaluation-jobs`) answers `400`
+    `SCENARIO_INCOMPLETE` with `data.missing`, after the earlier draft/structure checks.
+  - `ScenarioDTO` gains `ready`, `readinessErrors` (ERROR items) and `readinessWarnings` (WARNING items), apart from
+    `status`: a scenario simulated before the rules can be «Al día»/«Desactualizado» **and** «Configuración
+    incompleta»; its results are kept, re-simulating is blocked. Comparisons' `ready`/`readinessErrors` come from the
+    same `readinessOf` (only the reasons grew; the comparison logic is untouched, H13).
+  - Not checked by the rules (on purpose, for now): the CSV importer (a `SCENARIO` row still imports; the shipped
+    `plantilla-nodos-con-economia.csv` has no rule, so its scenario imports **not ready**), the version-level
+    `PUT …/economics`, the legacy deterministic `POST …/economics/evaluations` (no UI uses it) and job retries (they
+    repeat a stored input).
+  - Frontend mirrors the field checks and rules in `economicDraft.ts` (`draftIssues`, `sectionState`: «Vacío» /
+    «Incompleto» / «Completo»); the node rule reads `lifespanInMonths`/`startupDate` from the configuration's `nodes`.
+    Keep both sides' messages and paths equal (`ScenarioReadinessRulesTest` / `economicDraft.test.mjs`).
+  - New volume rules default their commercial unit to **Mt** (annual quantity), with the hint «Mt = millones de
+    toneladas (cantidad anual)». Saved values and the NPV are unchanged; the unit is still shared per node and volume.
+- 2026-11-29 — **Readiness A2: node items publish; the economics template is ready; the routes without the rules.**
+  - `ReadinessIssue` gains `fixIn` (`CONFIGURATION` | `NODE`). The two node rules (useful life 0, start-up after the
+    horizon) are `NODE`: they **no longer keep a save as the draft** — the configuration is published, the items are
+    still reported in `missing`/`errors` and `readinessErrors`, the scenario is not `ready` and its simulation answers
+    `400 SCENARIO_INCOMPLETE`. Readiness is computed when reading or simulating, so correcting the node is enough (no new
+    save). Any `ERROR` of the configuration itself (General, Ingresos without rules, fields…) still keeps the draft.
+    Decision (conservative): the field is additive; items computed by the screen without `fixIn` count as
+    `CONFIGURATION`.
+  - The `plantilla-nodos-con-economia.csv` template's SCENARIO row now carries one example income: a contract
+    (`contracts[0]`) delivered by `gasoducto-1`, `OUTPUT_VOLUME` priced per **Mt** (`conversions` with
+    `SIMULATOR_UNIT → Mt`, factor 0.000001) and its `TAXABLE` treatment. The SCENARIO row has no node rules of its own;
+    a contract is the only way the row carries a volume income without changing the format. The imported «Escenario
+    base» is ready (only the two warnings). The other SCENARIO fixtures of the tests are for other purposes and were
+    not changed; none would leave a ready scenario (see the A2 report).
+  - Nobody in the frontend calls the version-level `PUT …/economics/configuration` (`economicsApi.save` is unused)
+    nor the legacy `POST …/economics/evaluations` (`economicsApi.evaluate` is unused); only backend tests do
+    (`EconomicServiceTest`, `EconomicControllerTest`, `BrokenGraphScenarioTest`, `ScenarioLifecycleTest`,
+    `PostgreSqlEconomicIT`, `ScenarioComparisonHttpTest`) and the manual script `frontend/tests/routes-live-browser.mjs`
+    reads `GET …/economics/evaluations`. Neither was changed. To retire the legacy POST: move those tests to
+    `evaluation-jobs`/`scenarios/{s}/simulations`, remove `economicsApi.evaluate`/`save`, then the endpoint and
+    `EconomicService.evaluate`.

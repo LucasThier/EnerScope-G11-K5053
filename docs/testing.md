@@ -596,7 +596,7 @@ Frontend only. **622 tests in 58 files** (was 618 in 57), 0 failures and skips. 
 | a negative duration is an error of the folding section, which is what unfolds it | New. The error is keyed `base.maintenanceDuration`, shown after leaving the field or trying to send, and the source of the form unfolds on a shown `base.` error. It does not mount the form: there is no DOM in `npm test`. |
 | no other numeric field gets a range | Updated: the duration is no longer in the list of fields that accept negatives. |
 
-### `economicSectionLabels.test.mjs` — component (1, new)
+### `economicSectionLabels.test.mjs` — component (3; 1 until 2026-11-29)
 
 | Case | What it verifies |
 | --- | --- |
@@ -729,7 +729,7 @@ executions differ; for every other class they are the same number. No class uses
 | `comparison.service.ScenarioComparisonServiceTest` | Unit | 22 | 22 |
 | `comparison.service.ScenarioMetricsExtractorTest` | Unit | 6 | 6 |
 | `comparison.service.ScenarioStatusServiceTest` | Unit | 6 | 6 |
-| `common.GlobalExceptionHandlerTest` | Unit | 4 | 4 |
+| `common.GlobalExceptionHandlerTest` | Unit | 5 | 5 |
 | `comparison.controller.ScenarioComparisonHttpTest` | Integration | 10 | 15 |
 | `economic.controller.EconomicControllerTest` | Web | 12 | 12 |
 | `economic.controller.EconomicJobControllerTest` | Web | 4 | 4 |
@@ -744,7 +744,7 @@ executions differ; for every other class they are the same number. No class uses
 | `economic.service.EconomicSimulationAdapterTest` | Unit | 2 | 2 |
 | `economic.service.EconomicStatisticsCalculatorTest` | Unit | 5 | 5 |
 | `economic.service.ProbabilisticSimulationTest` | Unit | 8 | 8 |
-| `economic.service.ScenarioConfigurationTest` | Integration | 16 | 16 |
+| `economic.service.ScenarioConfigurationTest` | Integration | 24 | 24 |
 | `economic.service.ScenarioOperationsTest` | Unit | 6 | 6 |
 | `jwt.JwtServiceTest` | Unit | 5 | 5 |
 | `logging.ConsoleAppLoggerTest` | Unit | 1 | 1 |
@@ -776,7 +776,8 @@ executions differ; for every other class they are the same number. No class uses
 | `scenario.service.ScenarioChangeScopeTest` | Unit | 16 | 16 |
 | `scenario.service.ScenarioCheckFailuresTest` | Unit | 4 | 4 |
 | `scenario.service.ScenarioDefaultsTest` | Unit | 4 | 4 |
-| `scenario.service.ScenarioLifecycleTest` | Unit | 20 | 20 |
+| `scenario.service.ScenarioLifecycleTest` | Unit | 21 | 21 |
+| `scenario.service.ScenarioReadinessRulesTest` | Unit | 11 | 11 |
 | `scenario.service.ScenarioLimitsTest` | Unit | 2 | 2 |
 | `scenario.service.ScenarioReferenceServiceTest` | Unit | 4 | 4 |
 | `scenario.service.VersionDefaultScenarioTest` | Unit | 6 | 6 |
@@ -958,11 +959,11 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `strategyCost.CostBasisCalculatorsTest` | Unit | 10 |
 | **Total** | | **460 [^p]** |
 | `economic.service.PostgreSqlEconomicIT` | 4 | 4 |
-| `economic.service.ScenarioConfigurationPostgreSqlIT` | 1 own + 16 inherited from `ScenarioConfigurationTest` | 17 |
+| `economic.service.ScenarioConfigurationPostgreSqlIT` | 1 own + 24 inherited from `ScenarioConfigurationTest` | 25 |
 | `project.repository.ProjectRepositoryPostgreSqlIT` | 7 | 7 |
 | `project.service.ProjectVersionCreationPostgreSqlIT` | 10 | 10 |
 | `scenario.repository.ScenarioMigrationIT` | 13 | 13 |
-| `scenario.service.ScenarioLifecyclePostgreSqlIT` | 20 inherited from `ScenarioLifecycleTest` | 20 |
+| `scenario.service.ScenarioLifecyclePostgreSqlIT` | 21 inherited from `ScenarioLifecycleTest` | 21 |
 | `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 6 inherited from `VersionDefaultScenarioTest` | 6 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
@@ -3623,7 +3624,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `csvImport.test.mjs` | 6 | CSV parsing: the `puesto`/`jobTitle` column under its header aliases, a file without it, the job-title length limit, the normalized CSV sent to the server, the template, and the translated backend row-limit message. |
 | `csvImportBatches.test.mjs` | 10 | Limits (500 rows, batches of 50), merging batch results with a single credentials header, failure lines mapped back to the real file line, progress, a failing batch keeping earlier credentials and flagging the uncertain rows, a rejected batch reported as not sent, and cancellation (mid-request, between batches, before the first). |
 | `economicChart.test.mjs` | 2 | Economic chart helpers. |
-| `economicDraft.test.mjs` | 20 | Economic configuration draft and formatting. |
+| `economicDraft.test.mjs` | 27 (was 20; 2026-11-29 adds 5, then 2 in A2) | Economic configuration draft and formatting; readiness issues, `sectionState` and the `Mt` default. |
 | `economicNavigation.test.mjs` | 3 | Configuration / simulation navigation. |
 | `nodeOperationalEditor.test.mjs` | 10 | Node forms and payloads, and the Spanish labels of the *Cadena de valor* module (every backend value has a label; no English copy). |
 | `operationalResults.test.mjs` | 8 | Operational results. |
@@ -3649,7 +3650,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
 | `importVersionCsvModal.test.mjs` | 24 (was 9; duplicate-node confirmation 6, the 409 flow 1, import warnings 3 and the default scenario name 5, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
-| `scenarioReadiness.test.mjs` | 8 (was 6; 2026-11-29 adds 2) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
+| `scenarioReadiness.test.mjs` | 11 (was 6; 2026-11-29 adds 2, then 3 for the configuration readiness) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
 | `versionCsvImport.test.mjs` | 79 (was 27; separator and import warnings 8; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
@@ -4794,7 +4795,7 @@ Frontend total after this change: **435 tests in 46 files** (416 before, plus th
 `eslint .` and `npm run build` clean. `uiLegibility.test.mjs` lost the `QuickActions.tsx` entry of its `ink-400` exceptions
 (the chevron it justified is gone from the chips); no case was added or removed there.
 
-### `frontend/tests/homeScenarios.test.mjs` — unit, **19 cases** (`utils/homeScenarios.ts`, `utils/scenarioRules.ts`, `utils/date.ts`, `utils/recentProjects.ts`)
+### `frontend/tests/homeScenarios.test.mjs` — unit, **20 cases** (19 until 2026-11-29) (`utils/homeScenarios.ts`, `utils/scenarioRules.ts`, `utils/date.ts`, `utils/recentProjects.ts`)
 
 | Case | Verification |
 | --- | --- |
@@ -5337,3 +5338,85 @@ before simulating (`SimulationParameters`), and the annual check names the node,
 | `liquefactionGasConsumptionAboveHundredPercentIsRejected` | `gasConsumption` 101 on a ground liquefaction plant is rejected. |
 | `valuesWithinRangeAreAccepted` | 0.12%, 0% and exactly 100% pass. |
 | `simulatorRejectsOutOfRangeNodeBeforeSimulating` | `new Simulator(...)` throws naming the bad pipeline, not the consumer after it. |
+
+## Readiness de la configuración del escenario (tanda A) — 2026-11-29
+
+Validation of the economic configuration before saving and simulating (see `considerations.md`, 2026-11-29, and
+`backend/README.md`, *Readiness*). Totals of this delivery (2026-11-29): `mvn -o -B test` **117 classes / 1943
+executions** (was 116 / 1925); `mvn -o -B verify` on a throwaway `postgres:16-alpine` on port 55432 (removed afterwards):
+failsafe **15 classes / 169 executions** (was 162); frontend `npm test` **724 tests**, 0 failures; `tsc -b`, `eslint .`
+and `npm run build` clean; `npm run test:browser` **17 of 17** (routes-live excluded), run with `page.screenshot` as a
+no-op so no capture was written. The class tables above carry the new counts.
+
+### `scenario.service.ScenarioReadinessRulesTest` — Unit (10, new)
+
+| Case | What it verifies |
+| --- | --- |
+| `aCompleteDraftHasNothingMissing` | A complete simple-editor draft has no field issue and no rule issue. |
+| `anEmptyDraftBlocksOnIncomeAndOnlyWarnsAboutCostsAndAssets` | No rules and no assets: one `ERROR` (income) and two `WARNING`s (costs, assets), with section and path. |
+| `withoutCostsOrAssetsTheScenarioIsStillReady` | Warnings alone never block. |
+| `everyMissingFieldIsReportedWithItsSectionAndPathNotOnlyTheFirst` | Four missing fields in four sections are all reported, in order, with Spanish messages. |
+| `aVolumeRuleOnANodeWithZeroUsefulLifeBlocks` | A volume rule on a node with useful life 0 is an `ERROR` on `rules.<id>.nodeId`. |
+| `aNodeThatStartsAfterTheHorizonBlocksButOneStartingOnItsLastDayDoesNot` | Start-up on 1 Jan after the horizon blocks; on its last day it does not. |
+| `aNodeNoRuleUsesNeverBlocks` | A node with life 0 that no rule uses does not block. |
+| `aPublishedConfigurationWithoutIncomeIsNotReady` | The rules on an `EconomicConfiguration`: no income in adjustments, node rules or contracts is the only `ERROR`. |
+| `aContractRevenueCountsAsIncomeAndItsDeliveryNodeIsChecked` | A contract's revenue counts as income; its delivery node's life is checked. |
+| `theEconomicExampleFixtureIsStillReady` | Point 12: `economic-configuration.json` on its example nodes has no issue at all. |
+
+### `economic.service.ScenarioConfigurationTest` — Integration, H2 (22; 6 new). `ScenarioConfigurationPostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `anIncompleteSimpleDraftIsSavedAsADraftReportingEveryMissingItem` | The save is still a draft (`200`); `missing` lists all five items with section, path and severity; `errors` the three blocking messages. |
+| `aConfigurationWithoutIncomeIsKeptAsADraftWithTheReason` | A structurally valid configuration without income is stored as the draft; the published one is untouched. |
+| `warningsAloneDoNotKeepTheSaveAsADraft` | Without assets the configuration is published, with the warning in `missing`. |
+| `aPublishedConfigurationWithoutIncomeIsNotReadyAndItsSimulationIsRefused` | Stored through the version-level save (no rules there), it is not ready and `submit` raises `ScenarioIncompleteException` (`SCENARIO_INCOMPLETE`). |
+| `aRuleOnANodeWithZeroUsefulLifeBlocksTheSimulation` | Setting the rule's node to life 0 makes it not ready, with the item on `rules.<id>.nodeId`, and refuses the simulation. |
+| `aRuleOnANodeThatStartsAfterTheHorizonBlocksTheSimulation` | A start-up after the horizon refuses the simulation and readiness. |
+
+### Other backend classes
+
+| Class | Case | What it verifies |
+| --- | --- | --- |
+| `common.GlobalExceptionHandlerTest` (Unit, 5) | `anIncompleteScenarioAnswers400WithAStableCodeAndEveryMissingItem` | `400`, `data.code = SCENARIO_INCOMPLETE`, `data.missing[]` with section, path and severity. |
+| `scenario.service.ScenarioLifecycleTest` (21; also `ScenarioLifecyclePostgreSqlIT`) | `theScenarioListSaysWhetherEachConfigurationIsReadyApartFromItsSimulationStatus` | `ScenarioDTO.ready`, `readinessErrors` (ERROR only) and `readinessWarnings` (WARNING only); an empty scenario is not ready and still `NEVER_SIMULATED`. |
+| `version.service.VersionNodeCsvImportTemplatesTest` (3, unchanged count) | `theEconomicsTemplateImportsTwoNodesOneConnectionAndTheEconomicsOfTheBaseScenario` | Now also pins point 12: the template's `SCENARIO` row still imports, and the scenario it leaves is not ready (no income). |
+| `comparison.service.BrokenGraphScenarioTest` (15, unchanged count) | — | Its test configuration gained one fixed income (the cases are about broken graphs, not income); `submitIn` checks the rules after the structural ones, so their reasons still come first. |
+
+### Frontend (`npm test`)
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `economicDraft.test.mjs` | draftIssues reports every missing field with section and path, not only the first | Paths, sections and messages equal to the backend's; `validateDraft` still groups by section. |
+| `economicDraft.test.mjs` | no income blocks; no costs and no assets only warn | The rule issues and `issuesReady`. |
+| `economicDraft.test.mjs` | a volume rule on a node with zero useful life, or starting after the horizon, blocks | Same messages as the backend; the last day of the horizon and an unused node do not block. |
+| `economicDraft.test.mjs` | sectionState: Vacío, Incompleto and Completo, with the count of missing items per section | Empty Ingresos blocks, empty Inversión/Costos only warn; `missingSummary`. |
+| `economicDraft.test.mjs` | the default commercial unit of a new volume rule is Mt | `changeRuleDriver` gives `Mt` to a new volume rule. |
+| `economicDraft.test.mjs` | switching to exports clears incompatible node and factor, resets the unit to Mt, and preserves eligible carrier | Renamed and updated (the unit was `''`). |
+| `economicSectionLabels.test.mjs` (3) | the scenario form calls the section «Inversión» … | Updated: the summary now reads «Inversión: Incompleto · N faltantes». |
+| `economicSectionLabels.test.mjs` | the summary shows Vacío, Incompleto and Completo per section, and an empty Ingresos is required | Rendered summary; zero income is never «Completo». |
+| `economicSectionLabels.test.mjs` | a recovered draft marks its missing fields | `highlight` marks fields (`aria-invalid`); a fresh form is not marked. |
+| `scenarioReadiness.test.mjs` | simulateBlockedReason uses ready … | Not ready blocks with the first reason (and «y N más»); the draft reason first; warnings never block; an older response without `ready` is not blocked. |
+| `scenarioReadiness.test.mjs` | an «Al día» scenario that stopped meeting the rules is also «Configuración incompleta», a separate chip | `configurationStatusView`, distinct from «Al día» and «Desactualizado». |
+| `scenarioReadiness.test.mjs` | a simulation refused with 400 SCENARIO_INCOMPLETE gives its missing items; anything else does not | `getScenarioIncomplete`. |
+| `homeScenarios.test.mjs` (20) | a scenario that is not ready offers no Simular: it opens its configuration … | Inicio's row action. |
+
+## Readiness A2: node items publish, ready economics template — 2026-11-29
+
+Backend: `mvn -B test` **117 classes / 1946 executions**, 0 failures, errors and skips; `mvn -B verify` with
+`ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` container on port 55432 (removed afterwards): failsafe
+**15 classes / 171 executions**, 0 failures, errors and skips. Frontend `npm test` **726 tests in 68 files**, 0
+failures and skips; `tsc -b`, `eslint .` and `npm run build` clean; `npm run test:browser` **17 of 17** (run with a
+`PLAYWRIGHT_MODULE` wrapper that makes `page.screenshot` a no-op, so no capture was written).
+
+| Test | What it proves |
+| --- | --- |
+| `ScenarioReadinessRulesTest.aVolumeRuleOnANodeWithZeroUsefulLifeBlocks` (extended) | The node item is `fixIn: NODE`; it blocks `ready` but not `configurationReady`. |
+| `ScenarioReadinessRulesTest.onlyTheNodeRulesAreFixedOnTheNodeAndTheyDoNotKeepASaveAsADraft` | Start-up after the horizon is `NODE` too; every other item is `CONFIGURATION`; a WACC or missing income still blocks the publication; warnings never do. |
+| `ScenarioConfigurationTest.aNodeItemIsPublishedAndReportedAndCorrectingTheNodeMakesTheScenarioReadyWithoutSavingAgain` | Useful life 0 on a rule's node: the save is published (`draft` null, the new WACC is stored), `missing`/`errors` report it with section and path, readiness is false with no pending draft, simulating throws `SCENARIO_INCOMPLETE`; restoring the node makes it ready with no new save. |
+| `ScenarioConfigurationTest.aConfigurationItemStillKeepsTheSaveAsADraftWhenANodeItemIsAlsoMissing` | With a node item and no income, the save is still the draft and the published configuration is untouched. |
+| `GlobalExceptionHandlerTest.anIncompleteScenarioAnswers400WithAStableCodeAndEveryMissingItem` (extended) | The 400 carries `fixIn` per item (`CONFIGURATION` / `NODE`) and no extra `fixedOnNode` property. |
+| `VersionNodeCsvImportTemplatesTest.theEconomicsTemplateImportsTwoNodesOneConnectionAndTheEconomicsOfTheBaseScenario` (changed) | The template's SCENARIO row brings one contract income on `Gasoducto 1` in **Mt**; the imported Escenario base is ready, with only the two warnings (also on PostgreSQL through its IT). |
+| `economicDraft.test.mjs` — 2 new cases | `fixIn: 'NODE'` on the screen's node items, `configurationReady`, `nodeIssues` (no repeats), and `configurationSaveNotice`: «Guardado como borrador» counts only the configuration's items; a node-only save reads «Configuración económica guardada. Para simular, falta corregir N dato(s)…». |
+| `versionCsvImport.test.mjs` (unchanged, still passes) | The backend copy of the template is byte for byte what the screen downloads. |
+

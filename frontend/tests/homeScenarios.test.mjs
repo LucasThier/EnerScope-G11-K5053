@@ -78,6 +78,15 @@ test('Simular for what needs a run and may be run; Ver (to the right screen) for
     { kind: 'view', to: '/projects/p1/versions/v1/scenarios/s9/history' });
 });
 
+test('a scenario that is not ready offers no Simular: it opens its configuration (an up-to-date one still opens its results)', () => {
+  const simulator = permsOf({ canSimulate: true });
+  const incomplete = { ready: false, readinessErrors: [{ section: 'Ingresos', path: 'rules', message: 'Agregá al menos un ingreso.', severity: 'ERROR' }] };
+  assert.deepEqual(home.scenarioRowAction(scenario({ id: 's9', status: 'OUTDATED', ...incomplete }), simulator, IDS),
+    { kind: 'view', to: '/projects/p1/versions/v1/scenarios/s9/configuration' });
+  assert.deepEqual(home.scenarioRowAction(scenario({ id: 's9', ...incomplete }), simulator, IDS),
+    { kind: 'view', to: '/projects/p1/versions/v1/scenarios/s9/results' });
+});
+
 test('a person who cannot simulate gets no Simular, and nothing while it is running or when the version is not visible', () => {
   const reader = permsOf({ canSimulate: false });
   assert.equal(home.scenarioRowAction(scenario({ status: 'OUTDATED' }), reader, IDS).kind, 'view');

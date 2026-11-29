@@ -379,6 +379,23 @@ class ScenarioLifecycleTest {
     }
 
     @Test
+    void theScenarioListSaysWhetherEachConfigurationIsReadyApartFromItsSimulationStatus() {
+        var empty = service.create(projectId, versionId, named("Vacío"));
+
+        var listed = service.list(projectId, versionId);
+        var base = listed.stream().filter(s -> s.defaultScenario()).findFirst().orElseThrow();
+        var fresh = listed.stream().filter(s -> s.id().equals(empty.id())).findFirst().orElseThrow();
+        assertTrue(base.ready(), base.readinessErrors().toString());
+        assertTrue(base.readinessErrors().isEmpty());
+        assertFalse(fresh.ready());
+        assertFalse(fresh.readinessErrors().isEmpty());
+        assertTrue(fresh.readinessErrors().stream().allMatch(i -> i.blocking()));
+        assertTrue(fresh.readinessWarnings().stream().noneMatch(i -> i.blocking()));
+        assertEquals(org.enerscope.comparison.model.enums.ScenarioStatus.NEVER_SIMULATED, fresh.status(),
+                "readiness is the configuration's state, status is the simulation's");
+    }
+
+    @Test
     void editingANodeRemapsTheConfigurationOfEveryScenarioOfTheVersion() {
         var base = defaultScenario();
         var copy = entity(service.duplicate(projectId, base.getId(), named("Copia")).id());

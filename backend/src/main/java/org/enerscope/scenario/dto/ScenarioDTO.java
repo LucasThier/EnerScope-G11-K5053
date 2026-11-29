@@ -2,6 +2,7 @@ package org.enerscope.scenario.dto;
 
 import java.time.Instant;
 import org.enerscope.comparison.model.enums.ScenarioStatus;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -13,7 +14,22 @@ import java.util.UUID;
  * @param status          where its latest simulation stands: {@code UP_TO_DATE}, {@code OUTDATED} (its configuration, or the
  *                        nodes of its version, changed since), {@code NEVER_SIMULATED} or {@code SIMULATING}
  * @param latestEvaluatedAt when its latest simulation was saved; null if it never was
+ * @param ready             its configuration can be simulated now: no {@code ERROR} in {@code readinessErrors}. This is
+ *                          the state of the CONFIGURATION, independent of {@code status} (the state of the simulation):
+ *                          a scenario can be {@code UP_TO_DATE} and not ready (it no longer meets the rules)
+ * @param readinessErrors   what blocks the simulation ({@code severity = ERROR}), with section, path and message
+ * @param readinessWarnings what does not block it but is worth noticing ({@code severity = WARNING}), same shape
  */
 public record ScenarioDTO(UUID id, UUID versionId, String name, boolean defaultScenario, boolean configured,
                           boolean draftPending, ScenarioStatus status, Instant latestEvaluatedAt,
-                          Instant createdAt, Instant lastModified) {}
+                          Instant createdAt, Instant lastModified, boolean ready,
+                          List<ReadinessIssue> readinessErrors, List<ReadinessIssue> readinessWarnings) {
+
+    /** Compatibility constructor for callers that predate readiness: ready, with nothing reported. */
+    public ScenarioDTO(UUID id, UUID versionId, String name, boolean defaultScenario, boolean configured,
+                       boolean draftPending, ScenarioStatus status, Instant latestEvaluatedAt,
+                       Instant createdAt, Instant lastModified) {
+        this(id, versionId, name, defaultScenario, configured, draftPending, status, latestEvaluatedAt, createdAt, lastModified,
+                true, List.of(), List.of());
+    }
+}

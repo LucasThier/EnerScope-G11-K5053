@@ -2,6 +2,7 @@ package org.enerscope.common;
 
 import org.enerscope.logging.AppLogger;
 import org.enerscope.scenario.service.ScenarioConflictException;
+import org.enerscope.scenario.service.ScenarioIncompleteException;
 import org.enerscope.scenario.service.ScenarioRuleConflictException;
 import org.enerscope.version.service.DuplicateNodesInVersionException;
 import org.enerscope.version.service.InvalidConnectionException;
@@ -183,6 +184,15 @@ public class GlobalExceptionHandler {
         data.put("duplicateCount", ex.getDuplicateCount());
         data.put("duplicateNames", ex.getDuplicateNames());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage(), data));
+    }
+
+    /** A simulation of a scenario that is not ready: 400 with a stable code and every missing item. */
+    @ExceptionHandler(ScenarioIncompleteException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handleScenarioIncomplete(ScenarioIncompleteException ex) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("code", ScenarioIncompleteException.CODE);
+        data.put("missing", ex.getMissing());
+        return Responses.badRequest(ex.getMessage(), data);
     }
 
     @ExceptionHandler(ScenarioRuleConflictException.class)

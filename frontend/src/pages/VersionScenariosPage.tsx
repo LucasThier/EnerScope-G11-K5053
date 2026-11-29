@@ -22,7 +22,7 @@ import type { ScenarioSummary } from '../types/scenario';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { formatDate } from '../utils/date';
 import {
-  SCENARIO_STATUS_HINTS, createBlockedReason, scenarioPermissions, scenarioStatusView, simulateBlockedReason,
+  SCENARIO_STATUS_HINTS, configurationStatusView, createBlockedReason, scenarioPermissions, scenarioStatusView, simulateBlockedReason,
 } from '../utils/scenarioRules';
 import {
   projectSimulationsPath, projectVersionsPath, scenarioConfigurationPath, scenarioHistoryPath, scenarioResultsPath, versionOperationPath,
@@ -134,6 +134,7 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
               <tbody>{scenarios.map(scenario => {
                 const status = scenarioStatusView(scenario.status);
                 const simulateBlock = simulateBlockedReason(permissions, scenario);
+                const configuration = configurationStatusView(scenario);
                 return <tr key={scenario.id} className="border-b border-ink-100 align-top">
                   <td className={`${tableBodyCell} font-medium`}>
                     <Link className={`text-brand-800 underline ${linkFocus}`} to={mode === 'configuration'
@@ -144,6 +145,9 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
                   </td>
                   <td className={tableBodyCell}>
                     <ScenarioStatusChip label={status.label} tone={status.tone} hint={SCENARIO_STATUS_HINTS[scenario.status]} />
+                    {/* The configuration's state, apart from the simulation's: results are kept, simulating again is blocked. */}
+                    {configuration && configuration.label === 'Configuración incompleta' && <span className="ml-2">
+                      <ScenarioStatusChip label={configuration.label} tone={configuration.tone} hint={configuration.hint} /></span>}
                     {scenario.status === 'OUTDATED' && <p className="mt-1 max-w-xs text-xs text-ink-600">La base cambió: revisá este escenario.</p>}
                   </td>
                   <td className={tableBodyCell}>{scenario.latestEvaluatedAt ? formatDate(scenario.latestEvaluatedAt) : '—'}</td>

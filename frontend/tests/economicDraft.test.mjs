@@ -8,7 +8,7 @@ async function sourceModule(path) {
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'));
 }
-const { emptyDraft, toConfiguration, fromConfiguration, validateDraft, nodesForDriver, changeRuleDriver } = await sourceModule('../src/utils/economicDraft.ts');
+const { emptyDraft, toConfiguration, fromConfiguration, validateDraft, nodesForDriver, changeRuleDriver, draftIssues, draftFieldIssues, draftReadinessIssues, issuesReady, sectionState, fieldIssue, missingSummary, NO_INCOME, NO_EXPENSES, NO_ASSETS, DEFAULT_COMMERCIAL_UNIT, fixedOnNode, configurationReady, nodeIssues, configurationSaveNotice, NODE_ISSUES_NOTICE } = await sourceModule('../src/utils/economicDraft.ts');
 const { irrText, money, percent, paybackText } = await sourceModule('../src/utils/economicFormat.ts');
 const nodes = [{ id: 'node-1', name: 'Well', type: 'WELL' }];
 function draft() {
@@ -104,10 +104,11 @@ test('export selection includes only scenario carriers and production keeps othe
   assert.equal(nodesForDriver(list, 'OUTPUT_VOLUME').length, 3);
   assert.deepEqual(nodesForDriver(nodes, 'EXPORTED_VOLUME'), []);
 });
-test('switching to exports clears incompatible node and conversion but preserves eligible carrier', () => {
+test('switching to exports clears incompatible node and factor, resets the unit to Mt, and preserves eligible carrier', () => {
   const r = draft().rules[0];
   const changed = changeRuleDriver(r, 'EXPORTED_VOLUME', nodes);
-  assert.equal(changed.nodeId, ''); assert.equal(changed.unit, ''); assert.equal(changed.factor, '');
+  assert.equal(changed.nodeId, ''); assert.equal(changed.unit, 'Mt'); assert.equal(changed.factor, '');
+  assert.equal(changeRuleDriver(r, 'FIXED', nodes).unit, '', 'a fixed amount has no commercial unit');
   const ships = [{ ...nodes[0], type: 'LNG_CAMER' }];
   assert.equal(changeRuleDriver(r, 'EXPORTED_VOLUME', ships).nodeId, r.nodeId);
 });
@@ -139,3 +140,89 @@ test('calculated annual IRR displays exactly two percentage decimals', () => {
   assert.equal(irrText({ status: 'CALCULATED', rate: -0.123456 }), '-12,35%');
   assert.equal(irrText({ status: 'CALCULATED', rate: null }), 'No disponible');
 });
+
+// ---- readiness (2026-11-29): every missing item, the section states and the rules shared with the backend
+const blank = () => ({ ...emptyDraft(), startYear: '2030', years: '5' });
+test('draftIssues reports every missing field with section and path, not only the first', () => {
+  const d = draft(); d.wacc = ''; d.entityName = ''; d.rules[0].value = ''; d.assets[0].life = '0';
+  const fields = draftFieldIssues(d, nodes);
+  assert.deepEqual(fields.map(i => i.path), ['wacc', 'entityName', 'assets.a1.life', 'rules.r1.value']);
+  assert.deepEqual(fields.map(i => i.section), ['General', 'Impuestos', 'Inversion', 'Ingresos']);
+  assert.ok(fields.every(i => i.severity === 'ERROR'));
+  assert.equal(fieldIssue(fields, 'wacc'), 'Ingresá un WACC no negativo.');
+  assert.equal(fieldIssue(fields, 'currency'), undefined);
+  assert.deepEqual(validateDraft(d, nodes).General, ['Ingresá un WACC no negativo.'], 'validateDraft keeps grouping messages by section');
+});
+test('no income blocks; no costs and no assets only warn', () => {
+  const d = blank();
+  assert.deepEqual(draftReadinessIssues(d, []), [
+    { section: 'Ingresos', path: 'rules', message: NO_INCOME, severity: 'ERROR' },
+    { section: 'Costos', path: 'rules', message: NO_EXPENSES, severity: 'WARNING' },
+    { section: 'Inversion', path: 'assets', message: NO_ASSETS, severity: 'WARNING' },
+  ]);
+  const onlyIncome = draft(); onlyIncome.assets = [];
+  const issues = draftIssues(onlyIncome, nodes);
+  assert.equal(issuesReady(issues), true, 'warnings never block');
+  assert.deepEqual(issues.map(i => i.severity), ['WARNING', 'WARNING']);
+});
+test('a volume rule on a node with zero useful life, or starting after the horizon, blocks', () => {
+  const zero = draftReadinessIssues(draft(), [{ ...nodes[0], lifespanInMonths: 0, startupDate: '2031-01-01T00:00:00Z' }]);
+  assert.equal(zero[0].path, 'rules.r1.nodeId'); assert.equal(zero[0].severity, 'ERROR');
+  assert.match(zero[0].message, /«Well» tiene vida útil 0/);
+  const late = draftReadinessIssues(draft(), [{ ...nodes[0], lifespanInMonths: 120, startupDate: '2036-01-01T00:00:00Z' }]);
+  assert.match(late[0].message, /se pone en marcha el 01\/01\/2036, después del fin del horizonte \(2035\)/);
+  assert.equal(issuesReady(draftReadinessIssues(draft(), [{ ...nodes[0], lifespanInMonths: 120, startupDate: '2035-12-31T23:00:00Z' }])), true);
+  const fixed = draft(); fixed.rules[0].driver = 'FIXED';
+  assert.equal(issuesReady(draftReadinessIssues(fixed, [{ ...nodes[0], lifespanInMonths: 0 }])), true, 'a node no rule uses never blocks');
+});
+test('A2: the node items are corrected on the node and do not make the configuration a draft', () => {
+  const zero = draftReadinessIssues(draft(), [{ ...nodes[0], lifespanInMonths: 0 }]);
+  assert.equal(zero[0].fixIn, 'NODE'); assert.equal(fixedOnNode(zero[0]), true);
+  const late = draftReadinessIssues(draft(), [{ ...nodes[0], lifespanInMonths: 120, startupDate: '2036-01-01T00:00:00Z' }]);
+  assert.equal(late[0].fixIn, 'NODE');
+  assert.equal(issuesReady(zero), false, 'it still blocks the simulation');
+  assert.equal(configurationReady(zero), true, 'but not the publication');
+  const empty = blank();
+  assert.equal(draftIssues(empty, nodes).some(fixedOnNode), false, 'every other item belongs to the configuration');
+  assert.equal(configurationReady(draftIssues(empty, nodes)), false);
+  assert.equal(configurationReady([{ section: 'Costos', path: 'rules', message: NO_EXPENSES, severity: 'WARNING' }]), true);
+  const twice = [...zero, ...zero, { section: 'Ingresos', path: 'rules', message: NO_INCOME, severity: 'ERROR', fixIn: 'CONFIGURATION' }];
+  assert.deepEqual(nodeIssues(twice).map(i => i.message), [zero[0].message], 'only node errors, without repeats');
+  assert.match(NODE_ISSUES_NOTICE, /se corrigen en el nodo, en Cadena de valor/);
+  assert.match(NODE_ISSUES_NOTICE, /sin volver a guardarlo/);
+});
+test('A2: «Guardado como borrador» only for the configuration\'s own items; node items are published with their own notice', () => {
+  const node = { section: 'Ingresos', path: 'rules.r1.nodeId', message: 'Venta: el nodo «Pozo» tiene vida útil 0.', severity: 'ERROR', fixIn: 'NODE' };
+  const wacc = { section: 'General', path: 'wacc', message: 'Ingresá un WACC no negativo.', severity: 'ERROR', fixIn: 'CONFIGURATION' };
+  const warning = { section: 'Inversion', path: 'assets', message: NO_ASSETS, severity: 'WARNING', fixIn: 'CONFIGURATION' };
+  assert.deepEqual(configurationSaveNotice({ draft: {}, errors: [], missing: [wacc, node, warning] }),
+    { tone: 'warning', text: 'Guardado como borrador. Falta completar: General (1).' }, 'the node item is not counted in the draft notice');
+  assert.deepEqual(configurationSaveNotice({ draft: null, errors: [node.message], missing: [node, warning] }),
+    { tone: 'warning', text: 'Configuración económica guardada. Para simular, falta corregir 1 dato en los nodos de la versión (Cadena de valor).' });
+  assert.equal(configurationSaveNotice({ draft: null, errors: [], missing: [node, { ...node, path: 'rules.r2.nodeId', message: 'Otra.' }] }).text,
+    'Configuración económica guardada. Para simular, falta corregir 2 datos en los nodos de la versión (Cadena de valor).');
+  assert.deepEqual(configurationSaveNotice({ draft: null, errors: [], missing: [warning] }),
+    { tone: 'success', text: 'Configuración económica guardada. El escenario está listo para simular.' });
+  assert.equal(configurationSaveNotice({ draft: {}, errors: ['Sin detalle.'] }).text, 'Guardado como borrador. Falta completar: Sin detalle.',
+    'an older answer without missing still names the reason');
+});
+test('sectionState: Vacío, Incompleto and Completo, with the count of missing items per section', () => {
+  const empty = blank();
+  const issues = draftIssues(empty, nodes);
+  assert.deepEqual(sectionState('Ingresos', empty, issues), { state: 'Vacío', blocking: true, missing: 1, warnings: 0 });
+  assert.deepEqual(sectionState('Inversion', empty, issues), { state: 'Vacío', blocking: false, missing: 0, warnings: 1 });
+  assert.deepEqual(sectionState('Costos', empty, issues), { state: 'Vacío', blocking: false, missing: 0, warnings: 1 });
+  assert.deepEqual(sectionState('General', empty, issues), { state: 'Incompleto', blocking: true, missing: 1, warnings: 0 }, 'WACC is still missing');
+  assert.equal(sectionState('Impuestos', empty, issues).state, 'Vacío');
+  const full = draft(); const ok = draftIssues(full, nodes);
+  for (const s of ['General', 'Inversion', 'Ingresos', 'Impuestos']) assert.equal(sectionState(s, full, ok).state, 'Completo', s);
+  full.rules[0].value = '';
+  assert.deepEqual(sectionState('Ingresos', full, draftIssues(full, nodes)), { state: 'Incompleto', blocking: true, missing: 1, warnings: 0 });
+  assert.equal(missingSummary(draftIssues(empty, nodes)), 'General (1), Ingresos (1), Impuestos (2)');
+});
+test('the default commercial unit of a new volume rule is Mt', () => {
+  assert.equal(DEFAULT_COMMERCIAL_UNIT, 'Mt');
+  const r = { ...draft().rules[0], driver: 'FIXED', nodeId: '', unit: '', factor: '' };
+  assert.equal(changeRuleDriver(r, 'OUTPUT_VOLUME', nodes).unit, 'Mt');
+});
+

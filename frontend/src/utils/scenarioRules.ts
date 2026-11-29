@@ -123,7 +123,31 @@ export function simulateBlockedReason(permissions: ScenarioPermissions, scenario
   if (!scenario.configured) return 'Configurá el escenario antes de simularlo.';
   if (scenario.draftPending) return 'Tiene un borrador pendiente: completalo o descartalo antes de simular.';
   if (scenario.status === 'SIMULATING') return 'Ya hay una simulación en curso.';
+  if (scenario.ready === false) {
+    const first = scenario.readinessErrors?.[0]?.message;
+    return 'Configuración incompleta: ' + (first ?? 'completá los datos faltantes antes de simular.')
+      + (scenario.readinessErrors && scenario.readinessErrors.length > 1 ? ' (y ' + (scenario.readinessErrors.length - 1) + ' más)' : '');
+  }
   return null;
+}
+
+export interface ConfigurationStatusView { label: 'Configuración completa' | 'Configuración incompleta'; tone: StatusTone; hint: string }
+
+/**
+ * The state of the CONFIGURATION (from `ready`), shown apart from the simulation's («Al día», «Desactualizado»…). A
+ * scenario simulated before it stopped meeting the rules keeps its results and evaluations: it is «Al día» or
+ * «Desactualizado» AND «Configuración incompleta», and cannot be simulated again until it is completed. null while
+ * the API does not say (older responses).
+ */
+export function configurationStatusView(scenario: Pick<ScenarioSummary, 'ready' | 'readinessErrors'>): ConfigurationStatusView | null {
+  if (scenario.ready === undefined) return null;
+  if (scenario.ready) return { label: 'Configuración completa', tone: 'good', hint: 'Tiene todo lo necesario para simularse.' };
+  const count = scenario.readinessErrors?.length ?? 0;
+  return {
+    label: 'Configuración incompleta', tone: 'warn',
+    hint: count ? `Falta completar ${count} ${count === 1 ? 'dato' : 'datos'} antes de simular. Sus resultados anteriores se conservan.`
+      : 'Falta completar datos antes de simular. Sus resultados anteriores se conservan.',
+  };
 }
 
 /** Why a scenario cannot be created or duplicated now; null when it can. */

@@ -250,8 +250,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   person can view; with none visible, the oldest visible version) — nothing was added to the backend. Up to 5 rows (4 on a
   viewport ≤ 760px tall): the default scenario first, then the most recently modified; each row has the name, the status chip
   (the same texts as the version lists, plus **Borrador** when `draftPending`), the relative date and one action — *Simular*
-  (opens the existing simulation dialog) when it needs a run and the person may start it, *Ver* otherwise, nothing while it
-  is simulating. Rows sit at the top at their natural height; the card has its own height (it does not stretch to the right
+  (opens the existing simulation dialog) when it needs a run and the person may start it, *Ver* otherwise (a scenario whose
+  configuration is not `ready` opens its configuration), nothing while it is simulating. Rows sit at the top at their natural height; the card has its own height (it does not stretch to the right
   column), at least about three rows. Under the rows, a **next-step footer** (`scenarioFooter`): no scenario → *Todavía no hay
   escenarios* + **Crear escenario**; one → *Agregá otro escenario para poder compararlos* + **Nuevo escenario** (both buttons
   only if `createBlockedReason` allows it, and they open the scenario list's own name dialog); two or three with something to
@@ -861,3 +861,22 @@ Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 (keep in sync with the backend DTOs) and the pure helpers in
 `src/utils/comparison.ts` (covered by `tests/comparison.test.mjs`). Rules and API:
 [scenario comparison](../docs/scenario-comparison.md).
+
+## Scenario configuration readiness (2026-11-29)
+
+- `utils/economicDraft.ts` mirrors the backend's `ScenarioReadinessRules`: `draftIssues` (every missing field and rule as
+  `{ section, path, message, severity }`), `sectionState` (*Vacío* / *Incompleto* / *Completo* per section of the
+  summary; empty *Inversión* and *Costos* only warn, empty *Ingresos* blocks) and `fieldIssue` (marks a field). The node
+  rule (useful life 0, start-up after the horizon) reads `lifespanInMonths`/`startupDate` from the configuration's nodes.
+- Saving with missing items of the configuration shows a yellow *Guardado como borrador. Falta completar: …*; red is only
+  for real failures. **A2:** items corrected on a node (`fixIn: 'NODE'`: useful life 0, start-up after the horizon) do
+  not make it a draft: the save is published (*Configuración económica guardada. Para simular, falta corregir N dato(s)
+  en los nodos…*) and the page lists them apart, from the scenario's `readinessErrors`, under *Falta corregir en los
+  nodos de la versión* with a *Corregir en Cadena de valor* link (`versionOperationPath`). They disappear when the node
+  is corrected, with no new save (`configurationSaveNotice`, `nodeIssues`, `configurationReady` in `economicDraft.ts`).
+- `simulateBlockedReason` also uses the scenario's `ready`; *Simular* is disabled with the reason, and the simulation
+  dialog lists `data.missing` when the backend answers `400 SCENARIO_INCOMPLETE` (`getScenarioIncomplete`).
+- The configuration header says *Última simulación: Al día* and *Configuración: Completa/Incompleta* apart; the scenario
+  list adds a *Configuración incompleta* chip next to the simulation status (`configurationStatusView`).
+- New volume rules default the commercial unit to **Mt**, with the hint *Mt = millones de toneladas (cantidad anual)*.
+

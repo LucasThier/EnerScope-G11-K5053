@@ -549,8 +549,8 @@ and Hibernate validation and rolls back its example records.
 
 Two levels of tests (counts in [`docs/testing.md`](../docs/testing.md)):
 
-- `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 115 classes, 1918 executions).
-- `mvn -B verify` — also runs the fifteen `*IT` classes with failsafe (last reported run: 15 classes, 162 executions)
+- `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 117 classes, 1946 executions).
+- `mvn -B verify` — also runs the fifteen `*IT` classes with failsafe (last reported run: 15 classes, 171 executions)
   against a **disposable** PostgreSQL named `enerscope_economic_test`, pointed to by `ECONOMIC_TEST_DATABASE_URL`
   (`ECONOMIC_TEST_DATABASE_USER` / `ECONOMIC_TEST_DATABASE_PASSWORD` if needed). The classes are listed in
   [`docs/testing.md`](../docs/testing.md#postgresql-classes-it-by-hand).
@@ -590,6 +590,61 @@ Fields and states worth knowing:
   nodes and connections), `OUTDATED` (either changed since), `NEVER_SIMULATED` or `SIMULATING` (a job is queued or
   running). The API does not say *which* of the two changed. **Editing a node (or a connection) makes every scenario
   of its version `OUTDATED`**; editing one scenario's economics outdates only that one.
+- **Readiness (2026-11-29)** — one set of rules, `scenario.service.ScenarioReadinessRules`, decides whether a scenario
+  can be simulated. Blocking (`ERROR`): at least one income rule (adjustment, node rule or contract revenue); every
+  node a rule uses must operate within the horizon (useful life above 0, start-up not after 31 December of
+  `startYear + years`). Non-blocking (`WARNING`): no expense rule, no investment asset. Each item is a
+  `ReadinessIssue` `{ section, path, message, severity, fixIn }`: `section` is the editor's (`General`, `Inversion`,
+  `Ingresos`, `Costos`, `Impuestos`), `path` marks the field (`wacc`, `rules.<id>.value`, `assets.<id>.life`) or a
+  collection (`rules`, `assets`, `draft`, `configuration`), `message` is in Spanish (a structural rejection keeps the
+  validator's own message, which the frontend translates). `fixIn` (A2, 2026-11-29) says where it is corrected:
+  `NODE` for the two node rules (useful life 0, start-up after the horizon: corrected on the node of the version),
+  `CONFIGURATION` for everything else.
+  - Every scenario in the responses also carries `ready` (no `ERROR`), `readinessErrors` (the `ERROR` items) and
+    `readinessWarnings` (the `WARNING` items). `ready` is the **configuration's** state; `status` is the
+    **simulation's**: a scenario can be `UP_TO_DATE` and not `ready` (it was simulated before the rules changed). Its
+    results and evaluations are kept; simulating it again is refused until it is completed.
+  - `PUT …/scenarios/{s}/configuration` still answers `200`. An `ERROR` with `fixIn: CONFIGURATION` keeps the save as
+    the **draft**; warnings and `fixIn: NODE` errors do not: the configuration is **published** and those items are
+    still reported (in `missing`/`errors` here, in `readinessErrors` of the scenario), the scenario is not `ready` and
+    its simulation is refused. Readiness is computed when reading or simulating, so correcting the node makes the
+    scenario `ready` **without saving it again**. The answer lists every item in `missing` (not only the first) and
+    keeps `errors` (the blocking messages) for older clients. Example of a save with missing items (kept as draft):
+    ```json
+    { "success": true, "message": "Scenario configuration", "data": { "draft": { "…": "…" }, "configuration": { "…": "…" },
+      "errors": ["Ingresá un WACC no negativo.", "Agregá al menos un ingreso: sin ingresos el escenario no puede simularse."],
+      "missing": [
+        { "section": "General",   "path": "wacc",   "message": "Ingresá un WACC no negativo.", "severity": "ERROR", "fixIn": "CONFIGURATION" },
+        { "section": "Ingresos",  "path": "rules",  "message": "Agregá al menos un ingreso: sin ingresos el escenario no puede simularse.", "severity": "ERROR", "fixIn": "CONFIGURATION" },
+        { "section": "Costos",    "path": "rules",  "message": "No cargaste costos: el resultado no descuenta costos operativos.", "severity": "WARNING", "fixIn": "CONFIGURATION" },
+        { "section": "Inversion", "path": "assets", "message": "No cargaste activos de inversión: el resultado no incluye inversión inicial.", "severity": "WARNING", "fixIn": "CONFIGURATION" } ] } }
+    ```
+    Example of a save whose only blocking item is on a node (published: `draft` is `null`):
+    ```json
+    { "success": true, "message": "Scenario saved", "data": { "draft": null, "configuration": { "…": "…" },
+      "errors": ["Venta: el nodo «Pozo A» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión."],
+      "missing": [
+        { "section": "Ingresos", "path": "rules.r1.nodeId", "message": "Venta: el nodo «Pozo A» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión.", "severity": "ERROR", "fixIn": "NODE" },
+        { "section": "Inversion", "path": "assets", "message": "No cargaste activos de inversión: el resultado no incluye inversión inicial.", "severity": "WARNING", "fixIn": "CONFIGURATION" } ] } }
+    ```
+  - `POST …/scenarios/{s}/simulations` (and the version-level `POST …/versions/{v}/economics/evaluation-jobs`) answers `400` with the stable
+    code `SCENARIO_INCOMPLETE` when any `ERROR` remains; warnings never block. A pending draft or a structural
+    rejection keep their earlier `400` and message, and come first:
+    ```json
+    { "success": false, "message": "La configuración del escenario está incompleta: completá los datos faltantes antes de simular.",
+      "data": { "code": "SCENARIO_INCOMPLETE", "missing": [
+        { "section": "Ingresos", "path": "rules.r1.nodeId", "message": "Venta: el nodo «Pozo A» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión.", "severity": "ERROR", "fixIn": "NODE" },
+        { "section": "Inversion", "path": "assets", "message": "No cargaste activos de inversión: el resultado no incluye inversión inicial.", "severity": "WARNING", "fixIn": "CONFIGURATION" } ] } }
+    ```
+  - The rules do **not** apply to the CSV importer (a `SCENARIO` row is stored as before) nor to the version-level
+    `PUT …/economics/configuration` save; such a scenario is simply listed as not `ready`. Retrying a failed job
+    repeats its stored input and is not re-checked. No screen of the frontend calls that version-level `PUT` (A2
+    check, 2026-11-29: `economicsApi.save` is defined but unused); the importer uses its own path
+    (`saveImportedConfiguration`). The legacy synchronous `POST …/versions/{v}/economics/evaluations` does not apply
+    the readiness rules either (it keeps its earlier draft and structural checks); no screen calls it
+    (`economicsApi.evaluate` is unused), only backend tests do.
+  - `GET /projects/{p}/versions/simulation-readiness` and the comparison picker's `ready`/`readinessErrors` use the
+    same rules (the comparison logic itself is unchanged).
 - "Operación" (node values) belongs to the version: `PUT …/scenarios/{s}/configuration` never saves node values. A
   request whose `operations` would change them is refused with `400`. A *stale* request is a `409` first.
 - `GET …/scenarios/{s}/configuration` returns `draftOperationsIgnored: true` when a stored draft (written before

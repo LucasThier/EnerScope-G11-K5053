@@ -895,11 +895,27 @@ const TREATMENT_SPECIFIC = {
 };
 const PIPELINE_SPECIFIC = { maxFlowCapacity: '800000', length: '120', lossPerKm: '0.001' };
 
+/**
+ * The example income: the SCENARIO row has no node rules of its own, so the income is a commercial contract delivered
+ * by the pipeline (`deliveryNodeId` is the file's own node id), priced per «Mt» of its output, with the conversion that
+ * rule needs and its tax treatment. With it the imported «Escenario base» is ready to simulate (it only warns that it
+ * has no costs and no investment assets).
+ */
+const EXAMPLE_INCOME_YEARS = [2031, 2032, 2033, 2034, 2035];
 const SCENARIO_JSON =
   '{"startYear":2030,"years":5,"currency":"USD","wacc":0.1,' +
   '"taxEntities":[{"id":"empresa-1","name":"Empresa 1","jurisdiction":"HYPOTHETICAL","taxRate":0.3,"carryLosses":true,' +
   '"openingLoss":0,"lossExpiryYears":null,"lossOffsetLimit":1,"taxPaymentLagYears":0}],' +
-  '"boundary":["empresa-1"],"adjustments":[],"contracts":[],"assets":[],"taxTreatments":[],"conversions":[]}';
+  '"boundary":["empresa-1"],"adjustments":[],' +
+  '"contracts":[{"id":"contrato-1","deliveryNodeId":"gasoducto-1","revenueRule":{"id":"ingreso-1","concept":"Venta de gas",' +
+  '"taxEntityId":"empresa-1","counterpartyId":null,"direction":"INCOME","cashClassification":"CASH","driver":"OUTPUT_VOLUME",' +
+  '"unitValue":100000,"unit":"Mt","currency":"USD","validFrom":"2031-01-01","validTo":"2035-12-31","occurrences":[' +
+  EXAMPLE_INCOME_YEARS.map((year) => `{"recognitionDate":"${year}-12-31","cashDate":"${year}-12-31"}`).join(',') +
+  ']}}],"assets":[],' +
+  '"taxTreatments":[{"concept":"Venta de gas","taxEntityId":"empresa-1","validFrom":"2030-01-01","validTo":"2035-12-31",' +
+  '"classification":"TAXABLE","deductibleFraction":0}],' +
+  '"conversions":[{"nodeId":"gasoducto-1","metric":"OUTPUT_VOLUME","rawUnit":"SIMULATOR_UNIT","unit":"Mt",' +
+  '"factor":0.000001,"annualQuantity":null}]}';
 const PROFILE_JSON = '{"ownership":[{"taxEntityId":"empresa-1","share":1}],"rules":[]}';
 
 /**

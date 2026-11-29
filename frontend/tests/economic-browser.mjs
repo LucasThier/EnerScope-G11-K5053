@@ -45,14 +45,16 @@ await page.route('**/api/v1/**',async route=>{
   if(method==='PUT'){lastSave=route.request().postDataJSON();copyState.configuration=lastSave.configuration;copyState.draft=lastSave.configuration?null:lastSave;}
   return ok(copyState);
  }
- if(p==='/projects/p1/scenarios/s1/configuration/draft'&&method==='DELETE'){discardToken=route.request().headers()['if-match'];state.draft=null;state.errors=[];bump();return ok(state);}
+ if(p==='/projects/p1/scenarios/s1/configuration/draft'&&method==='DELETE'){discardToken=route.request().headers()['if-match'];state.draft=null;state.errors=[];state.missing=[];bump();return ok(state);}
  if(p==='/projects/p1/scenarios/s1/configuration'){
   if(method==='GET')return ok(state);
   saves++;lastSave=route.request().postDataJSON();publishedWrites.push(lastSave);
   if(rejectSave)return route.fulfill({status:500,json:{success:false,message:'Save failed'}});
   if(lastSave.token!==state.token)return route.fulfill({status:409,json:{success:false,message:'Concurrent change'}});
-  if(!lastSave.configuration){state.draft=lastSave;state.token=String(Number(state.token)+1);state.errors=['Completá los datos pendientes.'];}
-  else {state.configuration=lastSave.configuration;state.draft=null;state.errors=[];bump();}
+  // Like the backend (2026-11-29): an incomplete save is a 200 draft that lists every missing item in `missing`.
+  if(!lastSave.configuration){state.draft=lastSave;state.token=String(Number(state.token)+1);state.errors=['Ingresá un año de inversión entre 1900 y 9000.'];
+   state.missing=[{section:'General',path:'startYear',message:'Ingresá un año de inversión entre 1900 y 9000.',severity:'ERROR'}];}
+  else {state.configuration=lastSave.configuration;state.draft=null;state.errors=[];state.missing=[];bump();}
   return ok(state);
  }
  if(p==='/projects/p1/scenarios/s1/simulations'){
@@ -101,7 +103,10 @@ try {
  await page.getByRole('button',{name:'Descartar y recargar',exact:true}).click();
  await waccIs('30');assert.equal(discardToken,tokenBeforeDiscard);
  await year().fill('');await save().click();
- await page.getByText('Borrador guardado.',{exact:false}).waitFor();
+ // Missing items are a yellow notice, not a red error; the field is marked.
+ await page.getByText('Guardado como borrador. Falta completar: General (1).',{exact:true}).waitFor();
+ assert.equal(await page.locator('.border-danger-200').count(),0,'no red alert for missing items');
+ assert.equal(await year().getAttribute('aria-invalid'),'true');
  await page.reload();await year().waitFor();
  assert.equal(await year().inputValue(),'');
  await openSimulations();

@@ -557,3 +557,18 @@ export function describeNodeSaveError(
   const message = getErrorMessage(error, fallback);
   return { message: unplaced.length > 0 ? `${message} (${unplaced.join('; ')})` : message, fieldErrors };
 }
+
+export const SCENARIO_INCOMPLETE_CODE = 'SCENARIO_INCOMPLETE';
+
+/**
+ * The missing items of a simulation refused with 400 `SCENARIO_INCOMPLETE` (data.missing), or null for any other
+ * error. Same shape as `ReadinessIssue` (types/scenarioConfiguration.ts).
+ */
+export function getScenarioIncomplete(error: unknown): { section: string; path: string; message: string; severity: 'ERROR' | 'WARNING' }[] | null {
+  if (!(error instanceof AxiosError) || error.response?.status !== 400) return null;
+  const data = (error.response.data as ApiResponse<unknown> | undefined)?.data as { code?: unknown; missing?: unknown } | null | undefined;
+  if (!data || data.code !== SCENARIO_INCOMPLETE_CODE || !Array.isArray(data.missing)) return null;
+  return data.missing.filter((item): item is { section: string; path: string; message: string; severity: 'ERROR' | 'WARNING' } =>
+    !!item && typeof item === 'object' && typeof (item as { message?: unknown }).message === 'string'
+    && ((item as { severity?: unknown }).severity === 'ERROR' || (item as { severity?: unknown }).severity === 'WARNING'));
+}

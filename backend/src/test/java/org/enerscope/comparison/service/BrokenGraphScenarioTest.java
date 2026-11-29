@@ -74,7 +74,12 @@ class BrokenGraphScenarioTest {
     private static final String ECONOMICS = "{\"startYear\":2030,\"years\":2,\"currency\":\"USD\",\"wacc\":0.1,"
             + "\"taxEntities\":[{\"id\":\"e1\",\"name\":\"E1\",\"jurisdiction\":\"HYPOTHETICAL\",\"taxRate\":0.3,"
             + "\"carryLosses\":true,\"openingLoss\":0,\"lossExpiryYears\":null,\"lossOffsetLimit\":1,\"taxPaymentLagYears\":0}],"
-            + "\"boundary\":[\"e1\"],\"adjustments\":[],\"contracts\":[],\"assets\":[],\"taxTreatments\":[],\"conversions\":[]}";
+            // One fixed income: a scenario needs at least one to be simulated (ScenarioReadinessRules).
+            + "\"boundary\":[\"e1\"],\"adjustments\":[{\"id\":\"sale\",\"concept\":\"sale\",\"taxEntityId\":\"e1\",\"counterpartyId\":null,"
+            + "\"direction\":\"INCOME\",\"cashClassification\":\"CASH\",\"driver\":\"FIXED\",\"unitValue\":10,\"unit\":\"USD\",\"currency\":\"USD\","
+            + "\"validFrom\":\"2030-01-01\",\"validTo\":\"2031-12-31\",\"occurrences\":[{\"recognitionDate\":\"2031-12-31\",\"cashDate\":\"2031-12-31\"}]}],"
+            + "\"contracts\":[],\"assets\":[],\"taxTreatments\":[{\"concept\":\"sale\",\"taxEntityId\":\"e1\",\"validFrom\":\"2030-01-01\","
+            + "\"validTo\":\"2032-12-31\",\"classification\":\"TAXABLE\",\"deductibleFraction\":0}],\"conversions\":[]}";
 
     /** The two shapes seen in production data: a failed cast while building, a null terminal while running. */
     enum Broken {
