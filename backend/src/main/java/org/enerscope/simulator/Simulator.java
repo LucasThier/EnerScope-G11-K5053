@@ -17,6 +17,7 @@ public class Simulator {
     public static final int HOURS_PER_YEAR = 8760;
     public static final String ALGORITHM = "JAVA_RANDOM_V1";
     public static final int CALCULATION_VERSION = 1;
+    private static final String[] METRIC_NAMES = { "input", "output", "exported", "losses", "operatingHours", "events" };
     private final List<SimBaseNode> executionOrder;
     private final Map<UUID, BaseNode> physicalNodes = new HashMap<>();
     private final List<AnnualNodeMetrics> annualMetrics = new ArrayList<>();
@@ -39,6 +40,7 @@ public class Simulator {
         for (BaseNode physical : Objects.requireNonNull(version.getNodeSnapshot(), "Node snapshot required")) {
             if (physical.getId() == null || nodes.containsKey(physical.getId()))
                 throw new IllegalArgumentException("Unique node identifiers required");
+            SimulationParameters.requireProcessable(physical);
             SimBaseNode node = transform(physical);
             if (node instanceof SimWell well) well.configureRandom(seedForNode(roundSeed, physical.getId()));
             nodes.put(physical.getId(), node);
@@ -162,7 +164,9 @@ public class Simulator {
             BigDecimal[] delta = new BigDecimal[6];
             for (int i = 0; i < current.length; i++) {
                 if (!Double.isFinite(current[i]) || current[i] < previous[i])
-                    throw new IllegalArgumentException("Invalid simulator quantity for node " + node.getId());
+                    throw new IllegalArgumentException("Invalid simulator quantity for node " + node.getId()
+                            + " ('" + physicalNodes.get(node.getId()).getName() + "': " + METRIC_NAMES[i] + " went from "
+                            + previous[i] + " to " + current[i] + " in year " + period + ")");
                 delta[i] = BigDecimal.valueOf(current[i] - previous[i]);
             }
             annualMetrics.add(new AnnualNodeMetrics(node.getId(), period, delta[0], delta[1], delta[2], delta[3], delta[4], delta[5]));

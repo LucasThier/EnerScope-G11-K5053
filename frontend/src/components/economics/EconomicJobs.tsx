@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { scenariosApi } from '../../api/scenarios';
-import { getErrorMessage } from '../../api/errors';
+import { getErrorMessage, translateBackendMessage } from '../../api/errors';
 import type { EconomicJob } from '../../types/economics';
 import { jobLabels, jobPending } from '../../utils/probabilisticResults';
 import { dateTime } from '../../utils/economicFormat';
@@ -59,7 +59,7 @@ export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refres
       <div className="flex flex-wrap justify-between gap-2"><span>{dateTime(job.createdAt)}</span><strong>{jobLabels[job.status]}</strong></div>
       <p className="mt-2 text-sm" role={jobPending(job) ? 'status' : undefined}>{job.completedRounds} de {job.rounds} rondas · Semilla: <span className="break-all">{job.seed}</span></p>
       {jobPending(job) && <progress className="mt-2 w-full accent-brand-800" aria-label="Rondas terminadas" max={job.rounds} value={job.completedRounds} />}
-      {job.errorMessage && <p className="mt-2 text-sm text-danger-700">{job.errorMessage}</p>}
+      {job.errorMessage && <p className="mt-2 text-sm text-danger-700">{translateBackendMessage(job.errorMessage)}</p>}
       {job.evaluationId && <Link className="mt-2 inline-block text-brand-800 underline" to={scenarioResultsPath(projectId, versionId, scenarioId, job.evaluationId)}>Ver resultados →</Link>}
       {canEdit && ['FAILED','INTERRUPTED'].includes(job.status) && <Button className="mt-2" variant="secondary" disabled={retrying !== null} onClick={() => { void repeat(job); }}>Repetir desde el inicio</Button>}
     </li>)}</ul></>
