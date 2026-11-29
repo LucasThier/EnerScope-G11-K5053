@@ -1,4 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react';
+import { tabClasses, tabListClasses } from './tabClasses';
 
 export interface TabItem {
   id: string;
@@ -29,7 +30,7 @@ export function Tabs({ label, idPrefix, tabs, active, onChange }: TabsProps) {
   }
 
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 border-b border-ink-100">
+    <div role="tablist" aria-label={label} className={tabListClasses}>
       {tabs.map((tab, index) => {
         const selected = tab.id === active;
         return (
@@ -43,16 +44,7 @@ export function Tabs({ label, idPrefix, tabs, active, onChange }: TabsProps) {
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={
-              '-mb-px border-b-2 px-4 py-2 text-sm font-semibold transition-colors ' +
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
-              // 36px of padding box + 4px above and below = a 44px touch target; sideways the tabs
-              // already touch, so the area is not widened and cannot overlap a neighbour.
-              'relative after:absolute after:inset-x-0 after:-inset-y-1 ' +
-              (selected
-                ? 'border-brand-800 text-brand-800'
-                : 'border-transparent text-ink-500 hover:text-ink-800')
-            }
+            className={tabClasses(selected)}
           >
             {tab.label}
           </button>

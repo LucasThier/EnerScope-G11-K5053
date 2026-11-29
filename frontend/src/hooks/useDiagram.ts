@@ -17,6 +17,9 @@ interface UseDiagram {
   error: string | null;
   busy: boolean;
   reload: () => Promise<void>;
+  /** Shows a message in the alert over the canvas. */
+  reportError: (message: string) => void;
+  /** A failed `addNode` or `editNodeData` only rejects: the node form shows why. */
   addNode: (
     spec: NodeTypeSpec,
     base: NodeBaseValues,
@@ -104,9 +107,6 @@ export function useDiagram(versionId: string | null): UseDiagram {
         const payload = buildCreatePayload(spec, base, typeFields, x, y);
         await diagramApi.addNode(versionId, payload);
         await reload();
-      } catch (err) {
-        setError(getErrorMessage(err, 'No se pudo crear el nodo'));
-        throw err;
       } finally {
         setBusy(false);
       }
@@ -222,9 +222,6 @@ export function useDiagram(versionId: string | null): UseDiagram {
         const payload = buildNodePayload(spec, base, typeFields, graphData, identity);
         await diagramApi.editNode(versionId, nodeId, payload);
         await reload();
-      } catch (err) {
-        setError(getErrorMessage(err, 'No se pudo guardar el nodo'));
-        throw err;
       } finally {
         setBusy(false);
       }
@@ -326,6 +323,7 @@ export function useDiagram(versionId: string | null): UseDiagram {
     error,
     busy,
     reload,
+    reportError: setError,
     addNode,
     deleteNode,
     removeNode,

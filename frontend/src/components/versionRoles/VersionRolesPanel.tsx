@@ -27,6 +27,7 @@ import {
 } from '../../utils/versionRoles';
 import type { ProjectMember } from '../../types/project';
 import type { VersionAccess } from '../../types/versionAccess';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 
 interface VersionRolesPanelProps {
   version: VersionAccess;
@@ -79,7 +80,7 @@ export function VersionRolesPanel({
   if (!manageable) {
     return (
       <Card>
-        <h2 className="text-lg font-semibold text-ink-800">{version.versionName}</h2>
+        <h2 className={blockHeading}>{version.versionName}</h2>
         {version.canManage && ownershipNote(version) && (
           <p className="mt-1 text-sm text-ink-500">{ownershipNote(version)}</p>
         )}
@@ -88,7 +89,7 @@ export function VersionRolesPanel({
           de las demás personas.
         </p>
         <div className="mt-4 flex flex-col gap-3">
-          <h3 className="text-base font-semibold text-ink-800">Tus accesos en esta versión</h3>
+          <h3 className={subHeading}>Tus accesos en esta versión</h3>
           {version.roles.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {sortGrants(version.roles).map((role) => (
@@ -126,11 +127,11 @@ export function VersionRolesPanel({
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold text-ink-800">{version.versionName}</h2>
+      <h2 className={blockHeading}>{version.versionName}</h2>
       {note && <p className="mt-1 text-sm text-ink-500">{note}</p>}
 
       <div className="mt-4 flex flex-col gap-4">
-        <h3 className="text-base font-semibold text-ink-800">Roles en esta versión</h3>
+        <h3 className={subHeading}>Roles en esta versión</h3>
 
         {loading ? (
           <div className="flex items-center gap-2 text-sm text-ink-500" role="status">

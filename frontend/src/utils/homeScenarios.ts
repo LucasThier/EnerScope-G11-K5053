@@ -183,7 +183,7 @@ export function quickActionsFor(
     ? {
         id: 'compare',
         label: 'Comparar escenarios',
-        hint: compareLeaf.fullLabel ?? 'Comparación de Escenarios',
+        hint: compareLeaf.fullLabel ?? 'Comparación de escenarios',
         to: options.compareProjectId ? `/projects/${encodeURIComponent(options.compareProjectId)}/comparisons` : compareLeaf.to,
       }
     : null;

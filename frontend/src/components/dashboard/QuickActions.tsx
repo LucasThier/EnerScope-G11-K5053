@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Card } from '../ui/Card';
 import { BuildingIcon, CompareIcon, PlusIcon, TeamIcon, UserIcon, UsersIcon } from '../ui/icons';
 import type { QuickAction, QuickActionId } from '../../utils/homeScenarios';
+import { blockHeading } from '../ui/headingClasses';
 
 const ICONS: Record<QuickActionId, ReactNode> = {
   new: <PlusIcon className="h-3.5 w-3.5" />,
@@ -29,7 +30,7 @@ interface QuickActionsProps {
 export function QuickActions({ actions, onNewProject, onCompare, className = '' }: QuickActionsProps) {
   return (
     <Card padded={false} className={`min-w-0 px-5 pb-4 pt-4 [@media(max-height:760px)]:pt-3 ${className}`}>
-      <h2 className="text-lg font-semibold text-ink-800">Accesos rápidos</h2>
+      <h2 className={blockHeading}>Accesos rápidos</h2>
       <ul className="mt-3 grid grid-cols-2 gap-2 [@media(max-height:760px)]:mt-2">
         {actions.map((action) => {
           const content = (

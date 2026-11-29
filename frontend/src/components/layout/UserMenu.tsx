@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useActiveProject } from '../../hooks/useActiveProject';
 import { useAuth } from '../../hooks/useAuth';
 import { useDismissable } from '../../hooks/useDismissable';
 import { useTheme, type ThemePreference } from '../../hooks/useTheme';
@@ -24,6 +25,7 @@ const THEME_CHOICES: { value: ThemePreference; label: string; icon: ReactNode }[
  */
 export function UserMenu() {
   const { user, logout } = useAuth();
+  const { guardLeave } = useActiveProject();
   const { preference, setPreference } = useTheme();
   const { isOpen, ref, close, toggle } = useDismissable<HTMLDivElement>();
   const navigate = useNavigate();
@@ -54,10 +56,16 @@ export function UserMenu() {
     triggerRef.current?.focus();
   }
 
-  async function handleLogout() {
-    close();
-    await logout();
+  async function endSession() {
+    // The session is closed on this device even if the request fails.
+    await logout().catch(() => undefined);
     navigate('/login', { replace: true });
+  }
+
+  function handleLogout() {
+    // The screen on show may ask first: the focus waits on the menu's button, where keeping the changes leaves it.
+    closeAndFocusTrigger();
+    guardLeave(() => void endSession(), 'session');
   }
 
   function focusItem(index: number) {
@@ -228,7 +236,7 @@ export function UserMenu() {
               }}
               type="button"
               role="menuitem"
-              onClick={() => void handleLogout()}
+              onClick={handleLogout}
               className={`${ITEM_CLASSES} text-danger-700 hover:bg-danger-50`}
             >
               <LogoutIcon className="h-4 w-4 shrink-0" />

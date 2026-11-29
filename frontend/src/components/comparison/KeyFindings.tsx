@@ -3,6 +3,7 @@ import type { Finding } from '../../types/comparison';
 import { findingTone, type Tone } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 import { AlertIcon, CheckIcon, InfoIcon } from '../ui/icons';
+import { blockHeading } from '../ui/headingClasses';
 
 const SHOWN = 5;
 
@@ -19,7 +20,7 @@ export function KeyFindings({ findings }: { findings: Finding[] }) {
   const shown = all ? findings : findings.slice(0, SHOWN);
   return <Card className="flex flex-col gap-4">
     <div>
-      <h2 className="text-lg font-semibold text-ink-800">Lo más importante</h2>
+      <h2 className={blockHeading}>Lo más importante</h2>
       <p className="mt-1 text-sm text-ink-500">Las diferencias que más pesan entre los escenarios.</p>
     </div>
     {!findings.length ? <p className="text-sm text-ink-600">Los escenarios dan resultados muy parecidos: no hay diferencias relevantes.</p> : <>

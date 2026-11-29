@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
@@ -8,16 +9,19 @@ import { FilePicker } from '../ui/FilePicker';
 import { DownloadIcon } from '../ui/icons';
 import { useVersionCsvImport } from '../../hooks/useVersionCsvImport';
 import {
-  BASE_SCENARIO_NAME,
   IDENTITY_HELP,
   MAX_DATA_ROWS,
   NODE_TYPE_HELP,
+  TEMPLATES_HELP,
+  defaultScenarioLabel,
   formatProblem,
   hiddenProblemsMessage,
   importButtonLabel,
   importDestinations,
   importSummary,
   importedNodesMessage,
+  listedServerWarnings,
+  serverWarningText,
 } from '../../utils/versionCsvImport';
 import type { VersionAccess } from '../../types/versionAccess';
 
@@ -32,6 +36,7 @@ interface ImportVersionCsvModalProps {
 
 export function ImportVersionCsvModal({ projectId, version, access, onImported, onClose }: ImportVersionCsvModalProps) {
   const flow = useVersionCsvImport({
+    projectId,
     versionId: version.id,
     versionName: version.name,
     access,
@@ -40,13 +45,24 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
   const navigate = useNavigate();
   const { fieldId, hintId, errorId, controlProps } = useField(undefined, {});
   const sending = flow.stage === 'sending';
+  const checking = flow.stage === 'checking';
+  const confirming = flow.stage === 'confirm' && flow.existingWarning !== null;
+  // The confirm step opens on «Cancelar»: going on adds copies, so it must be a deliberate second choice.
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (confirming) {
+      confirmRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    }
+  }, [confirming]);
   const destinations = importDestinations(projectId, version.id);
   const analysis = flow.analysis;
+  const scenarioLabel = defaultScenarioLabel(flow.scenarioName);
   const clean = analysis !== null && analysis.problems.length === 0;
   const canEditEconomics = access?.canEditEconomicConfiguration === true;
   const economicsHintId = `${fieldId}-economics-template`;
   // Once a file is ready to confirm, the examples and the column help give their room to the warnings.
   const readyToConfirm = clean && flow.blockers.length === 0;
+  const resultWarnings = listedServerWarnings(flow.serverWarnings);
 
   function go(path: string) {
     onClose();
@@ -71,10 +87,23 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
             <span className="font-medium">{importedNodesMessage(flow.importedCount ?? 0)}</span>
             {analysis && <span className="mt-1 block">El archivo traía: {importSummary(analysis)}.</span>}
           </Alert>
+          {resultWarnings.shown.length > 0 && (
+            // Polite, not an alert: the import is done and nothing here blocks going on.
+            <div role="status" aria-live="polite">
+              <Alert tone="warning" live={false}>
+                <p className="font-medium">La importación se guardó, con advertencias:</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {resultWarnings.shown.map((warning, index) => (
+                    <li key={`${warning.code}-${warning.record ?? index}`}>{serverWarningText(warning)}</li>
+                  ))}
+                </ul>
+                {resultWarnings.hidden > 0 && <p className="mt-1">Y {resultWarnings.hidden} advertencias más.</p>}
+              </Alert>
+            </div>
+          )}
           {analysis && analysis.scenarioCount > 0 && (
             <p className="text-sm text-ink-700">
-              La configuración económica quedó en el «Escenario base» de esta versión. Revisala en Escenarios antes de
-              simular.
+              La configuración económica quedó en el {scenarioLabel}. Revisala en Escenarios antes de simular.
             </p>
           )}
           <ModalFooter>
@@ -95,7 +124,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
 
           <p className="text-sm text-ink-700">
             Subí un solo archivo <code className="font-mono text-ink-800">.csv</code>. En el mismo archivo van los nodos
-            y, si querés, sus conexiones y la economía del «{BASE_SCENARIO_NAME}». Se{' '}
+            y, si querés, sus conexiones y la economía del {scenarioLabel}. Se{' '}
             <span className="font-medium text-ink-800">agregan</span> a esta versión. Hasta 10 MB y{' '}
             {MAX_DATA_ROWS.toLocaleString('es-AR')} filas.
           </p>
@@ -105,7 +134,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
               controlProps={controlProps}
               accept=".csv,text/csv"
               fileName={flow.fileName}
-              disabled={sending || access === null || !access.canEdit}
+              disabled={sending || checking || confirming || access === null || !access.canEdit}
               onSelect={flow.selectFile}
             />
           </Field>
@@ -137,6 +166,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                     </span>
                   )}
                 </div>
+                <p className="text-sm text-ink-600">{TEMPLATES_HELP}</p>
               </div>
               <details className="text-sm">
                 <summary className="min-h-6 cursor-pointer rounded-control py-0.5 font-medium text-ink-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
@@ -189,6 +219,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                 {flow.failure.kind === 'rejected' ? 'No se importó nada.' : 'Resultado incierto.'}
               </p>
               <p className="mt-1">{flow.failure.text}</p>
+              {flow.reloadNote && <p className="mt-1">{flow.reloadNote}</p>}
               {flow.failure.detail && (
                 <p className="mt-1 text-xs text-ink-600">
                   Detalle del servidor: <span className="font-mono">{flow.failure.detail}</span>
@@ -211,7 +242,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                 <input
                   type="checkbox"
                   checked={flow.confirmed}
-                  disabled={sending}
+                  disabled={sending || checking || confirming}
                   onChange={(event) => flow.setConfirmed(event.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
@@ -226,20 +257,49 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
             </p>
           )}
 
-          <ModalFooter>
-            <Button variant="ghost" onClick={sending ? flow.cancel : onClose}>
-              {sending ? 'Cancelar importación' : 'Cancelar'}
-            </Button>
-            <Button
-              onClick={() => void flow.submit()}
-              disabled={!flow.canSubmit}
-              loading={sending}
-              // A long count wraps onto a second line instead of overflowing a narrow window.
-              className="h-auto! min-h-control max-w-full py-2 text-center"
-            >
-              {sending ? 'Importando…' : importButtonLabel(analysis)}
-            </Button>
-          </ModalFooter>
+          {checking && (
+            <p className="text-sm text-ink-700" aria-live="polite">
+              Revisando los nodos que ya tiene la versión…
+            </p>
+          )}
+
+          {confirming && flow.existingWarning ? (
+            <div ref={confirmRef} className="flex flex-col gap-4">
+              <Alert tone="warning">
+                <p className="font-medium">{flow.existingWarning.title}</p>
+                {flow.existingWarning.paragraphs.map((paragraph) => (
+                  <p key={paragraph} className="mt-1">
+                    {paragraph}
+                  </p>
+                ))}
+                <p className="mt-1">¿Querés importar el archivo igual?</p>
+              </Alert>
+              {/* «Cancelar» goes first and takes the focus: nothing is sent unless «Importar igual» is chosen. */}
+              <ModalFooter>
+                <Button variant="ghost" onClick={flow.dismissConfirm}>
+                  Cancelar
+                </Button>
+                <Button variant="danger" onClick={() => void flow.confirmImport()}>
+                  Importar igual
+                </Button>
+              </ModalFooter>
+            </div>
+          ) : (
+            <ModalFooter>
+              <Button variant="ghost" onClick={sending ? flow.cancel : onClose}>
+                {sending ? 'Cancelar importación' : 'Cancelar'}
+              </Button>
+              <Button
+                onClick={() => void flow.submit()}
+                disabled={!flow.canSubmit}
+                loading={sending || checking}
+                // A long count wraps onto a second line instead of overflowing a narrow window.
+                className="h-auto! min-h-control max-w-full py-2 text-center"
+              >
+                {sending ? 'Importando…' : importButtonLabel(analysis)}
+              </Button>
+            </ModalFooter>
+          )}
         </div>
       )}
     </Modal>

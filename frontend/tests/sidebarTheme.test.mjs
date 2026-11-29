@@ -187,3 +187,13 @@ test('the plain white cut is why the sidebar cut exists: its greens fail on the 
   const { below } = weakestOpaqueRatio('logo-mark-inverse.png', rgb(themes.light.sidebar));
   assert.ok(below > 0);
 });
+
+test('the logo cell is the top bar height, with a 36px mark 20px below the top edge', () => {
+  const read = (path) => readFileSync(new URL(path, src), 'utf8');
+  const sidebar = read('components/layout/Sidebar.tsx');
+  assert.match(sidebar, /className="flex h-16 shrink-0 items-start justify-center px-3 pt-5"/);
+  assert.doesNotMatch(sidebar, /translate-y-1\.5/);
+  assert.match(sidebar, /<Logo variant="mark" size="md" tone="sidebar" \/>/);
+  assert.match(read('components/ui/Logo.tsx'), /mark: \{ sm: 'h-8', md: 'h-9', lg: 'h-12' \}/);
+  assert.match(read('components/layout/TopBar.tsx'), /lg:h-16/);
+});

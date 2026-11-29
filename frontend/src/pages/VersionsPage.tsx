@@ -137,7 +137,16 @@ function VersionsWorkspace({ projectId }: { projectId?: string }) {
     return null;
   }
   if (loading) {
-    return <PageLoader />;
+    return (
+      <div>
+        <PageHeader
+          back={{ to: '/projects', label: '← Proyectos' }}
+          title="Versionado"
+          description={project?.name}
+        />
+        <PageLoader height="min-h-64" />
+      </div>
+    );
   }
 
   return (

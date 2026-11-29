@@ -57,7 +57,11 @@ test('ink-300 and ink-400 are not a text colour, apart from the documented decor
 });
 
 test('the tabs are a 44px touch target without being wider or looking different', () => {
-  const tabs = source('components/ui/Tabs.tsx');
+  // Both kinds of tabs take their classes from one place.
+  for (const file of ['components/ui/Tabs.tsx', 'components/ui/RouteTabs.tsx']) {
+    assert.match(source(file), /className=\{tabClasses\((?:selected|tab\.active)\)\}/, file);
+  }
+  const tabs = source('components/ui/tabClasses.ts');
   const classes = tabs.match(/'-mb-px border-b-2[\s\S]*?'relative after:[^']*'/);
   assert.ok(classes, 'the tab button classes were not found');
   const tokens = classes[0].replace(/\/\/[^\n]*/g, '').match(/[\w:\-\[\]]+/g);
@@ -90,16 +94,13 @@ test('no <Button> carries a colour, border or radius its variant already sets (o
 /**
  * Arbitrary pixel sizes, with the step of the type scale each one is. The
  * count per file is exact. 11px is the "micro" step (badges, small captions,
- * the sidebar's section titles); the two 10px ones are in the value-chain
- * editor and sit below it.
+ * the sidebar's section titles). Nothing goes below it: the value-chain node
+ * card, which had the one 10px size, uses `text-xs` (12px) since paso 2d.
  */
 const PIXEL_SIZES = {
   'components/layout/Sidebar.tsx': 1, // micro: section title of the rail
   'components/projects/ProjectsTable.tsx': 1, // micro: "Activo" badge
   'pages/VersionsIndexPage.tsx': 1, // micro: badge
-  'components/editor/NodePalette.tsx': 1, // micro: palette caption
-  'components/editor/EnerNode.tsx': 1, // 10px, editor (below micro)
-  'pages/EditorPage.tsx': 1, // 10px, editor (below micro)
 };
 
 test('arbitrary pixel font sizes appear only where the scale documents them', () => {

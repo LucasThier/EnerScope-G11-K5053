@@ -13,6 +13,7 @@ import type {
   UpdateProjectRequest,
 } from '../types/project';
 import type { AxiosResponse } from 'axios';
+import type { ServerImportWarning } from '../utils/versionCsvImport';
 
 interface CreatedVersion {
   id: string;
@@ -58,18 +59,22 @@ export const projectsApi = {
   /**
    * Imports nodes (and, optionally, connections and economics) from a CSV into a version that already exists. All or
    * nothing: a rejected file leaves the version as it was. `multipart/form-data`, field `file`, up to 10 MB.
+   * Rows that repeat a node of the version (name and type) are refused with 409 `DUPLICATE_NODES_IN_VERSION` unless
+   * `allowDuplicates` is true, which is only sent after the person chose «Importar igual».
    */
   importVersionNodesCsv: (
     versionId: string,
     file: File,
     signal?: AbortSignal,
-  ): Promise<AxiosResponse<ApiResponse<number>>> => {
+    allowDuplicates = false,
+  ): Promise<AxiosResponse<ApiResponse<number> & { warnings?: ServerImportWarning[] }>> => {
     const form = new FormData();
     form.append('file', file);
     return client.post(`/version/${versionId}/nodes/import`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 180_000,
       signal,
+      ...(allowDuplicates ? { params: { allowDuplicates: true } } : {}),
     });
   },
 

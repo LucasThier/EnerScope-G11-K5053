@@ -1,4 +1,5 @@
 import type { ComparisonResult } from '../../types/comparison';
+import { blockHeading } from '../ui/headingClasses';
 import { byRank, compactMetric, formatMetric, headline, metricRow, rankLabel, seriesColor, statusText } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 
@@ -21,9 +22,9 @@ export function ExecutiveSummary({ result, names }: { result: ComparisonResult; 
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-5 p-6 sm:p-8">
         <p className="text-sm font-semibold uppercase tracking-wide text-brand-800">Conclusión</p>
-        {!best || !leader ? <h2 className="text-2xl font-semibold text-ink-800">
+        {!best || !leader ? <h2 className={blockHeading}>
             No hay un valor económico (VAN) comparable entre estos escenarios.</h2> : <>
-          <h2 className="text-2xl font-semibold leading-tight text-ink-800 sm:text-3xl">
+          <h2 className={blockHeading}>
             <span className="inline-flex items-center gap-3">
               <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-full ${seriesColor(indexOf(leader.evaluationId)).bg}`} />
               {names[leader.evaluationId]}

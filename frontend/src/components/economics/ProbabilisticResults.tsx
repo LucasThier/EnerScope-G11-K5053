@@ -15,6 +15,7 @@ import { tableBodyCellCompact, tableHeaderCellCompact } from '../ui/tableClasses
 import { BandChart, PercentileRange, StatisticalDetail, SummaryCard } from './SummaryVisuals';
 import { finite, recoveryView } from '../../utils/summaryVisuals';
 import type { OperationalField } from '../../utils/operationalResults';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 
 const statusLabels: Record<string, string> = { CALCULATED: 'Calculable', NO_SIGN_CHANGE: 'Sin cambio de signo', NON_CONVENTIONAL: 'Flujos no convencionales', NUMERICAL_FAILURE: 'Fallo numérico', INSUFFICIENT_DATA: 'Datos insuficientes', RECOVERED: 'Recuperada', NOT_RECOVERED_WITHIN_HORIZON: 'Sin recuperar en el horizonte', NOT_APPLICABLE: 'No aplicable' };
 const statistics = ['mean','min','max','p10','p50','p90'] as const;
@@ -71,19 +72,19 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
         <SummaryCard title="Recuperación descontada" value={percent(discounted.probability)} caption={`${summary.discountedPayback.recoveryPeriods.count} recuperadas / ${summary.discountedPayback.denominator} aplicables con resultado determinado`} />
       </div>
       <p className="text-sm text-ink-600">P10 es bajo, P50 es la mediana y P90 es alto. Las frecuencias describen las rondas simuladas. Las bandas anuales son estadísticas por año: no representan una trayectoria individual ni un intervalo de confianza.</p>
-      <Card><h2 className="mb-5 text-lg font-semibold">Rentabilidad</h2>
+      <Card><h2 className={`${blockHeading} mb-5`}>Rentabilidad</h2>
         <div className="grid gap-8 lg:grid-cols-2"><PercentileRange title={`VAN · ${currency ?? 'Moneda no disponible'}`} values={summary.npv} format={n => money(n, currency)} /><PercentileRange title="TIR anual" values={summary.irr} format={percent} /></div>
 
         <StatisticalDetail><StatisticsTable rows={[{ label: 'VAN', values: summary.npv }]} format={n => money(n, currency)} /><StatisticsTable rows={[{ label: 'TIR anual calculable', values: summary.irr }]} format={percent} /><p className="mt-3 text-sm text-ink-500">{Object.entries(summary.irrStatuses).map(([status,count]) => `${statusLabels[status] ?? status}: ${count}`).join(' · ')}</p></StatisticalDetail>
       </Card>
-      <Card><h2 className="mb-5 text-lg font-semibold">Recuperación de la inversión</h2>
+      <Card><h2 className={`${blockHeading} mb-5`}>Recuperación de la inversión</h2>
         <div className="grid gap-8 md:grid-cols-2"><Recovery label="Payback simple" value={summary.simplePayback} startYear={evaluation.snapshot.configuration?.startYear} /><Recovery label="Payback descontado" value={summary.discountedPayback} startYear={evaluation.snapshot.configuration?.startYear} /></div>
       </Card>
-      <Card><h2 className="text-lg font-semibold">Flujos anuales</h2>
+      <Card><h2 className={blockHeading}>Flujos anuales</h2>
         <BandChart title="Flujos anuales" points={summary.cashFlows.map(p => ({period:p.period,label:String(p.year),values:p.values}))} format={n => money(n,currency)} unit={currency ?? 'Moneda no disponible'} />
         <StatisticalDetail><StatisticsTable rows={summary.cashFlows.map(p => ({ label: `${p.year} · Período ${p.period}`, values: p.values }))} format={n => money(n, currency)} /></StatisticalDetail>
       </Card>
-      <Card><h2 className="mb-3 text-lg font-semibold">Operación por nodo</h2>
+      <Card><h2 className={`${blockHeading} mb-3`}>Operación por nodo</h2>
         <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Nodo" id="summary-node" value={selectedNode ?? ''} onChange={e => setNode(e.target.value)}>{nodeIds.map(id => <option key={id} value={id}>{names.get(id) || id}</option>)}</SelectField>
         <SelectField label="Métrica" id="summary-metric" value={metric} onChange={e => setMetric(e.target.value as OperationalField)}>{operationalColumns.map(([field,label]) => <option key={field} value={field}>{label}</option>)}</SelectField></div>
         <BandChart key={selectedNode + metric} title={`${names.get(selectedNode) ?? selectedNode ?? 'Nodo'} · ${operationalColumns.find(([field]) => field === metric)?.[1]}`} points={selectedMetric.map(row => ({period:row.period,label:row.year,values:row.values}))} format={operationalNumber} unit={selectedMetric[0]?.unit ?? operationalColumns.find(([field]) => field === metric)?.[2] ?? 'No disponible'} />
@@ -95,7 +96,7 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
 
 function Recovery({ label, value, startYear }: { label: string; value: PaybackStatistics; startYear?: number }) {
   const view = recoveryView(value, startYear);
-  return <div className="space-y-3"><h3 className="font-semibold">{label}</h3><p className="text-xl font-semibold tabular-nums">{percent(view.probability)}</p>
+  return <div className="space-y-3"><h3 className={subHeading}>{label}</h3><p className="text-xl font-semibold tabular-nums">{percent(view.probability)}</p>
     <div role="img" aria-label={`${label}: ${percent(view.probability)} recuperada sobre ${value.denominator} rondas aplicables con resultado determinado`} className="h-4 overflow-hidden rounded-full border border-ink-300 bg-ink-100">{view.probability !== null && <div className="h-full bg-brand-800" style={{width:`${Math.max(0,Math.min(1,view.probability))*100}%`}} />}</div>
     <p className="text-sm">{value.recoveryPeriods.count} recuperadas / {value.denominator} aplicables con resultado determinado.</p>
     <p className="text-sm">Mediana entre recuperadas: {view.period !== null ? `período ${view.period} · ${view.year !== null ? 'año ' + view.year : 'año no disponible'}` : 'No disponible'}.</p>

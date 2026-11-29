@@ -3,6 +3,8 @@ package org.enerscope.common;
 import org.enerscope.logging.AppLogger;
 import org.enerscope.scenario.service.ScenarioConflictException;
 import org.enerscope.scenario.service.ScenarioRuleConflictException;
+import org.enerscope.version.service.DuplicateNodesInVersionException;
+import org.enerscope.version.service.InvalidConnectionException;
 import org.enerscope.version.service.VersionHasResultsException;
 import org.enerscope.util.ApiResponse;
 import org.enerscope.util.Responses;
@@ -160,6 +162,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(VersionHasResultsException.class)
     public ResponseEntity<ApiResponse<Void>> handleVersionHasResults(VersionHasResultsException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    /** A connection a version cannot hold: 400 with a stable code, and the CSV record when an import raised it. */
+    @ExceptionHandler(InvalidConnectionException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handleInvalidConnection(InvalidConnectionException ex) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("code", ex.getReason().name());
+        if (ex.getRecord() != null) {
+            data.put("record", ex.getRecord());
+        }
+        return Responses.badRequest(ex.getMessage(), data);
+    }
+
+    /** Repeated nodes in a CSV import: 409 with a stable code and the repeats, so the client can ask and resend. */
+    @ExceptionHandler(DuplicateNodesInVersionException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handleDuplicateNodes(DuplicateNodesInVersionException ex) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("code", DuplicateNodesInVersionException.CODE);
+        data.put("duplicateCount", ex.getDuplicateCount());
+        data.put("duplicateNames", ex.getDuplicateNames());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage(), data));
     }
 
     @ExceptionHandler(ScenarioRuleConflictException.class)

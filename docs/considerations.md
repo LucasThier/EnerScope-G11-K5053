@@ -127,8 +127,8 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   needs the version capability in the save check. Entry *E6* ("Who may save").
 - **Duplicating with several verticals:** it needs the vertical rights of every rule it copies, so a one-vertical
   Editor may get a `403`. To be confirmed. Entries *E4b* and *E5* ("Not done").
-- **The `frontend/tests/*-browser.mjs` scripts are out of date**: they mock the old version-level endpoints and were
-  not run or updated; the browser pass over the new screens is pending. Entry *E5* ("Not done").
+- ~~**The `frontend/tests/*-browser.mjs` scripts are out of date**~~ Resolved on 2026-11-29 (tanda B, at the end of
+  this file). Entry *E5* ("Not done").
 - **"Desactualizado" does not say why** (its own configuration or its version's nodes changed): the screen shows a
   combined message ("La base cambió: revisá este escenario."). If it must be exact, the API needs an extra field. Entry *E5*.
 - **The start-up date cannot be cleared with `null`** (edits keep the stored value when the field is absent); an
@@ -3442,10 +3442,10 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   - **The tests.** `sidebarTheme.test.mjs` runs the same pairs on each theme's own tokens (text, hover, titles, locked icon, focus, pill against the rail at ≥ 1.8:1, label on the pill, logo ≥ 3:1) plus a frozen copy of the light values and a check that the dark rail is 1.3–1.5:1 above the dark page. `darkThemeContrast.test.mjs` does not read the sidebar and needed no change.
 - 2026-11-23 — **Frontend: Inicio rearranged around the scenarios.** `WorkspacePage` is a 12-column grid that fits 1440×800 and 1280×720 without scrolling (see `frontend/README.md`, *Inicio*). Decisions: **(1) which version.** The app has no "active version"; Inicio shows the scenarios of the **root version** (oldest root the person can view, else the oldest visible version) of the most recently modified project. In the demo seed, *Demo - Base* is the root, so Inicio never lands on the empty *Demo - Ampliación*. **(2) three new calls, none on the backend:** `GET /projects/:p/access` (cached), `/versions` and `/versions/:v/scenarios`; plus an optional `GET /projects/:p/comparisons` for the last saved one (silent on failure). **(3) the indicators of Usuarios and Organizaciones left Inicio** (only the project counter stays); the administrator reaches both through the quick access chips and the sidebar, and `PlatformIndicators.tsx` is no longer used. **(4) chips.** The status texts stay as the version lists write them (*Al día*, *Desactualizado*, *Simulando…*, *Sin simular*); *Borrador* is the `draftPending` flag shown as a second chip, and when only one fits the priority is Simulando > Borrador > Desactualizado/Sin simular > Al día. The tones and the pill are one component (`ScenarioStatusChip`) used by Inicio and `VersionScenariosPage`; the tooltip is `title` plus an `aria-label` (the app has no tooltip component, so it is not visible on keyboard focus). **(5) "Al día" → "Vigente" was NOT applied** because the label comes from `scenarioStatusView`, shared with the version lists and the scenario screens; changing it in Inicio alone would make the same state read differently on two screens. Proposed for the whole app (not done): `utils/scenarioRules.ts:91`, `tests/scenarioFlow.test.mjs:102`, `frontend/README.md` (lines 248 and 553), and the comparison tile's *Simulación al día* (`utils/comparison.ts:443`, `tests/comparison.test.mjs:215`). **(6) Comparar.** The comparison screen lists every scenario of the project and simulates the pending ones from there, so it is useful even with 0 or 1 simulated scenarios; it only needs 2 scenarios in the project (`MIN_SCENARIOS`) and shows *Este proyecto todavía no tiene escenarios.* when there are none, so the button is not disabled. **(7) short screens.** From a viewport ≤ 760px tall the blocks tighten (`[@media(max-height:760px)]:` variants) and Escenarios shows 4 rows instead of 5; the Tailwind `max-[760px]:` variant is a *width* query, not a height one — do not use it for this.
 - 2026-11-23 — **Frontend: Inicio, the Escenarios block anchored to the top.** *Bug:* the list and each row were `flex-1`, so a card stretched to the height of the right column spread its rows over all of it and a single scenario floated in the middle. *Fix:* rows have their natural height, the card has its own height (`lg:self-start`, minimum about three rows, so it does not jump while loading) and the space under the rows is a next-step footer instead of air: no scenario → *Crear escenario*, one → *Nuevo escenario* (the same permission and name dialog as the scenario list, `createBlockedReason` + `ScenarioNameDialog`, then it opens the new scenario's configuration), two or three with something to simulate → *N escenarios por simular*, all up to date → the last saved comparison, four or more rows → nothing (they fill the block; the former "+N más" is gone, *Ver todos* covers it). **Card height (decision D):** its own height, not aligned with the right column — with 1 or 2 scenarios a stretched card was a big empty sheet; with its own height the unused space is the page background. **Comparar** is the new `outline` variant of `buttonClasses` (an edge, no fill) instead of `secondary`, so "Continuar proyecto" stays the strongest action; below 2 scenarios in the shown *version* it carries the title *Se necesitan al menos 2 escenarios*, which can be wrong for a project whose other versions have more (the comparison screen counts the whole project); it is never disabled because the screen's own rule does not change. No endpoint, route or permission was added.
-- 2026-11-28 — **Node CSV import is, and stays, a single file** (`recordType` marks NODE / CONNECTION / SCENARIO rows). The three downloadable templates are alternatives; the main one has connections and no economics. Every template connection must satisfy `canConnect` (tested). Open items are listed in the later 2026-11-28 backlog bullet. **Debt, the message does not name the separator:** a realistic `;`-separated file (JSON cells quoted, as in the templates) is rejected by the client with «Hay unas comillas dentro de un campo que no está entre comillas.», which never mentions `;`.
+- 2026-11-28 — **Node CSV import is, and stays, a single file** (`recordType` marks NODE / CONNECTION / SCENARIO rows). The three downloadable templates are alternatives; the main one has connections and no economics. Every template connection must satisfy `canConnect` (tested). Open items are listed in the later 2026-11-28 backlog bullet. **Debt, the message does not name the separator:** a realistic `;`-separated file (JSON cells quoted, as in the templates) is rejected by the client with «Hay unas comillas dentro de un campo que no está entre comillas.», which never mentions `;`. **Resolved 2026-11-29 (tanda F).**
 - 2026-11-28 — **A connection `identity` must be new in its version** (CSV import and `POST /version/{id}/connection`). It is compared only with the connections in the destination version's current snapshot, so an unrelated version may hold the same one. Before, `addConnectionToVersion` removed the connection that had it with no `DELETE` in the history, and a branch merge carried the loss into the parent. The silent `removeIf` is gone. Rows already lost this way are not repaired. The same problem remains for nodes added through the API: backlog item (4) below.
 - 2026-11-28 — **A graph the simulator cannot process is contained per scenario.** Only the in-memory simulator work is translated into `InvalidSimulationGraphException` (an `IllegalArgumentException`, so 400), never anything that reads the database; scenario lists also contain any other unforeseen failure of one scenario, but rethrow database, transaction and access errors (`ScenarioCheckFailures`). `EconomicService.validateConfiguration`, `configuration(Scenario)` and `evaluationOf` need `noRollbackFor = RuntimeException.class`: without it the contained failure leaves the shared transaction rollback-only and the whole list fails with `UnexpectedRollbackException` (verified by test). A new per-element read inside those lists needs the same. No graph validation rule was added: the one new check, a carrier with no terminal, rejects only runs that would have thrown `NullPointerException` (a carrier that never operates within the horizon still runs). Readiness does **not** run the simulation, so a controlled failure that only appears while running can still show as ready: backlog item (5) below.
-- 2026-11-28 — **Backlog of the node CSV import / connection graph, NOT done (estimates include tests and docs):** (1) **validate type pairs in the backend** (4–6 h): all 117 pairs the editor forbids are accepted and 64 of them simulate with no warning (e.g. `WELL → PIPELINE`); the rule lives only in `ALLOWED_CONNECTIONS`. (2) **Validate the graph structure** (5–7 h): self-loops, duplicate edges, cycles and edges to a node of another version are accepted by the import and by add connection; edit connection checks no endpoint either (from the code, not run). (3) **Client-side pre-validation and messages** (5–7 h): the screen lets those files through, calls the record number «Línea N» (it differs from the physical line with blank lines or multi-line cells), and a realistic `;`-separated file gets a message about quotes that never names the separator. Added the same day, numbered
+- 2026-11-28 — **Backlog of the node CSV import / connection graph, NOT done (estimates include tests and docs):** (1) **validate type pairs in the backend** (4–6 h) — **decided 2026-11-29: warn only, never refuse; done for the import (tanda F):** all 117 pairs the editor forbids are accepted and 64 of them simulate with no warning (e.g. `WELL → PIPELINE`); the rule lives only in `ALLOWED_CONNECTIONS`. (2) **Validate the graph structure** (5–7 h) — **resolved 2026-11-29 (tanda F):** self-loops, duplicate edges and endpoints outside the version are refused; **cycles: decided, warn only.** As first written: self-loops, duplicate edges and cycles were accepted by the import and by add connection. **Correction:** an edge to a node of another version was **not** accepted by the import (its rows can only name nodes of the same file); it was accepted by the **manual add and edit through the API**, which checked at most that the node existed (add) or nothing (edit). (3) **Client-side pre-validation and messages** (5–7 h) — **only the `;` message is resolved (tanda F, client and server); pre-validating `CONNECTION` rows and showing the physical line were left out on purpose:** the screen lets those files through, calls the record number «Línea N» (it differs from the physical line with blank lines or multi-line cells), and a realistic `;`-separated file gets a message about quotes that never names the separator. Added the same day, numbered
   in the order they were added, not by priority:
   - (4) **Refuse a repeated node `identity` when a node is added through the API** (1–2 h). `POST /version/{id}/node` goes to
     `addNodeToVersion`, which removes the node holding that `identity` and adds the new one: the loss fixed for connections.
@@ -3457,7 +3457,7 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     the code, never run**; the import refusal is run by those tests.
   - (5) **«Ready to simulate» must not promise a run that fails** (2–4 h). A `PIPELINE_CONECTION` with no predecessor passes
     `freeze` and throws `Pipeline connection has no predecessor` only while running; the front has no translation for it.
-    Related to (1): 3 forbidden pairs end in the same error, but refusing pairs would not fix this, because a splice not yet
+    Related to (1): forbidden pairs can end in the same error. This note first said 3; the ones reproduced are **2**, `PIPELINE_CONECTION → WELL` and `PIPELINE_CONECTION → PIPELINE_CONECTION` (`nodeKind` `PIPELINE_CONNECTION`), so do not count on a third without reproducing it. But refusing pairs would not fix this, because a splice not yet
     connected is an incomplete graph, which (1) and (2) cannot refuse while it is being drawn.
     *Acceptance:* readiness and simulation share one graph pre-check, or readiness covers this case with its reason, without
     stating the rule twice (the carrier check, `requireTerminalForOperatingCarriers`, is the place and the pattern); a
@@ -3473,4 +3473,464 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     the first record keeps the stack trace; database, transaction and access errors still propagate.
     *Verification:* **run**: the H2 suite log shows 3 `WARN` for one broken version after one comparison list plus one
     version scenario list (which request wrote each follows from the code). The repeated unforeseen failure was only read.
+- 2026-11-28 — **Frontend: the Configuración entry is one index (first step of the redesign).** `/projects/:p/scenario-configurations` lists every version with its scenarios (`ConfigurationPage`); the row is the only link to the form, whose back link is now *← Configuración*. `ScenariosPage` serves Simulación only. Deliberate limits: **(1)** no Duplicar/Renombrar/Eliminar/Simular/Comparar, status or search here; those actions stay in `VersionScenariosPage` (`/versions/:v/scenarios`, unchanged), which this index does not link to, and whose back link now lands here. **Open gap:** Versionado has no general link to that list. In the code it is reached from Inicio's *Ver todos* (only the version Inicio shows), *Ver escenarios* after a CSV import, the legacy-route fallback (a version with no scenario) or its address; so Duplicar/Renombrar/Eliminar of other versions have no everyday path until a later step adds one. **(2)** After *Nuevo escenario* the person stays on the index and that block reloads (the version's list and Inicio still open the new scenario's form). **(3)** No code was extracted: the name dialog (`ScenarioNameDialog`) and `createBlockedReason` were already shared. **(4)** Who cannot edit the version gets no create button and reads *Ver configuración*. **(5)** If the access check fails, the lists are still requested (the backend decides) and nothing can be created. **(6)** One list request per viewable version, all in parallel: fine for a few versions, revisit if a project has many. **(7)** Sidebar and breadcrumb keep «Configuración» / «Configuración del Escenario»; only the page title changed.
+- 2026-11-28 — **Frontend: «⋯» menu per scenario in the Configuración index (second step).** Each row has Duplicar, Renombrar and Eliminar (`ScenarioRowMenu`), shown only to who may edit the version. This closes limit **(1)** of the previous entry for those three actions (and so its open gap); Simular, Comparar, status and search are still absent. **(1)** Same dialogs, rules and API calls as `VersionScenariosPage`, which was not modified: the dialogs and `scenarioRules` were already shared. Its three inline details (the menu's availability rules, the duplicate description text and "404 on delete means deleted") are **repeated** in the index (`scenarioMenuItems`, `VersionScenariosBlock`, `removeScenario`): change both, or move the old page to them. **(2)** As in the old list, *Eliminar* is not disabled for the default scenario (the dialog says the oldest remaining one is promoted) nor for the version's only scenario (the backend answers 409, shown in the dialog). **(3)** An unavailable item is `aria-disabled`, stays focusable and shows its reason as text, since a tooltip is out of keyboard reach. **(4)** The menu is `position: fixed` (no clipping, no extra scroll; it flips upwards when needed) and closes when its button moves or the window resizes. A transformed ancestor would break that positioning. **(5)** After an action only that version's list is requested again; a failure of that request shows the block's own error. **(6)** Rows of different versions may share a button name (*Más acciones de Escenario base*); the list around them is labelled with the version.
+- 2026-11-28 — **Frontend: the sidebar logo is 36px tall, 20px from the top.** Replaces the 44px mark nudged with `translate-y-1.5` (16px above, 4px below; 2026-11-23 entry), which read too close to the top edge. The cell stays `h-16`, ending on the top bar's bottom line, so the nav's height does not change; it is now `items-start` with `pt-5`: 20px above, 8px below. `size="md"` of the mark is `h-9` (~69px wide, same 640×332 proportion); the sidebar is its only user. A taller cell was discarded because it would break the alignment with the top bar. The drawer's logo, in the top bar, is unchanged.
+- 2026-11-28 — **Frontend: the index is named «Configuración de escenarios».** Replaces limit **(7)** of the Configuración index entry: page title, breadcrumb, tab title, the sidebar item's tooltip and accessible name, and the node form's note now share that name; the visible sidebar label stays «Configuración». **Still with the old name, on purpose:** the scenario form's title (*Configuración del Escenario: <name>*, another screen), the backend's pending-draft messages (`EconomicService`, `ScenarioConfigurationService`; no backend change here) and earlier dated entries. The form's *← Configuración* back link is also unchanged.
+- 2026-11-28 — **Frontend: the scenario row cue is «Configurar ›», and the row looks like the one control it is.** Text in `brand-800`, no underline, decorative chevron, instead of underlined text; a compact bordered button was discarded because it suggests a smaller click area and repeats *Nuevo escenario* on every row. The `li` paints hover (also while its menu is open) and the link's focus ring; the link's `after:absolute after:inset-0` makes everything painted clickable, with «⋯» (`z-10`) and the name (`z-[1]`, to keep its tooltip) above. Keep the link unpositioned, and raise the button, not its wrapper: a raised wrapper would let later rows cover the open menu. The «⋯» hover is `ink-100`, a soft tint over the row's `ink-50`; `ink-100` is not used for the row, where the cue would fall under 4.5:1 in light. The cue column went from `w-36` to `w-40` (the read-only text takes 142px). The form is now titled *Configuración de escenario: <name>* with *← Configuración de escenarios*, which closes the first and third items left open by the previous naming entry; the backend messages and dated entries keep the old name.
+- 2026-11-28 — **Frontend: the sidebar entry is «Escenarios», with a layers icon.** Replaces what the previous naming entries say about the sidebar: label, tooltip and accessible name are now just «Escenarios» (the item has no `fullLabel`). Page title, breadcrumb, tab title, the form's back link and the route keep «Configuración de escenarios» / `scenario-configurations`, so the menu and the page it opens are named differently on purpose. The node form's note points to «Escenarios». `SettingsIcon` (it read as a sun) had no other use and was replaced by `LayersIcon`, same inline `Icon` wrapper, so stroke, size and `currentColor` tones are unchanged. «Configuración» in the user's profile and «configuración» as a concept are untouched.
+- 2026-11-28 — **Frontend: Cadena de valor, batch 1 (behaviour and accessibility; no layout redesign).** **(1)** Every
+  deletion asks first. Node deletion now has **one** meaning, the panel button's: mark `REMOVED`. Before, `Backspace`
+  also hard-deleted the node's connections (React Flow reports them in `onEdgesDelete`) while the button kept them;
+  now neither does. Connections deleted that way earlier are gone. **(2)** A removed node and its connections stay
+  stored but the editor still offers no way to see or restore it (undo and «Ver eliminados» were out of scope).
+  **(3)** Keyboard moves use React Flow's step (5, 20 with Shift) and save on key release or blur, one request per
+  move. **(4)** Creating an organization is offered to platform admins only (`AuthUtil.requirePlatformAdmin` in
+  `OrganizationService.createOrganization`). `RegisterForm` also uses `createOrganization` and was not reviewed here.
+  **(5)** For an organization without projects both selectors show the same empty state. Disabling such organizations
+  was discarded: it would leave no way to create their first project from the editor. The empty state is screen state
+  in `ActiveProjectProvider`; the active (stored) project is untouched and comes back on leaving the editor.
+  **(6)** Light `EXTRACTION` is `#5a9d39` (3.10:1 on the canvas, was 2.15) and `LIQUEFACTION` `#47922f` (3.61:1,
+  was 2.96). The four greens are now closer to each other; type icon and text label still identify the node, but the
+  minimap and map markers rely on colour alone. **(7)** The toolbar's `Field` wraps button groups in a `<label>`,
+  which names its first button after the label and makes a click on the caption press it. *Diagrama*/*Mapa* got
+  explicit `aria-label`s; the *Proyección* group and the caption click are unchanged. **(8)** Still open:
+  `projectScoping-browser.mjs` and `startup-browser.mjs` fail on stale steps after the editor part.
+- 2026-11-28 — **Frontend: Cadena de valor, paso 2a (layout «Lienzo», option C of the mock-up, first part).** Replaces
+  items **(4)**, **(5)** and **(7)** of the batch 1 entry. **(1)** No control row: the canvas fills everything under
+  the top bar. Version select, its **+** and *Vista* (*Diagrama*/*Mapa*, a `SegmentedControl`: named group,
+  `aria-pressed`, no wrapping `<label>`, so clicking the caption no longer presses the first button; *Proyección* the
+  same) float at the top left; **Agregar nodo** (40px) at the top right. Their cards are `Card`s; the row around them is
+  `pointer-events-none`. **(2)** The project is picked **only** in the top bar's `ProjectSwitcher`: *Organización /
+  Proyecto* on the trigger, menu grouped by organization, and the organizations from `useMyOrganizations` without
+  projects listed with *Esta organización no tiene proyectos* and *Crear proyecto* (`NewProjectModal`, preset; same rule
+  as `ProjectService.createProject`: member of the organization or platform admin). This shows on **every** screen, not
+  only the editor. The editor's "empty organization" screen state (`emptyOrganizationId`, `showEmptyOrganization`,
+  `selectedOrganizationId`) was removed: an empty organization is now a menu entry, never a selection. **(3)** Creating
+  an organization left the editor: it exists in *Administración › Organizaciones* (`AdminOrganizationsPage`,
+  `NewOrganizationModal`; platform admins), so the switcher does not repeat it. No `window.prompt` is left in the editor.
+  **(4)** Overlaps solved with the smallest change: the help card and the node panel open **below** the tool row
+  (`CANVAS_TOOLS_CLEARANCE` = 72px), the first fit of the diagram and the fit button keep 72px clear at the top
+  (`FIT_VIEW_OPTIONS`), alerts and the connect hints float under the row on the left and stop 352px from the right
+  edge in the diagram so they never run under the panel, and a create form opened by double click is clamped below the
+  row. The help card stays as it was (no «?» button). **(5)** *Agregar nodo* is hidden, not disabled, without edit
+  permission or on the map (where its form never showed); *Nueva versión* is hidden without permission to create a root
+  version or branch some version. **(6)** Known, out of scope: the help card and the data panel can still cover nodes on
+  the right, and the minimap covers the bottom-right corner of the diagram; the help «?», collapsible minimap, palette
+  and data-panel redesign are later steps. The map's own zoom control is top right, where nothing floats on the map.
+- 2026-11-28 — **Frontend: Cadena de valor, paso 2b (node palette of the «Lienzo» layout).** **(1)** The palette is no
+  longer a 192px column: it is a `Card` floating over the canvas at the left, under the tool row (`left-3 top-18`,
+  `bottom-3` as a limit), so the canvas gets that width back. It grows with its content and only scrolls inside when
+  the canvas is shorter than it (it fits at 1280×720, 1440×800 and 1024×768: 558px open, 542px folded, 572px
+  available at 1280×720 — a margin of 14px; a taller font or a new node type there would bring the scroll back).
+  **(2)** Grouped along the value chain, built from the verticals in `NODE_PALETTE_GROUPS` (`nodeCatalog.ts`) so a
+  type cannot be left out or repeated: *Extracción y tratamiento* (pozo, red de recolección, planta de tratamiento),
+  *Transporte* (gasoducto, conexión de gasoducto, planta compresora), *Licuefacción y exportación* (planta de
+  licuefacción en tierra, unidad FLNG, terminal portuaria, buque metanero — FLNG liquefies and loads the carrier, so
+  the two verticals share a group) and *Consumo* (interno, industrial). Full names, wrapping to two lines when needed
+  (only *Planta de licuefacción en tierra* does, at `w-56`). **(3)** Foldable to 36px icons (`w-14`); the fold button
+  has `aria-expanded`/`aria-controls`. Folded, a tile's accessible name is the full type name and a tooltip shows it on
+  hover **and** keyboard focus, closed by Escape, blur or scroll; there is no tooltip component in the app, so it lives
+  in `NodePalette` outside the scrolling list (which would clip it). **(4)** The folded state is remembered **per
+  person in this browser** with the existing `useLocalPreference` (key `valueChainPaletteCollapsed:<userId>`); there
+  is no server-side preference store. **(5)** Shown only with `canEdit`, which `editorGates` keeps false while
+  `/access` loads, fails or denies, so it never flashes in; on the map it is hidden as before. **(6)** What sits beside
+  it moves out of its way (`canvasLayout.ts`): alerts and hints start right of it (`ALERTS_LEFT`), React Flow's zoom
+  controls sit at its right edge (`ZOOM_CONTROLS_CLASS`, `!` to beat React Flow's unlayered `left: 0`) — a visible
+  change: with the palette shown the zoom buttons are no longer flush with the left edge — and the first fit keeps it
+  clear (`fitViewOptions(palette)`, left padding = its right edge + 24px). **(7)** DOM order is tool row → palette →
+  canvas, so the tab order is too. **(8)** Drag, click and Enter/space on a tile work as before; a drop or a double
+  click still places the node at that point. A node added by **click or «Agregar nodo»** no longer cycles through six
+  spots 40px apart (they landed on each other): `placeNewNode` centres it in the visible canvas (right of the palette,
+  left of the 320px node panel, under the tool row) or on the nearest free cell of a grid one node + 24px apart, so it
+  never overlaps a node. Saved and imported positions are untouched. The 11px caption is gone (`uiLegibility` table).
+- 2026-11-29 — **Frontend: Cadena de valor, paso 2c (node panel, help and minimap of the «Lienzo» layout).**
+  **(1)** The node panel is no longer a 320px card floating over the canvas: it is a 360px column docked to its
+  right (`NodeSidePanel`, a 336px `Card` with a 12px inset, full height, scrolling inside), open only while a node is
+  selected or a node form is open (`nodePanelContent`). The canvas gets narrower while it is open. It works the same
+  in the diagram and **on the map** (before, the map could select a node but never showed its data); the create form
+  opened by a double click or a drop now opens there too, no longer anchored at the click (`createAnchor` and
+  `panelStyle` are gone). **(2)** Keeping the node in view: when the canvas changes width (panel opening or closing),
+  when a node is selected and when one gets keyboard focus (`:focus-visible` only, so a click does not pan under the
+  pointer), the view moves the least needed to keep it clear of the tool row, the palette and the panel
+  (`revealArea`/`revealOffset`). Consequence seen in the tests: with few nodes at zoom 2, revealing one node can push
+  another out of view; it comes back when focused or selected. The map resizes itself on the width change
+  (`map.resize()` from a `ResizeObserver`, MapLibre also observes its container) and pans to keep the selected
+  marker in view. MapLibre's zoom control moved from the top right (where the «?» now is) to the bottom right.
+  **(3)** Unsaved changes: **there was no warning before this step** (the request assumed one); it was added here.
+  Both panels report what differs from how they opened (`onDirtyChange`); another node, clearing the selection, the
+  close buttons, another form and the version select ask through `DiscardChangesDialog` (*Seguir editando* first and
+  focused, *Descartar cambios*). Project changes (which remount the editor) and the browser's own unload do not ask.
+  A refused selection change bumps `selectionEpoch` so React Flow shows the kept selection again. Side fix:
+  `NodeDataPanel`'s `dirty` had an operator-precedence slip (`canEdit && a || b`); it is now `canEdit && (a || b)`.
+  **(4)** The always-visible help card is gone. A 40px «?» (`CanvasHelp`, outline button) sits in the right tool
+  card after *Agregar nodo* (alone for who cannot edit, and on the map); its popover lists only what the person may
+  do (`canvasHelpItems`, *solo lectura* footnote) and closes on Escape (focus back to «?») or a pointer-down outside,
+  listened to in the **capture** phase because React Flow's pan handler stops the event. Alerts move left of the
+  open popover. An empty diagram shows *Este diagrama todavía no tiene nodos.*, with *Agregar el primer nodo* only for
+  who may edit (a different name from *Agregar nodo*, so tests and screen readers can tell them apart).
+  **(5)** The minimap is folded by default behind a *Minimapa* button at the bottom right (`aria-expanded`), and
+  stands 12px above it when open; the choice is kept per person in this browser (`valueChainMinimapOpen:<userId>`,
+  `useLocalPreference`). The zoom controls lost the lock (`showInteractive={false}`); nothing depended on it (no
+  `onInteractiveChange`, the editing permissions come from `editorGates`), and its label was removed from
+  `flowAriaLabels`. **(6)** 1024×768 keeps the docked panel: the sidebar is a drawer there, so the canvas keeps 664px,
+  about the same as 1280×720 (680px), and the tool row fits on one line at both (402px + 196px cards). Only where the
+  editor body is under 1000px (`MIN_DOCKED_CANVAS` 640 + 360) does the panel float over the canvas, starting **under**
+  the tool row so the row keeps its full width, at `z-20` (under the tool row and its popover, under the drawer's
+  scrim); alerts, the minimap, its button and the empty message move left of it. The editor root is deliberately not
+  `isolate`d: `Modal` has no portal, and isolating would put dialogs under the top bar. **(7)** Measured
+  (`canvasLayout-browser.mjs`, palette open, share of the window free of the palette, panel closed → open):
+  1440×800 66 % → 43 %, 1280×720 60 % → 35 %, 1024×768 76 % → 44 %; folded palette 74 % → 51 %, 71 % → 45 %,
+  88 % → 56 %. The open panel costs 360px of canvas by design (it used to cover 336px of it).
+- 2026-11-29 — **Frontend: Cadena de valor, paso 2d (diagram node card).** **(1)** The card went from 172×55 to
+  **218px wide** and at least 78px tall (`NODE_SIZE` / `NODE_MIN_HEIGHT` in `canvasLayout.ts`, read by `EnerNode`;
+  measured 78 or 95px): the name shows on up to two lines (`line-clamp-2`; **42 of 68** characters of a long name
+  before the ellipsis, 15 before) with the whole name in `title` and in the node's `aria-label`; under it the type
+  and the state as a compact 12px label (no 10px capitals), which wraps under a long type instead of cutting it.
+  `NODE_SIZE.height` (96) is the tallest usual card, so estimates for a node not measured yet never fall short.
+  The state colours moved unchanged from `EnerNode` to `NODE_STATE_STYLES` (`nodeCatalog.ts`) so their 4.5:1 is
+  tested in both themes; the category colours only paint the icon tile and border (3:1, already tested). Removed
+  nodes keep `opacity: 0.5` but are filtered out of the diagram (`visibleDiagram`). **(2)** Connection points: a
+  32×32 transparent pointer area (`HANDLE_HIT_SIZE` = ⌈24 / 0.75⌉, so ≥ 24px on screen at the smallest first fit)
+  around a 12px dot. The `in` point stays **under** the body handle (no z-index): its inner half still starts a
+  connection *from* this node, as the rest of the body does, so pressing near the left edge never starts a reversed
+  connection; the outer half, the drop and `connectionRadius` 45 are unchanged. Below zoom 0.75 (manual zoom) the
+  areas shrink under 24px on screen. **(3)** First fit: `initialFitViewOptions` adds `minZoom` **0.75**
+  (`INITIAL_FIT_MIN_ZOOM` = 9 / 12: the smallest node text, 12px, stays ≥ 9px and the name ≥ 10.5px). Only the fit on
+  open uses it; *Ajustar la vista*, the zoom buttons and the wheel keep React Flow's 0.5–2, so a large network can
+  still be seen whole (a 48-node network opens at 0.75 and the button fits it at 0.5). The demo diagram fits at 0.93
+  (1440×800), 0.77 (1280×720) and 0.75 (1024×768), so it still opens whole at the three sizes. **(4)** Sizes derived
+  from the card: `NEW_NODE_GAP` 24 → **40** (two half handles + 8px, so the pointer areas of neighbours never
+  touch); `FALLBACK_GRID` (nodes without a position) 220 × 140 → **266 × 138** (card + 48 / card + 42), moved from
+  `DiagramCanvas` to `canvasLayout.ts` as `fallbackPosition`. **Saved and imported positions are never moved.**
+  Example data with the new size (and the old one): seed `NEUQUINA_NODES` 0 overlapping pairs (min. horizontal gap
+  32px: handle areas touch, do not overlap), `AUSTRAL_NODES` 0, the CSV templates carry no position (they use the
+  fallback grid), the browser mocks 0; only the backend golden `version-get.json` has 4 nodes at (0, 0) — 6 pairs
+  with any size; it is an API fixture, never drawn. Proposal, not implemented: if a saved diagram ever shows
+  overlaps, offer an explicit «Ordenar diagrama» that lays out only what the person confirms, and space the seed's
+  columns 260px apart (today 250). **(5)** The minimap needed no change (it draws the measured size). **(6)** The
+  `valueChainEditor-browser` unsaved-changes step clicked the middle of «b», which the wider card puts under the
+  docked panel, and asserted the kept selection as the question closed (a race): it now clicks near the corner and
+  waits a settle.
+- 2026-11-29 — **Frontend: Cadena de valor, paso 2e (the palette becomes the «Agregar nodo» menu; layout of option
+  C).** **(1) The fixed palette and its drag are retired.** `NodePalette.tsx` is deleted, and with it the folded
+  state (`useLocalPreference`, key `valueChainPaletteCollapsed:<userId>`: browsers that stored it keep a dead key,
+  harmless and never read), the folded tooltips, the space it reserved (`PALETTE_WIDTH`, `paletteState`,
+  `paletteRightEdge`, `ALERTS_LEFT`, `ZOOM_CONTROLS_CLASS`, the `palette` argument of `fitViewOptions`,
+  `newNodeArea` and `revealArea`) and the drag from the palette to the canvas (`NODE_DRAG_TYPE`, `onDropNode`,
+  the canvas's `onDragOver`/`onDrop`). No drag and drop handler is left; moving a node is React Flow's own drag.
+  Kept: the grouping (`NODE_PALETTE_GROUPS` renamed `NODE_TYPE_GROUPS`), full names, icons and colours, and
+  `placeNewNode`. **(2)** «Agregar nodo» (`NodeTypeMenu.tsx`) is a menu button at the bottom middle that opens the
+  12 types upwards, grouped (`role="group"` named by its heading), 32px rows, scrolling inside past
+  `addMenuMaxHeight` (never past the top tool row; at 1280×720 all 12 fit, 509px). Keyboard as the
+  `ProjectSwitcher` menu: Enter/space/click open on the first type, ArrowUp/ArrowDown on the button open on the
+  last/first, arrows wrap, Home/End, Escape closes with the focus back (and stops there, so the canvas does not also
+  clear the selection), Tab and an outside click (capture phase, as in `CanvasHelp`) close. Choosing a type opens the
+  create form on it; the position (`newNodeArea` → `areaCenter` → `placeNewNode`) is worked out when the type is
+  chosen and used when the form is sent. The focus goes to the form's first field, which is *Tipo* (literal
+  reading of "primer campo"; moving it to *Nombre* when the type comes from the menu is a one-line change in
+  `NodeFormPanel` if preferred). While the form is open the button reads «Cancelar» (as before); it goes through
+  `guardPanel` and returns the focus to «Agregar nodo». **(3) Double click:** the simplest option was kept — it
+  opens the same form at the clicked point with the focus on *Tipo*, the type selector inside the panel (it starts
+  on *Pozo*, the form's existing default; the form's fields were out of scope). No second menu at the pointer.
+  **(4) Layout (option C):** version + «+» top left, *Diagrama/Mapa* top middle, «?» top right, zoom bottom left,
+  «Agregar nodo» bottom middle, *Minimapa* bottom right (`CANVAS_CONTROL_SLOTS`, `data-slot` on each card). Both rows
+  are `TOOL_ROW_GRID` (`minmax(max-content,1fr) auto minmax(max-content,1fr)`): the middle is centred when the sides
+  leave room and pushed aside otherwise — measured: centred at the three sizes with the panel closed and at 1440×800
+  with it open; pushed right (never overlapping) with the panel open at 1280×720 and 1024×768 (canvas 680/664px).
+  A bottom clearance (`CANVAS_BOTTOM_CLEARANCE`, 72px) joins the top one in the first fit, the reveal area and the
+  new-node area. The bottom row is centred left of an overlaying panel (`right: rightInset`). The projection switch
+  moved to the bottom middle on the map (no «Agregar nodo» there), MapLibre's zoom to the bottom left, and its
+  attribution is `compact` (expanded it met the projection at 1024×768 with the panel open). The «?» lost its card
+  partner and has its own card. The empty-diagram card lost its *Agregar el primer nodo* button (the bottom
+  «Agregar nodo» sits right under it); its hint names the button and the double click. **(5) Top bar title:** for
+  `/editor`, `TopBar` shows «Cadena de valor» at the left, where the trail would go, as the h1
+  (`topBarTitleFor`, `sr-only md:not-sr-only`, so it stays the h1 below `md` where the trail hides); the editor's
+  hidden h1 is gone. The document title keeps the module title «Mapa de la Cadena de Valor». **(6) Tab order:**
+  version → «+» → Diagrama → Mapa → «?» → «Agregar nodo» → canvas (nodes, zoom, minimap) → panel: the bottom row is
+  before the canvas in the DOM so a long diagram does not stand between the keyboard and «Agregar nodo».
+  **(7) Measured** (`canvasLayout-browser.mjs`, panel closed): canvas 77 % of the window at 1440×800, 74 % at
+  1280×720, 92 % at 1024×768 — all of it free of a palette (before: 66 % open / 74 % folded at 1440×800, 60 % / 71 %
+  at 1280×720); 73 %, 70 % and 87 % free of every floating card. Without the palette's left padding the demo
+  diagram's first fit went up from 0.93 to 1.13 (1440×800) and 0.77 to 0.98 (1280×720).
+- 2026-11-29 — **Nodos duplicados por importar CSV: avisos en el front, sin cambio de backend.** (1) El importador
+  sigue agregando sin controlar nombres (sin `identity`, cada fila es un nodo nuevo), y las plantillas *nodos y
+  conexiones* y *con economía* traen los mismos dos nodos: importar las dos, o el mismo archivo dos veces, duplica.
+  Validar nombres repetidos en el backend queda **como decisión del equipo**; hoy solo avisa la pantalla, y un
+  cliente de la API no ve nada. (2) Al pulsar *Importar*, la ventana relee el diagrama (`diagramApi.get`) y compara
+  por nombre normalizado (`utils/nodeMatch.ts`: trim, espacios colapsados, sin mayúsculas) y `type.nodeType`; los
+  `REMOVED` no cuentan. Con coincidencias, con `SCENARIO` sobre una versión con nodos, o si no pudo leer la versión,
+  pide *Cancelar* / *Importar igual*. El texto de economía sigue al backend: `EconomicService.saveIn` reemplaza entera
+  la configuración del «Escenario base» y `VersionNodeCsvImportService.withNodeProfiles` deja solo los perfiles de los
+  nodos importados. (3) Tras un resultado incierto (cancelado, red, timeout, `5xx`) relee la versión y lo dice; el
+  servidor puede terminar después del cancel, así que «todavía no aparecen» no es un visto bueno. (4) Grilla de
+  respaldo del editor (`fallbackLayout`): empieza debajo de los nodos con posición; el orden es el del servidor
+  porque **`DiagramNodeDTO` no trae fecha de alta** (ordenar por fecha pedía exponer `createdAt`, cambio de backend
+  fuera de alcance), y cada repetición de nombre y tipo va a un bloque de filas posterior, así que dos lotes iguales
+  quedan uno debajo del otro. Solo visual; no se guardan posiciones.
+- 2026-11-29 — **Cambio de contrato del importador CSV de nodos: `409 DUPLICATE_NODES_IN_VERSION` y
+  `allowDuplicates` (a validar con el equipo).** `POST /version/{id}/nodes/import` ahora rechaza todo el archivo,
+  antes de guardar nada, si alguna fila `NODE` repite por nombre (sin mayúsculas ni espacios de más, incluido el
+  espacio no separable) y `type.nodeType` un nodo que la versión muestra (`REMOVED` no cuenta). Responde `409` con
+  `data = {code, duplicateCount, duplicateNames (≤ 5)}` y un mensaje en español; con `?allowDuplicates=true` importa
+  como antes. **Es un cambio de comportamiento para cualquier cliente de la API** (antes las copias entraban sin
+  aviso): el seed (`docs/examples/seed-local-demo.mjs`) no usa el importador y no necesitó nada. Decisiones:
+  (1) la comparación corre después de validar el archivo, así los errores `400`/`403` se ven primero; (2) una fila
+  con una `identity` que la versión ya tiene **sigue rechazándose con `400`** (no reemplaza ni cuenta como
+  repetida); una `identity` nueva con nombre y tipo repetidos sí cuenta; (3) **el alta manual de nodos no cambia**:
+  `POST /version/{id}/node` no compara nombres; (4) sin índice único ni migración: el snapshot es N:M. El front
+  manda el parámetro solo tras *Importar igual* sobre un aviso de repetidos. Tests: `VersionNodeCsvImportDuplicatesTest`
+  comparte a propósito la configuración de `VersionConnectionIdentityTest`; una configuración nueva sumaba un
+  contexto de Spring y el desalojo de la caché tiraba las tablas de la H2 `enerscope` compartida (46 errores en
+  `NodeCreateAccessHttpTest`): fragilidad previa de los contextos `create-drop` sobre la misma base.
+- 2026-11-29 — **Formulario de nodos de Cadena de valor, paso 3a (solo front).** (1) Campos de 40 px con
+  `density="compact"`; sin pedirlo, `TextField` genera el mismo marcado que antes. Los nombres de etiqueta no se
+  acortaron: las que no entran en media columna llevan `wide` en `nodeCatalog.ts` (medido en Chrome con la fuente de
+  macOS; con otra fuente conviene revisarlo, y «Riqueza del gas (0–1)» es la de menor margen: 142 de 147 px). (2)
+  **«Cancelar» de abajo al centro, quitado:** con el pie fijo quedaban dos; ahora «Agregar nodo» sigue visible con el
+  formulario abierto y elegir otro tipo arranca un formulario nuevo (pregunta si había datos). (3) **Cambio de tipo:
+  se conserva todo lo escrito**, sin diálogo: `buildNodePayload` solo envía los campos del tipo elegido; los que
+  comparten clave (p. ej. longitud, consumo de gas) pasan al nuevo tipo y el resto reaparece al volver. (4) El botón
+  de enviar solo se deshabilita sin nombre (o guardando); con la curva inválida se puede pulsar y ahí se muestra el
+  error. (5) El nodo creado se reconoce comparando el diagrama recargado con los ids anteriores (el contrato no
+  cambió). (6) Un guardado que falla deja el formulario como estaba; el mensaje sigue saliendo sobre el lienzo.
+  (7) **El scroll del alta de Pozo a 1280×720 no bajó** (603 → 625 px) aunque el contenido pasó de 1233 a 1109 px:
+  encabezado y pie fijos dejan 484 px visibles. Lo reduce el plegado del paso 3b.
+- 2026-11-29 — **Pendiente: «Residuos contaminantes» (planta de tratamiento) no se persiste.** El formulario lo pide
+  y lo envía, pero la entidad no lo guarda y `VersionService.typeAttributes` devuelve siempre `0.0`
+  (`not persisted on the entity`): al editar, el valor escrito no vuelve. Requiere backend (columna y migración) o
+  quitar el campo; en el paso 3a no se tocó.
+- 2026-11-29 — **Pendiente para el paso 3b:** validación por campo y errores del servidor en el panel (hoy
+  Riqueza del gas fuera de 0–1 responde `500`), secciones plegables, y el enlace a Escenarios **junto con** la
+  protección al navegar: el editor no avisa si se cambia de pantalla con el formulario a medias.
+
+- 2026-11-29 — **Formulario de nodos de Cadena de valor, paso 3b (solo front).** (1) **Solo se valida lo ya
+  definido:** nombre obligatorio, Riqueza del gas 0–1 (`@DecimalMin/@DecimalMax` en
+  `backend/.../node/model/extraction/Well.java`; en el alta/edición salta recién al persistir y responde `500`), la
+  curva y «es un número» (vacío sigue enviando `0`). (2) **Reglas del backend encontradas y NO aplicadas en el
+  front, a decidir:** duración del mantenimiento ≥ 0 (`NodeService.applyMaintenanceDuration`, `400`); nombre de
+  hasta 320 caracteres (`BaseNode.name`); y en `ScenarioOperations.prepare` (valores de operación de escenarios, no
+  el alta/edición de nodos): números ≥ 0, enteros exactos en campos `int`, estado válido y nombre ≤ 320. Los DTO de
+  nodo no tienen anotaciones de validación y las migraciones no tienen `CHECK` sobre nodos. (3) **Navegación:** el
+  router ya es un data router, así que se usa `useBlocker`. No cubre cambiar de proyecto en `/editor` (no navega,
+  remonta el editor): para eso la pantalla registra una guarda que `selectProject` consulta. Para que «Crear
+  proyecto» desde la barra superior no desmonte el formulario, `EditorPage` ya no muestra «Cargando proyectos…» si
+  ya hay un proyecto activo. La misma protección cubre el nombre/estado sin guardar del panel de datos. (4) **Cerrar
+  sesión o perder la sesión no está protegido** (la ruta protegida desmonta el editor; no se probó). (5) La fecha de
+  puesta en marcha escrita a medias no se marca (no es un campo numérico). (6) El botón de enviar solo se
+  deshabilita guardando. (7) Alta de Pozo a 1280×720: contenido 815px y scroll 331px con «Operación y
+  mantenimiento» plegada (1125 / 641px abierta; antes 1109 / 625px). (8) **«Residuos contaminantes» sigue
+  pendiente:** la nota anterior vale; el campo sigue visible en Planta de tratamiento y no se tocó.
+
+- 2026-11-29 — **La barra superior ya no crea proyectos (solo front).** Reemplaza lo dicho sobre *Crear proyecto* en
+  la entrada del 2026-11-28 (paso 2a, punto 2) y en el paso 3b, punto 3. (1) El selector solo elige; una
+  organización sin proyectos muestra el texto y, para quien puede crear, el enlace *Ir a Proyectos* (`/projects`).
+  El enlace no preselecciona la organización en *Nuevo proyecto*, y un proyecto creado ya no queda activo solo: se
+  elige en el selector (o con *Ver versiones* en la tabla). (2) La creación queda en **Proyectos**. **Inicio
+  conserva su *Nuevo proyecto*** (tarjeta principal sin proyectos y *Accesos rápidos*), con el mismo
+  `NewProjectModal`: no se tocó; queda a decidir si también se quita. (3) *Proyectos* muestra *Nuevo proyecto* a
+  cualquiera, sin control en el front; el permiso lo aplica el backend (miembro de la organización o admin de
+  plataforma). (4) **Sin permiso hoy no se llega a ver:** las organizaciones sin proyectos salen de
+  `useMyOrganizations` (las propias, o todas para un admin), justo donde se puede crear. La condición
+  `canCreateProject` se conserva y está testeada con grupos armados a mano. (5) **`EditorPage` mantiene
+  `isLoading && !activeProject`:** no servía solo para el alta. `useGuardedProjectAccess` pide `reload()` ante un
+  `403` de `/access`, y ese `403` queda en caché; desmontando el editor en cada recarga, se repite en bucle.
+
+- 2026-11-29 — **Tanda A de pendientes cortos (front y configuración).** (1) **Reemplaza el punto (2) del paso 3b**
+  para dos reglas, ya aplicadas en el formulario de nodos: duración del mantenimiento ≥ 0
+  (`NodeService.applyMaintenanceDuration`) y nombre de hasta 320 caracteres (`BaseNode.name`,
+  `V2__create_nodes.sql`). El nombre se cuenta en caracteres, como la columna (un emoji cuenta uno), y sin recortar
+  espacios porque se envía tal cual. Las de `ScenarioOperations.prepare` siguen sin aplicar. El nombre editado
+  desde el panel de datos del nodo (`NodeDataPanel`) no pasa por estas reglas. (2) La sección del formulario de
+  escenario se llama *Inversión* en pantalla (`sectionLabels`); el identificador sigue siendo `Inversion`.
+  (3) **Se quitaron los dos hooks `PreToolUse` de `.claude/settings.json`** (`graphify hook-guard search` y
+  `read`): apuntaban a un ejecutable en la máquina de una persona y fallaban en las demás. Quien use graphify puede
+  configurarlo en `.claude/settings.local.json`, sin versionarlo. Las reglas de graphify de `CLAUDE.md` no se
+  tocaron.
+
+- 2026-11-29 — **Tanda B: scripts de navegador reparados (front y docs).** (1) Cada script levanta su propio Vite y
+  su Chrome con `tests/browserHarness.mjs`, en **5231** por defecto; 5173, 5432, 8080 y los puertos ocupados se
+  rechazan, y `APP_URL` también (salvo en `routes-live`, que necesita un stack real). **El proxy `/api` de
+  `vite.config.ts` apunta al backend local**, así que el helper lo desvía a un puerto muerto: un pedido sin simular
+  ya no puede llegar a una base. Además usa su propia caché de dependencias, para no reescribir la de un Vite de
+  desarrollo abierto. (2) `npm run test:browser` los corre todos; no forma parte de `npm test` ni de CI. Playwright
+  sigue sin ser dependencia del proyecto. (3) Las API simuladas siguen en cada script: solo se comparten el
+  arranque, `/access` y el resumen de un escenario. Unificar el resto exigía reescribir casos que ya pasaban. (4)
+  **Bug de la app, sin arreglar (fuera de alcance):** en `CashFlowChart.tsx` y `OperationalResults.tsx` el tooltip
+  se cierra ante cualquier `scroll`; al enfocar con teclado una barra fuera de pantalla, el scroll que provoca el
+  propio foco lo cierra y no se ve ningún valor. En `OperationalResults` se infiere del mismo código; el caso
+  marcado de `results-browser.mjs` ejercita el gráfico de flujo de caja, y va a fallar cuando se arregle. Una
+  salida posible: reubicar el tooltip de foco al hacer scroll en vez de borrarlo. (5) `sidebarLayout-browser.mjs`
+  ya se corrió y pasa; la nota que decía que nunca se había corrido quedó corregida. (6) **CI, a decidir:** no se
+  tocó `.github/workflows/`. Recomendación: un job aparte y no obligatorio, primero con `formInputs` y
+  `projectScoping`; sumar `valueChainEditor` (35 s locales, 50 s con la CPU 4 veces más lenta, 12 esperas por
+  tiempo fijo) cuando el job lleve un tiempo estable.
+
+- 2026-11-29 — **Tanda E: cortos del editor (solo front).** (1) **Nombre en el panel de datos:** usa `nameError` de
+  `nodeFormRules.ts`, la misma regla y los mismos textos que el formulario; reemplaza lo dicho en la tanda A sobre
+  que `NodeDataPanel` no pasaba por ellas. Como en el formulario, se cuenta lo escrito sin recortar (el panel sí
+  recorta al enviar, así que 320 caracteres más un espacio final se rechazan). **Diferencia con el formulario:** el
+  error se ve mientras se escribe, no al salir del campo, porque acá *Guardar* queda deshabilitado y sin el mensaje
+  no se sabría por qué. (2) **Tooltip de gráficos:** reemplaza el bug anotado en la tanda B. La lógica quedó en
+  `hooks/useChartTooltip.ts` y `utils/chartTooltip.ts`. Ante un scroll, el tooltip de teclado (`:focus-visible`)
+  sigue a su barra y se oculta mientras esté fuera de la ventana; el del mouse se cierra como antes, también tras un
+  clic que deja la barra enfocada. `resize` sigue cerrando ambos. (3) **Cerrar sesión con cambios sin guardar:**
+  pregunta con `DiscardChangesDialog` en *Cadena de valor* y en la *Configuración de escenario*, con el registro de
+  guardas de siempre (`guardLeave`, que avisa si lo que se cierra es la sesión). En la configuración, la guarda solo
+  actúa al cerrar sesión: la navegación y el cambio de proyecto siguen con su aviso en pantalla. Los demás
+  formularios de la app no tienen esta protección. `AuthProvider.logout` ahora cierra la sesión en pantalla aunque
+  falle el pedido (los tokens ya se borraban). (4) **Sesión vencida: solo se agregó el aviso** *Tu sesión venció.
+  Volvé a iniciar sesión.* en el login. **Lo escrito se sigue perdiendo.**
+- 2026-11-29 — **Pendiente, a decidir: sesión vencida.** Hoy: token de acceso de 60 min y de renovación de 30 días,
+  sin estado en el servidor; `api/client.ts` renueva una vez ante un `401` y, si falla, borra la sesión,
+  `ProtectedRoute` lleva al login (sin recordar la pantalla) y el editor se desmonta sin preguntar. Solo ocurre al
+  hacer un pedido. Opciones: **(a)** volver tras el login a la pantalla donde se estaba (chico, ½ día; no recupera lo
+  escrito); **(b)** guardar un borrador local del formulario de nodos y ofrecer recuperarlo (medio, 2–3 días; hay que
+  resolver a qué usuario, versión y nodo pertenece, cuándo caduca y qué pasa si el nodo cambió; la configuración de
+  escenario aparte, 1–2 días); **(c)** iniciar sesión en un diálogo sobre la pantalla, sin desmontarla, y reintentar
+  el pedido (grande, 3–5 días; toca interceptor, `AuthProvider` y rutas, y debe exigir el mismo usuario). **Además,
+  detectado y sin cambiar:** (i) el interceptor y `AuthProvider.refresh` borran la sesión ante *cualquier* error al
+  renovar, también uno de red o un `500`, y en el primer caso el aviso dirá que venció; (ii) si no hay token de
+  renovación guardado (p. ej. se cerró sesión en otra pestaña), un `401` no avisa nada y la pantalla queda como si
+  hubiera sesión, con errores; (iii) el aviso no sobrevive a recargar el login.
+
+- 2026-11-29 — **Tanda F: validaciones de conexiones.** (1) **Se rechazan** (alta, edición e importador; `400` con
+  `data.code`): autoconexión, arista repetida (mismo origen y destino) y extremos que no son nodos de la versión,
+  incluidos los `REMOVED`. La regla vive en `VersionService.assertValidEndpoints` y corre antes de tocar el snapshot.
+  **Los extremos se comparan por id de fila, no por `identityId`:** un id viejo (del padre en una rama, o anterior a
+  un clone-on-write) se rechaza en vez de traducirse. El alta con un nodo inexistente pasó de `404` a este `400`.
+  (2) **Pares de tipos y ciclos: decidido solo advertir.** La API sigue guardándolos y el simulador sigue
+  rechazando lo que no puede procesar. El import devuelve `warnings` en el nivel superior de la respuesta (`data`
+  es un número y no cambió de forma). El editor avisa cuando una conexión nueva cierra un ciclo. El alta manual por
+  API no devuelve advertencias. (3) **La regla de pares tiene una copia en el backend** (`ConnectionRules`), atada a
+  la del front (`ALLOWED_CONNECTIONS`) por `backend/src/test/resources/connection-rules.json`, que comparan un test
+  de cada lado. Se prefirió a que el front pidiera la regla por API (el editor la necesita antes de dibujar) o a
+  que un test leyera el código TypeScript. (4) **`;`:** se detecta en el encabezado antes de parsear, en cliente y
+  servidor. `utils/csvImport.ts` (usuarios) no cambió. (5) `POST /nodes/connections` (solo admin de plataforma, sin
+  versión) sigue sin validar nada.
+- 2026-11-29 — **Datos ya guardados.** No hay migración ni script. Las aristas que hoy incumplen las reglas siguen
+  guardadas y se copian al ramificar (salvo las que apuntan fuera del snapshot del padre, que la rama ya
+  descartaba). No se pueden volver a crear ni editar hacia otro valor inválido; borrarlas sigue permitido. El
+  simulador sigue rechazando las repetidas y las que apuntan fuera de la versión.
+- 2026-11-29 — **Pendiente, anterior a la tanda F y sin arreglar: el merge deja aristas colgadas.** Una conexión
+  creada o editada en una rama apunta a las filas de nodo **de la rama**; `mergeSubVersionIntoParent` copia al padre
+  la conexión, pero no reasigna sus extremos a los nodos del padre (que solo cambian si la rama los editó).
+  **Reproducido** en H2 con un test temporal: tras agregar `B → C` en la rama y mergear, el padre tiene `A>B` y una
+  arista con los dos extremos fuera de su snapshot. El editor la oculta (`visibleDiagram`), así que no se puede
+  borrar desde la pantalla; el simulador responde `Invalid or duplicate connection`. Con la regla nueva, además,
+  agregar a mano `B → C` en el padre **no** la detecta como repetida (los ids son otros). Arreglarlo exige reasignar
+  extremos por `identityId` en el merge (como ya hace `VersionConflictService.remapEndpoint`) y decidir qué pasa si
+  el padre ya tiene esa arista o no tiene uno de los nodos.
+
+- 2026-11-29 — **Resuelto (backlog del importador CSV): «A qué escenario escribe el CSV».** Decisión: al **escenario
+  por defecto** de la versión, sin cambio de backend, y la ventana muestra su **nombre real** (antes decía siempre
+  «Escenario base», que engaña si ese escenario se renombró o se eliminó y se promovió otro). Reemplaza lo que las
+  entradas anteriores dicen sobre el «Escenario base» como destino del CSV. (1) El nombre sale de
+  `scenariosApi.list` (`defaultScenario`): el diagrama que se relee al pulsar *Importar* no trae escenarios y la
+  advertencia se ve antes de ese clic, así que es **un pedido nuevo, uno solo al abrir la ventana** (también con
+  archivos sin economía, porque la introducción lo nombra). (2) Sin nombre (carga, error, lista vacía o sin
+  `defaultScenario`) el texto es neutro y no se bloquea nada. (3) No se relee al enviar: un cambio hecho con la
+  ventana abierta no se refleja en el texto. (4) **Siguen como decisiones del equipo:** la plantilla con economía y
+  qué hacer con un borrador pendiente al importar (responder `409` o borrarlo).
+
+- 2026-11-29 — **Top bar y encabezados: propuesta C, en 4 tandas.** Decidido: el `h1` va en la página (como en
+  *Inicio*), la barra muestra solo los niveles superiores y el editor es la excepción (su `h1` queda en la barra).
+  **Tanda 1 (hecha): fallas de uso y accesibilidad, sin cambiar el patrón.** (1) La barra no desborda a 320px ni con
+  zoom 200 %: cede solo el selector de proyecto; a 320px quedan unos pocos caracteres del nombre, que sigue completo en
+  el tooltip y para lectores de pantalla. (2) Los estados de carga y error de *Configuración de escenario*, *Resultado
+  de comparación* y *Equipo del proyecto*, y la carga de *Versionado*, tienen `PageHeader`. **Excepción a la regla
+  del nombre genérico:** en *Equipo del proyecto* la lista de proyectos suele estar cargada antes que los integrantes,
+  así que el título es el nombre del proyecto desde el inicio. (3) «Volver» dice su destino; no cambió ningún destino.
+  La lista de escenarios de una versión ya no repite el nombre de la versión en el «volver» (está en el `h1`).
+  **Quedan:** **tanda 2**, el patrón (mover títulos y cambiar qué muestra la barra y el breadcrumb); **tanda 3**,
+  `h2`/`h3` y ritmo vertical; **tanda 4**, el `h1` de 18px del editor y el orden de encabezados. Sin tanda asignada:
+  unificar los nombres *Simulación* / *Comparaciones*. **Visto y sin cambiar:** mientras `ProjectRouteGuard` espera la
+  lista de proyectos (carga en frío de una ruta de proyecto) la pantalla es solo el `PageLoader`, sin `h1`; y en
+  *Inicio* a 320px, con nombres largos, el título de la tarjeta *Escenarios* queda debajo del botón *Comparar*.
+
+- 2026-11-29 — **Top bar y encabezados, tanda 2 (hecha): qué muestra la barra y el «volver».** (1) Desde `md` la
+  barra enlaza los **niveles superiores** (`upperLevelsFor`), nunca la página actual ni el proyecto; en pantallas de
+  primer nivel el centro queda vacío; el editor conserva su `h1`. `breadcrumbsFor` queda solo para el título de la
+  pestaña. (2) El «volver» de `PageHeader` pasa a `md:hidden`: **su destino tiene que ser el último nivel de la ruta**
+  (lo exige `headingStates.test.mjs`). Un enlace de volver con otra función va fuera de `PageHeader`: *← Volver a
+  elegir escenarios* (comparación con error o ya no disponible; esos dos estados no suman el de `PageHeader` para no
+  repetirlo) y *Volver a las versiones* (error de la redirección económica vieja). Se agregó el «volver» donde faltaba:
+  equipo de una organización y carga de configuración de escenario y de resultado de comparación. El paso (*Paso 1 de
+  2*) se ve en todos los anchos. (3) *Equipo del proyecto*: ese es el `h1` en todos los estados y el nombre del
+  proyecto es el subtítulo; desaparece *Integrantes del proyecto*. Reemplaza la excepción anotada en la tanda 1.
+  (4) **Nombres: manda el sidebar** (su `label` visible). **Quedan distintos, a decidir por el equipo:**
+
+  | Barra / sidebar | Otro nombre del mismo módulo |
+  | --- | --- |
+  | *Escenarios* | *Configuración de escenarios* (`h1`, pestaña y «volver») |
+  | *Simulaciones* | *Simulación de Escenarios* (nombre accesible y tooltip del sidebar, pestaña, «volver»); el `h1` de la versión dice *Simulación de escenarios* |
+  | *Comparaciones* | *Comparación de Escenarios* (nombre accesible, tooltip y pestaña); el `h1` dice *Comparar escenarios* y el «volver», *Comparar otros escenarios* |
+  | *Proyectos* | con el grupo desplegado la fila de la lista dice *Todos los proyectos* |
+
+  La barra usa el texto visible, no el `fullLabel`; para pasar a los largos se cambia `moduleLabel` en
+  `navItems.tsx`. *Escenarios de la versión* no es un módulo del sidebar. (5) **No se hizo** el `h1` durante la carga
+  en frío de una ruta de proyecto (`ProjectRouteGuard`): cada pantalla titula distinto, y ponerlo ahí pide otra tabla
+  de títulos por ruta o un título que cambia al cargar. **Quedan:** **tanda 3**, `h2`/`h3`, ritmo vertical, pestañas
+  de *Historial y Resultados* y estilos de los `h2` de la comparación; **tanda 4**, el `h1` de 18px del editor y el
+  orden de encabezados. Sin tanda asignada: unificar nombres y el título de la tarjeta *Escenarios* de *Inicio*, que a
+  320px queda debajo de *Comparar*.
+
+- 2026-11-29 — **Top bar y encabezados, tanda 3 (hecha): jerarquía y ritmo.** (1) Los `h2` y `h3` de bloque usan
+  `blockHeading` (18px) y `subHeading` (16px) de `ui/headingClasses.ts`; al agregar uno, usar la clase (lo exige
+  `headingHierarchy.test.mjs`, con la lista exacta de excepciones). La conclusión de una comparación bajó de 24/30px
+  a 18px. **Excepciones:** los tres encabezados del editor (T4); la pantalla de ingreso (escala propia); el nombre del
+  proyecto en el destacado de *Inicio* (30px, diseño de referencia); el rótulo de las tarjetas de cifras
+  (`SummaryCard` y `OperationalResults`, 14px); el sobretítulo en mayúsculas de `UserDetailModal`; y un `h2`
+  `sr-only` de *Comparaciones*. (2) *VAN Positivo / Negativo / Nulo* y su par *TIR anual* pasaron de `h3` a `p`.
+  (3) Entre bloques de página, 24px. **En pantallas de hasta 760px de alto**, el encabezado de cada versión del índice
+  de *Escenarios* usa `py-1.5`: con `h2` de 18/28 y 24px entre bloques, el índice de prueba pasaba a tener 37px de
+  scroll a 1280×720. (4) Las pestañas de ruta son `ui/RouteTabs.tsx` (`nav` con enlaces y `aria-current`);
+  comparten el aspecto con `ui/Tabs.tsx` (paneles) en `ui/tabClasses.ts`. (5) En *Inicio*, si no entran, *Comparar*
+  y *Ver todos* pasan debajo del título de la tarjeta *Escenarios*; resuelve lo anotado en la tanda 1.
+  **Queda para la tanda 4:** el `h1` de 18px del editor; el orden de encabezados del editor (`h1` → `h3` en
+  `NodeDataPanel` / `NodeFormPanel`) y sus estilos; y los nombres de módulos. **Criterio decidido para la T4**
+  (reemplaza el «a decidir por el equipo» de la tanda 2): la barra, el «volver» y la pestaña usan el nombre del
+  sidebar (*Escenarios*, *Simulaciones*, *Comparaciones*) y el `h1` el más descriptivo.
+
+- 2026-11-29 — **Top bar y encabezados, tanda 4 (hecha): cierra las 4 tandas de la propuesta C.** Resultado de las
+  cuatro: la barra no desborda y las cargas y errores tienen `h1` (T1); la barra muestra solo los niveles superiores y
+  el «volver» es para pantallas angostas (T2); `h2`/`h3` comunes y ritmo de 24px (T3). En la T4: (1) el `h1` del editor
+  es de 18px semibold; no se encoge ni se parte: cede el selector. (2) En el editor, los títulos de *Datos del nodo* y
+  *Agregar / Editar nodo* son `h2` (18px) y las secciones del formulario `h3` (16px). **La ayuda del lienzo usa una
+  tercera clase, `popoverHeading` (14px)**: `blockHeading` agrandaba de forma notable el título de un popover de 320px.
+  (3) **Nombres, decisión:** la barra, el «volver», la pestaña y el nombre accesible del sidebar usan el nombre del
+  sidebar; el `h1`, el más descriptivo, en estilo oración. Los `fullLabel` quedan solo como tooltip, así que
+  *Equipo del proyecto* y *Versionado* ya no incluyen el proyecto en su nombre accesible (sigue en el tooltip). Las
+  pestañas de administración pasan a *Usuarios* y *Organizaciones*, y la del equipo de una organización a *Mis
+  organizaciones · <organización>*. **Quedan distintos a propósito o a revisar:** el tooltip *Mapa de la Cadena de
+  Valor*; los tooltips *Gestión de usuarios* y *Todas las organizaciones*; la fila *Todas* (con el grupo desplegado,
+  su nombre accesible es solo *Todas*); la fila *Todos los proyectos*; los `h1` *Gestión de usuarios* y *Gestión de
+  organizaciones*; *Mi perfil*, que no está en el sidebar. (4) En el resultado de una comparación, *Modificar la
+  selección* no se encoge con un nombre sin espacios.
+  **Tema oscuro: fuera de alcance, pendiente conocido.** No se cambió cómo se aplica (preferencia en `localStorage`).
+  El caso «dark» de la tanda 2 en `topBarHeadings-browser.mjs` se dibuja en claro y quedó comentado así. No se hizo
+  una revisión visual del tema oscuro. **También pendiente:** la carga en frío de una ruta de proyecto
+  (`ProjectRouteGuard`) sigue sin `h1`.
+
+
+- 2026-11-29 — **Frontend: el editor de Cadena de valor tiene la estructura de Inicio (opción P3).** Reemplaza dos
+  decisiones: «el lienzo ocupa todo lo que está bajo la barra» (paso 2a) y la excepción de la propuesta C por la que el
+  `h1` del editor vivía en la barra. (1) La barra ya no lleva títulos en ninguna pantalla (`topBarTitleFor` se borró).
+  El editor usa `PageHeader` en un encabezado de 72px **sobre la columna del lienzo**; el panel del nodo conserva todo
+  el alto. El título queda a 24px del borde de la columna: coincide con Inicio hasta unos 1568px de ventana; más ancho,
+  Inicio centra su contenido (`max-w-7xl`) y el editor no, para que el título no se mueva al abrir el panel.
+  (2) `<main aria-labelledby>` envuelve encabezado y lienzo; el panel (`aside`) queda al lado, no adentro. (3) **Costo
+  medido:** el lienzo pierde 72px de alto y el primer ajuste baja cuando la red está limitada por el alto (diagrama de
+  11 nodos: 0,975 → 0,853 a 1280×720; sin cambio a 1440×900). Para recuperar algo, el ajuste deja 68px por fila en vez
+  de 72 (`FIT_CLEARANCE_TRIM`); las tarjetas ocupan 66, así que no hay más margen sin tapar nodos. `minZoom` no
+  cambió. *Corrige el diagnóstico previo, que decía que el zoom no cambiaba: lo midió con un diagrama limitado por el
+  ancho.* (4) Con menos de 600px de lienzo la fila superior pasa a dos líneas y *Minimapa* queda en ícono; antes, a
+  320 y 375px, «Mapa» y «?» quedaban fuera de pantalla y *Minimapa* se pisaba con *Agregar nodo*. De paso: el panel
+  flotante no supera el ancho de la ventana (medía 360px a 320) y la ayuda no se sale por los costados ni llega a la
+  fila inferior (a 1280×720 pasa de 512 a 440px de alto como máximo y se desplaza adentro). (5) Pulido: zoom con el
+  aspecto de las tarjetas flotantes (botones de 32px, **menos que los 36px de la fila de herramientas**, a propósito);
+  nodo con `shadow-raise` y nombre `ink-800`; panel de datos con controles de 40px, texto de 14px y *Datos* como `h3`.
+  El título de la ayuda sigue en 14px (`popoverHeading`). **Sin cambiar:** los botones `secondary` del panel de datos
+  (Inicio usa `outline` para las acciones secundarias). Con la ayuda abierta en un lienzo muy angosto, las alertas se
+  quedan sin ancho (ya pasaba). Tema oscuro: no revisado.
 - 2026-11-29 — **Operating values are checked before simulating** (`simulator.SimulationParameters`, called from the `Simulator` constructor, so `freeze`, readiness and the worker all see it). Losses are percentages of the gas that passes: `lossPerKm × length` (pipeline), `lossPerMeter × length` (gathering network), `processWaste + gasConsumption` (compressor) and liquefaction `gasConsumption` must be 0–100; capacities, storages, lengths, loss rates, `mtpaRatio`, carrier `shipCapacity` and consumptions must be ≥ 0; `gasRichness` 0–100 (it is used as a contaminant percentage). Before, a value out of range made a node hand on negative gas and the **next** node failed the annual check with `Invalid simulator quantity for node <uuid>` — reproduced for each of those parameters; 80 random graphs with values in range never failed. The message is `Invalid parameter <field> = <value> for node '<name>' (must be …)`, translated by regex in `frontend/src/api/errors.ts` and treated as a diagram reason. The annual check message keeps its prefix and now adds the node name, metric and values. `null` values are left to the simulator, as before. Labels in the editor still do not say that losses are percentages (e.g. *Pérdidas por metro* with a length in metres): worth a UI hint.

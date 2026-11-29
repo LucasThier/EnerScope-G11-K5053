@@ -13,6 +13,8 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   /** True while the initial session bootstrap (token refresh) is in flight. */
   isLoading: boolean;
+  /** A request found that the session could not be renewed; the sign-in screen says so until the next sign-in. */
+  sessionExpired: boolean;
   login: (data: LoginRequest) => Promise<UserSummary>;
   /** Admin-only account creation. Does not change the current session. */
   register: (data: RegisterRequest) => Promise<UserSummary>;

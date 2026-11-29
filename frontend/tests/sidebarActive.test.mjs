@@ -63,12 +63,12 @@ test('route to current item matrix with a manageable project', () => {
   const expected = {
     '/app': 'Inicio', '/projects': 'Todos los proyectos', '/projects/p/team': 'Equipo del proyecto: P',
     '/projects/p/versions': 'Versionado: P', '/versions': 'Versionado: P', '/editor': 'Mapa de la Cadena de Valor',
-    '/projects/p/scenario-configurations': 'Configuración del Escenario',
-    '/projects/p/versions/v/economics': 'Configuración del Escenario',
-    '/projects/p/versions/v/economics/configuration': 'Configuración del Escenario',
-    '/projects/p/simulations': 'Simulación de Escenarios',
-    '/projects/p/versions/v/economics/history': 'Simulación de Escenarios',
-    '/projects/p/versions/v/economics/results/e': 'Simulación de Escenarios',
+    '/projects/p/scenario-configurations': 'Escenarios',
+    '/projects/p/versions/v/economics': 'Escenarios',
+    '/projects/p/versions/v/economics/configuration': 'Escenarios',
+    '/projects/p/simulations': 'Simulación de escenarios',
+    '/projects/p/versions/v/economics/history': 'Simulación de escenarios',
+    '/projects/p/versions/v/economics/results/e': 'Simulación de escenarios',
     '/organizations': 'Mis organizaciones', '/organizations/o': 'Mis organizaciones',
     '/admin/organizations': 'Todas las organizaciones', '/admin/users': 'Gestión de usuarios', '/profile': null,
   };
@@ -90,17 +90,18 @@ test('analysis items without a project have no destination and are never current
     Object.assign(state, { project: null, projects, loading, role: 'ADMIN', member: true });
     const groups = useNavigationTree();
     const items = groups.find(g => g.title === 'Análisis').items.filter(i => i.requires);
-    assert.equal(items.length, 3); // Configuración, Simulaciones and Comparaciones
+    assert.equal(items.length, 3); // Escenarios, Simulaciones and Comparaciones
     for (const item of items) {
       assert.equal(item.to, undefined); assert.equal(item.reason, reason);
       assert.ok(['Proyectos', 'Todos los proyectos'].includes(activeLeaf(groups, '/projects').label));
     }
   }
 });
-test('the configuration entry has a short label, a full accessible name and its own icon', () => {
+test('the configuration entry is named Escenarios, with no other accessible name, and has the layers icon', () => {
   const analysis = NAV_GROUPS.find(g => g.title === 'Análisis').items.find(i => i.requires === 'scenarioConfiguration');
   const projects = NAV_GROUPS[0].items.find(i => i.id === 'projects');
-  assert.equal(analysis.label, 'Configuración');
-  assert.equal(analysis.fullLabel, 'Configuración del Escenario');
+  assert.equal(analysis.label, 'Escenarios');
+  assert.equal(analysis.fullLabel, undefined); // so the tooltip and accessible name are the label
+  assert.equal(analysis.icon.type.name, 'LayersIcon');
   assert.notEqual(analysis.icon.type, projects.icon.type);
 });

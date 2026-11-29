@@ -1,16 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { useChartTooltip } from '../../hooks/useChartTooltip';
 import type { EconomicPeriod } from '../../types/economics';
 import { cashFlowScale } from '../../utils/economicChart';
 import { money } from '../../utils/economicFormat';
 
-type Detail = { period: number; x: number; y: number };
-
 export function CashFlowChart({ periods, currency, active }: { periods: EconomicPeriod[]; currency?: string; active: boolean }) {
   const chart = useRef<SVGSVGElement>(null);
-  const [hover, setHover] = useState<Detail | null>(null);
-  const [focus, setFocus] = useState<Detail | null>(null);
-  const detail = hover ?? focus;
-  const selected = periods.find(p => p.period === detail?.period);
+  const { detail, barProps } = useChartTooltip<number>();
+  const selected = periods.find(p => p.period === detail?.content);
   const scale = cashFlowScale(periods.map(p => p.cashFlow));
 
   useEffect(() => {
@@ -27,13 +24,6 @@ export function CashFlowChart({ periods, currency, active }: { periods: Economic
     return () => { stop(); preference.removeEventListener('change', stop); };
   }, [active, periods]);
 
-  useEffect(() => {
-    const dismiss = () => { setHover(null); setFocus(null); };
-    window.addEventListener('scroll', dismiss, true);
-    window.addEventListener('resize', dismiss);
-    return () => { window.removeEventListener('scroll', dismiss, true); window.removeEventListener('resize', dismiss); };
-  }, []);
-
   return <div className="overflow-x-auto">
     {active && detail && selected && <div role="tooltip" className="pointer-events-none fixed z-50 w-72 max-w-[calc(100vw-16px)] rounded-lg bg-fill-neutral-strong px-3 py-2 text-sm text-on-accent shadow-lg"
       style={{ left: Math.max(8, Math.min(detail.x + 14, window.innerWidth - 296)), top: Math.max(8, Math.min(detail.y + 14, window.innerHeight - 72)) }}>
@@ -48,12 +38,7 @@ export function CashFlowChart({ periods, currency, active }: { periods: Economic
         const x = (center - barWidth / 2) + '%';
         return <g key={p.period}>
           <rect tabIndex={0} role="img" aria-label={'Año ' + p.year + ': ' + money(p.cashFlow, currency)}
-            onPointerMove={event => setHover({ period: p.period, x: event.clientX, y: event.clientY })}
-            onPointerLeave={() => setHover(null)}
-            onFocus={event => { const bounds = event.currentTarget.getBoundingClientRect(); setFocus({ period: p.period, x: bounds.right, y: bounds.top }); }}
-            onBlur={() => setFocus(null)}
-            onClick={event => setHover({ period: p.period, x: event.clientX, y: event.clientY })}
-            onKeyDown={event => { if (event.key === 'Escape') { setHover(null); setFocus(null); } }}
+            {...barProps(p.period)}
             x={x} y={Math.min(scale.y(p.cashFlow), scale.zero)} width={barWidth + '%'} height={Math.max(h, 1)}
             style={{ transformOrigin: '0 ' + scale.zero + 'px' }} className={p.cashFlow >= 0 ? 'fill-brand-800' : 'fill-ink-400'} />
           <text x={center + '%'} y="284" textAnchor="middle" className="fill-ink-600 text-xs">{p.year}</text>

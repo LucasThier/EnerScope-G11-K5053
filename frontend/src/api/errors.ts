@@ -272,6 +272,8 @@ const CSV_FILE_RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^CSV file cannot be empty$/, () => 'El archivo está vacío.'],
   [/^CSV file must be 10 MB or smaller$/, () => 'El archivo supera el máximo de 10 MB.'],
   [/^CSV file must be valid UTF-8$/, () => 'El archivo tiene que estar guardado como CSV UTF-8.'],
+  // Already in Spanish: listed so it is shown as it is instead of as an unrecognised error.
+  [/^El archivo parece usar ';' como separador\..*$/s, (m) => m[0]],
   [/^CSV header row cannot be empty$/, () => 'La primera línea (encabezado) está vacía.'],
   [/^CSV headers cannot be blank$/, () => 'El encabezado tiene una columna sin nombre.'],
   [/^CSV headers must be unique$/, () => 'El encabezado repite el nombre de una columna.'],
@@ -471,6 +473,87 @@ export function getBackendMessage(error: unknown): string | null {
   return null;
 }
 
+/** The stable code the node CSV importer answers (409) when rows repeat nodes of the version. */
+export const DUPLICATE_NODES_CODE = 'DUPLICATE_NODES_IN_VERSION';
+
+/** What the 409 `DUPLICATE_NODES_IN_VERSION` carries: how many rows repeat, and up to five of their names. */
+export interface DuplicateNodesConflict {
+  count: number;
+  names: string[];
+}
+
+/**
+ * The repeats of a node CSV import refused with 409 `DUPLICATE_NODES_IN_VERSION`, or null for any other error. The
+ * screen shows them in its own «Importar igual» step instead of an error text.
+ */
+export function getDuplicateNodesConflict(error: unknown): DuplicateNodesConflict | null {
+  if (!(error instanceof AxiosError) || error.response?.status !== 409) {
+    return null;
+  }
+  const data = (error.response.data as ApiResponse<unknown> | undefined)?.data as
+    | { code?: unknown; duplicateCount?: unknown; duplicateNames?: unknown }
+    | null
+    | undefined;
+  if (!data || data.code !== DUPLICATE_NODES_CODE) {
+    return null;
+  }
+  const names = Array.isArray(data.duplicateNames)
+    ? data.duplicateNames.filter((name): name is string => typeof name === 'string')
+    : [];
+  const count = typeof data.duplicateCount === 'number' && data.duplicateCount > 0 ? data.duplicateCount : names.length;
+  return { count, names };
+}
+
 export function isRequestCanceled(error: unknown): boolean {
   return error instanceof AxiosError && error.code === AxiosError.ERR_CANCELED;
+}
+
+export const NODE_SAVE_SERVER_ERROR =
+  'El servidor no pudo guardar el nodo. Revisá los valores e intentá de nuevo.';
+export const NODE_SAVE_FIELDS_ERROR = 'El servidor rechazó el nodo. Revisá los campos marcados.';
+
+/** Backend DTO names (compared without case: `dtmTime`/`DTMTime`) that differ from the node form's field keys. */
+const NODE_FORM_KEYS: Record<string, string> = {
+  name: 'name',
+  state: 'state',
+  startupdate: 'base.startupDate',
+  lifespaninmonths: 'base.lifespanInMonths',
+  wastepercentage: 'base.wastePercentage',
+  maintenanceintervalindays: 'base.maintenanceIntervalInDays',
+  maintenanceduration: 'base.maintenanceDuration',
+  'declinecurve.val_a': 'decline.first',
+  'declinecurve.val_b': 'decline.second',
+};
+
+/**
+ * Why saving a node failed, for the node form: a message for its footer and, when the answer carries errors by field
+ * (`data` of a «Validation error»), those on the fields the form shows. Any 5xx gets one plain message.
+ */
+export function describeNodeSaveError(
+  error: unknown,
+  fallback: string,
+  typeFieldKeys: readonly string[] = [],
+): { message: string; fieldErrors: Record<string, string> } {
+  const response = error instanceof AxiosError ? error.response : undefined;
+  if (response && response.status >= 500) {
+    return { message: NODE_SAVE_SERVER_ERROR, fieldErrors: {} };
+  }
+  const data = (response?.data as ApiResponse<unknown> | undefined)?.data;
+  const fieldErrors: Record<string, string> = {};
+  const unplaced: string[] = [];
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    for (const [field, text] of Object.entries(data)) {
+      if (typeof text !== 'string') continue;
+      const lower = field.toLowerCase();
+      const typeKey = typeFieldKeys.find((key) => key.toLowerCase() === lower);
+      const target = NODE_FORM_KEYS[lower] ?? (typeKey ? `type.${typeKey}` : undefined);
+      if (target) fieldErrors[target] = translateBackendMessage(text);
+      else unplaced.push(`${field}: ${translateBackendMessage(text)}`);
+    }
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return { message: [NODE_SAVE_FIELDS_ERROR, ...unplaced].join(' '), fieldErrors };
+  }
+  const message = getErrorMessage(error, fallback);
+  return { message: unplaced.length > 0 ? `${message} (${unplaced.join('; ')})` : message, fieldErrors };
 }

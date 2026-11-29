@@ -1,9 +1,9 @@
 // Real UI acceptance with isolated fixture responses; never writes to the backend.
 import assert from 'node:assert/strict';
+import { projectAccess, scenarioSummary, startBrowserApp } from './browserHarness.mjs';
 import { mkdir, readFile } from 'node:fs/promises';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const source = await readFile(new URL('../src/utils/economicDraft.ts', import.meta.url), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { emptyDraft, toConfiguration } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
@@ -29,8 +29,9 @@ unavailable.snapshot.result.indicators.simplePayback = {status:'NOT_RECOVERED_WI
 unavailable.snapshot.result.indicators.discountedPayback = {status:'NOT_APPLICABLE',period:null,year:null};
 const zeroNpv = structuredClone(latest); zeroNpv.id = 'zero'; zeroNpv.snapshot.result.npv = 0;
 const missingNpv = structuredClone(latest); missingNpv.id = 'missing'; missingNpv.snapshot.result.npv = null;
+const scenario = scenarioSummary('s1', 'v1', 'Escenario base', { defaultScenario: true });
 const user = { id: 'viewer', mail: 'example@example.com', firstName: 'Analista', lastName: 'Demo', platformRole: 'USER' };
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const { browser, APP } = await startBrowserApp();
 const output = process.env.RESULTS_SCREENSHOTS || fileURLToPath(new URL('../node_modules/.cache/results-ui/', import.meta.url));
 await mkdir(output, { recursive: true });
 try {
@@ -46,9 +47,10 @@ try {
     if (path.endsWith('/projects')) return ok([{ id: 'p1', name: 'Cadena de GNL · Demostración', organizationId: 'o1', organizationName: 'Demo', memberCount: 1 }]);
     if (path.endsWith('/members')) return ok([{ userId: user.id, active: true, permissions: ['VIEW_PROJECT'] }]);
     if (path.endsWith('/versions')) return ok([{ id: 'v1', name: 'Escenario base · Datos ilustrativos', nodes: [{ id: 'n1', name: 'Nombre actual diferente', type: 'WELL' }], lastModified: latest.createdAt }]);
-    if (path.endsWith('/evaluation-jobs')) return ok([]);
-    if (path.endsWith('/draft')) return ok(null);
-    if (path.endsWith('/configuration')) return ok({ ...configuration, startYear: 2040 });
+    if (path.endsWith('/projects/p1/access')) return ok(projectAccess('p1', ['v1'], { canEdit: false }));
+    if (path.endsWith('/versions/v1/scenarios')) return ok([scenario]);
+    if (path.endsWith('/projects/p1/scenarios/s1')) return ok(scenario);
+    if (path.endsWith('/scenarios/s1/simulations')) return ok([]);
     if (path.endsWith('/evaluations')) return ok([latest, historical, legacy]);
     if (path.endsWith('/evaluations/ten-year')) return ok(tenYear);
     if (path.endsWith('/evaluations/unavailable')) return ok(unavailable);
@@ -58,9 +60,11 @@ try {
     if (path.endsWith('/evaluations/legacy')) return ok(legacy);
     return route.fulfill({ status: 404 });
   });
-  const base = (process.env.APP_URL || 'http://127.0.0.1:5173') + '/projects/p1/versions/v1/economics';
-  await page.goto(base + '/results');
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+  const base = APP + '/projects/p1/versions/v1/scenarios/s1';
+  // The version-level bookmark of earlier releases opens the default scenario's results.
+  await page.goto(APP + '/projects/p1/versions/v1/economics/results');
+  await page.waitForURL(base + '/results');
+  await page.getByText('VAN Positivo', { exact: true }).waitFor();
   await page.getByText('USD 24.185', { exact: true }).waitFor();
   await page.getByText('20,00%', { exact: true }).waitFor();
   await page.getByText('3 períodos', { exact: true }).waitFor();
@@ -72,6 +76,11 @@ try {
   await page.getByRole('button', {name:'Ver resumen'}).click();
   await page.getByText('Ver detalle anual', { exact: true }).click();
   const bars = page.locator('#panel-economic svg rect[tabindex="0"]');
+  // A scroll closes what the pointer opened, so a pointer step first brings the bar on screen and lets the scroll end.
+  const onScreen = async (bar) => {
+    await bar.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
   await page.getByRole('tab', {name:'Operativos', exact:true}).click();
   await page.getByRole('tab', {name:'Económicos', exact:true}).click();
   assert.equal(await bars.first().evaluate(el => el.getAnimations().length), 1);
@@ -88,8 +97,9 @@ try {
   assert.match(await page.getByRole('tooltip').innerText(), /Año 2030.*-USD\s100\.000,00/);
   await bars.nth(1).hover();
   assert.match(await page.getByRole('tooltip').innerText(), /Año 2031.*USD\s40\.000,00/);
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).hover();
+  await page.getByText('VAN Positivo', { exact: true }).hover();
   assert.equal(await page.getByRole('tooltip').count(), 0);
+  await onScreen(bars.first());
   await bars.first().focus();
   await bars.first().press('Tab');
   assert.match(await page.getByRole('tooltip').innerText(), /Año 2031/);
@@ -115,6 +125,7 @@ try {
   assert.ok(Math.abs(operationalTipAfter.x - operationalTipBefore.x - 5) < 2);
   await page.getByRole('heading', {name:'Producción y exportación anual',exact:true}).hover();
   assert.equal(await page.getByRole('tooltip').count(), 0);
+  await onScreen(operationalBars.nth(1));
   await operationalBars.nth(1).focus();
   assert.match(await page.getByRole('tooltip').innerText(), /2031.*Volumen exportado.*180.000 m³/);
   await operationalBars.nth(1).press('Escape');
@@ -151,9 +162,9 @@ try {
   await page.getByRole('tab', { name: 'Operativos', exact: true }).click();
   await page.getByRole('heading', { name: 'Sin datos operativos guardados' }).waitFor();
   await page.getByRole('tab', { name: 'Económicos', exact: true }).click();
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+  await page.getByText('VAN Positivo', { exact: true }).waitFor();
   await page.goto(base + '/results');
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+  await page.getByText('VAN Positivo', { exact: true }).waitFor();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('tab', { name: 'Operativos', exact: true }).click();
   assert.equal(await operationalBars.first().evaluate(el => el.getAnimations().length), 0);
@@ -167,16 +178,90 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.goto(base + '/results/unavailable');
   await page.getByText('-USD 100.000', {exact:true}).waitFor();
-  const negativeBadge = page.getByRole('heading', {name:'VAN Negativo',exact:true});
+  const negativeBadge = page.getByText('VAN Negativo', { exact: true });
   await negativeBadge.waitFor();
-  assert.match(await negativeBadge.getAttribute('class'), /bg-red-600/);
+  assert.match(await negativeBadge.getAttribute('class'), /bg-danger-600/);
   await page.getByText('Sin cambio de signo en los flujos', {exact:true}).waitFor();
   await page.getByText('No recuperado dentro del horizonte', {exact:true}).waitFor();
   assert.equal(await page.locator('svg circle.fill-brand-800').count(),0);
   await page.goto(base + '/results/zero');
-  await page.getByRole('heading', {name:'VAN Nulo',exact:true}).waitFor();
+  await page.getByText('VAN Nulo', { exact: true }).waitFor();
   await page.goto(base + '/results/missing');
-  await page.getByRole('heading', {name:'VAN',exact:true}).waitFor();
+  await page.getByText('VAN', { exact: true }).waitFor();
+  // Keyboard, bar off screen: focusing it scrolls it into view, and that very scroll must not close its tooltip.
+  await page.setViewportSize({ width: 1440, height: 500 });
+  const nextFrames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const isFocused = bar => bar.evaluate(el => el === document.activeElement);
+  /** Scrolls whatever holds the chart (the page's main area, not the window) by `dy` pixels. */
+  const scrollPageBy = async (bar, dy) => {
+    await bar.evaluate((el, dy) => {
+      let node = el.parentElement;
+      while (node && !(node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
+      (node ?? document.scrollingElement).scrollTop += dy;
+    }, dy);
+    await nextFrames();
+  };
+  const assertTipAtBar = async (bar, step) => {
+    const [tip, box] = [await page.getByRole('tooltip').boundingBox(), await bar.boundingBox()];
+    assert.ok(Math.abs(tip.x - Math.min(box.x + box.width + 14, 1440 - 296)) < 2, `${step}: x ${JSON.stringify([tip, box])}`);
+    assert.ok(tip.y >= 7 && tip.y + tip.height <= 501, `${step}: outside the window ${JSON.stringify(tip)}`);
+    if (box.y + 14 >= 8 && box.y + 14 <= 500 - 96) assert.ok(Math.abs(tip.y - box.y - 14) < 2, `${step}: y ${JSON.stringify([tip, box])}`);
+  };
+  for (const chart of [
+    { name: 'operational', tab: 'Operativos', bars: operationalBars, first: /Producción \/ salida: /, second: /Volumen exportado: / },
+    { name: 'cash flow', tab: null, bars, first: /Año 2030/, second: /Año 2031/ },
+  ]) {
+    await page.goto(base + '/results');
+    await page.getByText('VAN Positivo', { exact: true }).waitFor();
+    if (chart.tab) await page.getByRole('tab', { name: chart.tab, exact: true }).click();
+    await page.waitForTimeout(400);
+    const [first, second] = [chart.bars.first(), chart.bars.nth(1)];
+    // Real Tab presses, so the browser itself does the scrolling and treats the focus as keyboard focus.
+    let before;
+    for (let i = 0; i < 80 && !(await isFocused(first)); i++) {
+      before = (await first.boundingBox()).y;
+      await page.keyboard.press('Tab');
+    }
+    assert.ok(await isFocused(first), chart.name + ': Tab never reached the first bar');
+    assert.ok(before > 500, `${chart.name}: setup, the bar starts below the window (${before})`);
+    await page.waitForTimeout(400);
+    assert.ok((await first.boundingBox()).y < 500, chart.name + ': setup, focusing scrolled the bar into view');
+    assert.equal(await page.getByRole('tooltip').count(), 1, chart.name + ': no tooltip for the bar focused off screen');
+    assert.match(await page.getByRole('tooltip').innerText(), chart.first);
+    await assertTipAtBar(first, chart.name + ' after the focus scroll');
+    // It follows its bar on later scrolls, hides while the bar is out of the window and comes back with it.
+    await scrollPageBy(first, 30);
+    await assertTipAtBar(first, chart.name + ' after scrolling');
+    await scrollPageBy(first, -2000);
+    assert.ok((await first.boundingBox()).y > 500, chart.name + ': setup, the bar left the window');
+    assert.equal(await page.getByRole('tooltip').count(), 0, chart.name + ': a tooltip floats without its bar');
+    await first.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await nextFrames();
+    await assertTipAtBar(first, chart.name + ' back on screen');
+    // Tab moves it to the next bar; Escape closes it and a later scroll does not bring it back; so does leaving.
+    await page.keyboard.press('Tab');
+    await nextFrames();
+    assert.match(await page.getByRole('tooltip').innerText(), chart.second);
+    await page.keyboard.press('Escape');
+    await scrollPageBy(second, 20);
+    assert.equal(await page.getByRole('tooltip').count(), 0, chart.name + ': Escape');
+    await page.keyboard.press('Shift+Tab');
+    await nextFrames();
+    assert.equal(await page.getByRole('tooltip').count(), 1, chart.name);
+    await first.evaluate(el => el.blur());
+    await scrollPageBy(first, -20);
+    assert.equal(await page.getByRole('tooltip').count(), 0, chart.name + ': blur');
+    // The mouse is as before: a scroll closes what it opened, also after a click that left the bar focused.
+    await first.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await nextFrames();
+    const box = await first.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, Math.min(box.y + box.height / 2, 480));
+    assert.ok(await isFocused(first), chart.name + ': setup, the click focused the bar');
+    assert.equal(await page.getByRole('tooltip').count(), 1, chart.name + ': click');
+    await scrollPageBy(first, 20);
+    assert.equal(await page.getByRole('tooltip').count(), 0, chart.name + ': a scroll after a click');
+    await page.mouse.move(2, 2);
+  }
   assert.equal(mutations, 0); assert.deepEqual(errors, []);
-  console.log('PASS: result tabs and keyboard, saved node names/year, node filtering, historical/missing metrics, legacy economics, viewer read-only, desktop/mobile; zero mutations. Screenshots: ' + output);
+  console.log('PASS: result tabs and keyboard, chart tooltips with an off-screen bar, saved node names/year, node filtering, historical/missing metrics, legacy economics, viewer read-only, desktop/mobile; zero mutations. Screenshots: ' + output);
 } finally { await browser.close(); }

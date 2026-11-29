@@ -31,6 +31,7 @@ import org.enerscope.node.dto.PipelineDTO;
 import org.enerscope.node.dto.SeaportTerminalDTO;
 import org.enerscope.node.dto.TreatmentPlantDTO;
 import org.enerscope.node.dto.WellDTO;
+import org.enerscope.version.dto.ImportWarningDTO;
 import org.enerscope.node.model.enums.CostBasisEnum;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +63,10 @@ public class VersionNodeCsvImportService {
     private static final String TO_NODE_ID_HEADER = "toNodeId";
     private static final String NODE_ECONOMIC_PROFILE_HEADER = "economicProfile";
     private static final String SCENARIO_ECONOMICS_HEADER = "economicScenario";
+    static final String SEMICOLON_SEPARATOR_MESSAGE =
+            "El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.";
+    private static final String CYCLE_WARNING_MESSAGE =
+            "Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo";
     private static final Set<String> SCENARIO_ECONOMIC_FIELDS = Set.of(
             "startYear", "years", "currency", "wacc", "taxEntities", "boundary", "adjustments",
             "contracts", "assets", "taxTreatments", "conversions");
@@ -89,8 +94,34 @@ public class VersionNodeCsvImportService {
         this.knownHeaders = discoverKnownHeaders();
     }
 
+    /** Imports without accepting repeats: the same as {@code importNodes(versionId, csvBytes, false)}. */
     @Transactional
     public int importNodes(UUID versionId, byte[] csvBytes) {
+        return importNodes(versionId, csvBytes, false);
+    }
+
+    /**
+     * Imports the file into the version, all or nothing. Unless {@code allowDuplicates} is true, a NODE row whose name
+     * (ignoring case and extra spaces) and type match a node the version shows (any state but {@code REMOVED}) makes
+     * the whole import fail with {@link DuplicateNodesInVersionException}, after every row was validated and before
+     * anything is saved. Rows whose {@code identity} is already in the version never get that far: the identity check
+     * rejects them first, as before.
+     */
+    @Transactional
+    public int importNodes(UUID versionId, byte[] csvBytes, boolean allowDuplicates) {
+        return importNodesWithWarnings(versionId, csvBytes, allowDuplicates).importedCount();
+    }
+
+    /** What an import saved, and what it saved but should be told about. */
+    public record ImportResult(int importedCount, List<ImportWarningDTO> warnings) {
+    }
+
+    /**
+     * {@link #importNodes(UUID, byte[], boolean)} plus warnings, which never stop the import: CONNECTION rows between
+     * node types the editor does not connect, and a cycle among the imported connections.
+     */
+    @Transactional
+    public ImportResult importNodesWithWarnings(UUID versionId, byte[] csvBytes, boolean allowDuplicates) {
         if (versionId == null) {
             throw new IllegalArgumentException("Version ID cannot be null");
         }
@@ -111,6 +142,11 @@ public class VersionNodeCsvImportService {
                     .toString();
         } catch (CharacterCodingException exception) {
             throw new IllegalArgumentException("CSV file must be valid UTF-8", exception);
+        }
+
+        // Before parsing: with ';' every line is one field, so the later errors would not say what is wrong.
+        if (CsvUtil.looksSemicolonSeparated(csvContent)) {
+            throw new IllegalArgumentException(SEMICOLON_SEPARATOR_MESSAGE);
         }
 
         List<List<String>> rows = CsvUtil.parseStrict(csvContent, MAX_DATA_ROWS + 1);
@@ -203,6 +239,10 @@ public class VersionNodeCsvImportService {
                     scenarioConfiguration.configuration(), externalNodeIds, scenarioConfiguration.recordNumber());
         }
 
+        if (!allowDuplicates) {
+            rejectRepeatedNodes(versionId, pendingNodes);
+        }
+
         List<NodeEconomicProfile> profiles = new ArrayList<>();
         Map<String, UUID> importedNodeIds = new LinkedHashMap<>();
         for (PendingNode pendingNode : pendingNodes) {
@@ -230,6 +270,8 @@ public class VersionNodeCsvImportService {
             connection.setIdentity(pendingConnection.identity());
             try {
                 versionService.addConnectionToVersion(versionId, connection);
+            } catch (InvalidConnectionException exception) {
+                throw exception.atRecord(pendingConnection.recordNumber());
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException(
                         "Invalid CSV record %d (CONNECTION): %s"
@@ -248,8 +290,45 @@ public class VersionNodeCsvImportService {
         }
 
         int importedCount = pendingNodes.size();
+        List<ImportWarningDTO> warnings = connectionWarnings(pendingNodes, pendingConnections);
         logger.info("Imported {} nodes into version {}", importedCount, versionId);
-        return importedCount;
+        if (!warnings.isEmpty()) {
+            logger.info("The import into version {} has {} connection warning(s)", versionId, warnings.size());
+        }
+        return new ImportResult(importedCount, warnings);
+    }
+
+    /**
+     * Warnings about the imported connections: one per forbidden type pair, in file order, then at most one for a cycle,
+     * pointing at the first row that closes one. Imported connections only join nodes of the same file, so a cycle this
+     * import creates is always among them.
+     */
+    private List<ImportWarningDTO> connectionWarnings(
+            List<PendingNode> pendingNodes, List<PendingConnection> pendingConnections) {
+        Map<String, PendingNode> byExternalId = new LinkedHashMap<>();
+        for (PendingNode node : pendingNodes) {
+            if (node.externalId() != null && !node.externalId().isBlank()) {
+                byExternalId.put(node.externalId(), node);
+            }
+        }
+        List<ImportWarningDTO> warnings = new ArrayList<>();
+        List<ConnectionRules.Edge<String>> edges = new ArrayList<>();
+        for (PendingConnection connection : pendingConnections) {
+            BaseNodeDTO from = byExternalId.get(connection.fromNodeId()).dto();
+            BaseNodeDTO to = byExternalId.get(connection.toNodeId()).dto();
+            if (!ConnectionRules.isAllowed(from.getType().getNodeType(), to.getType().getNodeType())) {
+                warnings.add(new ImportWarningDTO(ImportWarningDTO.FORBIDDEN_CONNECTION_PAIR,
+                        "La conexión %s → %s no está permitida en el editor".formatted(from.getName(), to.getName()),
+                        connection.recordNumber()));
+            }
+            edges.add(new ConnectionRules.Edge<>(connection.fromNodeId(), connection.toNodeId()));
+        }
+        int closing = ConnectionRules.firstEdgeClosingCycle(edges);
+        if (closing >= 0) {
+            warnings.add(new ImportWarningDTO(ImportWarningDTO.GRAPH_CYCLE, CYCLE_WARNING_MESSAGE,
+                    pendingConnections.get(closing).recordNumber()));
+        }
+        return warnings;
     }
 
     /**
@@ -258,6 +337,53 @@ public class VersionNodeCsvImportService {
      * scenarios' economic references dangling. It runs while the rows are validated, before anything is written, so
      * the batch stays atomic. The version's identities are read only once, and only if some row carries an identity.
      */
+    private static final java.util.regex.Pattern SPACES =
+            java.util.regex.Pattern.compile("\\s+", java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+
+    /** A name as the duplicate check compares it: trimmed, inner runs of spaces collapsed to one, lower case. */
+    static String normalizeNodeName(String name) {
+        return name == null ? "" : collapseSpaces(name).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String collapseSpaces(String name) {
+        // Collapse first: String.strip() does not treat a no-break space as a space, the Unicode \s class does.
+        return SPACES.matcher(name).replaceAll(" ").strip();
+    }
+
+    private static String nodeKey(String name, NodeTypeEnum nodeType) {
+        return nodeType + "|" + normalizeNodeName(name);
+    }
+
+    /**
+     * Throws {@link DuplicateNodesInVersionException} when some NODE row repeats, by name and type, a node the version
+     * shows. Counts every such row; lists each name once, as the file writes it (spaces collapsed), in file order.
+     */
+    private void rejectRepeatedNodes(UUID versionId, List<PendingNode> pendingNodes) {
+        Set<String> existing = new HashSet<>();
+        for (VersionService.VisibleNode node : versionService.visibleNodes(versionId)) {
+            if (node.nodeType() != null && !normalizeNodeName(node.name()).isEmpty()) {
+                existing.add(nodeKey(node.name(), node.nodeType()));
+            }
+        }
+        if (existing.isEmpty()) {
+            return;
+        }
+        int count = 0;
+        Map<String, String> names = new LinkedHashMap<>();
+        for (PendingNode pendingNode : pendingNodes) {
+            BaseNodeDTO dto = pendingNode.dto();
+            NodeTypeEnum nodeType = dto.getType() == null ? null : dto.getType().getNodeType();
+            if (nodeType != null && existing.contains(nodeKey(dto.getName(), nodeType))) {
+                count++;
+                names.putIfAbsent(normalizeNodeName(dto.getName()), collapseSpaces(dto.getName()));
+            }
+        }
+        if (count > 0) {
+            logger.info("Refused a CSV import into version {}: {} node row(s) repeat nodes it already has", versionId, count);
+            throw new DuplicateNodesInVersionException(count, new ArrayList<>(names.values()));
+        }
+    }
+
     private final class NodeIdentityGuard {
         private final UUID versionId;
         private final Set<UUID> inFile = new HashSet<>();

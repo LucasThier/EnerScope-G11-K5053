@@ -3,6 +3,7 @@ import type { Evaluation } from '../../types/economics';
 import { dateTime } from '../../utils/economicFormat';
 import { EconomicResults } from './EconomicResults';
 import { OperationalResults } from './OperationalResults';
+import { blockHeading } from '../ui/headingClasses';
 
 const tabs = [['operational', 'Operativos'], ['economic', 'Económicos']] as const;
 export function ScenarioResults({ evaluation, round }: { evaluation: Evaluation; round?: number }) {
@@ -15,7 +16,7 @@ export function ScenarioResults({ evaluation, round }: { evaluation: Evaluation;
         setTab(tabs[next][0]); document.getElementById('tab-' + tabs[next][0])?.focus();
       }} className={'rounded-lg px-4 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' + (tab === key ? 'bg-brand-50 text-brand-800' : 'text-ink-600 hover:bg-ink-50')}>{label}</button>)}</div>
     </div>
-    <div role="tabpanel" id="panel-operational" aria-labelledby="tab-operational" hidden={tab !== 'operational'}><div className="mb-5"><h2 className="text-lg font-semibold text-ink-800">Resultados del escenario</h2><p className="mt-1 text-sm text-ink-500">Evaluación: {dateTime(evaluation.createdAt)}</p></div><OperationalResults evaluation={evaluation} round={round} active={tab === 'operational'} /></div>
+    <div role="tabpanel" id="panel-operational" aria-labelledby="tab-operational" hidden={tab !== 'operational'}><div className="mb-5"><h2 className={blockHeading}>Resultados del escenario</h2><p className="mt-1 text-sm text-ink-500">Evaluación: {dateTime(evaluation.createdAt)}</p></div><OperationalResults evaluation={evaluation} round={round} active={tab === 'operational'} /></div>
     <div role="tabpanel" id="panel-economic" aria-labelledby="tab-economic" hidden={tab !== 'economic'}><EconomicResults evaluation={evaluation} round={round} active={tab === 'economic'} /></div>
   </div>;
 }

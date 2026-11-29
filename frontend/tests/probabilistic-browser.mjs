@@ -1,8 +1,8 @@
 // Browser acceptance against isolated API fixtures, without backend writes.
 import assert from 'node:assert/strict';
+import { projectAccess, scenarioSummary, startBrowserApp } from './browserHarness.mjs';
 import { readFile, mkdir } from 'node:fs/promises';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
+import { fileURLToPath } from 'node:url';
 const configuration=JSON.parse(await readFile(new URL('../../backend/src/test/resources/economic-examples/economic-configuration.json',import.meta.url),'utf8'));
 const n1=configuration.conversions[0].nodeId;
 const stats=(value,count=2)=>({count,mean:value,min:value,max:value,p10:value,p50:value,p90:value});
@@ -14,8 +14,9 @@ const paybackStats={denominator:2,recoveredProbability:1,recoveryPeriods:stats(4
 const evaluation={id:'e1',createdAt:'2030-01-01T00:00:00Z',snapshot:{schemaVersion:3,configuration,physicalNodes:[{id:n1,name:'Pozo guardado'}],simulation:{rounds:2,seed:'9223372036854775807',algorithm:'JAVA_RANDOM_V1',calculationVersion:1},summary:{rounds:2,npv:stats(169.20),positiveNpvProbability:1,irr:stats(.1483447840),irrStatuses:{CALCULATED:2},simplePayback:paybackStats,discountedPayback:{...paybackStats,recoveryPeriods:stats(5)},cashFlows:result.periods.map(p=>({period:p.period,year:p.year,values:stats(p.cashFlow)})),operational:rawMetrics.flatMap(m=>['input','output','exported','losses','operatingHours','events'].map(metric=>({nodeId:n1,period:m.period,metric,values:stats(m[metric])})))}}};
 let job={id:'j1',status:'RUNNING',rounds:2,completedRounds:0,seed:'9223372036854775807',createdAt:evaluation.createdAt,evaluationId:null};
 let polls=0,retries=0,failRound=false;
+const scenario=scenarioSummary('s1','v1','Escenario base',{defaultScenario:true});
 const user={id:'u1',mail:'test@example.com',firstName:'Test',lastName:'User',platformRole:'ADMIN'};
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const { browser, APP } = await startBrowserApp();
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 await context.addInitScript(user=>{localStorage.setItem('accessToken','test');localStorage.setItem('authUser',JSON.stringify(user));},user);
 const page=await context.newPage(),errors=[];
@@ -26,10 +27,10 @@ await page.route('**/api/v1/**',async route=>{
  if(path.endsWith('/organizations/owned') || path.endsWith('/organizations'))return ok([]);
  if(path.endsWith('/projects'))return ok([{id:'p1',name:'Proyecto',organizationId:'o1',memberCount:1}]);
  if(path.endsWith('/versions'))return ok([{id:'v1',name:'Probabilístico',nodes:[{id:n1,name:'Pozo actual',type:'WELL'}]}]);
- if(path.endsWith('/members'))return ok([]);
- if(path.endsWith('/draft'))return ok(null);
- if(path.endsWith('/configuration'))return ok(configuration);
- if(path.endsWith('/evaluation-jobs')){polls++;return ok([job]);}
+ if(path.endsWith('/projects/p1/access'))return ok(projectAccess('p1',['v1']));
+ if(path.endsWith('/versions/v1/scenarios'))return ok([scenario]);
+ if(path.endsWith('/projects/p1/scenarios/s1'))return ok(scenario);
+ if(path.endsWith('/scenarios/s1/simulations')){polls++;return ok([job]);}
  if(path.endsWith('/retry')){retries++;job={...job,id:'j2',status:'QUEUED',completedRounds:0,errorMessage:null};return route.fulfill({status:202,json:{success:true,data:job}});}
  if(path.endsWith('/evaluations'))return ok(job.status==='COMPLETED'?[evaluation]:[]);
  if(path.endsWith('/evaluations/e1'))return ok(evaluation);
@@ -39,7 +40,7 @@ await page.route('**/api/v1/**',async route=>{
  }
  throw new Error('Unexpected request '+path);
 });
-const base=(process.env.APP_URL || 'http://127.0.0.1:5173')+'/projects/p1/versions/v1/economics';
+const base=APP+'/projects/p1/versions/v1/scenarios/s1';
 const output=new URL('../node_modules/.cache/probabilistic-ui/',import.meta.url);
 await mkdir(output,{recursive:true});
 try {
@@ -62,7 +63,7 @@ try {
  const stopped=polls;await page.waitForTimeout(2400);assert.equal(polls,stopped,'Polling stops after completion');
  await page.screenshot({path:fileURLToPath(new URL('summary-desktop.png',output)),fullPage:true});
  await page.getByLabel('Vista de resultados').selectOption('2');
- await page.getByRole('heading',{name:'VAN Positivo',exact:true}).waitFor();
+ await page.getByText('VAN Positivo',{exact:true}).waitFor();
  await page.getByText('USD 300',{exact:true}).waitFor();
  await page.getByRole('tab',{name:'Operativos',exact:true}).click();
  assert.equal(await page.getByLabel('Vista de resultados').inputValue(),'2');

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { economicsApi } from '../api/economics';
 import { getErrorMessage, getErrorStatus } from '../api/errors';
+import { linkFocus } from '../components/ui/focusClasses';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
@@ -17,18 +18,18 @@ import type { Scenario } from '../types/economics';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { formatDate } from '../utils/date';
 import { scenarioPermissions } from '../utils/scenarioRules';
-import { versionScenariosPath, versionSimulationsPath } from '../utils/scenarioRoutes';
+import { versionSimulationsPath } from '../utils/scenarioRoutes';
 
 /**
- * Step 1 of the scenario flow: choose the version (the physical base). Its scenarios — the economic and simulation
- * configuration — are listed in the next screen, where they are created, configured and simulated.
+ * Step 1 of the simulation flow: choose the version (the physical base). Its scenarios are listed in the next screen,
+ * where they are simulated. (Configuration has its own index, `ConfigurationPage`.)
  */
-export function ScenariosPage({ configuration = false }: { configuration?: boolean }) {
+export function ScenariosPage() {
   const { projectId = '' } = useParams();
-  return <VersionsWorkspace key={projectId + String(configuration)} projectId={projectId} configuration={configuration} />;
+  return <VersionsWorkspace key={projectId} projectId={projectId} />;
 }
 
-function VersionsWorkspace({ projectId, configuration }: { projectId: string; configuration: boolean }) {
+function VersionsWorkspace({ projectId }: { projectId: string }) {
   const { reload: reloadProjects } = useActiveProject();
   const { access, failure: accessFailure, retry: retryAccess } = useGuardedProjectAccess(projectId);
   const [state, setState] = useState<{ project: string; versions: Scenario[]; error: string; loading: boolean }>({ project: '', versions: [], error: '', loading: true });
@@ -47,12 +48,12 @@ function VersionsWorkspace({ projectId, configuration }: { projectId: string; co
   }, [projectId, retry, reloadProjects]);
   const loading = state.loading || state.project !== projectId;
   const filtered = state.versions.filter(version => version.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  const opensTo = (versionId: string) => (configuration ? versionScenariosPath(projectId, versionId) : versionSimulationsPath(projectId, versionId));
+  const opensTo = (versionId: string) => versionSimulationsPath(projectId, versionId);
   return <div className="space-y-6">
     <PageHeader
       spaced={false}
-      title={configuration ? 'Configuración del Escenario' : 'Simulación de Escenarios'}
-      description={<>Cada versión es la base física de la red. Elegí una para {configuration ? 'ver y configurar sus escenarios: la parte económica y de simulación.' : 'simular sus escenarios y ver sus resultados.'}</>}
+      title="Simulación de escenarios"
+      description="Cada versión es la base física de la red. Elegí una para simular sus escenarios y ver sus resultados."
     />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {loading ? <LoadingState>Cargando versiones…</LoadingState> : state.error ? <Alert tone="error">{state.error} <Button variant="ghost" onClick={() => { setState(s => ({ ...s, loading: true })); setRetry(n => n + 1); }}>Reintentar</Button></Alert> :
@@ -62,9 +63,9 @@ function VersionsWorkspace({ projectId, configuration }: { projectId: string; co
             {filtered.map(version => {
               const rights = scenarioPermissions(access, version.id);
               return <tr key={version.id} className="border-b border-ink-100"><td className={`${tableBodyCell} font-medium`}>
-                <Link className="text-brand-800 underline" to={opensTo(version.id)}>{version.name}</Link>
+                <Link className={`text-brand-800 underline ${linkFocus}`} to={opensTo(version.id)}>{version.name}</Link>
               </td><td className={tableBodyCell}>{formatDate(version.lastModified)}</td><td className={tableBodyCell}>
-                {rights.canView ? <Link className="text-brand-800 underline" to={opensTo(version.id)}>Ver escenarios</Link> : <span className="text-ink-500">Sin acceso a esta versión</span>}
+                {rights.canView ? <Link className={`text-brand-800 underline ${linkFocus}`} to={opensTo(version.id)}>Ver escenarios</Link> : <span className="text-ink-500">Sin acceso a esta versión</span>}
               </td></tr>;
             })}
           </tbody></table>{!filtered.length && <EmptyState>No hay versiones que coincidan con la búsqueda.</EmptyState>}</div>}

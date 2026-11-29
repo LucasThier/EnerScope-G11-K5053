@@ -334,11 +334,12 @@ class VersionConnectionIdentityTest {
 
     @Test
     void addingConnectionsWithoutAnIdentityStillGeneratesOneForEach() {
-        UUID version = versionWithEdge(null);
+        UUID version = newVersion(null);
+        csvImport.importNodes(version, nodesAndEdges(List.of("A", "B", "C"), List.of()));
         var ids = nodeIds(version);
 
         var first = versions.addConnectionToVersion(version, dto(ids.get("A"), ids.get("B"), null));
-        var second = versions.addConnectionToVersion(version, dto(ids.get("A"), ids.get("B"), null));
+        var second = versions.addConnectionToVersion(version, dto(ids.get("B"), ids.get("C"), null));
 
         assertNotNull(first.getIdentityId());
         assertNotEquals(first.getIdentityId(), second.getIdentityId());

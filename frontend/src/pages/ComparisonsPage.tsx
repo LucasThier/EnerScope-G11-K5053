@@ -17,6 +17,7 @@ import type { ComparableScenario, ComparisonSummary } from '../types/comparison'
 import {
   MAX_SCENARIOS, PREVIEW_ID, filterScenarios, groupByVersion, resolveSelection, selectionFromQuery, selectionNotice, toRequest, type SelectionRef,
 } from '../utils/comparison';
+import { subHeading } from '../components/ui/headingClasses';
 
 /** Rounds used when a scenario is simulated from the comparison screen. */
 const ROUNDS = 10;
@@ -167,7 +168,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
           : !catalog.scenarios.length ? <Card><p className="text-sm text-ink-500">Este proyecto todavía no tiene escenarios.</p></Card>
           : !visible.length ? <p className="text-sm text-ink-500">Ningún escenario coincide con la búsqueda.</p>
           : groups.map(group => <div key={group.versionId} className="flex flex-col gap-3">
-              <h3 className="text-sm font-semibold text-ink-700">Versión (base física): {group.versionName}</h3>
+              <h3 className={subHeading}>Versión (base física): {group.versionName}</h3>
               <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {group.scenarios.map(scenario => {
                   const position = selection.findIndex(s => s.scenarioId === scenario.scenarioId);

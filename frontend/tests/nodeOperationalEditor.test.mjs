@@ -45,7 +45,7 @@ test('node create and edit forms expose operational fields only for every node t
       }));
       assert.doesNotMatch(markup, costs);
       assert.match(markup, /Vida útil \(meses\)/);
-      assert.match(markup, /Configuración del Escenario/);
+      assert.match(markup, /se edita en Escenarios\./);
       for (const field of spec.fields.filter(f => !f.economic)) assert.ok(markup.includes(field.label));
     }
   }

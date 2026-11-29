@@ -9,7 +9,7 @@ interface LogoProps {
   /** `mark` is the "ES" monogram alone, for tight spots like the top bar.
    * `full` adds the wordmark beneath it, for the sign-in page. */
   variant?: 'mark' | 'full';
-  /** `md` is the green sidebar's 64px logo cell (44px of art, 10px of air). */
+  /** `md` is the green sidebar's 64px logo cell (36px of art). */
   size?: 'sm' | 'md' | 'lg';
   /** Names the artwork, not the surface: `dark` is the charcoal original for
    * light backgrounds, `light` is the white cut for dark ones (the ink turns
@@ -28,7 +28,7 @@ const ART = {
 };
 
 const HEIGHTS = {
-  mark: { sm: 'h-8', md: 'h-11', lg: 'h-12' },
+  mark: { sm: 'h-8', md: 'h-9', lg: 'h-12' },
   full: { sm: 'h-14', md: 'h-16', lg: 'h-20' }, // md: between the two, unused so far
 };
 
