@@ -3518,3 +3518,29 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   version or branch some version. **(6)** Known, out of scope: the help card and the data panel can still cover nodes on
   the right, and the minimap covers the bottom-right corner of the diagram; the help «?», collapsible minimap, palette
   and data-panel redesign are later steps. The map's own zoom control is top right, where nothing floats on the map.
+- 2026-11-28 — **Frontend: Cadena de valor, paso 2b (node palette of the «Lienzo» layout).** **(1)** The palette is no
+  longer a 192px column: it is a `Card` floating over the canvas at the left, under the tool row (`left-3 top-18`,
+  `bottom-3` as a limit), so the canvas gets that width back. It grows with its content and only scrolls inside when
+  the canvas is shorter than it (it fits at 1280×720, 1440×800 and 1024×768: 558px open, 542px folded, 572px
+  available at 1280×720 — a margin of 14px; a taller font or a new node type there would bring the scroll back).
+  **(2)** Grouped along the value chain, built from the verticals in `NODE_PALETTE_GROUPS` (`nodeCatalog.ts`) so a
+  type cannot be left out or repeated: *Extracción y tratamiento* (pozo, red de recolección, planta de tratamiento),
+  *Transporte* (gasoducto, conexión de gasoducto, planta compresora), *Licuefacción y exportación* (planta de
+  licuefacción en tierra, unidad FLNG, terminal portuaria, buque metanero — FLNG liquefies and loads the carrier, so
+  the two verticals share a group) and *Consumo* (interno, industrial). Full names, wrapping to two lines when needed
+  (only *Planta de licuefacción en tierra* does, at `w-56`). **(3)** Foldable to 36px icons (`w-14`); the fold button
+  has `aria-expanded`/`aria-controls`. Folded, a tile's accessible name is the full type name and a tooltip shows it on
+  hover **and** keyboard focus, closed by Escape, blur or scroll; there is no tooltip component in the app, so it lives
+  in `NodePalette` outside the scrolling list (which would clip it). **(4)** The folded state is remembered **per
+  person in this browser** with the existing `useLocalPreference` (key `valueChainPaletteCollapsed:<userId>`); there
+  is no server-side preference store. **(5)** Shown only with `canEdit`, which `editorGates` keeps false while
+  `/access` loads, fails or denies, so it never flashes in; on the map it is hidden as before. **(6)** What sits beside
+  it moves out of its way (`canvasLayout.ts`): alerts and hints start right of it (`ALERTS_LEFT`), React Flow's zoom
+  controls sit at its right edge (`ZOOM_CONTROLS_CLASS`, `!` to beat React Flow's unlayered `left: 0`) — a visible
+  change: with the palette shown the zoom buttons are no longer flush with the left edge — and the first fit keeps it
+  clear (`fitViewOptions(palette)`, left padding = its right edge + 24px). **(7)** DOM order is tool row → palette →
+  canvas, so the tab order is too. **(8)** Drag, click and Enter/space on a tile work as before; a drop or a double
+  click still places the node at that point. A node added by **click or «Agregar nodo»** no longer cycles through six
+  spots 40px apart (they landed on each other): `placeNewNode` centres it in the visible canvas (right of the palette,
+  left of the 320px node panel, under the tool row) or on the nearest free cell of a grid one node + 24px apart, so it
+  never overlaps a node. Saved and imported positions are untouched. The 11px caption is gone (`uiLegibility` table).

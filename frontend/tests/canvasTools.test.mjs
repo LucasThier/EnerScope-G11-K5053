@@ -162,12 +162,14 @@ test('the node panel and the first fit of the diagram start below the tool row',
   assert.equal(FIT_VIEW_OPTIONS.padding.top, '72px');
   assert.match(editor, /return \{ right: 16, top: CANVAS_TOOLS_CLEARANCE,/);
   assert.match(editor, /const top = Math\.max\(CANVAS_TOOLS_CLEARANCE, createAnchor\.y\);/);
-  // Alerts and hints float under the row (top-18 = 72px) and clear of the 320px panel (right-88 = 352px).
-  assert.match(editor, /absolute left-3 top-18 z-30/);
+  // Alerts and hints float under the row (top-18 = 72px), right of the palette (ALERTS_LEFT) and clear of
+  // the 320px panel (right-88 = 352px).
+  assert.match(editor, /absolute \$\{ALERTS_LEFT\[palette\]\} top-18 z-30/);
   assert.match(editor, /mode === 'diagram' \? 'right-88' : 'right-3'/);
   const canvas = source('components/editor/DiagramCanvas.tsx');
-  assert.match(canvas, /fitViewOptions=\{FIT_VIEW_OPTIONS\}/);
-  assert.match(canvas, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} \/>/);
+  assert.match(canvas, /const fitOptions = useMemo\(\(\) => fitViewOptions\(palette\), \[palette\]\);/);
+  assert.match(canvas, /fitViewOptions=\{fitOptions\}/);
+  assert.match(canvas, /<Controls fitViewOptions=\{fitOptions\} className=\{ZOOM_CONTROLS_CLASS\[palette\]\} \/>/);
 });
 
 test('the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint', () => {

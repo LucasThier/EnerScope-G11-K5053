@@ -110,7 +110,7 @@ Frontend **510 tests in 52 files** (`npm test`), 510 pass, 0 fail, 0 skipped (wa
 | a tool card has the look of the home cards and receives clicks over a click-through row | `ToolCard` is a `Card` with `pointer-events-auto`; the row is `pointer-events-none`. |
 | «Agregar nodo» is a 40px button shown only to who may edit, in the diagram | Static gate `canAddNode` and `size="compact"`. |
 | «Nueva versión» is offered only with permission to create one | Static gate `canCreateVersion` (root, or branch of some version). |
-| the node panel and the first fit of the diagram start below the tool row | `CANVAS_TOOLS_CLEARANCE` = 72, `FIT_VIEW_OPTIONS`, panel and alert positions. |
+| the node panel and the first fit of the diagram start below the tool row | `CANVAS_TOOLS_CLEARANCE` = 72, `FIT_VIEW_OPTIONS`, panel and alert positions; since paso 2b the canvas uses `fitViewOptions(palette)` and `ZOOM_CONTROLS_CLASS`, and the alerts start at `ALERTS_LEFT[palette]`. |
 | the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint | Static accessibility guards (moved from `valueChainEditor.test.mjs`). |
 
 ### Browser scripts (paso 2a)
@@ -130,6 +130,47 @@ Run on 2026-11-28 against Vite on port 5199 with a fully mocked API:
   select is found by its label, and *Agregar nodo* is absent instead of disabled.
 - `startup-browser.mjs`: its editor steps now use the top bar and pass; it **still fails** later, waiting for
   *Buscar escenario* on the Escenarios screen (unrelated to this change, as before).
+
+## Cadena de valor, paso 2b (paleta de nodos) — 2026-11-28
+
+Frontend **523 tests in 53 files** (`npm test`), 523 pass, 0 fail, 0 skipped (was 510 in 52). 13 new cases in
+`nodePalette.test.mjs`. `canvasTools.test.mjs` keeps its 13 (one case now checks the palette-aware fit, zoom and alert
+classes). `uiLegibility.test.mjs` keeps its count; its pixel-size table no longer lists `NodePalette.tsx` (the 11px
+caption is gone).
+
+### `nodePalette.test.mjs` — unit / component / static (13)
+
+| Case | What it verifies |
+| --- | --- |
+| the palette groups hold all 12 node types once each, in the order of the value chain | `NODE_PALETTE_GROUPS`: the four groups and their types; no type repeated or missing. |
+| every category belongs to exactly one group, so a new node type cannot be left out | Every vertical once; no empty group. |
+| open, the palette shows the full names under short headings, with nothing truncated | Rendered `NodePalette`: `aside` *Paleta de nodos*, `aria-expanded="true"`, four named groups, 12 draggable tiles, no `truncate`, `w-56`. |
+| collapsed, it shows only 36px icons named by the full type name | `aria-expanded="false"`, `aria-label` per tile, `h-9 w-9`, headings `sr-only`, hint as description, `w-14`. |
+| the collapsed tooltip opens on hover and on keyboard focus and closes with Escape | Static: mouse enter/leave, focus/blur, Escape; rendered outside the scrolling list. |
+| tiles keep the drag, the click and the keyboard of the old palette | `NODE_DRAG_TYPE` on drag, `onPick` on click, native `<button>` (Enter/space), drop opens the form at the drop point. |
+| the palette shows only with permission to edit, and never while the permissions load | `paletteState` with `editorGates` loading, failed, read-only and allowed. |
+| the folded state is remembered per person through the existing local preference | `paletteCollapsedKey` differs per user; `useLocalPreference`. |
+| the tab order is floating tools, then the palette, then the canvas | DOM order in `EditorPage`. |
+| what sits beside the palette clears it: alerts, zoom controls and the first fit | `ALERTS_LEFT`, `ZOOM_CONTROLS_CLASS`, `fitViewOptions` match the palette's right edge (236px open, 68px folded). |
+| a new node goes to the middle of the visible canvas when that spot is free | `placeNewNode` centres the 172×55 node. |
+| new nodes never land on top of another node, however many are added | 25 placements keep a 24px gap to every node; the inputs are not moved; the nearest free cell comes first. |
+| click and «Agregar nodo» use the visible middle; the six-step diagonal is gone | Static: `newNodePosition()` for both, region between palette and panel, the canvas's placer. |
+
+### Browser scripts (paso 2b)
+
+Run on 2026-11-28 against Vite on port 5199 with a fully mocked API:
+
+- `canvasLayout-browser.mjs`: **PASS**. Now with the palette open and folded at each size: the palette card covers no
+  tool, node of the first fit, help card, data panel, minimap or zoom control, and does not scroll. Canvas area
+  (the whole canvas / the part not under the palette): 1440×800 77 % / 66 % open, 74 % folded; 1280×720 74 % / 60 %
+  open, 71 % folded; 1024×768 92 % / 76 % open, 88 % folded. Before: 64 % canvas alone and 77 % with the palette
+  column at 1440×800, 60 % / 74 % at 1280×720.
+- `valueChainEditor-browser.mjs`: **PASS**. New: tab order *Agregar nodo* → *Plegar paleta de nodos* → *Pozo* with a
+  focus ring; full names without clipping; Enter, space and click on a tile open the form on that type; three nodes
+  created that way land apart from each other and from the existing ones, the first in the visible middle; dragging a
+  tile opens the form on that type; folded tiles are 36×36, named by the type, with a tooltip on focus (Escape closes
+  it) and on hover, and still add by click; the folded state survives a reload; no palette for a read-only user.
+- `formInputs-browser.mjs` and `projectScoping-browser.mjs`: **PASS**, unchanged.
 
 ## Conventions
 

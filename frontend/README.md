@@ -427,9 +427,18 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   in the diagram. The tool row is click-through except for its cards. Alerts and
   hints float under it (`top-18`) and, in the diagram, clear of the node panel
   (`right-88`); the node panel and the first fit of the diagram start below it
-  (`CANVAS_TOOLS_CLEARANCE` and `FIT_VIEW_OPTIONS` in `canvasLayout.ts`).
+  (`CANVAS_TOOLS_CLEARANCE` and `fitViewOptions` in `canvasLayout.ts`).
+  The **node palette** (`NodePalette.tsx`) floats at the left under the tool
+  row, only for who may edit and only in the diagram: types grouped along the
+  value chain (`NODE_PALETTE_GROUPS` in `nodeCatalog.ts`), full names, foldable
+  to 36px icons with the name in a tooltip (hover and keyboard focus) and as the
+  accessible name; the folded state is kept per person in this browser
+  (`useLocalPreference`, `valueChainPaletteCollapsed:<userId>`). Drag a tile to
+  the canvas, or click it / press Enter or space: the node then goes to the
+  middle of the visible canvas, clear of other nodes (`placeNewNode`). Alerts,
+  zoom controls and the first fit keep clear of the palette.
   `tests/canvasLayout-browser.mjs` checks the overlaps at 1440×800, 1280×720 and
-  1024×768.
+  1024×768, with the palette open and folded.
 - **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
   The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from

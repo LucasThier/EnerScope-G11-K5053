@@ -2,7 +2,10 @@
  * Value chain editor in a real browser with a fully mocked API: delete
  * confirmation, keyboard selection and moves, focus, permissions, the
  * floating canvas tools and the top bar's project switcher (grouped by
- * organization, with «Crear proyecto» for an organization without projects).
+ * organization, with «Crear proyecto» for an organization without projects)
+ * and the floating node palette: tab order, Enter/space/click/drag, folding,
+ * tooltips on focus and hover, the folded state kept on reload, and new nodes
+ * placed in the visible middle without landing on each other.
  * Overlaps and canvas area at three window sizes: canvasLayout-browser.mjs.
  *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/valueChainEditor-browser.mjs
  */
@@ -13,6 +16,7 @@ const chromium = loaded.chromium ?? loaded.default.chromium;
 const APP = process.env.APP_URL || 'http://localhost:5173';
 const EMPTY = 'Esta organización no tiene proyectos';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const overlapsBox = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -56,6 +60,12 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
       return ok({ projectId: path.split('/')[2], canCreateRootVersions: canEdit, versions: [{ versionId: 'v1', canEdit, canEditConnections: canEdit }] });
     }
     if (path.endsWith('/versions')) return ok([{ id: 'v1', name: 'Versión A', nodes: [] }]);
+    if (path === '/version/v1/node' && method === 'POST') {
+      const body = request.postDataJSON();
+      const created = { id: 'new' + data.nodes.length, identity: 'i-new' + data.nodes.length, name: body.name, state: body.state, type: body.type, graphData: body.graphData };
+      data.nodes.push(created);
+      return ok(created);
+    }
     if (path === '/version/v1/diagram') return ok({ versionId: 'v1', ...data });
     if (path.endsWith('/basics')) {
       const target = data.nodes.find((n) => path.includes(`/node/${n.id}/`));
@@ -190,6 +200,91 @@ try {
   const addBox = await page.getByRole('button', { name: 'Agregar nodo', exact: true }).boundingBox();
   assert.equal(Math.round(addBox.height), 40);
 
+  // The palette comes next in the tab order: its fold button, then the tiles, with a focus ring each.
+  const palette = page.getByRole('complementary', { name: 'Paleta de nodos' });
+  const focused = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return `${el.getAttribute('aria-label') ?? el.textContent.trim()}|${getComputedStyle(el).boxShadow !== 'none'}`;
+  });
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Plegar paleta de nodos|true');
+  assert.equal(await palette.getByRole('button', { name: 'Plegar paleta de nodos' }).getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Pozo|true');
+  for (const name of ['Planta de licuefacción en tierra', 'Conexión de gasoducto', 'Consumo industrial']) {
+    const tile = palette.getByRole('button', { name, exact: true });
+    assert.equal((await tile.textContent()).trim(), name, 'the full name shows');
+    assert.equal(await tile.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `${name} is cut`);
+  }
+
+  // Enter, space and a click each open the form on that type; the new nodes go to the visible middle and
+  // never land on another node.
+  const created = [];
+  for (const [name, how, type] of [['Red de recolección', 'Enter', 'GATHERING_NETWORK'], ['Gasoducto', 'Space', 'PIPELINE'], ['Buque metanero', 'click', 'LNG_CAMER']]) {
+    const tile = palette.getByRole('button', { name, exact: true });
+    if (how === 'click') await tile.click();
+    else { await tile.focus(); await page.keyboard.press(how); }
+    await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+    assert.equal(await page.locator('#node-form-type').inputValue(), type, how);
+    await page.getByLabel('Nombre', { exact: true }).fill(`Nuevo ${how}`);
+    await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
+    await page.getByRole('button', { name: 'Crear nodo', exact: true }).waitFor({ state: 'hidden' });
+    await page.locator(`.react-flow__node:has-text("Nuevo ${how}")`).waitFor();
+    created.push(writes.find((w) => w.method === 'POST' && w.body.name === `Nuevo ${how}`).body.graphData.graphPosition);
+  }
+  const rects = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { name: el.textContent, x: r.x, y: r.y, width: r.width, height: r.height };
+  }));
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      assert.ok(!overlapsBox(rects[i], rects[j]), `${rects[i].name} lands on ${rects[j].name}`);
+    }
+  }
+  const [newFirst] = rects.filter((r) => r.name.includes('Nuevo Enter'));
+  const paletteBox = await palette.locator('.rounded-card').boundingBox();
+  const flowBox = await page.locator('.react-flow').boundingBox();
+  assert.ok(newFirst.x > paletteBox.x + paletteBox.width && newFirst.x + newFirst.width < flowBox.x + flowBox.width - 336,
+    `the first new node is not in the visible middle: ${JSON.stringify(newFirst)}`);
+  assert.equal(new Set(created.map((p) => `${p.x},${p.y}`)).size, 3, JSON.stringify(created));
+
+  // Dragging a tile onto the canvas opens the form at the drop point, on that type.
+  await palette.getByRole('button', { name: 'Planta compresora', exact: true })
+    .dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: flowBox.width / 2, y: flowBox.height - 60 } });
+  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+  assert.equal(await page.locator('#node-form-type').inputValue(), 'COMPRESSING_PLANT');
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+
+  // Folded: 36px icons named by the full type name, the name in a tooltip on keyboard focus and on hover.
+  await palette.getByRole('button', { name: 'Plegar paleta de nodos' }).click();
+  const unfold = palette.getByRole('button', { name: 'Desplegar paleta de nodos' });
+  assert.equal(await unfold.getAttribute('aria-expanded'), 'false');
+  const tooltip = palette.locator('span[aria-hidden="true"].whitespace-nowrap');
+  await unfold.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Pozo|true');
+  const pozo = await palette.getByRole('button', { name: 'Pozo', exact: true }).boundingBox();
+  assert.equal(Math.round(pozo.width), 36);
+  assert.equal(Math.round(pozo.height), 36);
+  assert.equal(await tooltip.textContent(), 'Pozo');
+  const tipBox = await tooltip.boundingBox();
+  assert.ok(tipBox.x > pozo.x + pozo.width && tipBox.y < pozo.y + pozo.height && tipBox.y + tipBox.height > pozo.y, JSON.stringify(tipBox));
+  await page.keyboard.press('Escape');
+  assert.equal(await tooltip.count(), 0, 'Escape closes the tooltip');
+  await palette.getByRole('button', { name: 'Planta de licuefacción en tierra', exact: true }).hover();
+  assert.equal(await tooltip.textContent(), 'Planta de licuefacción en tierra');
+  // A folded tile still adds by click.
+  await palette.getByRole('button', { name: 'Consumo interno', exact: true }).click();
+  await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
+  assert.equal(await page.locator('#node-form-type').inputValue(), 'INTERNAL_CONSUMPTION');
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  // The folded state is kept for this person after a reload; unfold again.
+  await page.reload();
+  await page.locator('.react-flow__node').first().waitFor();
+  await page.getByRole('button', { name: 'Desplegar paleta de nodos' }).click();
+  await page.getByRole('button', { name: 'Plegar paleta de nodos' }).waitFor();
+  writes.length = 0;
+
   // The top bar names organization and project, groups the menu by organization and offers
   // «Crear proyecto» under the organization that has none, through NewProjectModal.
   const topBar = page.locator('header').first();
@@ -253,6 +348,7 @@ try {
   assert.equal(await reader.page.getByRole('button', { name: 'Nueva organización' }).count(), 0);
   assert.equal(await reader.page.getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 0);
   assert.equal(await reader.page.getByRole('button', { name: 'Nueva versión', exact: true }).count(), 0);
+  assert.equal(await reader.page.getByRole('complementary', { name: 'Paleta de nodos' }).count(), 0, 'no palette without permission');
   const readOnly = reader.page.locator('.react-flow__node[data-id="a"]');
   await readOnly.focus();
   await reader.page.keyboard.press('Enter');

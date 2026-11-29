@@ -4,7 +4,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSPrope
 import { projectsApi } from '../api/projects';
 import { getErrorMessage } from '../api/errors';
 import { useDiagram } from '../hooks/useDiagram';
-import { DiagramCanvas } from '../components/editor/DiagramCanvas';
+import { DiagramCanvas, type NewNodePlacer } from '../components/editor/DiagramCanvas';
+import { useAuth } from '../hooks/useAuth';
+import { useLocalPreference } from '../hooks/useLocalPreference';
 import { MapView } from '../components/editor/MapView';
 import { NodeDataPanel } from '../components/editor/NodeDataPanel';
 import { NodeFormPanel, type NodeFormInitial } from '../components/editor/NodeFormPanel';
@@ -15,7 +17,14 @@ import {
   describeDeletion,
   type DeletionRequest,
 } from '../components/editor/diagramInteraction';
-import { CANVAS_TOOLS_CLEARANCE } from '../components/editor/canvasLayout';
+import {
+  ALERTS_LEFT,
+  CANVAS_TOOLS_CLEARANCE,
+  CANVAS_TOOLS_INSET,
+  paletteCollapsedKey,
+  paletteRightEdge,
+  paletteState,
+} from '../components/editor/canvasLayout';
 import {
   SegmentedControl,
   ToolCard,
@@ -76,6 +85,8 @@ function editStateFromDetail(detail: NodeDetail): EditState {
 }
 
 const PANEL_WIDTH = 320;
+/** The node panel's gap to the canvas's right edge (`right: 16`). */
+const PANEL_RIGHT = 16;
 
 /** A floating card overlaying the canvas. */
 function FloatingPanel({ style, children }: { style: CSSProperties; children: ReactNode }) {
@@ -140,6 +151,9 @@ function EditorWorkspace() {
   const [selectedDetail, setSelectedDetail] = useState<NodeDetail | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<DeletionRequest | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const placerRef = useRef<NewNodePlacer | null>(null);
+  const { user } = useAuth();
+  const [paletteCollapsed, setPaletteCollapsed] = useLocalPreference<boolean>(paletteCollapsedKey(user?.id), false);
   const selectedIdentityRef = useRef<string | null>(null);
 
   const {
@@ -457,21 +471,38 @@ function EditorWorkspace() {
     [diagram, connectingFrom],
   );
 
-  const nextNodePosition = useMemo(() => {
-    const count = diagram?.nodes.length ?? 0;
-    return { x: 120 + (count % 6) * 40, y: 120 + (count % 6) * 40 };
-  }, [diagram?.nodes.length]);
+  const palette = paletteState(
+    { hasDiagram: Boolean(versionId && diagram), diagramMode: mode === 'diagram', canEdit },
+    paletteCollapsed,
+  );
 
-  // Clicking a palette tile adds that node type near the current spread.
+  // A node added by click or button goes in the middle of what is visible of the
+  // canvas — right of the palette, left of the node panel, under the tool row —
+  // clear of every other node. Drops and double clicks keep their own point.
+  const newNodePosition = useCallback(() => {
+    const rect = canvasWrapRef.current?.getBoundingClientRect();
+    const fallback = { x: 120, y: 120 };
+    if (!rect || !placerRef.current) return fallback;
+    let left = rect.left + paletteRightEdge(palette) + CANVAS_TOOLS_INSET;
+    let right = rect.right - PANEL_WIDTH - PANEL_RIGHT;
+    if (right <= left) {
+      left = rect.left;
+      right = rect.right;
+    }
+    const top = Math.min(rect.top + CANVAS_TOOLS_CLEARANCE, rect.bottom);
+    return placerRef.current({ x: (left + right) / 2, y: (top + rect.bottom) / 2 }) ?? fallback;
+  }, [palette]);
+
+  // Clicking a palette tile (or Enter/space on it) adds that node type in the visible middle.
   const handlePickFromPalette = useCallback(
     (type: NodeType) => {
       if (!canEdit) return;
-      setCreatePos(nextNodePosition);
+      setCreatePos(newNodePosition());
       setCreateAnchor(null);
       setCreateType(type);
       setPanelMode('create');
     },
-    [canEdit, nextNodePosition],
+    [canEdit, newNodePosition],
   );
 
   function panelStyle(): CSSProperties {
@@ -499,7 +530,7 @@ function EditorWorkspace() {
     if (panelMode === 'create') {
       closePanel();
     } else {
-      setCreatePos(nextNodePosition);
+      setCreatePos(newNodePosition());
       setCreateAnchor(null);
       setCreateType(null);
       setPanelMode('create');
@@ -520,52 +551,10 @@ function EditorWorkspace() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <h1 className="sr-only">Cadena de valor</h1>
-      {/* Editor body — palette rail + canvas/map, with its tools, alerts and hints floating on top */}
+      {/* Editor body — the canvas/map, with its tools, palette, alerts and hints floating on top.
+          In the DOM the tools and the palette come first, so the tab order is tools → palette → canvas. */}
       <div className="relative flex min-h-0 flex-1">
-        {versionId && diagram && mode === 'diagram' && (
-          <NodePalette onPick={handlePickFromPalette} disabled={busy || !canEdit} />
-        )}
         <div ref={canvasWrapRef} className="relative min-h-0 flex-1">
-          {!versionId ? (
-            <div className="flex h-full w-full items-center justify-center p-8 pt-20 text-center text-sm text-ink-500">
-              {selectorError ? null : canvasMessage}
-            </div>
-          ) : !diagram ? (
-            <div className="flex h-full w-full items-center justify-center">
-              <Spinner className="h-6 w-6 text-brand-600" />
-            </div>
-          ) : (
-            <div className="absolute inset-0">
-              {mode === 'diagram' ? (
-                <DiagramCanvas
-                  key={versionId}
-                  diagram={diagram}
-                  selectedNodeId={selectedNodeId}
-                  onSelectNode={selectNode}
-                  onMoveNode={moveNodeGraph}
-                  onConnect={handleConnect}
-                  onRequestDelete={setPendingDeletion}
-                  onCreateAt={openCreateAt}
-                  onDropNode={handleDropNode}
-                  onEditNode={openEditNode}
-                  connecting={!!connectingFrom}
-                  canEdit={canEdit}
-                  canEditConnections={canEditConnections}
-                />
-              ) : (
-                <MapView
-                  key={versionId}
-                  diagram={diagram}
-                  projection={projection}
-                  selectedNodeId={selectedNodeId}
-                  onSelectNode={selectNode}
-                  onMoveGeo={moveNodeGeo}
-                  canEdit={canEdit}
-                />
-              )}
-            </div>
-          )}
-
           {/* Tool row: version and view at the top left, «Agregar nodo» at the top right */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-3">
             <ToolCard className="min-w-0 flex-wrap">
@@ -634,10 +623,19 @@ function EditorWorkspace() {
             )}
           </div>
 
-          {/* Alerts and hints, under the tool row and clear of the node panel on the right */}
+          {palette !== 'hidden' && (
+            <NodePalette
+              onPick={handlePickFromPalette}
+              disabled={busy}
+              collapsed={palette === 'collapsed'}
+              onToggle={() => setPaletteCollapsed(!paletteCollapsed)}
+            />
+          )}
+
+          {/* Alerts and hints, under the tool row, right of the palette and clear of the node panel on the right */}
           <div
             className={
-              'pointer-events-none absolute left-3 top-18 z-30 flex flex-col items-start gap-2 ' +
+              `pointer-events-none absolute ${ALERTS_LEFT[palette]} top-18 z-30 flex flex-col items-start gap-2 ` +
               (mode === 'diagram' ? 'right-88' : 'right-3')
             }
           >
@@ -686,6 +684,48 @@ function EditorWorkspace() {
               </div>
             )}
           </div>
+
+          {!versionId ? (
+            <div className="flex h-full w-full items-center justify-center p-8 pt-20 text-center text-sm text-ink-500">
+              {selectorError ? null : canvasMessage}
+            </div>
+          ) : !diagram ? (
+            <div className="flex h-full w-full items-center justify-center">
+              <Spinner className="h-6 w-6 text-brand-600" />
+            </div>
+          ) : (
+            <div className="absolute inset-0">
+              {mode === 'diagram' ? (
+                <DiagramCanvas
+                  key={versionId}
+                  diagram={diagram}
+                  selectedNodeId={selectedNodeId}
+                  onSelectNode={selectNode}
+                  onMoveNode={moveNodeGraph}
+                  onConnect={handleConnect}
+                  onRequestDelete={setPendingDeletion}
+                  onCreateAt={openCreateAt}
+                  onDropNode={handleDropNode}
+                  onEditNode={openEditNode}
+                  connecting={!!connectingFrom}
+                  canEdit={canEdit}
+                  canEditConnections={canEditConnections}
+                  palette={palette}
+                  placerRef={placerRef}
+                />
+              ) : (
+                <MapView
+                  key={versionId}
+                  diagram={diagram}
+                  projection={projection}
+                  selectedNodeId={selectedNodeId}
+                  onSelectNode={selectNode}
+                  onMoveGeo={moveNodeGeo}
+                  canEdit={canEdit}
+                />
+              )}
+            </div>
+          )}
 
           {/* Floating menu */}
           {versionId && diagram && mode === 'diagram' && (

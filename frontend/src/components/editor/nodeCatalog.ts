@@ -158,6 +158,33 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
   },
 ];
 
+export interface NodePaletteGroup {
+  id: string;
+  /** Short heading shown over the group. */
+  label: string;
+  /** The categories it gathers; its node types follow the catalogue's order. */
+  verticals: Vertical[];
+  specs: NodeTypeSpec[];
+}
+
+/**
+ * The palette's groups, in the order gas flows along the value chain. Built
+ * from the verticals, so every node type lands in exactly one group:
+ * liquefaction and export share one (FLNG liquefies and loads the carrier),
+ * and the two kinds of consumption share another.
+ */
+export const NODE_PALETTE_GROUPS: NodePaletteGroup[] = (
+  [
+    { id: 'extraction', label: 'Extracción y tratamiento', verticals: ['EXTRACTION'] },
+    { id: 'transport', label: 'Transporte', verticals: ['TRANSPORTATION'] },
+    { id: 'export', label: 'Licuefacción y exportación', verticals: ['LIQUEFACTION', 'EXPORT'] },
+    { id: 'consumption', label: 'Consumo', verticals: ['INTERNAL_CONSUMPTION'] },
+  ] as Omit<NodePaletteGroup, 'specs'>[]
+).map((group) => ({
+  ...group,
+  specs: NODE_TYPE_SPECS.filter((spec) => group.verticals.includes(spec.vertical)),
+}));
+
 /** Fields editable in the physical diagram and map. */
 export function operationalFields(spec: NodeTypeSpec): NodeFieldSpec[] {
   return spec.fields.filter(field => !field.economic);

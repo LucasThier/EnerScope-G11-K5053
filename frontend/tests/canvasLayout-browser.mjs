@@ -2,7 +2,9 @@
  * Value chain editor, «Lienzo» layout, in a real browser with a fully mocked
  * API: at 1440×800, 1280×720 and 1024×768 the floating tools cover no node of
  * the first fit, nor the help card, the palette, the node data panel, the
- * minimap or the zoom controls; prints how much of the window the canvas gets.
+ * minimap or the zoom controls; the floating palette, open and collapsed,
+ * covers none of those either nor any node of the first fit, and needs no
+ * scroll of its own; prints how much of the window the canvas gets.
  *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/canvasLayout-browser.mjs
  */
 import assert from 'node:assert/strict';
@@ -29,13 +31,14 @@ const NODES = [
   graphData: { graphPosition: { x, y }, geographicalPosition: null },
 }));
 
-async function open(width, height) {
+async function open(width, height, collapsed = false) {
   const context = await browser.newContext({ viewport: { width, height } });
   const user = { id: 'u1', mail: 'test@example.com', firstName: 'Test', lastName: 'User', platformRole: 'ADMIN' };
   await context.addInitScript((user) => {
     localStorage.setItem('accessToken', 'test'); localStorage.setItem('refreshToken', 'test');
     localStorage.setItem('authUser', JSON.stringify(user)); localStorage.setItem('lastProjectId', JSON.stringify('p1'));
-  }, user);
+    localStorage.setItem('valueChainPaletteCollapsed:' + user.id, JSON.stringify(user.collapsed));
+  }, { ...user, collapsed });
   await context.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     const ok = (body) => route.fulfill({ json: { success: true, data: body, message: 'OK' } });
@@ -62,49 +65,66 @@ const box = (locator) => locator.boundingBox();
 const overlaps = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 const percent = (value) => `${Math.round(value * 100)} %`;
 
+const paletteCard = (page) => page.getByRole('complementary', { name: 'Paleta de nodos' }).locator('.rounded-card');
+
 try {
   for (const [width, height] of [[1440, 800], [1280, 720], [1024, 768]]) {
-    const { context, page, errors } = await open(width, height);
-    const left = await box(page.getByLabel('Versión', { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]'));
-    const right = await box(page.getByRole('button', { name: 'Agregar nodo', exact: true }).locator('xpath=..'));
-    const tools = { 'version and view': left, 'Agregar nodo': right };
-    const help = await box(page.getByText('Hacé doble clic en un espacio vacío', { exact: false }).locator('xpath=..'));
-    const others = {
-      help,
-      palette: await box(page.locator('aside', { hasText: 'Arrastralos al lienzo' })),
-      minimap: await box(page.locator('.react-flow__minimap')),
-      zoom: await box(page.locator('.react-flow__controls')),
-    };
-    const nodes = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
-      const r = el.getBoundingClientRect();
-      return { id: el.dataset.id, x: r.x, y: r.y, width: r.width, height: r.height };
-    }));
-    assert.equal(nodes.length, NODES.length);
-    assert.ok(!overlaps(left, right), `${width}: the two tool cards meet`);
-    for (const [toolName, tool] of Object.entries(tools)) {
-      assert.ok(tool, `${width}: ${toolName} not found`);
-      for (const [name, other] of Object.entries(others)) {
-        assert.ok(!overlaps(tool, other), `${width}: ${toolName} covers ${name}`);
+    for (const collapsed of [false, true]) {
+      const { context, page, errors } = await open(width, height, collapsed);
+      const label = `${width}×${height} ${collapsed ? 'collapsed' : 'open'}`;
+      const left = await box(page.getByLabel('Versión', { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]'));
+      const right = await box(page.getByRole('button', { name: 'Agregar nodo', exact: true }).locator('xpath=..'));
+      const tools = { 'version and view': left, 'Agregar nodo': right };
+      const help = await box(page.getByText('Hacé doble clic en un espacio vacío', { exact: false }).locator('xpath=..'));
+      const palette = await box(paletteCard(page));
+      assert.ok(palette, `${label}: palette not found`);
+      const others = {
+        help,
+        palette,
+        minimap: await box(page.locator('.react-flow__minimap')),
+        zoom: await box(page.locator('.react-flow__controls')),
+      };
+      const nodes = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { id: el.dataset.id, x: r.x, y: r.y, width: r.width, height: r.height };
+      }));
+      assert.equal(nodes.length, NODES.length);
+      assert.ok(!overlaps(left, right), `${label}: the two tool cards meet`);
+      for (const [toolName, tool] of Object.entries(tools)) {
+        assert.ok(tool, `${label}: ${toolName} not found`);
+        for (const [name, other] of Object.entries(others)) {
+          assert.ok(!overlaps(tool, other), `${label}: ${toolName} covers ${name}`);
+        }
+        for (const node of nodes) assert.ok(!overlaps(tool, node), `${label}: ${toolName} covers node ${node.id}`);
       }
-      for (const node of nodes) assert.ok(!overlaps(tool, node), `${width}: ${toolName} covers node ${node.id}`);
+      for (const [name, other] of Object.entries(others)) {
+        if (name !== 'palette') assert.ok(!overlaps(palette, other), `${label}: the palette covers ${name}`);
+      }
+      for (const node of nodes) assert.ok(!overlaps(palette, node), `${label}: the palette covers node ${node.id}`);
+      // Everything fits: no scroll inside the palette.
+      const scroll = await paletteCard(page).locator('.overflow-y-auto').evaluate((el) => el.scrollHeight - el.clientHeight);
+      assert.ok(scroll <= 0, `${label}: the palette scrolls ${scroll}px`);
+      // The node data panel opens under the tools and clear of the palette too.
+      await page.locator('.react-flow__node[data-id="n5"]').click();
+      await page.getByRole('heading', { name: 'Datos del nodo' }).waitFor();
+      const data = await box(page.getByRole('heading', { name: 'Datos del nodo' }).locator('xpath=ancestor::div[contains(@class,"absolute z-20")][1]'));
+      assert.ok(data, `${label}: data panel not found`);
+      for (const [toolName, tool] of Object.entries({ ...tools, palette })) {
+        assert.ok(!overlaps(tool, data), `${label}: ${toolName} covers the data panel`);
+      }
+      const canvas = await box(page.locator('.react-flow'));
+      const viewport = width * height;
+      const free = canvas.width * canvas.height - palette.width * palette.height;
+      console.log(
+        `${label}: canvas ${Math.round(canvas.width)}×${Math.round(canvas.height)} = ${percent((canvas.width * canvas.height) / viewport)} of the window, ` +
+        `${percent(free / viewport)} free of the palette (${Math.round(palette.width)}×${Math.round(palette.height)}); ` +
+        `tools at y ${Math.round(left.y)}–${Math.round(left.y + left.height)}, first node at y ${Math.round(Math.min(...nodes.map((n) => n.y)))}`,
+      );
+      assert.deepEqual(errors, []);
+      await context.close();
     }
-    // The node data panel opens under the tools too.
-    await page.locator('.react-flow__node[data-id="n5"]').click();
-    await page.getByRole('heading', { name: 'Datos del nodo' }).waitFor();
-    const data = await box(page.getByRole('heading', { name: 'Datos del nodo' }).locator('xpath=ancestor::div[contains(@class,"absolute z-20")][1]'));
-    assert.ok(data, `${width}: data panel not found`);
-    for (const [toolName, tool] of Object.entries(tools)) assert.ok(!overlaps(tool, data), `${width}: ${toolName} covers the data panel`);
-    const canvas = await box(page.locator('.react-flow'));
-    const viewport = width * height;
-    console.log(
-      `${width}×${height}: canvas ${Math.round(canvas.width)}×${Math.round(canvas.height)} = ${percent((canvas.width * canvas.height) / viewport)} of the window; ` +
-      `canvas + palette ${percent(((canvas.width + others.palette.width) * canvas.height) / viewport)}; ` +
-      `tools at y ${Math.round(left.y)}–${Math.round(left.y + left.height)}, first node at y ${Math.round(Math.min(...nodes.map((n) => n.y)))}`,
-    );
-    assert.deepEqual(errors, []);
-    await context.close();
   }
-  console.log('PASS: floating tools clear of nodes, help, palette, data panel, minimap and zoom at three window sizes.');
+  console.log('PASS: floating tools and palette (open and collapsed) clear of nodes, help, data panel, minimap and zoom, with no palette scroll, at three window sizes.');
 } finally {
   await browser.close();
 }

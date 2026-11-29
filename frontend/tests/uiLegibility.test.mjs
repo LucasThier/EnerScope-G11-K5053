@@ -97,7 +97,6 @@ const PIXEL_SIZES = {
   'components/layout/Sidebar.tsx': 1, // micro: section title of the rail
   'components/projects/ProjectsTable.tsx': 1, // micro: "Activo" badge
   'pages/VersionsIndexPage.tsx': 1, // micro: badge
-  'components/editor/NodePalette.tsx': 1, // micro: palette caption
   'components/editor/EnerNode.tsx': 1, // 10px, editor (below micro)
 };
 

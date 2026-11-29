@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import {
   ReactFlow,
   Background,
@@ -26,7 +26,17 @@ import {
   nodeAriaLabel,
   type DeletionRequest,
 } from './diagramInteraction';
-import { FIT_VIEW_OPTIONS } from './canvasLayout';
+import {
+  NODE_SIZE,
+  ZOOM_CONTROLS_CLASS,
+  fitViewOptions,
+  placeNewNode,
+  type PaletteState,
+  type Point,
+} from './canvasLayout';
+
+/** Turns a point on screen into where a new node should go, clear of the others (diagram units). */
+export type NewNodePlacer = (screenPoint: Point) => Point | null;
 
 interface DiagramCanvasProps {
   diagram: Diagram;
@@ -58,6 +68,10 @@ interface DiagramCanvasProps {
   canEdit?: boolean;
   /** Create and delete connections. Deny by default. */
   canEditConnections?: boolean;
+  /** Whether the floating palette is shown, and how: the first fit and the zoom controls keep clear of it. */
+  palette?: PaletteState;
+  /** Filled with a {@link NewNodePlacer} while the canvas is mounted. */
+  placerRef?: MutableRefObject<NewNodePlacer | null>;
 }
 
 const nodeTypes = { ener: EnerNode };
@@ -128,6 +142,8 @@ export function DiagramCanvas({
   connecting = false,
   canEdit = false,
   canEditConnections = false,
+  palette = 'hidden',
+  placerRef,
 }: DiagramCanvasProps) {
   const { resolved } = useTheme();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -139,6 +155,26 @@ export function DiagramCanvas({
   const connectionMadeRef = useRef(false);
   // Where a node stood before the arrow keys started moving it.
   const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
+  const fitOptions = useMemo(() => fitViewOptions(palette), [palette]);
+
+  useEffect(() => {
+    if (!placerRef) return;
+    placerRef.current = (screenPoint) => {
+      const instance = instanceRef.current;
+      if (!instance) return null;
+      const occupied = instance.getNodes().map((node) => ({
+        x: node.position.x,
+        y: node.position.y,
+        width: node.measured?.width ?? NODE_SIZE.width,
+        height: node.measured?.height ?? NODE_SIZE.height,
+      }));
+      return placeNewNode(instance.screenToFlowPosition(screenPoint), occupied);
+    };
+    return () => {
+      placerRef.current = null;
+    };
+  }, [placerRef]);
+
   const ariaLabels = useMemo(
     () => flowAriaLabels(canEdit, canEditConnections),
     [canEdit, canEditConnections],
@@ -312,12 +348,12 @@ export function DiagramCanvas({
         zoomOnDoubleClick={false}
         colorMode={resolved}
         fitView
-        fitViewOptions={FIT_VIEW_OPTIONS}
+        fitViewOptions={fitOptions}
         proOptions={{ hideAttribution: true }}
         ariaLabelConfig={ariaLabels}
       >
         <Background />
-        <Controls fitViewOptions={FIT_VIEW_OPTIONS} />
+        <Controls fitViewOptions={fitOptions} className={ZOOM_CONTROLS_CLASS[palette]} />
         <MiniMap
           pannable
           zoomable
