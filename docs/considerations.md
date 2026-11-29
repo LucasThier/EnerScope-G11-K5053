@@ -3496,3 +3496,25 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   which names its first button after the label and makes a click on the caption press it. *Diagrama*/*Mapa* got
   explicit `aria-label`s; the *Proyección* group and the caption click are unchanged. **(8)** Still open:
   `projectScoping-browser.mjs` and `startup-browser.mjs` fail on stale steps after the editor part.
+- 2026-11-28 — **Frontend: Cadena de valor, paso 2a (layout «Lienzo», option C of the mock-up, first part).** Replaces
+  items **(4)**, **(5)** and **(7)** of the batch 1 entry. **(1)** No control row: the canvas fills everything under
+  the top bar. Version select, its **+** and *Vista* (*Diagrama*/*Mapa*, a `SegmentedControl`: named group,
+  `aria-pressed`, no wrapping `<label>`, so clicking the caption no longer presses the first button; *Proyección* the
+  same) float at the top left; **Agregar nodo** (40px) at the top right. Their cards are `Card`s; the row around them is
+  `pointer-events-none`. **(2)** The project is picked **only** in the top bar's `ProjectSwitcher`: *Organización /
+  Proyecto* on the trigger, menu grouped by organization, and the organizations from `useMyOrganizations` without
+  projects listed with *Esta organización no tiene proyectos* and *Crear proyecto* (`NewProjectModal`, preset; same rule
+  as `ProjectService.createProject`: member of the organization or platform admin). This shows on **every** screen, not
+  only the editor. The editor's "empty organization" screen state (`emptyOrganizationId`, `showEmptyOrganization`,
+  `selectedOrganizationId`) was removed: an empty organization is now a menu entry, never a selection. **(3)** Creating
+  an organization left the editor: it exists in *Administración › Organizaciones* (`AdminOrganizationsPage`,
+  `NewOrganizationModal`; platform admins), so the switcher does not repeat it. No `window.prompt` is left in the editor.
+  **(4)** Overlaps solved with the smallest change: the help card and the node panel open **below** the tool row
+  (`CANVAS_TOOLS_CLEARANCE` = 72px), the first fit of the diagram and the fit button keep 72px clear at the top
+  (`FIT_VIEW_OPTIONS`), alerts and the connect hints float under the row on the left and stop 352px from the right
+  edge in the diagram so they never run under the panel, and a create form opened by double click is clamped below the
+  row. The help card stays as it was (no «?» button). **(5)** *Agregar nodo* is hidden, not disabled, without edit
+  permission or on the map (where its form never showed); *Nueva versión* is hidden without permission to create a root
+  version or branch some version. **(6)** Known, out of scope: the help card and the data panel can still cover nodes on
+  the right, and the minimap covers the bottom-right corner of the diagram; the help «?», collapsible minimap, palette
+  and data-panel redesign are later steps. The map's own zoom control is top right, where nothing floats on the map.

@@ -49,7 +49,7 @@ Frontend **502 tests in 51 files** (`npm test`), 502 pass, 0 fail, 0 skipped (wa
 the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and its static scan now allows
 `EditorPage` exactly one `<h1 className="sr-only">`.
 
-### `valueChainEditor.test.mjs` — unit / component / static (19)
+### `valueChainEditor.test.mjs` — unit / component / static (19; 14 since paso 2a, see below)
 
 | Case | What it verifies |
 | --- | --- |
@@ -66,11 +66,6 @@ the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and
 | a node is announced with its name, type and state | The node's `aria-label`. |
 | the screen reader help describes both delete keys, the confirmation and the arrow step | The text matches the behaviour. |
 | without permission the help does not offer to move or delete | Read-only wording. |
-| the organization shown is the empty one chosen, else the active project's | `selectedOrganizationId`. |
-| the top bar names no project while the organization shown has none | `ProjectSwitcher` with zero, one and two projects. |
-| both selectors share the empty text and selecting a project clears the state | Static wiring, including the reset on leaving the editor. |
-| only a platform admin is offered to create an organization, as the service requires | The row's **+** and `isPlatformAdmin`. |
-| the screen has a hidden h1, pressed view buttons and a 24px close target | Static accessibility guards. |
 | the node form focuses its first editable field when it opens | Static guard; the behaviour is in the browser script. |
 
 ### `nodeColorContrast.test.mjs` — unit (4)
@@ -92,6 +87,49 @@ regular user. Not part of `npm test`. In the same run `formInputs-browser.mjs` p
 further on: the first looks for a top-bar button named by the bare project name, the second waits for
 *Buscar escenario* on a later screen. Before this change both stopped even earlier, on the missing mock.
 `startup` and `formInputs` now honour `APP_URL`.
+
+## Cadena de valor, paso 2a (layout «Lienzo») — 2026-11-28
+
+Frontend **510 tests in 52 files** (`npm test`), 510 pass, 0 fail, 0 skipped (was 502 in 51). Five cases of
+`valueChainEditor.test.mjs` were removed with what they checked (the control row, the organization selector and the
+"empty organization" screen state, `selectedOrganizationId`): **19 → 14**. 13 new cases in `canvasTools.test.mjs`.
+`uiLegibility.test.mjs` keeps its count; its pixel-size table no longer lists `EditorPage.tsx` (the 10px caption is gone).
+
+### `canvasTools.test.mjs` — unit / component / static (13)
+
+| Case | What it verifies |
+| --- | --- |
+| the switcher groups projects by organization, alphabetically, and lists empty organizations | `projectSwitcherGroups`: order, empty groups, `canCreateProject` only for the person's organizations. |
+| the switcher only opens a menu when it has something to offer | `switcherHasMenu`: one project alone is a label; another project or an empty organization opens a menu. |
+| the trigger names the organization and the project | `ProjectSwitcher` as a label and as a menu trigger (*Proyecto activo: Demo, de YPF*). |
+| an organization without projects says so and offers to create one where allowed | Open menu: one `group` per organization, the empty text and *Crear proyecto en Vacía*, the active project checked. |
+| the switcher creates projects with NewProjectModal, never with a browser prompt, and no organizations | Static: modal in a portal, no `prompt`, no organization creation in editor or switcher; it stays in `AdminOrganizationsPage`. |
+| the new-project modal opens on the organization it was given | `NewProjectModal` with `defaultOrganizationId` preselects it. |
+| the editor has no control row: organization and project selectors are gone | Static: no row, no 10px uppercase captions, no 8px alert gap, no `emptyOrganizationId` in the context. |
+| the view switch is a named group of pressed buttons, not wrapped in a label | `SegmentedControl`: `role="group"` named *Vista*, `aria-pressed`, 40px, 14px text, no `<label>`. |
+| a tool card has the look of the home cards and receives clicks over a click-through row | `ToolCard` is a `Card` with `pointer-events-auto`; the row is `pointer-events-none`. |
+| «Agregar nodo» is a 40px button shown only to who may edit, in the diagram | Static gate `canAddNode` and `size="compact"`. |
+| «Nueva versión» is offered only with permission to create one | Static gate `canCreateVersion` (root, or branch of some version). |
+| the node panel and the first fit of the diagram start below the tool row | `CANVAS_TOOLS_CLEARANCE` = 72, `FIT_VIEW_OPTIONS`, panel and alert positions. |
+| the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint | Static accessibility guards (moved from `valueChainEditor.test.mjs`). |
+
+### Browser scripts (paso 2a)
+
+Run on 2026-11-28 against Vite on port 5199 with a fully mocked API:
+
+- `canvasLayout-browser.mjs` (new): **PASS**. At 1440×800, 1280×720 and 1024×768 the two tool cards cover no node of
+  the first fit, the help card, the palette, the minimap, the zoom controls or the node data panel. It prints the canvas
+  area: 64 % of the window at 1440×800, 60 % at 1280×720, 74 % at 1024×768 (the sidebar is a drawer there); with the
+  palette rail, 77 %, 74 % and 92 %.
+- `valueChainEditor-browser.mjs`: **PASS**. The empty-organization part now goes through the top bar: grouped menu,
+  `End` to *Crear proyecto en Org vacía*, `NewProjectModal` preset to it, the new project becomes active and `/editor`
+  stays. New: tab order and focus ring of the floating tools, *Agregar nodo* 40px tall, no organization button for
+  anyone, no *Agregar nodo* or *Nueva versión* for a read-only user.
+- `formInputs-browser.mjs`: **PASS** (*Agregar nodo* renamed).
+- `projectScoping-browser.mjs`: **PASS** (it failed before): the project is switched in the top bar, the version
+  select is found by its label, and *Agregar nodo* is absent instead of disabled.
+- `startup-browser.mjs`: its editor steps now use the top bar and pass; it **still fails** later, waiting for
+  *Buscar escenario* on the Escenarios screen (unrelated to this change, as before).
 
 ## Conventions
 

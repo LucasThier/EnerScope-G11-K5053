@@ -42,8 +42,8 @@ npm run preview  # preview the production build
 npm run lint     # eslint
 ```
 
-`npm test` runs on the built-in `node:test` runner (296 tests in 35 files on
-2026-11-22, all passing). The per-file catalog is in
+`npm test` runs on the built-in `node:test` runner (510 tests in 52 files on
+2026-11-28, all passing). The per-file catalog is in
 [docs/testing.md](../docs/testing.md) → *Frontend unit tests*.
 
 The dev server proxies `/api` to the backend at `http://localhost:8080`, so run
@@ -417,7 +417,29 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   ring. Never reuse those tokens elsewhere, and never point `nav-*` at them:
   the top bar and its popovers use `nav-*`. `tests/sidebarTheme.test.mjs` holds
   every pair to AA in both themes.
-- **Cadena de valor: deleting, keyboard and selectors.**
+- **Cadena de valor: layout («Lienzo»).** The canvas fills everything under the
+  top bar; there is no control row. The project is picked only in the top bar's
+  `ProjectSwitcher`. Over the canvas float, in `ToolCard`s
+  (`components/editor/CanvasTools.tsx`): at the top left the version select, its
+  **+** (`NewVersionModal`, only with permission to create a version) and the
+  *Vista* segmented control (*Diagrama*/*Mapa*, plus *Proyección* on the map);
+  at the top right **Agregar nodo**, a 40px button shown only to who may edit,
+  in the diagram. The tool row is click-through except for its cards. Alerts and
+  hints float under it (`top-18`) and, in the diagram, clear of the node panel
+  (`right-88`); the node panel and the first fit of the diagram start below it
+  (`CANVAS_TOOLS_CLEARANCE` and `FIT_VIEW_OPTIONS` in `canvasLayout.ts`).
+  `tests/canvasLayout-browser.mjs` checks the overlaps at 1440×800, 1280×720 and
+  1024×768.
+- **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
+  The menu groups the projects by organization, alphabetically
+  (`utils/projectSwitcherGroups.ts`), and lists the organizations from
+  `useMyOrganizations` that have no project with *Esta organización no tiene
+  proyectos* and, where the person may create one, *Crear proyecto*
+  (`NewProjectModal` preset to that organization, rendered in a portal because
+  the top bar's backdrop blur would trap a fixed overlay). With one project and
+  no empty organization it is a plain label. Organizations are created in
+  *Administración › Organizaciones*, not here.
+- **Cadena de valor: deleting and keyboard.**
   - **Deleting always asks first** (`DeleteElementsDialog`, a `Modal` with the
     focus on *Cancelar*): `Backspace` or `Delete` on a selected node or
     connection, the panel's *Eliminar nodo* and a double click on a connection.
@@ -431,13 +453,6 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   - Screen reader texts (node `aria-label`, canvas help) and the delete rules
     are in `components/editor/diagramInteraction.ts`. The help only offers what
     the person's permissions allow.
-  - The **+** for a new organization is shown to platform administrators only,
-    like `OrganizationService.createOrganization`.
-  - **Organization without projects:** the project selector in the row and the
-    one in the top bar both read *Esta organización no tiene proyectos*. The
-    state lives in `ActiveProjectProvider` (`emptyOrganizationId`); selecting
-    any project or leaving the editor clears it. The stored active project does
-    not change.
   - Light category colours (`VERTICAL_COLORS`) must clear 3:1
     (`tests/nodeColorContrast.test.mjs`).
 - **Surfaces come from tokens.** `body` carries the page background in

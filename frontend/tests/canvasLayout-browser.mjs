@@ -1,0 +1,110 @@
+/*
+ * Value chain editor, «Lienzo» layout, in a real browser with a fully mocked
+ * API: at 1440×800, 1280×720 and 1024×768 the floating tools cover no node of
+ * the first fit, nor the help card, the palette, the node data panel, the
+ * minimap or the zoom controls; prints how much of the window the canvas gets.
+ *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/canvasLayout-browser.mjs
+ */
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+const loaded = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
+const chromium = loaded.chromium ?? loaded.default.chromium;
+const APP = process.env.APP_URL || 'http://localhost:5173';
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+
+// The demo layout of the mock-up: eleven nodes over about 1000×510 units.
+const NODES = [
+  ['n1', 'Pozo Norte', 'WELL', 'EXTRACTION', 0, 0], ['n2', 'Pozo Sur', 'WELL', 'EXTRACTION', 0, 120],
+  ['n3', 'Red de recolección Añelo', 'GATHERING_NETWORK', 'EXTRACTION', 255, 60],
+  ['n4', 'Planta de tratamiento', 'TREATMENT_PLANT', 'EXTRACTION', 510, 60],
+  ['n5', 'Gasoducto Vaca Muerta Sur', 'PIPELINE', 'TRANSPORTATION', 765, 60],
+  ['n6', 'Estación de compresión', 'COMPRESSING_PLANT', 'TRANSPORTATION', 0, 300],
+  ['n7', 'Planta de licuefacción', 'GROUND_LIQUEFACTION_PLANT', 'LIQUEFACTION', 255, 300],
+  ['n8', 'Terminal portuaria', 'SEAPORT_TERMINAL', 'EXPORT', 510, 300],
+  ['n9', 'Buque metanero', 'LNG_CAMER', 'EXPORT', 765, 300],
+  ['c1', 'Consumo interno Planta', 'INTERNAL_CONSUMPTION', 'INTERNAL_CONSUMPTION', 510, 430],
+  ['c2', 'Consumo industrial Sur', 'INDUSTRIAL_CONSUMPTION', 'INTERNAL_CONSUMPTION', 765, 430],
+].map(([id, name, nodeType, vertical, x, y]) => ({
+  id, identity: 'i-' + id, name, state: 'RUNNING', type: { nodeType, vertical, role: 'INTERMEDIATE' },
+  graphData: { graphPosition: { x, y }, geographicalPosition: null },
+}));
+
+async function open(width, height) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  const user = { id: 'u1', mail: 'test@example.com', firstName: 'Test', lastName: 'User', platformRole: 'ADMIN' };
+  await context.addInitScript((user) => {
+    localStorage.setItem('accessToken', 'test'); localStorage.setItem('refreshToken', 'test');
+    localStorage.setItem('authUser', JSON.stringify(user)); localStorage.setItem('lastProjectId', JSON.stringify('p1'));
+  }, user);
+  await context.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
+    const ok = (body) => route.fulfill({ json: { success: true, data: body, message: 'OK' } });
+    if (path === '/auth/refresh') return ok({ user, accessToken: 'test', refreshToken: 'test' });
+    if (path === '/projects') return ok([{ id: 'p1', name: 'Vaca Muerta LNG', organizationId: 'o1', organizationName: 'YPF' }, { id: 'p2', name: 'Otro', organizationId: 'o1', organizationName: 'YPF' }]);
+    if (path === '/organizations') return ok([{ id: 'o1', name: 'YPF' }]);
+    if (path.endsWith('/access')) return ok({ projectId: 'p1', canCreateRootVersions: true, versions: [{ versionId: 'v1', canEdit: true, canEditConnections: true }] });
+    if (path.endsWith('/versions')) return ok([{ id: 'v1', name: 'Base 2027', nodes: [] }]);
+    if (path === '/version/v1/diagram') return ok({ versionId: 'v1', nodes: NODES, connections: [] });
+    const detail = NODES.find((n) => path === `/version/v1/node/${n.id}`);
+    if (detail) return ok({ ...detail, lifespanInMonths: 12, maintenanceIntervalInDays: 30, wastePercentage: 0, maintenanceDuration: 0, attributes: {} });
+    return ok([]);
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(APP + '/editor');
+  await page.locator('.react-flow__node').first().waitFor();
+  await page.waitForTimeout(600);
+  return { context, page, errors };
+}
+
+const box = (locator) => locator.boundingBox();
+const overlaps = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const percent = (value) => `${Math.round(value * 100)} %`;
+
+try {
+  for (const [width, height] of [[1440, 800], [1280, 720], [1024, 768]]) {
+    const { context, page, errors } = await open(width, height);
+    const left = await box(page.getByLabel('Versión', { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]'));
+    const right = await box(page.getByRole('button', { name: 'Agregar nodo', exact: true }).locator('xpath=..'));
+    const tools = { 'version and view': left, 'Agregar nodo': right };
+    const help = await box(page.getByText('Hacé doble clic en un espacio vacío', { exact: false }).locator('xpath=..'));
+    const others = {
+      help,
+      palette: await box(page.locator('aside', { hasText: 'Arrastralos al lienzo' })),
+      minimap: await box(page.locator('.react-flow__minimap')),
+      zoom: await box(page.locator('.react-flow__controls')),
+    };
+    const nodes = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { id: el.dataset.id, x: r.x, y: r.y, width: r.width, height: r.height };
+    }));
+    assert.equal(nodes.length, NODES.length);
+    assert.ok(!overlaps(left, right), `${width}: the two tool cards meet`);
+    for (const [toolName, tool] of Object.entries(tools)) {
+      assert.ok(tool, `${width}: ${toolName} not found`);
+      for (const [name, other] of Object.entries(others)) {
+        assert.ok(!overlaps(tool, other), `${width}: ${toolName} covers ${name}`);
+      }
+      for (const node of nodes) assert.ok(!overlaps(tool, node), `${width}: ${toolName} covers node ${node.id}`);
+    }
+    // The node data panel opens under the tools too.
+    await page.locator('.react-flow__node[data-id="n5"]').click();
+    await page.getByRole('heading', { name: 'Datos del nodo' }).waitFor();
+    const data = await box(page.getByRole('heading', { name: 'Datos del nodo' }).locator('xpath=ancestor::div[contains(@class,"absolute z-20")][1]'));
+    assert.ok(data, `${width}: data panel not found`);
+    for (const [toolName, tool] of Object.entries(tools)) assert.ok(!overlaps(tool, data), `${width}: ${toolName} covers the data panel`);
+    const canvas = await box(page.locator('.react-flow'));
+    const viewport = width * height;
+    console.log(
+      `${width}×${height}: canvas ${Math.round(canvas.width)}×${Math.round(canvas.height)} = ${percent((canvas.width * canvas.height) / viewport)} of the window; ` +
+      `canvas + palette ${percent(((canvas.width + others.palette.width) * canvas.height) / viewport)}; ` +
+      `tools at y ${Math.round(left.y)}–${Math.round(left.y + left.height)}, first node at y ${Math.round(Math.min(...nodes.map((n) => n.y)))}`,
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  console.log('PASS: floating tools clear of nodes, help, palette, data panel, minimap and zoom at three window sizes.');
+} finally {
+  await browser.close();
+}

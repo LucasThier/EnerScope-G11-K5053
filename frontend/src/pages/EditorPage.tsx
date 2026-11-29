@@ -1,7 +1,6 @@
-import { NO_PROJECTS_IN_ORGANIZATION, useActiveProject } from '../hooks/useActiveProject';
+import { useActiveProject } from '../hooks/useActiveProject';
 import { useSearchParams } from 'react-router-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useOrganizations } from '../hooks/useOrganizations';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { projectsApi } from '../api/projects';
 import { getErrorMessage } from '../api/errors';
 import { useDiagram } from '../hooks/useDiagram';
@@ -16,9 +15,13 @@ import {
   describeDeletion,
   type DeletionRequest,
 } from '../components/editor/diagramInteraction';
-import { useAuth } from '../hooks/useAuth';
-import { isPlatformAdmin } from '../permissions/access';
-import { selectedOrganizationId } from '../utils/activeProject';
+import { CANVAS_TOOLS_CLEARANCE } from '../components/editor/canvasLayout';
+import {
+  SegmentedControl,
+  ToolCard,
+  ToolDivider,
+  type SegmentOption,
+} from '../components/editor/CanvasTools';
 import {
   FIRST_VERSION_ADMIN_MESSAGE,
   NewVersionModal,
@@ -36,6 +39,7 @@ import {
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { controlCompact } from '../components/ui/controlClasses';
+import { PlusIcon } from '../components/ui/icons';
 import { Spinner } from '../components/ui/Spinner';
 import type { NodeDetail, NodeType, VersionSummary } from '../types/diagram';
 
@@ -43,7 +47,14 @@ type Mode = 'diagram' | 'map';
 type Projection = 'mercator' | 'globe';
 type PanelMode = 'data' | 'create' | 'edit';
 
-const MODE_LABELS: Record<Mode, string> = { diagram: 'Diagrama', map: 'Mapa' };
+const MODE_OPTIONS: SegmentOption<Mode>[] = [
+  { value: 'diagram', label: 'Diagrama' },
+  { value: 'map', label: 'Mapa' },
+];
+const PROJECTION_OPTIONS: SegmentOption<Projection>[] = [
+  { value: 'mercator', label: '2D' },
+  { value: 'globe', label: 'Globo' },
+];
 
 interface EditState {
   nodeId: string;
@@ -66,23 +77,11 @@ function editStateFromDetail(detail: NodeDetail): EditState {
 
 const PANEL_WIDTH = 320;
 
-const selectClass = controlCompact;
-
-/** A labelled select for the toolbar. */
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-0.5">
-      <span className="px-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-500">{label}</span>
-      {children}
-    </label>
-  );
-}
-
 /** A floating card overlaying the canvas. */
 function FloatingPanel({ style, children }: { style: CSSProperties; children: ReactNode }) {
   return (
     <div
-      className="absolute z-20 flex max-h-[calc(100%-2rem)] w-80 flex-col overflow-hidden rounded-card border border-ink-100 bg-raised shadow-float"
+      className="absolute z-20 flex w-80 flex-col overflow-hidden rounded-card border border-ink-100 bg-raised shadow-float"
       style={style}
     >
       {children}
@@ -90,35 +89,23 @@ function FloatingPanel({ style, children }: { style: CSSProperties; children: Re
   );
 }
 
-/** The visual editor: pick org → project → version, then edit the diagram on a canvas or a map. */
+/**
+ * The visual editor of the active project (picked in the top bar): choose a version on the
+ * canvas, then edit the diagram on a canvas or a map. The canvas fills everything under the
+ * top bar; its tools, alerts and hints float over it.
+ */
 export function EditorPage() {
-  const { activeProject, isLoading, showEmptyOrganization } = useActiveProject();
-  // The "organization without projects" state belongs to this screen: leaving it restores the top bar.
-  useEffect(() => () => showEmptyOrganization(null), [showEmptyOrganization]);
+  const { activeProject, isLoading } = useActiveProject();
   if (isLoading) return <p role="status">Cargando proyectos…</p>;
   return <EditorWorkspace key={activeProject?.id ?? 'empty'} />;
 }
 function EditorWorkspace() {
-  const {
-    activeProject,
-    projects: allProjects,
-    selectProject,
-    reload: reloadProjects,
-    emptyOrganizationId,
-    showEmptyOrganization,
-  } = useActiveProject();
-  const { user } = useAuth();
-  // Same rule as OrganizationService.createOrganization (platform admins only).
-  const canCreateOrganization = isPlatformAdmin(user);
+  const { activeProject } = useActiveProject();
   const [searchParams] = useSearchParams();
   const preferredVersion = searchParams.get('versionId');
-  const { organizations, createOrganization } = useOrganizations();
-  // Only decides the organization while there is no active project at all.
-  const [fallbackOrgId, setFallbackOrgId] = useState('');
-  const orgId = selectedOrganizationId(emptyOrganizationId, activeProject, fallbackOrgId);
-  const projects = allProjects.filter(p => p.organizationId === orgId);
-  const projectId = activeProject?.organizationId === orgId ? activeProject.id : '';
-  const setProjectId = selectProject;
+  // Changing project remounts this workspace (see EditorPage), which resets every selection.
+  const projectId = activeProject?.id ?? '';
+  const versionSelectId = useId();
   const [versionState, setVersionState] = useState<{ project: string; list: VersionSummary[]; selected: string }>({ project: '', list: [], selected: '' });
   const versions = versionState.project === projectId ? versionState.list : [];
   const versionId = versions.some(v => v.id === versionState.selected) ? versionState.selected : '';
@@ -438,26 +425,6 @@ function EditorWorkspace() {
     return () => window.removeEventListener('keydown', onKey);
   }, [connectingFrom]);
 
-  // Default the org selection once organizations load.
-  useEffect(() => {
-    if (!orgId && organizations.length > 0) setFallbackOrgId(organizations[0].id);
-  }, [organizations, orgId]);
-
-  // With no active project there is nothing for the selected organization to contradict,
-  // but the top bar should still say the same as the row.
-  useEffect(() => {
-    if (!activeProject && fallbackOrgId) showEmptyOrganization(fallbackOrgId);
-  }, [activeProject, fallbackOrgId, showEmptyOrganization]);
-
-  // Picking an organization picks its first project; without one, both selectors show the empty state.
-  const selectOrganization = (id: string) => {
-    clearNodeSelection();
-    setFallbackOrgId(id);
-    const first = allProjects.find((p) => p.organizationId === id);
-    if (first) selectProject(first.id);
-    else showEmptyOrganization(id);
-  };
-
   const loadVersions = useCallback(async (selectId?: string) => {
     const request = ++versionRequest.current;
     clearNodeSelection();
@@ -479,39 +446,6 @@ function EditorWorkspace() {
     void loadVersions();
     return invalidateRequest;
   }, [loadVersions, invalidateRequest]);
-
-  async function handleCreateOrganization() {
-    if (!canCreateOrganization) return;
-    const name = window.prompt('Nombre de la nueva organización');
-    if (!name || !name.trim()) return;
-    try {
-      const created = await createOrganization(name.trim());
-      selectOrganization(created.id);
-    } catch (err) {
-      setSelectorError(getErrorMessage(err, 'No se pudo crear la organización'));
-    }
-  }
-
-  async function handleCreateProject() {
-    if (!orgId) {
-      setSelectorError('Primero creá o elegí una organización.');
-      return;
-    }
-    const name = window.prompt('Nombre del nuevo proyecto');
-    if (!name || !name.trim()) return;
-    const description = window.prompt('Descripción del proyecto', '') ?? '';
-    try {
-      const res = await projectsApi.create({
-        name: name.trim(),
-        description: description.trim() || name.trim(),
-        organizationId: orgId,
-      });
-      await reloadProjects();
-      if (res.data.data?.id) selectProject(res.data.data.id);
-    } catch (err) {
-      setSelectorError(getErrorMessage(err, 'No se pudo crear el proyecto'));
-    }
-  }
 
   const selectedNode = useMemo(
     () => diagram?.nodes.find((n) => n.id === selectedNodeId) ?? null,
@@ -545,212 +479,62 @@ function EditorWorkspace() {
       const w = canvasWrapRef.current?.clientWidth ?? 1000;
       const h = canvasWrapRef.current?.clientHeight ?? 700;
       const left = Math.max(8, Math.min(createAnchor.x, w - PANEL_WIDTH - 8));
-      const spaceBelow = h - createAnchor.y - 8;
-      const spaceAbove = createAnchor.y - 8;
+      // Never above the tool row's bottom edge, which floats over the panel.
+      const top = Math.max(CANVAS_TOOLS_CLEARANCE, createAnchor.y);
+      const spaceBelow = h - top - 8;
+      const spaceAbove = createAnchor.y - CANVAS_TOOLS_CLEARANCE;
       // Anchor to whichever side has more room and cap the height to it, so the
       // panel always stays on-screen (it scrolls internally if it needs to).
       if (spaceBelow >= spaceAbove) {
-        return { left, top: Math.max(8, createAnchor.y), maxHeight: Math.max(120, spaceBelow) };
+        return { left, top, maxHeight: Math.max(120, spaceBelow) };
       }
       return { left, bottom: Math.max(8, h - createAnchor.y), maxHeight: Math.max(120, spaceAbove) };
     }
-    return { right: 16, top: 16 };
+    // Under the tool row, so «Agregar nodo» never covers the help or the node's data.
+    return { right: 16, top: CANVAS_TOOLS_CLEARANCE, maxHeight: `calc(100% - ${CANVAS_TOOLS_CLEARANCE + 16}px)` };
   }
+
+  function toggleCreate() {
+    if (!canEdit) return;
+    if (panelMode === 'create') {
+      closePanel();
+    } else {
+      setCreatePos(nextNodePosition);
+      setCreateAnchor(null);
+      setCreateType(null);
+      setPanelMode('create');
+    }
+  }
+
+  // Same rule as NewVersionModal: a root version, or a branch of some version this person may branch.
+  const canCreateVersion = canCreateRoot || versions.some((v) => canBranchFrom(v.id));
+  const canAddNode = Boolean(versionId && diagram) && canEdit && mode === 'diagram';
+  const showFirstVersionMessage =
+    versions.length === 0 && !canCreateRoot && projectId && !accessLoading && !accessFailed;
+  const canvasMessage = !projectId
+    ? 'Elegí un proyecto en la barra superior para ver su cadena de valor.'
+    : versions.length === 0
+      ? 'Este proyecto todavía no tiene versiones. Creá una para armar un diagrama nuevo.'
+      : 'Elegí una versión para empezar.';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <h1 className="sr-only">Cadena de valor</h1>
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-end gap-3 border-b border-ink-100 bg-surface px-4 py-2.5">
-        <Field label="Organización">
-          <div className="flex items-center gap-1">
-            <select
-                className={selectClass}
-                value={orgId}
-                onChange={(e) => selectOrganization(e.target.value)}
-            >
-              {organizations.length === 0 && <option value="">Sin organizaciones</option>}
-              {organizations.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            {canCreateOrganization && (
-              <Button variant="ghost" size="compact" onClick={handleCreateOrganization} className="px-3" aria-label="Nueva organización" title="Nueva organización">
-                +
-              </Button>
-            )}
-          </div>
-        </Field>
-
-        <Field label="Proyecto">
-          <div className="flex items-center gap-1">
-            <select
-              className={selectClass}
-              value={projectId}
-              onChange={(e) => {
-                clearNodeSelection();
-                setProjectId(e.target.value);
-              }}
-              disabled={projects.length === 0}
-            >
-              {projects.length === 0 && (
-                <option value="">{orgId ? NO_PROJECTS_IN_ORGANIZATION : 'Sin proyectos'}</option>
-              )}
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="ghost"
-              onClick={handleCreateProject}
-              disabled={!orgId}
-              size="compact"
-              className="px-3"
-              aria-label="Nuevo proyecto"
-              title="Nuevo proyecto"
-            >
-              +
-            </Button>
-          </div>
-        </Field>
-
-        <Field label="Versión">
-          <div className="flex items-center gap-1">
-            <select
-              className={selectClass}
-              value={versionId}
-              onChange={(e) => {
-                clearNodeSelection();
-                setVersionId(e.target.value);
-              }}
-              disabled={versions.length === 0}
-            >
-              {versions.length === 0 && <option value="">Sin versiones</option>}
-              {versions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-            {(versions.length > 0 || canCreateRoot) && (
-              <Button
-                variant="ghost"
-                onClick={() => setIsNewVersionModalOpen(true)}
-                disabled={!projectId}
-                size="compact"
-                className="px-3"
-                aria-label="Nueva versión"
-                title="Nueva versión"
-              >
-                +
-              </Button>
-            )}
-            {versions.length === 0 && !canCreateRoot && projectId && !accessLoading && !accessFailed && (
-              <span className="text-xs text-ink-500">{FIRST_VERSION_ADMIN_MESSAGE}</span>
-            )}
-          </div>
-        </Field>
-
-        <div className="mx-1 h-8 w-px self-center bg-ink-100" />
-
-        <Field label="Vista">
-          <div className="inline-flex h-control-compact overflow-hidden rounded-control border border-control-border">
-            {(['diagram', 'map'] as Mode[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                aria-pressed={mode === m}
-                // The surrounding <label> would otherwise name the first button.
-                aria-label={MODE_LABELS[m]}
-                className={
-                  'px-3 py-1.5 text-sm font-medium capitalize transition-colors ' +
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ' +
-                  (mode === m
-                    ? 'bg-brand-800 text-on-accent focus-visible:ring-on-accent'
-                    : 'bg-surface text-ink-600 hover:bg-ink-50 focus-visible:ring-focus')
-                }
-              >
-                {MODE_LABELS[m]}
-              </button>
-            ))}
-          </div>
-        </Field>
-
-        {mode === 'map' && (
-          <Field label="Proyección">
-            <div className="inline-flex h-control-compact overflow-hidden rounded-control border border-control-border">
-              {(['mercator', 'globe'] as Projection[]).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => setProjection(p)}
-                  className={
-                    'px-3 py-1.5 text-sm font-medium transition-colors ' +
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ' +
-                    (projection === p
-                      ? 'bg-fill-neutral text-on-accent focus-visible:ring-on-accent'
-                      : 'bg-surface text-ink-600 hover:bg-ink-50 focus-visible:ring-focus')
-                  }
-                >
-                  {p === 'mercator' ? '2D' : 'Globo'}
-                </button>
-              ))}
-            </div>
-          </Field>
-        )}
-
-        <div className="ml-auto flex items-center gap-2 self-center pt-3">
-          {(loading || busy) && <Spinner className="h-4 w-4 text-brand-600" />}
-          <Button
-            onClick={() => {
-              if (!canEdit) return;
-              if (panelMode === 'create') {
-                closePanel();
-              } else {
-                setCreatePos(nextNodePosition);
-                setCreateAnchor(null);
-                setCreateType(null);
-                setPanelMode('create');
-              }
-            }}
-            disabled={!versionId || !canEdit}
-            className="text-sm"
-          >
-            {panelMode === 'create' ? 'Cancelar' : '+ Agregar nodo'}
-          </Button>
-        </div>
-      </div>
-
-      <div className="px-4 pt-2">
-        <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
-      </div>
-
-      {(error || selectorError) && (
-        <div className="px-4 pt-2">
-          <Alert tone="error">{error ?? selectorError}</Alert>
-        </div>
-      )}
-
-      {/* Editor body — palette rail + canvas/map with floating menus on top */}
+      {/* Editor body — palette rail + canvas/map, with its tools, alerts and hints floating on top */}
       <div className="relative flex min-h-0 flex-1">
-        {!versionId ? (
-          <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-ink-500">
-            Elegí una organización, un proyecto y una versión para empezar, o creá una versión para armar un
-            diagrama nuevo.
-          </div>
-        ) : !diagram ? (
-          <div className="flex h-full w-full items-center justify-center">
-            <Spinner className="h-6 w-6 text-brand-600" />
-          </div>
-        ) : (
-          <>
-            {mode === 'diagram' && (
-              <NodePalette onPick={handlePickFromPalette} disabled={busy || !canEdit} />
-            )}
-            <div ref={canvasWrapRef} className="relative min-h-0 flex-1">
+        {versionId && diagram && mode === 'diagram' && (
+          <NodePalette onPick={handlePickFromPalette} disabled={busy || !canEdit} />
+        )}
+        <div ref={canvasWrapRef} className="relative min-h-0 flex-1">
+          {!versionId ? (
+            <div className="flex h-full w-full items-center justify-center p-8 pt-20 text-center text-sm text-ink-500">
+              {selectorError ? null : canvasMessage}
+            </div>
+          ) : !diagram ? (
+            <div className="flex h-full w-full items-center justify-center">
+              <Spinner className="h-6 w-6 text-brand-600" />
+            </div>
+          ) : (
             <div className="absolute inset-0">
               {mode === 'diagram' ? (
                 <DiagramCanvas
@@ -780,101 +564,188 @@ function EditorWorkspace() {
                 />
               )}
             </div>
+          )}
+
+          {/* Tool row: version and view at the top left, «Agregar nodo» at the top right */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-3">
+            <ToolCard className="min-w-0 flex-wrap">
+              <div className="flex min-w-0 items-center gap-2 pl-1.5">
+                <label htmlFor={versionSelectId} className="text-sm text-ink-500">
+                  Versión
+                </label>
+                <select
+                  id={versionSelectId}
+                  className={`${controlCompact} min-w-0 max-w-48`}
+                  value={versionId}
+                  onChange={(e) => {
+                    clearNodeSelection();
+                    setVersionId(e.target.value);
+                  }}
+                  disabled={versions.length === 0}
+                >
+                  {versions.length === 0 && <option value="">Sin versiones</option>}
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {canCreateVersion && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setIsNewVersionModalOpen(true)}
+                  disabled={!projectId}
+                  size="compact"
+                  className="w-10 px-0!"
+                  aria-label="Nueva versión"
+                  title="Nueva versión"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                </Button>
+              )}
+              <ToolDivider />
+              <SegmentedControl label="Vista" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+              {mode === 'map' && (
+                <SegmentedControl
+                  label="Proyección"
+                  options={PROJECTION_OPTIONS}
+                  value={projection}
+                  onChange={setProjection}
+                />
+              )}
+              {(loading || busy) && (
+                <Spinner className="mx-1 h-4 w-4 text-brand-600" />
+              )}
+            </ToolCard>
+            {canAddNode && (
+              <ToolCard className="shrink-0">
+                <Button size="compact" onClick={toggleCreate} disabled={busy}>
+                  {panelMode === 'create' ? (
+                    'Cancelar'
+                  ) : (
+                    <>
+                      <PlusIcon className="h-4 w-4" />
+                      Agregar nodo
+                    </>
+                  )}
+                </Button>
+              </ToolCard>
+            )}
+          </div>
+
+          {/* Alerts and hints, under the tool row and clear of the node panel on the right */}
+          <div
+            className={
+              'pointer-events-none absolute left-3 top-18 z-30 flex flex-col items-start gap-2 ' +
+              (mode === 'diagram' ? 'right-88' : 'right-3')
+            }
+          >
+            {showFirstVersionMessage && (
+              <p className="pointer-events-auto rounded-control border border-ink-100 bg-surface px-3 py-2 text-sm text-ink-600 shadow-raise">
+                {FIRST_VERSION_ADMIN_MESSAGE}
+              </p>
+            )}
+            {accessFailure && (
+              <div className="pointer-events-auto w-full max-w-xl">
+                <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
+              </div>
+            )}
+            {(error || selectorError) && (
+              <div className="pointer-events-auto w-full max-w-xl">
+                <Alert tone="error">{error ?? selectorError}</Alert>
+              </div>
+            )}
 
             {/* Rejected-connection warning */}
             {connectError && (
-              <div className="absolute left-1/2 top-4 z-30 -translate-x-1/2">
-                <div className="flex items-center gap-3 rounded-full border border-warn-200 bg-warn-50 px-4 py-2 text-sm text-warn-800 shadow-float">
-                  <span>{connectError}</span>
-                  <button
-                    onClick={() => setConnectError(null)}
-                    className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
-                  >
-                    Cerrar
-                  </button>
-                </div>
+              <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-warn-200 bg-warn-50 px-4 py-2 text-sm text-warn-800 shadow-float">
+                <span>{connectError}</span>
+                <button
+                  onClick={() => setConnectError(null)}
+                  className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
+                >
+                  Cerrar
+                </button>
               </div>
             )}
 
             {/* Connect-mode hint */}
             {connectingFrom && (
-              <div className="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2">
-                <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm text-brand-800 shadow-float">
-                  <span>
-                    Conectando desde <strong>{connectingNode?.name ?? 'nodo'}</strong>: hacé clic en el nodo de
-                    destino
-                  </span>
-                  <button
-                    onClick={() => setConnectingFrom(null)}
-                    className="rounded-full px-2 py-0.5 text-xs font-semibold text-brand-900 hover:bg-brand-100"
-                  >
-                    Cancelar (Esc)
-                  </button>
-                </div>
+              <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm text-brand-800 shadow-float">
+                <span>
+                  Conectando desde <strong>{connectingNode?.name ?? 'nodo'}</strong>: hacé clic en el nodo de
+                  destino
+                </span>
+                <button
+                  onClick={() => setConnectingFrom(null)}
+                  className="inline-flex min-h-6 items-center rounded-full px-2 text-xs font-semibold text-brand-900 hover:bg-brand-100"
+                >
+                  Cancelar (Esc)
+                </button>
               </div>
             )}
+          </div>
 
-            {/* Floating menu */}
-            {mode === 'diagram' && (
-              <FloatingPanel style={panelStyle()}>
-                {panelMode === 'create' && canEdit ? (
+          {/* Floating menu */}
+          {versionId && diagram && mode === 'diagram' && (
+            <FloatingPanel style={panelStyle()}>
+              {panelMode === 'create' && canEdit ? (
+                <NodeFormPanel
+                  mode="create"
+                  busy={busy}
+                  initialType={createType ?? undefined}
+                  onClose={closePanel}
+                  onSubmit={(spec, base, typeFields) =>
+                    addNode(spec, base, typeFields, createPos.x, createPos.y)
+                  }
+                />
+              ) : panelMode === 'edit' && editState && canEdit ? (
+                editState.initial ? (
                   <NodeFormPanel
-                    mode="create"
+                    mode="edit"
                     busy={busy}
-                    initialType={createType ?? undefined}
+                    initial={editState.initial}
                     onClose={closePanel}
                     onSubmit={(spec, base, typeFields) =>
-                      addNode(spec, base, typeFields, createPos.x, createPos.y)
+                      editNodeData(
+                        editState.nodeId,
+                        spec,
+                        base,
+                        typeFields,
+                        editState.graphData,
+                        editState.identity,
+                      )
                     }
                   />
-                ) : panelMode === 'edit' && editState && canEdit ? (
-                  editState.initial ? (
-                    <NodeFormPanel
-                      mode="edit"
-                      busy={busy}
-                      initial={editState.initial}
-                      onClose={closePanel}
-                      onSubmit={(spec, base, typeFields) =>
-                        editNodeData(
-                          editState.nodeId,
-                          spec,
-                          base,
-                          typeFields,
-                          editState.graphData,
-                          editState.identity,
-                        )
-                      }
-                    />
-                  ) : (
-                    <div className="flex items-center justify-center p-8">
-                      <Spinner className="h-6 w-6 text-brand-600" />
-                    </div>
-                  )
-                ) : selectedNode ? (
-                  <NodeDataPanel
-                    node={selectedNode}
-                    detail={selectedDetail}
-                    busy={busy}
-                    canEdit={canEdit}
-                    canEditConnections={canEditConnections}
-                    onUpdateBasics={updateNodeBasics}
-                    onEditData={handleEditData}
-                    onStartConnect={startConnect}
-                    onRestore={(id) => {
-                      void restoreNode(id);
-                    }}
-                    onDelete={(id) => setPendingDeletion({ nodeIds: [id], connectionIds: [] })}
-                  />
                 ) : (
-                  <div className="p-4 text-sm text-ink-500">
-                    Hacé doble clic en un espacio vacío del lienzo para agregar un nodo, o hacé clic en un nodo para ver sus datos.
+                  <div className="flex items-center justify-center p-8">
+                    <Spinner className="h-6 w-6 text-brand-600" />
                   </div>
-                )}
-              </FloatingPanel>
-            )}
-            </div>
-          </>
-        )}
+                )
+              ) : selectedNode ? (
+                <NodeDataPanel
+                  node={selectedNode}
+                  detail={selectedDetail}
+                  busy={busy}
+                  canEdit={canEdit}
+                  canEditConnections={canEditConnections}
+                  onUpdateBasics={updateNodeBasics}
+                  onEditData={handleEditData}
+                  onStartConnect={startConnect}
+                  onRestore={(id) => {
+                    void restoreNode(id);
+                  }}
+                  onDelete={(id) => setPendingDeletion({ nodeIds: [id], connectionIds: [] })}
+                />
+              ) : (
+                <div className="p-4 text-sm text-ink-500">
+                  Hacé doble clic en un espacio vacío del lienzo para agregar un nodo, o hacé clic en un nodo para ver sus datos.
+                </div>
+              )}
+            </FloatingPanel>
+          )}
+        </div>
       </div>
 
       <DeleteElementsDialog

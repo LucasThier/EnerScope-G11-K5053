@@ -1,7 +1,9 @@
 /*
  * Value chain editor in a real browser with a fully mocked API: delete
- * confirmation, keyboard selection and moves, focus, permissions and the
- * organization without projects.
+ * confirmation, keyboard selection and moves, focus, permissions, the
+ * floating canvas tools and the top bar's project switcher (grouped by
+ * organization, with «Crear proyecto» for an organization without projects).
+ * Overlaps and canvas area at three window sizes: canvasLayout-browser.mjs.
  *   APP_URL=http://localhost:5199 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/valueChainEditor-browser.mjs
  */
 import assert from 'node:assert/strict';
@@ -30,6 +32,7 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
     ],
     connections: [{ id: 'ab', identity: 'i-ab', fromNodeId: 'a', toNodeId: 'b' }],
   };
+  const projects = ['p1', 'p2'].map((id) => ({ id, name: 'Proyecto ' + id, organizationId: 'o1', organizationName: 'Org' }));
   const writes = [];
   const page = await context.newPage();
   const errors = [];
@@ -41,7 +44,13 @@ async function open({ platformRole = 'ADMIN', canEdit = true } = {}) {
     const ok = (body) => route.fulfill({ json: { success: true, data: body, message: 'OK' } });
     if (path === '/auth/refresh') return ok({ user, accessToken: 'test', refreshToken: 'test' });
     if (method !== 'GET') writes.push({ method, path, body: request.postDataJSON() });
-    if (path === '/projects') return ok(['p1', 'p2'].map((id) => ({ id, name: 'Proyecto ' + id, organizationId: 'o1', organizationName: 'Org' })));
+    if (path === '/projects' && method === 'POST') {
+      const body = request.postDataJSON();
+      const created = { id: 'p3', name: body.name, organizationId: body.organizationId, organizationName: 'Org vacía' };
+      projects.push(created);
+      return ok(created);
+    }
+    if (path === '/projects') return ok(projects);
     if (path === '/organizations') return ok([{ id: 'o1', name: 'Org' }, { id: 'o2', name: 'Org vacía' }]);
     if (path.endsWith('/access')) {
       return ok({ projectId: path.split('/')[2], canCreateRootVersions: canEdit, versions: [{ versionId: 'v1', canEdit, canEditConnections: canEdit }] });
@@ -150,7 +159,7 @@ try {
   await page.getByRole('heading', { name: 'Editar nodo' }).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.value), 'Pozo Norte');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
-  await page.getByRole('button', { name: '+ Agregar nodo', exact: true }).click();
+  await page.getByRole('button', { name: 'Agregar nodo', exact: true }).click();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'node-form-type');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
@@ -163,28 +172,57 @@ try {
   assert.ok(box.height >= 24 && box.width >= 24, JSON.stringify(box));
   await close.click();
 
-  // Organization without projects: both selectors say so, and the way back works.
-  const org = page.locator('select').nth(0);
-  await org.selectOption('o2');
-  await settle();
-  const project = page.locator('select').nth(1);
-  assert.equal((await project.locator('option').allTextContents()).join(), EMPTY);
-  assert.ok(await project.isDisabled());
+  // The floating tools: the version select (no organization or project select is left), then «Nueva versión»,
+  // the view group and «Agregar nodo», in that tab order, each with a visible focus ring.
+  assert.equal(await page.getByLabel('Organización', { exact: true }).count(), 0);
+  assert.equal(await page.getByLabel('Proyecto', { exact: true }).count(), 0);
+  assert.equal(await page.getByRole('group', { name: 'Vista' }).getByRole('button').count(), 2);
+  await page.getByLabel('Versión', { exact: true }).focus();
+  const order = [];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab');
+    order.push(await page.evaluate(() => {
+      const el = document.activeElement;
+      return `${el.getAttribute('aria-label') ?? el.textContent.trim()}|${getComputedStyle(el).boxShadow !== 'none'}`;
+    }));
+  }
+  assert.deepEqual(order, ['Nueva versión|true', 'Diagrama|true', 'Mapa|true', 'Agregar nodo|true']);
+  const addBox = await page.getByRole('button', { name: 'Agregar nodo', exact: true }).boundingBox();
+  assert.equal(Math.round(addBox.height), 40);
+
+  // The top bar names organization and project, groups the menu by organization and offers
+  // «Crear proyecto» under the organization that has none, through NewProjectModal.
   const topBar = page.locator('header').first();
-  assert.match(await topBar.textContent(), new RegExp(EMPTY));
-  assert.doesNotMatch(await topBar.textContent(), /Proyecto p1/);
-  assert.ok(await page.getByRole('button', { name: '+ Agregar nodo', exact: true }).isDisabled());
-  // Picking in the top bar the project that was already active also leaves the empty state.
-  await topBar.getByRole('button', { name: EMPTY }).click();
-  await page.getByRole('menuitemradio', { name: /Proyecto p1/ }).click();
+  const switcher = topBar.getByRole('button', { name: /^Proyecto activo:/ });
+  assert.equal(await switcher.getAttribute('aria-label'), 'Proyecto activo: Proyecto p1, de Org');
+  assert.match(await switcher.textContent(), /Org \/ Proyecto p1/);
+  await switcher.click();
+  const menu = page.getByRole('menu', { name: 'Cambiar de proyecto' });
+  await menu.waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-checked')), 'true');
+  assert.deepEqual(
+    await menu.getByRole('group').evaluateAll((groups) =>
+      groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')).textContent)),
+    ['Org', 'Org vacía'],
+  );
+  assert.equal(await menu.getByRole('menuitem', { name: EMPTY }).count(), 1);
+  await page.keyboard.press('End');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Crear proyecto en Org vacía');
+  await page.keyboard.press('Enter');
+  const newProject = page.getByRole('dialog', { name: 'Nuevo proyecto' });
+  await newProject.waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await newProject.getByLabel('Organización', { exact: true }).inputValue(), 'o2');
+  await newProject.getByLabel('Nombre del proyecto').fill('Proyecto nuevo');
+  await newProject.getByRole('button', { name: 'Crear proyecto', exact: true }).click();
+  await topBar.getByRole('button', { name: 'Proyecto activo: Proyecto nuevo, de Org vacía' }).waitFor();
+  assert.deepEqual(writes.filter((w) => w.path === '/projects').map((w) => w.body.organizationId), ['o2']);
+  assert.equal(new URL(page.url()).pathname, '/editor');
   await page.locator('.react-flow__node').first().waitFor();
-  assert.equal(await org.inputValue(), 'o1');
-  assert.equal(await project.inputValue(), 'p1');
-  // Leaving the editor restores the top bar.
-  await org.selectOption('o2');
-  await page.locator('aside').getByRole('link', { name: 'Inicio', exact: true }).click();
-  await topBar.getByRole('button', { name: 'Proyecto activo: Proyecto p1' }).waitFor();
-  await page.goto(APP + '/editor');
+  // And back to the first project.
+  await switcher.click();
+  await page.getByRole('menuitemradio', { name: 'Proyecto p1', exact: true }).click();
+  await topBar.getByRole('button', { name: 'Proyecto activo: Proyecto p1, de Org' }).waitFor();
   await page.locator('.react-flow__node').first().waitFor();
   await page.waitForTimeout(500);
   writes.length = 0;
@@ -197,7 +235,8 @@ try {
   await first.waitFor({ state: 'detached' });
   await settle();
   assert.deepEqual(writes, [{ method: 'PATCH', path: '/version/v1/node/a/basics', body: { state: 'REMOVED' } }]);
-  assert.equal(await page.getByRole('button', { name: 'Nueva organización' }).count(), 1);
+  // Organizations are created in Administración › Organizaciones, never from the editor.
+  assert.equal(await page.getByRole('button', { name: 'Nueva organización' }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 
@@ -209,9 +248,11 @@ try {
   assert.deepEqual(second.writes.map((w) => [w.method, w.path]), [['DELETE', '/version/v1/connection/ab']]);
   await second.context.close();
 
-  // Read only, regular user: no organization button, no delete, no move.
+  // Read only, regular user: no «Agregar nodo», no «Nueva versión», no delete, no move.
   const reader = await open({ platformRole: 'USER', canEdit: false });
   assert.equal(await reader.page.getByRole('button', { name: 'Nueva organización' }).count(), 0);
+  assert.equal(await reader.page.getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 0);
+  assert.equal(await reader.page.getByRole('button', { name: 'Nueva versión', exact: true }).count(), 0);
   const readOnly = reader.page.locator('.react-flow__node[data-id="a"]');
   await readOnly.focus();
   await reader.page.keyboard.press('Enter');
@@ -223,7 +264,7 @@ try {
   assert.ok(await reader.page.getByRole('button', { name: 'Eliminar nodo', exact: true }).isDisabled());
   assert.deepEqual(reader.writes, []);
   assert.deepEqual(reader.errors, []);
-  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, empty organization and read-only role.');
+  console.log('PASS: delete confirmation, keyboard selection and moves, focus, close target, canvas tools, project switcher with «Crear proyecto» and read-only role.');
 } finally {
   await browser.close();
 }

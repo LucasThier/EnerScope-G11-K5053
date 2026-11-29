@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createLoader } from './loadModule.mjs';
+
+/*
+ * The value-chain editor's «Lienzo» layout: no control row above the canvas,
+ * its tools floating over it, and the project picked in a single place — the
+ * top bar's switcher, grouped by organization. The overlap checks at real
+ * window sizes are in valueChainEditor-browser.mjs.
+ */
+const root = fileURLToPath(new URL('../src/', import.meta.url));
+const source = (name) => readFileSync(resolve(root, name), 'utf8');
+const editor = source('pages/EditorPage.tsx');
+
+const state = { active: {}, organizations: [], open: false, organizationsForModal: [] };
+const load = createLoader((name) => {
+  if (name.endsWith('/useActiveProject')) return { NO_PROJECTS_IN_ORGANIZATION, useActiveProject: () => state.active };
+  if (name.endsWith('/useMyOrganizations')) return { useMyOrganizations: () => ({ organizations: state.organizations }) };
+  if (name.endsWith('/useDismissable')) {
+    return { useDismissable: () => ({ isOpen: state.open, ref: null, close() {}, toggle() {} }) };
+  }
+  if (name.endsWith('/useOrganizations')) {
+    return { useOrganizations: () => ({ organizations: state.organizationsForModal, loading: false }) };
+  }
+  return undefined;
+});
+const { NO_PROJECTS_IN_ORGANIZATION } = createLoader()(resolve(root, 'hooks/useActiveProject.ts'));
+const { projectSwitcherGroups, switcherHasMenu } = load(resolve(root, 'utils/projectSwitcherGroups.ts'));
+const { ProjectSwitcher } = load(resolve(root, 'components/layout/ProjectSwitcher.tsx'));
+const { SegmentedControl, ToolCard } = load(resolve(root, 'components/editor/CanvasTools.tsx'));
+const { CANVAS_TOOLS_CLEARANCE, FIT_VIEW_OPTIONS } = load(resolve(root, 'components/editor/canvasLayout.ts'));
+const { NewProjectModal } = load(resolve(root, 'components/projects/NewProjectModal.tsx'));
+
+const project = (id, name, organizationId, organizationName) => ({ id, name, organizationId, organizationName });
+const demo = project('p1', 'Demo', 'o1', 'YPF');
+const other = project('p2', 'Otro', 'o1', 'YPF');
+const acme = project('p3', 'Planta', 'o3', 'Acme');
+
+function renderSwitcher({ projects, active = projects[0] ?? null, organizations = [], open = false }) {
+  Object.assign(state, {
+    open,
+    organizations,
+    active: { projects, activeProject: active, isLoading: false, error: null, selectProject() {}, reload: async () => {} },
+  });
+  return renderToStaticMarkup(React.createElement(ProjectSwitcher));
+}
+
+test('the switcher groups projects by organization, alphabetically, and lists empty organizations', () => {
+  const groups = projectSwitcherGroups([demo, acme, other], [{ id: 'o1', name: 'YPF' }, { id: 'o2', name: 'Bermejo' }]);
+  assert.deepEqual(
+    groups.map((g) => [g.organizationName, g.projects.map((p) => p.name), g.canCreateProject]),
+    [
+      ['Acme', ['Planta'], false],
+      ['Bermejo', [], true],
+      ['YPF', ['Demo', 'Otro'], true],
+    ],
+  );
+});
+
+test('the switcher only opens a menu when it has something to offer', () => {
+  assert.equal(switcherHasMenu(projectSwitcherGroups([demo], [{ id: 'o1', name: 'YPF' }]), 'p1'), false);
+  assert.equal(switcherHasMenu(projectSwitcherGroups([demo, other], []), 'p1'), true);
+  assert.equal(switcherHasMenu(projectSwitcherGroups([demo], [{ id: 'o2', name: 'Vacía' }]), 'p1'), true);
+  assert.equal(switcherHasMenu(projectSwitcherGroups([], []), null), false);
+});
+
+test('the trigger names the organization and the project', () => {
+  const single = renderSwitcher({ projects: [demo] });
+  assert.doesNotMatch(single, /<button/);
+  assert.match(single, /YPF \/ <\/span><span[^>]*>Demo</);
+  const menu = renderSwitcher({ projects: [demo, other] });
+  assert.match(menu, /aria-label="Proyecto activo: Demo, de YPF"/);
+  assert.match(menu, /aria-haspopup="menu"/);
+});
+
+test('an organization without projects says so and offers to create one where allowed', () => {
+  const markup = renderSwitcher({
+    projects: [demo, acme],
+    organizations: [{ id: 'o1', name: 'YPF' }, { id: 'o2', name: 'Vacía' }],
+    open: true,
+  });
+  assert.match(markup, /role="menu"/);
+  assert.equal((markup.match(/role="group"/g) ?? []).length, 3);
+  assert.ok(markup.includes(NO_PROJECTS_IN_ORGANIZATION));
+  assert.match(markup, /aria-label="Crear proyecto en Vacía"/);
+  assert.equal((markup.match(/Crear proyecto/g) ?? []).length, 2); // label and text of that one item
+  assert.match(markup, /role="menuitemradio" aria-checked="true"[^>]*>.*Demo/);
+});
+
+test('the switcher creates projects with NewProjectModal, never with a browser prompt, and no organizations', () => {
+  const switcher = source('components/layout/ProjectSwitcher.tsx');
+  assert.match(switcher, /<NewProjectModal[\s\S]*defaultOrganizationId=\{newProjectOrganization\}/);
+  assert.match(switcher, /createPortal\(/);
+  assert.doesNotMatch(switcher + editor, /window\.prompt|\bprompt\(/);
+  // Organizations are created in Administración › Organizaciones (AdminOrganizationsPage).
+  assert.doesNotMatch(switcher + editor, /NewOrganizationModal|createOrganization|Nueva organización/);
+  assert.match(source('pages/AdminOrganizationsPage.tsx'), /<NewOrganizationModal/);
+});
+
+test('the new-project modal opens on the organization it was given', () => {
+  state.organizationsForModal = [{ id: 'o1', name: 'YPF' }, { id: 'o2', name: 'Vacía' }];
+  const markup = renderToStaticMarkup(
+    React.createElement(NewProjectModal, { open: true, onClose() {}, onCreated: async () => {}, defaultOrganizationId: 'o2' }),
+  );
+  assert.match(markup, /<option value="o2" selected="">Vacía<\/option>/);
+});
+
+test('the editor has no control row: organization and project selectors are gone', () => {
+  assert.doesNotMatch(editor, /Organización|Nuevo proyecto|selectOrganization|emptyOrganization/);
+  assert.doesNotMatch(editor, /text-\[10px\]|uppercase/);
+  assert.doesNotMatch(editor, /border-b border-ink-100 bg-surface px-4 py-2\.5/);
+  assert.doesNotMatch(editor, /<div className="px-4 pt-2">/);
+  assert.doesNotMatch(source('hooks/useActiveProject.ts'), /emptyOrganizationId|showEmptyOrganization/);
+});
+
+test('the view switch is a named group of pressed buttons, not wrapped in a label', () => {
+  const markup = renderToStaticMarkup(
+    React.createElement(SegmentedControl, {
+      label: 'Vista',
+      options: [{ value: 'diagram', label: 'Diagrama' }, { value: 'map', label: 'Mapa' }],
+      value: 'diagram',
+      onChange() {},
+    }),
+  );
+  assert.match(markup, /^<div role="group" aria-label="Vista"/);
+  assert.match(markup, /aria-pressed="true"[^>]*>Diagrama<\/button>/);
+  assert.match(markup, /aria-pressed="false"[^>]*>Mapa<\/button>/);
+  assert.match(markup, /h-control-compact/);
+  assert.match(markup, /text-sm/);
+  assert.doesNotMatch(markup, /<label/);
+  assert.match(editor, /<SegmentedControl label="Vista"/);
+  assert.match(editor, /label="Proyección"/);
+});
+
+test('a tool card has the look of the home cards and receives clicks over a click-through row', () => {
+  const markup = renderToStaticMarkup(React.createElement(ToolCard, null, 'x'));
+  for (const token of ['rounded-card', 'border-ink-100', 'bg-surface', 'shadow-raise', 'pointer-events-auto']) {
+    assert.ok(markup.includes(token), token);
+  }
+  assert.match(editor, /pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between/);
+});
+
+test('«Agregar nodo» is a 40px button shown only to who may edit, in the diagram', () => {
+  assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit && mode === 'diagram';/);
+  assert.match(editor, /\{canAddNode && \(\s*<ToolCard[^>]*>\s*<Button size="compact"/);
+  assert.doesNotMatch(editor, /\+ Agregar nodo/);
+});
+
+test('«Nueva versión» is offered only with permission to create one', () => {
+  assert.match(editor, /const canCreateVersion = canCreateRoot \|\| versions\.some\(\(v\) => canBranchFrom\(v\.id\)\);/);
+  assert.match(editor, /\{canCreateVersion && \(\s*<Button[\s\S]*?aria-label="Nueva versión"/);
+  assert.match(editor, /<NewVersionModal/);
+});
+
+test('the node panel and the first fit of the diagram start below the tool row', () => {
+  assert.equal(CANVAS_TOOLS_CLEARANCE, 72);
+  assert.equal(FIT_VIEW_OPTIONS.padding.top, '72px');
+  assert.match(editor, /return \{ right: 16, top: CANVAS_TOOLS_CLEARANCE,/);
+  assert.match(editor, /const top = Math\.max\(CANVAS_TOOLS_CLEARANCE, createAnchor\.y\);/);
+  // Alerts and hints float under the row (top-18 = 72px) and clear of the 320px panel (right-88 = 352px).
+  assert.match(editor, /absolute left-3 top-18 z-30/);
+  assert.match(editor, /mode === 'diagram' \? 'right-88' : 'right-3'/);
+  const canvas = source('components/editor/DiagramCanvas.tsx');
+  assert.match(canvas, /fitViewOptions=\{FIT_VIEW_OPTIONS\}/);
+  assert.match(canvas, /<Controls fitViewOptions=\{FIT_VIEW_OPTIONS\} \/>/);
+});
+
+test('the screen keeps its hidden h1 and a 24px close target on the rejected-connection hint', () => {
+  assert.match(editor, /<h1 className="sr-only">Cadena de valor<\/h1>/);
+  assert.match(editor, /setConnectError\(null\)\}\s*className="[^"]*\bmin-h-6 min-w-6\b[^"]*"\s*>\s*Cerrar/);
+  assert.match(editor, /setConnectingFrom\(null\)\}\s*className="[^"]*\bmin-h-6\b/);
+});

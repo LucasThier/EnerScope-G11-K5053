@@ -26,6 +26,7 @@ import {
   nodeAriaLabel,
   type DeletionRequest,
 } from './diagramInteraction';
+import { FIT_VIEW_OPTIONS } from './canvasLayout';
 
 interface DiagramCanvasProps {
   diagram: Diagram;
@@ -311,11 +312,12 @@ export function DiagramCanvas({
         zoomOnDoubleClick={false}
         colorMode={resolved}
         fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
         proOptions={{ hideAttribution: true }}
         ariaLabelConfig={ariaLabels}
       >
         <Background />
-        <Controls />
+        <Controls fitViewOptions={FIT_VIEW_OPTIONS} />
         <MiniMap
           pannable
           zoomable

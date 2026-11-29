@@ -35,7 +35,7 @@ try {
  assert.equal(projectPayload.description,'');
  await page.goto((process.env.APP_URL || 'http://localhost:5173') + '/editor');
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
- await page.getByRole('button',{name:'+ Agregar nodo',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar nodo',exact:true}).click();
  const lifespan=page.getByLabel('Vida útil (meses)',{exact:true});
  assert.equal(await lifespan.inputValue(),'');
  const capacity=page.getByLabel('Capacidad máxima de recolección',{exact:true});
@@ -48,7 +48,7 @@ try {
  await page.getByLabel('Declinación anual (puntos porcentuales)',{exact:true}).fill('1.45');
  await page.getByLabel('Nombre',{exact:true}).fill('Keyboard test');
  await page.getByRole('button',{name:'Crear nodo',exact:true}).click();
- await page.getByRole('button',{name:'+ Agregar nodo',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Agregar nodo',exact:true}).waitFor();
  assert.equal(nodePayload.maxCollectionCapacity,42.5);assert.equal(nodePayload.lifespanInMonths,60);assert.equal(nodePayload.gasRichness,.25);
  assert.deepEqual(nodePayload.declineCurve,{type:'CONSTANT',val_a:1.45,val_b:null});
  for(const distribution of [{type:'NORMAL',val_a:2,val_b:.5},{type:'UNIFORM',val_a:1,val_b:3}]){

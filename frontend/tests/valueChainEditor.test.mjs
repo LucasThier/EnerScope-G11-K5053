@@ -9,28 +9,18 @@ import { createLoader } from './loadModule.mjs';
 
 /*
  * Behaviour and accessibility of the value chain editor (/editor): what asks
- * for confirmation, what the screen reader is promised, who may create an
- * organization and what the project selectors say for an organization without
- * projects. Keyboard behaviour that needs a real DOM is in
- * valueChainKeyboard-browser.mjs.
+ * for confirmation and what the screen reader is promised. The canvas tools and
+ * the top bar's project switcher are in canvasTools.test.mjs. Keyboard
+ * behaviour that needs a real DOM is in valueChainKeyboard-browser.mjs.
  */
 const root = fileURLToPath(new URL('../src/', import.meta.url));
 const source = (name) => readFileSync(resolve(root, name), 'utf8');
 
-const switcherState = {};
-const load = createLoader((name) => {
-  if (name.endsWith('/useActiveProject')) {
-    return { NO_PROJECTS_IN_ORGANIZATION, useActiveProject: () => switcherState };
-  }
-  return undefined;
-});
-const { NO_PROJECTS_IN_ORGANIZATION } = createLoader()(resolve(root, 'hooks/useActiveProject.ts'));
+const load = createLoader();
 const {
   DELETE_KEYS, KEYBOARD_STEP, KEYBOARD_STEP_SHIFT,
   deletionRequest, allowedDeletion, describeDeletion, nodeAriaLabel, flowAriaLabels,
 } = load(resolve(root, 'components/editor/diagramInteraction.ts'));
-const { selectedOrganizationId } = load(resolve(root, 'utils/activeProject.ts'));
-const { ProjectSwitcher } = load(resolve(root, 'components/layout/ProjectSwitcher.tsx'));
 
 const node = (id, name, state = 'RUNNING', nodeType = 'WELL') => ({ id, name, state, type: { nodeType } });
 const diagram = {
@@ -136,51 +126,6 @@ test('without permission the help does not offer to move or delete', () => {
     assert.doesNotMatch(readOnly[key], /Suprimir|Retroceso|flechas|elimin/);
   }
   assert.match(flowAriaLabels(false, true)['edge.a11yDescription.default'], /Suprimir/);
-});
-
-test('the organization shown is the empty one chosen, else the active project\'s', () => {
-  const project = { organizationId: 'o1' };
-  assert.equal(selectedOrganizationId('empty', project, 'f'), 'empty');
-  assert.equal(selectedOrganizationId(null, project, 'f'), 'o1');
-  assert.equal(selectedOrganizationId(null, null, 'f'), 'f');
-});
-
-test('the top bar names no project while the organization shown has none', () => {
-  const projects = [{ id: 'p1', name: 'Demo', organizationName: 'Org' }, { id: 'p2', name: 'Otro', organizationName: 'Org' }];
-  const render = (state) => {
-    Object.assign(switcherState, { isLoading: false, error: null, selectProject: () => {}, ...state });
-    return renderToStaticMarkup(React.createElement(ProjectSwitcher));
-  };
-  for (const list of [[], projects.slice(0, 1), projects]) {
-    const markup = render({ projects: list, activeProject: list[0] ?? null, emptyOrganizationId: 'o2' });
-    assert.ok(markup.includes(NO_PROJECTS_IN_ORGANIZATION), `${list.length} projects`);
-    assert.doesNotMatch(markup, /Demo|Proyecto activo/);
-  }
-  assert.match(render({ projects, activeProject: projects[0], emptyOrganizationId: null }), /Proyecto activo: Demo/);
-});
-
-test('both selectors share the empty text and selecting a project clears the state', () => {
-  assert.match(source('pages/EditorPage.tsx'), /orgId \? NO_PROJECTS_IN_ORGANIZATION : 'Sin proyectos'/);
-  assert.match(source('hooks/ActiveProjectProvider.tsx'), /\(projectId: string\) => \{\s*showEmptyOrganization\(null\);/);
-  assert.match(source('pages/EditorPage.tsx'), /\(\) => \(\) => showEmptyOrganization\(null\)/);
-});
-
-test('only a platform admin is offered to create an organization, as the service requires', () => {
-  const page = source('pages/EditorPage.tsx');
-  assert.match(page, /const canCreateOrganization = isPlatformAdmin\(user\);/);
-  assert.match(page, /\{canCreateOrganization && \(\s*<Button[^\n]*aria-label="Nueva organización"/);
-  const { isPlatformAdmin } = load(resolve(root, 'permissions/access.ts'));
-  assert.equal(isPlatformAdmin({ platformRole: 'ADMIN' }), true);
-  assert.equal(isPlatformAdmin({ platformRole: 'USER' }), false);
-  assert.equal(isPlatformAdmin(null), false);
-});
-
-test('the screen has a hidden h1, pressed view buttons and a 24px close target', () => {
-  const page = source('pages/EditorPage.tsx');
-  assert.match(page, /<h1 className="sr-only">Cadena de valor<\/h1>/);
-  assert.match(page, /aria-pressed=\{mode === m\}/);
-  assert.match(page, /aria-label=\{MODE_LABELS\[m\]\}/);
-  assert.match(page, /setConnectError\(null\)\}\s*className="[^"]*\bmin-h-6 min-w-6\b[^"]*"\s*>\s*Cerrar/);
 });
 
 test('the node form focuses its first editable field when it opens', () => {
