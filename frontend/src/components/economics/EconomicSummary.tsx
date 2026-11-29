@@ -3,6 +3,7 @@ import type { EconomicConfiguration, Indicators, Payback } from '../../types/eco
 import { irrText, money, paybackText } from '../../utils/economicFormat';
 import { recoveryMarkers } from '../../utils/economicChart';
 import { Card } from '../ui/Card';
+import { blockHeading } from '../ui/headingClasses';
 
 function RecoveryRow({ label, value }: { label: string; value: Payback | undefined }) {
   const recovered = value?.status === 'RECOVERED' && value.period != null && value.year != null;
@@ -23,17 +24,17 @@ export function EconomicSummary({ npv, indicators, configuration, heading }: { h
   const ticks = years <= 10 ? Array.from({ length: years + 1 }, (_, i) => i) : [0, Math.round(years / 2), years];
   return <div className="grid items-start gap-5">
     <div className="min-w-0">{heading}</div>
-    <Card className="min-w-0 w-full justify-self-start sm:max-w-lg"><h2 className="text-lg font-semibold text-ink-800">Rentabilidad</h2>
+    <Card className="min-w-0 w-full justify-self-start sm:max-w-lg"><h2 className={blockHeading}>Rentabilidad</h2>
       <div className="mt-6 grid gap-y-5 text-center sm:grid-cols-2">
-        <div className="min-w-0 px-2"><h3 className={'inline-flex rounded-full px-3 py-1 text-sm font-medium ' + npvColor}>{npvLabel}</h3>
+        <div className="min-w-0 px-2"><p className={'inline-flex rounded-full px-3 py-1 text-sm font-medium ' + npvColor}>{npvLabel}</p>
           <p className="mt-3 break-words text-3xl font-semibold tracking-tight text-ink-800">{money(npv, configuration?.currency, true)}</p>
         </div>
-        <div className="min-w-0 border-t border-ink-100 px-2 pt-5 sm:border-t-0 sm:border-l sm:pt-0"><h3 className="py-1 text-sm font-medium text-ink-500">TIR anual</h3>
+        <div className="min-w-0 border-t border-ink-100 px-2 pt-5 sm:border-t-0 sm:border-l sm:pt-0"><p className="py-1 text-sm font-medium text-ink-500">TIR anual</p>
           <p className={'mt-3 break-words font-semibold text-ink-800 ' + (indicators?.irr?.status === 'CALCULATED' ? 'text-3xl tracking-tight' : 'text-base')}>{irrText(indicators?.irr)}</p>
         </div>
       </div>
     </Card>
-    <Card className="min-w-0"><h2 className="text-lg font-semibold text-ink-800">Recuperación de la inversión</h2>
+    <Card className="min-w-0"><h2 className={blockHeading}>Recuperación de la inversión</h2>
       <div className="mt-2 grid items-center gap-5 lg:grid-cols-2"><div className="divide-y divide-ink-100"><RecoveryRow label="Simple" value={indicators?.simplePayback} /><RecoveryRow label="Descontada" value={indicators?.discountedPayback} /></div>
       {start != null && years > 0 && <div className="mt-3 overflow-x-auto"><svg viewBox="0 0 440 90" className="w-full min-w-72" role="img" aria-label={'Línea de recupero: ' + markers.map(m => m.label + ', Año ' + (start + m.period)).join('; ') + '. Horizonte ' + start + ' a ' + (start + years)}>
         <line x1="24" x2="416" y1="40" y2="40" className="stroke-ink-300" strokeWidth="2" />

@@ -142,6 +142,32 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
+  // 320px with long names: the title of the Escenarios card and «Comparar» never overlap, and the title is whole.
+  for (const theme of ['light', 'dark']) {
+    const { context, page, errors } = await open({ width: 320, height: 700 }, theme);
+    const name = projects[0].name;
+    projects[0].name = LONG;
+    await page.goto(`${base}/app`);
+    const title = page.getByRole('heading', { level: 2, name: 'Escenarios', exact: true });
+    await title.waitFor();
+    await page.getByText('Cargando escenarios…').waitFor({ state: 'detached' });
+    const compare = page.getByRole('link', { name: /^Comparar/ }).first();
+    // The heading's box could be narrower than its text: measure the text itself.
+    const text = await title.evaluate((el) => {
+      const range = document.createRange(); range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, lines: Math.round(el.getBoundingClientRect().height / 28), scroll: el.scrollWidth - el.clientWidth };
+    });
+    const button = await compare.boundingBox();
+    const apart = text.right <= button.x || button.x + button.width <= text.left || text.bottom <= button.y || button.y + button.height <= text.top;
+    assert.ok(apart, `${theme} 320px: «Escenarios» overlaps «Comparar» ${JSON.stringify({ text, button })}`);
+    assert.ok(text.scroll <= 0 && text.lines === 1, `${theme} 320px: the title is cut or broken ${JSON.stringify(text)}`);
+    assert.ok(button.x >= 0 && button.x + button.width <= 320, `${theme} 320px: «Comparar» is on screen`);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/inicio-320-${theme}.png`, fullPage: true });
+    projects[0].name = name;
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
   console.log('PASS: Inicio fits without a vertical scroll at 1440x800 and 1280x720 (light and dark); no horizontal overflow at 1024x768, 768 and 390.');
 } finally {
   await browser.close();

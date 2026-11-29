@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import type { ComparisonSummary } from '../../types/comparison';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { blockHeading } from '../ui/headingClasses';
 
 interface PreviousComparisonsProps {
   projectId: string;
@@ -13,7 +14,7 @@ interface PreviousComparisonsProps {
 /** Earlier comparison runs of the project, newest first; each one opens with the simulations it was made with. */
 export function PreviousComparisons({ projectId, comparisons, canDelete, onDelete }: PreviousComparisonsProps) {
   return <section aria-labelledby="previous-comparisons" className="flex flex-col gap-3">
-    <h2 id="previous-comparisons" className="text-lg font-semibold text-ink-800">Comparaciones anteriores</h2>
+    <h2 id="previous-comparisons" className={blockHeading}>Comparaciones anteriores</h2>
     {!comparisons.length ? <p className="text-sm text-ink-500">Todavía no se hizo ninguna comparación en este proyecto.</p> :
       <Card padded={false}>
         <ul className="divide-y divide-ink-100">

@@ -5222,3 +5222,29 @@ page's «volver» is hidden there, and then follows that «volver» at 640px, wh
 
 Full battery on 2026-11-29 (`npm run test:browser`, one unthrottled run): **17 of 17 PASS**; `routes-live` excluded. A
 first full run was 16 of 17: `startup` still looked for the «volver» at 1440px; it passed after the change above.
+
+## Jerarquía y ritmo, tanda 3 — 2026-11-29
+
+Frontend **696 tests in 66 files** (`npm test`), 696 pass, 0 fail, 0 skipped (was 689 in 65). No backend change.
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `headingHierarchy.test.mjs` (new, 7) | the shared heading classes are 18px and 16px, semibold and ink-800 | The two constants of `ui/headingClasses.ts`. |
+| `headingHierarchy.test.mjs` | every h2 and h3 uses its shared class, apart from the listed ones | Static over every `.tsx`: exact count of exceptions per file, and no `h2`/`h3` without a class. |
+| `headingHierarchy.test.mjs` | a shared heading adds only layout classes… | No size, weight or colour added at a call site. |
+| `headingHierarchy.test.mjs` | on the regular screens no h2 or h3 is bigger than the 24px h1 | By classes; the sign-in screen and the hero of *Inicio* are left out. |
+| `headingHierarchy.test.mjs` | the VAN badge and the TIR label are not headings and look as before | Rendered `EconomicSummary`, four NPV states: both are `p`, same badge classes, no `h3`. |
+| `headingHierarchy.test.mjs` | route tabs are a nav of links… | Rendered `RouteTabs`: label, targets, `aria-current` on the active link only, no `role`, focus ring. |
+| `headingHierarchy.test.mjs` | Historial and Resultados use the route tabs… | Static: same routes and active condition in `EconomicsPage`. |
+
+Changed: `uiLegibility.test.mjs`, the tabs' 44px case now reads `ui/tabClasses.ts` (same measurement) and also checks
+that `Tabs` and `RouteTabs` take their classes from it.
+
+Browser: `homeLayout` adds 320px (light and dark) with a long project name: the text of the *Escenarios* title does
+not overlap *Comparar*, stays on one line, and the button is on screen. `topBarHeadings` adds the comparison result at
+320 and 1280px in both themes (no `h2`/`h3` bigger than the `h1`, biggest `h2` 18px, same colour as the `h1`) and, on
+the same runs, the *Historial / Resultados* tabs (`aria-current`, underline, no `role="tab"`, focus ring). `results`
+and `probabilistic` find the VAN badge by its text, since it is no longer a heading. `configurationLayout` is
+unchanged.
+
+Full battery on 2026-11-29 (`npm run test:browser`): **17 of 17 PASS**; `routes-live` excluded.

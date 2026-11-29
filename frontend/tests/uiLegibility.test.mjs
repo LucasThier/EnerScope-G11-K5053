@@ -57,7 +57,11 @@ test('ink-300 and ink-400 are not a text colour, apart from the documented decor
 });
 
 test('the tabs are a 44px touch target without being wider or looking different', () => {
-  const tabs = source('components/ui/Tabs.tsx');
+  // Both kinds of tabs take their classes from one place.
+  for (const file of ['components/ui/Tabs.tsx', 'components/ui/RouteTabs.tsx']) {
+    assert.match(source(file), /className=\{tabClasses\((?:selected|tab\.active)\)\}/, file);
+  }
+  const tabs = source('components/ui/tabClasses.ts');
   const classes = tabs.match(/'-mb-px border-b-2[\s\S]*?'relative after:[^']*'/);
   assert.ok(classes, 'the tab button classes were not found');
   const tokens = classes[0].replace(/\/\/[^\n]*/g, '').match(/[\w:\-\[\]]+/g);

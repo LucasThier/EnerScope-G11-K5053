@@ -7,6 +7,7 @@ import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 
 export const assumptions = 'Una entidad con participación del 100 %. Régimen hipotético: ingresos gravados, costos deducibles y depreciación lineal. Sin traslado de pérdidas. Cobros, pagos operativos e impuestos al cierre del mismo año. Sin inflación, financiamiento, cambio de moneda ni cobro automático del residual. Los costos físicos existentes no se importan.';
 
@@ -48,13 +49,13 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
           save(true);
         }}>Guardar y simular</Button>}</div>
     </Card></div>);
-  return <div className="space-y-4">
+  return <div className="space-y-6">
     {actionBar('Acciones superiores')}
     <div className="grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
           className={'rounded-lg px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' + (section === s ? 'bg-brand-50 font-semibold text-brand-800' : 'text-ink-600 hover:bg-ink-100')}>{sectionLabels[s]}</button>)}</nav>
-      <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-ink-800">{sectionLabels[section]}</h2>
+      <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>{sectionLabels[section]}</h2>
         {section === 'Inversion' && <div className="mx-auto w-full min-w-0 sm:w-auto sm:max-w-full"><FilterSelect label="Filtrar inversiones por nodo" value={assetNodeFilter} onChange={setAssetNodeFilter} options={[
           { value: '*', label: 'Todos los nodos' }, { value: '', label: 'General del escenario (sin nodo)' },
           ...nodes.map(n => ({ value: n.id, label: n.name + ' · ' + n.type }))]} /></div>}</div>
@@ -67,7 +68,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
             <p className="text-sm text-ink-500">La compra y el pago se registran en la misma fecha. La depreciación comienza al poner el activo en servicio.</p>
             {visibleAssets.map(({ asset: a, index: i }) => {
               const update = (patch: Partial<AssetDraft>) => onChange({ ...d, assets: d.assets.map(old => old.id === a.id ? { ...a, ...patch } : old) });
-              return <div key={a.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className="font-semibold">Activo {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, assets: d.assets.filter(old => old.id !== a.id) })}>Quitar</Button></div>
+              return <div key={a.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className={subHeading}>Activo {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, assets: d.assets.filter(old => old.id !== a.id) })}>Quitar</Button></div>
                 <TextField label="Concepto" maxLength={107} value={a.concept} onChange={e => update({ concept: e.target.value })} />
                 <SelectField label="Nodo (opcional)" value={a.nodeId} onChange={e => update({ nodeId: e.target.value })}><option value="">General del escenario</option>{nodeOptions}</SelectField>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -92,7 +93,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
                 const shared = d.rules.find(old => old.id !== r.id && old.nodeId === next.nodeId && old.driver === next.driver);
                 updateRule(shared ? { ...next, unit: shared.unit, factor: shared.factor } : next);
               };
-              return <div key={r.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className="font-semibold">{section === 'Ingresos' ? 'Ingreso' : 'Costo'} {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button></div>
+              return <div key={r.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className={subHeading}>{section === 'Ingresos' ? 'Ingreso' : 'Costo'} {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button></div>
                 <TextField label="Concepto" maxLength={120} value={r.concept} onChange={e => update({ concept: e.target.value })} />
                 <SelectField label="Modalidad" value={r.driver} onChange={e => changeSource(changeRuleDriver(r, e.target.value as RuleDraft['driver'], nodes))}>
                   <option value="FIXED">Monto anual fijo</option><option value="OUTPUT_VOLUME">Por volumen producido</option>
@@ -113,7 +114,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
           </>}
         </fieldset>
       </Card>
-      <Card><h2 className="font-semibold">Resumen</h2><ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}><button className="text-left underline" onClick={() => setSection(s)}>{sectionLabels[s]}: {errors[s].length ? 'Pendiente' : 'Completo'}</button></li>)}</ul>
+      <Card><h2 className={blockHeading}>Resumen</h2><ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}><button className="text-left underline" onClick={() => setSection(s)}>{sectionLabels[s]}: {errors[s].length ? 'Pendiente' : 'Completo'}</button></li>)}</ul>
         <div className="mt-4 space-y-3 text-sm text-ink-600">{sections.filter(s => errors[s].length).map(s => <div key={s}><button aria-label={'Revisar ' + sectionLabels[s]} className="font-semibold underline" onClick={() => setSection(s)}>{sectionLabels[s]}</button><ul className="mt-1 space-y-2">{[...new Set(errors[s])].map(e => <li key={e}>{e}</li>)}</ul></div>)}</div>
         {!valid && <p className="mt-4 text-sm text-ink-500">Podés guardar el borrador. Para simular, corregí los datos pendientes.</p>}
       </Card>

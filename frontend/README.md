@@ -667,9 +667,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   here; `tests/uiLegibility.test.mjs` pins where an arbitrary pixel size may
   appear. `ink-500` is the floor for text: `ink-300` / `ink-400` are for borders,
   icons and placeholders, and the same test fails on one used as a text colour.
-  Every section heading (`h2`) is `text-lg`; `tests/uiLegibility.test.mjs` fails
-  on a `text-xl` one. *What the code does today that this table does not say:*
-  some `h3` are `text-sm`, KPI figures are `text-xl` / `text-3xl` / `text-5xl`
+  Take `title-section` and `title-block` from `ui/headingClasses.ts`
+  (`blockHeading`, `subHeading`) and add only layout classes; no `h2` or `h3` is
+  bigger than the `h1`. A badge or the label of a figure is not a heading.
+  `tests/headingHierarchy.test.mjs` fails on a heading with its own look, apart
+  from the listed exceptions (the editor's, sign-in, the hero of *Inicio*, figure
+  cards, one dialog overline and one `sr-only`).
+  *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl` / `text-5xl`
   (`ProjectsCounter`, `EconomicSummary`, `ExecutiveSummary`, `MetricBars`),
   the Inicio hero is `text-3xl`, and the value-chain editor has two
   `text-[10px]` (`EnerNode`, `EditorPage`).
@@ -679,6 +683,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   related items: `gap-2` or `gap-3`. **Never `space-y-5` or `space-y-10`**:
   there is none left, and `tests/uiLegibility.test.mjs` fails on a new one.
   Half steps (`py-2.5`, `gap-1.5`) are off the grid.
+- **Tabs.** In-page panels are `Tabs` (`role="tablist"`); tabs that are routes are
+  `RouteTabs` (a `nav` of links with `aria-current`). Both look the same
+  (`ui/tabClasses.ts`).
 - **Shared components: use them, do not rebuild them.** `PageHeader` (a page's
   title), `tableClasses` (a table's cells), `EmptyState` and `LoadingState`
   (inside a card or a section), `ButtonLink` (a navigation that looks like a

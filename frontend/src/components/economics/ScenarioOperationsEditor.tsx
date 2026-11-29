@@ -3,6 +3,7 @@ import { Card } from '../ui/Card';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import type { OperationalNode, OperationalValue, ScenarioSave } from '../../types/scenarioConfiguration';
+import { blockHeading } from '../ui/headingClasses';
 const labels: Record<string,string> = {
  consumptionSummer:'Consumo de verano', consumptionAutumn:'Consumo de otoño',
  consumptionWinter:'Consumo de invierno', consumptionSpring:'Consumo de primavera', consumption:'Consumo constante',
@@ -26,7 +27,7 @@ export function ScenarioOperationsEditor({ nodes, values, onChange, disabled }: 
  const [selected,setSelected]=useState(nodes[0]?.id ?? '');
  const node=nodes.find(n=>n.id===selected) ?? nodes[0];
  const change=(key:string,value:OperationalValue)=>onChange({...values,[node.id]:{...values[node.id],[key]:value}});
- return <Card><h2 className="text-lg font-semibold">Operación</h2>
+ return <Card><h2 className={blockHeading}>Operación</h2>
  <p className="my-3 text-sm text-ink-500">Los cambios guardados desde el mapa se reflejan aquí. Los valores físicos conservan las unidades del modelo.</p>
  {!node ? <p>Este escenario no tiene nodos. Agregalos desde el mapa de la cadena de valor.</p> : <>
  <div className="mb-5"><SelectField label="Nodo" value={node.id} onChange={e=>setSelected(e.target.value)}>

@@ -64,7 +64,7 @@ try {
   // The version-level bookmark of earlier releases opens the default scenario's results.
   await page.goto(APP + '/projects/p1/versions/v1/economics/results');
   await page.waitForURL(base + '/results');
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+  await page.getByText('VAN Positivo', { exact: true }).waitFor();
   await page.getByText('USD 24.185', { exact: true }).waitFor();
   await page.getByText('20,00%', { exact: true }).waitFor();
   await page.getByText('3 períodos', { exact: true }).waitFor();
@@ -97,7 +97,7 @@ try {
   assert.match(await page.getByRole('tooltip').innerText(), /Año 2030.*-USD\s100\.000,00/);
   await bars.nth(1).hover();
   assert.match(await page.getByRole('tooltip').innerText(), /Año 2031.*USD\s40\.000,00/);
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).hover();
+  await page.getByText('VAN Positivo', { exact: true }).hover();
   assert.equal(await page.getByRole('tooltip').count(), 0);
   await onScreen(bars.first());
   await bars.first().focus();
@@ -162,9 +162,9 @@ try {
   await page.getByRole('tab', { name: 'Operativos', exact: true }).click();
   await page.getByRole('heading', { name: 'Sin datos operativos guardados' }).waitFor();
   await page.getByRole('tab', { name: 'Económicos', exact: true }).click();
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+  await page.getByText('VAN Positivo', { exact: true }).waitFor();
   await page.goto(base + '/results');
-  await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+  await page.getByText('VAN Positivo', { exact: true }).waitFor();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('tab', { name: 'Operativos', exact: true }).click();
   assert.equal(await operationalBars.first().evaluate(el => el.getAnimations().length), 0);
@@ -178,16 +178,16 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.goto(base + '/results/unavailable');
   await page.getByText('-USD 100.000', {exact:true}).waitFor();
-  const negativeBadge = page.getByRole('heading', {name:'VAN Negativo',exact:true});
+  const negativeBadge = page.getByText('VAN Negativo', { exact: true });
   await negativeBadge.waitFor();
   assert.match(await negativeBadge.getAttribute('class'), /bg-danger-600/);
   await page.getByText('Sin cambio de signo en los flujos', {exact:true}).waitFor();
   await page.getByText('No recuperado dentro del horizonte', {exact:true}).waitFor();
   assert.equal(await page.locator('svg circle.fill-brand-800').count(),0);
   await page.goto(base + '/results/zero');
-  await page.getByRole('heading', {name:'VAN Nulo',exact:true}).waitFor();
+  await page.getByText('VAN Nulo', { exact: true }).waitFor();
   await page.goto(base + '/results/missing');
-  await page.getByRole('heading', {name:'VAN',exact:true}).waitFor();
+  await page.getByText('VAN', { exact: true }).waitFor();
   // Keyboard, bar off screen: focusing it scrolls it into view, and that very scroll must not close its tooltip.
   await page.setViewportSize({ width: 1440, height: 500 });
   const nextFrames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -212,7 +212,7 @@ try {
     { name: 'cash flow', tab: null, bars, first: /Año 2030/, second: /Año 2031/ },
   ]) {
     await page.goto(base + '/results');
-    await page.getByRole('heading', { name: 'VAN Positivo', exact: true }).waitFor();
+    await page.getByText('VAN Positivo', { exact: true }).waitFor();
     if (chart.tab) await page.getByRole('tab', { name: chart.tab, exact: true }).click();
     await page.waitForTimeout(400);
     const [first, second] = [chart.bars.first(), chart.bars.nth(1)];

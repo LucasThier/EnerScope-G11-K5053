@@ -3874,3 +3874,20 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   de *Historial y Resultados* y estilos de los `h2` de la comparación; **tanda 4**, el `h1` de 18px del editor y el
   orden de encabezados. Sin tanda asignada: unificar nombres y el título de la tarjeta *Escenarios* de *Inicio*, que a
   320px queda debajo de *Comparar*.
+
+- 2026-11-29 — **Top bar y encabezados, tanda 3 (hecha): jerarquía y ritmo.** (1) Los `h2` y `h3` de bloque usan
+  `blockHeading` (18px) y `subHeading` (16px) de `ui/headingClasses.ts`; al agregar uno, usar la clase (lo exige
+  `headingHierarchy.test.mjs`, con la lista exacta de excepciones). La conclusión de una comparación bajó de 24/30px
+  a 18px. **Excepciones:** los tres encabezados del editor (T4); la pantalla de ingreso (escala propia); el nombre del
+  proyecto en el destacado de *Inicio* (30px, diseño de referencia); el rótulo de las tarjetas de cifras
+  (`SummaryCard` y `OperationalResults`, 14px); el sobretítulo en mayúsculas de `UserDetailModal`; y un `h2`
+  `sr-only` de *Comparaciones*. (2) *VAN Positivo / Negativo / Nulo* y su par *TIR anual* pasaron de `h3` a `p`.
+  (3) Entre bloques de página, 24px. **En pantallas de hasta 760px de alto**, el encabezado de cada versión del índice
+  de *Escenarios* usa `py-1.5`: con `h2` de 18/28 y 24px entre bloques, el índice de prueba pasaba a tener 37px de
+  scroll a 1280×720. (4) Las pestañas de ruta son `ui/RouteTabs.tsx` (`nav` con enlaces y `aria-current`);
+  comparten el aspecto con `ui/Tabs.tsx` (paneles) en `ui/tabClasses.ts`. (5) En *Inicio*, si no entran, *Comparar*
+  y *Ver todos* pasan debajo del título de la tarjeta *Escenarios*; resuelve lo anotado en la tanda 1.
+  **Queda para la tanda 4:** el `h1` de 18px del editor; el orden de encabezados del editor (`h1` → `h3` en
+  `NodeDataPanel` / `NodeFormPanel`) y sus estilos; y los nombres de módulos. **Criterio decidido para la T4**
+  (reemplaza el «a decidir por el equipo» de la tanda 2): la barra, el «volver» y la pestaña usan el nombre del
+  sidebar (*Escenarios*, *Simulaciones*, *Comparaciones*) y el `h1` el más descriptivo.

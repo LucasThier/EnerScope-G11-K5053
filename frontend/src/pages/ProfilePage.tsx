@@ -12,6 +12,7 @@ import { usersApi } from '../api/users';
 import { getErrorMessage } from '../api/errors';
 import { useAuth } from '../hooks/useAuth';
 import type { UpdateProfileRequest } from '../types/auth';
+import { blockHeading, subHeading } from '../components/ui/headingClasses';
 
 const NAME_MIN = 2;
 const NAME_MAX = 60;
@@ -266,10 +267,10 @@ export function ProfilePage() {
           ))}
         </nav>
 
-        <div className="flex min-w-0 max-w-2xl flex-1 flex-col gap-8">
+        <div className="flex min-w-0 max-w-2xl flex-1 flex-col gap-6">
           <section id="perfil" ref={perfilRef} aria-labelledby="perfil-heading">
             <Card>
-              <h2 id="perfil-heading" className="text-lg font-semibold text-ink-800">
+              <h2 id="perfil-heading" className={blockHeading}>
                 Datos personales
               </h2>
               <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4" noValidate>
@@ -322,11 +323,11 @@ export function ProfilePage() {
 
           <section id="seguridad" ref={seguridadRef} aria-labelledby="seguridad-heading">
             <Card>
-              <h2 id="seguridad-heading" className="text-lg font-semibold text-ink-800">
+              <h2 id="seguridad-heading" className={blockHeading}>
                 Seguridad
               </h2>
               <div className="mt-4">
-                <h3 className="text-sm font-semibold text-ink-800">Cambiar contraseña</h3>
+                <h3 className={subHeading}>Cambiar contraseña</h3>
                 <p className="mt-1 text-sm text-ink-500">
                   Si tu cuenta la creó un administrador, acá podés reemplazar la contraseña que te
                   entregaron.
@@ -340,11 +341,11 @@ export function ProfilePage() {
 
           <section id="configuracion" ref={configuracionRef} aria-labelledby="configuracion-heading">
             <Card>
-              <h2 id="configuracion-heading" className="text-lg font-semibold text-ink-800">
+              <h2 id="configuracion-heading" className={blockHeading}>
                 Configuración
               </h2>
               <div className="mt-4">
-                <h3 className="text-sm font-semibold text-ink-800">Apariencia</h3>
+                <h3 className={subHeading}>Apariencia</h3>
                 <AppearanceSettings />
               </div>
             </Card>

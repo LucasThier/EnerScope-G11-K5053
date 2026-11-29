@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
+import { blockHeading, subHeading } from '../ui/headingClasses';
 
 const sections = ['General', 'Inversión', 'Ingresos', 'Costos', 'Impuestos'] as const;
 type Section = typeof sections[number];
@@ -85,7 +86,7 @@ export function AdvancedEconomicEditor({ configuration: c, nodes, onChange, disa
       ...c.nodeProfiles.flatMap((p, i) => p.rules.map((rule, j) => ({ rule, path: ['nodeProfiles', i, 'rules', j] as Path, source: nodeName(p.nodeId) }))),
       ...c.contracts.map((contract, i) => ({ rule: contract.revenueRule, path: ['contracts', i, 'revenueRule'] as Path, source: 'Contrato · ' + nodeName(contract.deliveryNodeId) })),
     ].filter(({ rule }) => rule.direction === direction);
-    return <div className="space-y-6">{entries.map(({ rule, path, source }) => <div key={path.join('.')} className="space-y-4 rounded-control border border-ink-200 p-4"><h3 className="font-semibold">{rule.concept}</h3><p className="text-sm text-ink-500">{source}</p>{fields(rule, path)}</div>)}
+    return <div className="space-y-6">{entries.map(({ rule, path, source }) => <div key={path.join('.')} className="space-y-4 rounded-control border border-ink-200 p-4"><h3 className={subHeading}>{rule.concept}</h3><p className="text-sm text-ink-500">{source}</p>{fields(rule, path)}</div>)}
       {!entries.length && <p className="text-sm text-ink-500">No hay conceptos cargados en esta sección.</p>}
       <Button variant="secondary" onClick={() => {
         const concept = (direction === 'INCOME' ? 'Ingreso ' : 'Costo ') + crypto.randomUUID().slice(0, 8);
@@ -100,21 +101,21 @@ export function AdvancedEconomicEditor({ configuration: c, nodes, onChange, disa
     <Button variant="ghost" disabled={disabled || busy || !dirty} onClick={discard}>Descartar cambios</Button><div className="flex flex-wrap gap-3">
       <Button variant="secondary" disabled={disabled || busy} onClick={() => saveOnly ? save(false) : submit(false)}>Guardar</Button>
       {!saveOnly && <Button disabled={disabled || busy} loading={busy} onClick={() => submit(true)}>Guardar y simular</Button>}</div></Card>;
-  return <div ref={root} className="space-y-4">
+  return <div ref={root} className="space-y-6">
     <p className="text-sm text-ink-600">Esta configuración incluye entidades y reglas propias. Podés editarlas por sección. Guardar conserva como borrador los datos incompletos; se conservan las participaciones, los contratos y las fechas de cobro y pago.</p>
     {actions}<div className="grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s => <button key={s} type="button" aria-current={s === section ? 'page' : undefined} onClick={() => setSection(s)} className={'rounded-lg px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' + (s === section ? 'bg-brand-50 font-semibold text-brand-800' : 'text-ink-600')}>{s}</button>)}</nav>
-      <Card>{sections.map(s => <fieldset key={s} data-section={s} hidden={section !== s} disabled={disabled || busy} className="min-w-0 space-y-6 disabled:opacity-75"><h2 className="text-lg font-semibold">{s}</h2>
+      <Card>{sections.map(s => <fieldset key={s} data-section={s} hidden={section !== s} disabled={disabled || busy} className="min-w-0 space-y-6 disabled:opacity-75"><h2 className={blockHeading}>{s}</h2>
         {s === 'General' && <>{fields({ startYear: c.startYear, years: c.years, currency: c.currency, wacc: c.wacc }, [])}<p className="text-sm text-ink-500">Si cambiás el horizonte, revisá también las fechas de las reglas y los tratamientos fiscales.</p><details><summary className="cursor-pointer text-sm font-semibold">Conversiones de unidades</summary><div className="mt-4 space-y-4">{c.conversions.map((v, i) => <div key={i} className="rounded-lg border border-ink-200 p-4">{fields(v, ['conversions', i])}</div>)}</div></details></>}
-        {s === 'Inversión' && <>{c.assets.map((a, i) => <div key={a.id} className="space-y-3 rounded-lg border border-ink-200 p-4"><h3 className="font-semibold">{a.concept}</h3>{fields(a, ['assets', i])}</div>)}{!c.assets.length && <p>No hay activos cargados.</p>}<Button variant="secondary" onClick={() => {
+        {s === 'Inversión' && <>{c.assets.map((a, i) => <div key={a.id} className="space-y-3 rounded-lg border border-ink-200 p-4"><h3 className={subHeading}>{a.concept}</h3>{fields(a, ['assets', i])}</div>)}{!c.assets.length && <p>No hay activos cargados.</p>}<Button variant="secondary" onClick={() => {
           const next = structuredClone(c), concept = 'Activo ' + crypto.randomUUID().slice(0, 8), entity = c.taxEntities[0].id;
           next.assets.push({ id: crypto.randomUUID(), concept, nodeId: null, taxEntityId: entity, currency: c.currency, cost: 0, residualValue: 0, purchaseDate: c.startYear + '-12-31', paymentDate: c.startYear + '-12-31', serviceDate: (c.startYear + 1) + '-01-01', usefulLifeMonths: c.years * 12 });
           next.taxTreatments.push(...[{ concept, classification: 'CAPITALIZABLE', deductibleFraction: 0 }, { concept: concept + '.depreciation', classification: 'DEDUCTIBLE', deductibleFraction: 1 }].map(t => ({ ...t, taxEntityId: entity, validFrom: c.startYear + '-01-01', validTo: (c.startYear + c.years) + '-12-31' })));
           onChange(next);
         }}>Agregar activo</Button></>}
         {s === 'Ingresos' && ruleCards('INCOME')}{s === 'Costos' && ruleCards('EXPENSE')}
-        {s === 'Impuestos' && <>{c.taxEntities.map((e, i) => <div key={e.id} className="space-y-3 rounded-lg border border-ink-200 p-4"><h3 className="font-semibold">{e.name}</h3>{fields(e, ['taxEntities', i])}</div>)}
-          <h3 className="font-semibold">Entidades consolidadas</h3>{c.taxEntities.map(e => <label key={e.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.boundary.includes(e.id)} onChange={event => change(['boundary'], event.target.checked ? [...c.boundary, e.id] : c.boundary.filter(id => id !== e.id))} />{e.name}</label>)}
+        {s === 'Impuestos' && <>{c.taxEntities.map((e, i) => <div key={e.id} className="space-y-3 rounded-lg border border-ink-200 p-4"><h3 className={subHeading}>{e.name}</h3>{fields(e, ['taxEntities', i])}</div>)}
+          <h3 className={subHeading}>Entidades consolidadas</h3>{c.taxEntities.map(e => <label key={e.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.boundary.includes(e.id)} onChange={event => change(['boundary'], event.target.checked ? [...c.boundary, e.id] : c.boundary.filter(id => id !== e.id))} />{e.name}</label>)}
           <details><summary className="cursor-pointer font-semibold">Participaciones por nodo</summary><div className="mt-4 space-y-4">{c.nodeProfiles.map((p, i) => <div key={p.nodeId} className="space-y-3"><h4>{nodeName(p.nodeId)}</h4>{p.ownership.map((o, j) => <div key={j}>{fields(o, ['nodeProfiles', i, 'ownership', j])}</div>)}</div>)}</div></details>
           <details><summary className="cursor-pointer font-semibold">Tratamientos por concepto</summary><div className="mt-4 space-y-4">{c.taxTreatments.map((t, i) => <div key={i} className="rounded-lg border border-ink-200 p-4">{fields(t, ['taxTreatments', i])}</div>)}</div></details></>}
       </fieldset>)}</Card>

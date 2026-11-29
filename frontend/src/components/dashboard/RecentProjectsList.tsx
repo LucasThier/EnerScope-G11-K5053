@@ -7,6 +7,7 @@ import { ArrowRightIcon, ChevronRightIcon, FolderIcon } from '../ui/icons';
 import { useActiveProject } from '../../hooks/useActiveProject';
 import { formatDateShort } from '../../utils/date';
 import { hasReliableRecency, sortByRecency } from '../../utils/recentProjects';
+import { blockHeading } from '../ui/headingClasses';
 
 const RECENT_COUNT = 3;
 
@@ -22,7 +23,7 @@ export function RecentProjectsList() {
   return (
     <Card padded={false} className="min-w-0">
       <div className="flex items-center justify-between gap-4 px-6 py-3">
-        <h2 className="text-lg font-semibold text-ink-800">
+        <h2 className={blockHeading}>
           {reliable || isLoading ? 'Proyectos recientes' : 'Proyectos'}
         </h2>
         <Link

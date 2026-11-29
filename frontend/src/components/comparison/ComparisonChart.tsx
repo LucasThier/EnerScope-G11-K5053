@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ComparisonResult } from '../../types/comparison';
 import { SERIES_FIELDS, chartScale, compactMetric, formatMetric, lineSegments, seriesColor, type SeriesField } from '../../utils/comparison';
 import { Card } from '../ui/Card';
+import { blockHeading } from '../ui/headingClasses';
 
 const WIDTH = 760;
 const HEIGHT = 300;
@@ -53,7 +54,7 @@ export function ComparisonChart({ result, names }: { result: ComparisonResult; n
   return <Card className="flex flex-col gap-4">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h2 className="text-lg font-semibold text-ink-800">{definition.question}</h2>
+        <h2 className={blockHeading}>{definition.question}</h2>
         <p className="mt-1 text-sm text-ink-500">{definition.label}, año por año. Pasá el mouse sobre el gráfico para ver los valores.</p>
       </div>
       <div role="group" aria-label="Serie del gráfico" className="flex flex-wrap gap-1 rounded-control bg-ink-50 p-1">

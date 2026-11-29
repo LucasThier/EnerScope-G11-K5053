@@ -63,7 +63,7 @@ try {
  const stopped=polls;await page.waitForTimeout(2400);assert.equal(polls,stopped,'Polling stops after completion');
  await page.screenshot({path:fileURLToPath(new URL('summary-desktop.png',output)),fullPage:true});
  await page.getByLabel('Vista de resultados').selectOption('2');
- await page.getByRole('heading',{name:'VAN Positivo',exact:true}).waitFor();
+ await page.getByText('VAN Positivo',{exact:true}).waitFor();
  await page.getByText('USD 300',{exact:true}).waitFor();
  await page.getByRole('tab',{name:'Operativos',exact:true}).click();
  assert.equal(await page.getByLabel('Vista de resultados').inputValue(),'2');

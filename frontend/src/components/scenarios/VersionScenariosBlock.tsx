@@ -20,6 +20,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { LoadingState } from '../ui/LoadingState';
 import { DeleteScenarioDialog, ScenarioNameDialog } from './ScenarioDialogs';
 import { ScenarioRowMenu } from './ScenarioRowMenu';
+import { blockHeading } from '../ui/headingClasses';
 
 interface BlockProps {
   projectId: string;
@@ -46,10 +47,11 @@ export function VersionScenariosBlock({ projectId, version, access }: BlockProps
 function VersionHeader({ version, titleId, count, aside }: {
   version: Scenario; titleId: string; count?: number; aside?: ReactNode;
 }) {
+  // On short screens the header gives up some padding, so the index of a few versions still fits without scrolling.
   return (
-    <div className="flex items-center justify-between gap-4 px-6 py-3">
+    <div className="flex items-center justify-between gap-4 px-6 py-3 [@media(max-height:760px)]:py-1.5">
       <div className="min-w-0">
-        <h2 id={titleId} tabIndex={-1} className="truncate text-base font-semibold text-ink-800" title={version.name}>{version.name}</h2>
+        <h2 id={titleId} tabIndex={-1} className={`${blockHeading} truncate`} title={version.name}>{version.name}</h2>
         <p className="text-xs text-ink-500">
           Actualizada {formatDate(version.lastModified)}{count === undefined ? '' : ` · ${scenarioCountLabel(count)}`}
         </p>

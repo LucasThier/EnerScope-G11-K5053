@@ -283,6 +283,39 @@ try {
     }
   }
 
+  // Comparison result: no h2 or h3 is bigger than the page's h1, and every one is ink-800 like it.
+  for (const width of [320, 1280]) {
+    for (const colorScheme of ['light', 'dark']) {
+      const { context, page, errors } = await open(width, { colorScheme });
+      // The app's theme is the stored preference, not the system's.
+      await context.addInitScript((theme) => localStorage.setItem('theme', JSON.stringify(theme)), colorScheme);
+      await page.goto(`${base}${base1}/comparisons/c1`);
+      await page.getByRole('heading', { level: 2, name: 'Indicadores clave', exact: true }).waitFor();
+      const sizes = await page.locator('main').evaluate((main) => [...main.querySelectorAll('h1, h2, h3')].map((el) => ({
+        tag: el.tagName, text: el.textContent, size: parseFloat(getComputedStyle(el).fontSize), color: getComputedStyle(el).color,
+      })));
+      const [h1] = sizes.filter((h) => h.tag === 'H1');
+      const others = sizes.filter((h) => h.tag !== 'H1');
+      assert.ok(others.length >= 3, `${width}px: headings of the result`);
+      assert.deepEqual(others.filter((h) => h.size > h1.size), [], `${width}px ${colorScheme}: a heading is bigger than the h1`);
+      assert.equal(Math.max(...others.filter((h) => h.tag === 'H2').map((h) => h.size)), 18, `${width}px: the biggest h2`);
+      assert.deepEqual(others.filter((h) => h.color !== h1.color), [], `${width}px ${colorScheme}: heading colour`);
+      assert.equal(h1.color === 'rgb(35, 43, 51)', colorScheme === 'light', `${colorScheme}: the theme applied (${h1.color})`);
+      await shot(page, `t3-comparacion-${width}-${colorScheme}`);
+      // Historial and Resultados: links with aria-current, the active one underlined, the app's ring, in both themes.
+      await page.goto(`${base}${base1}/versions/v1/scenarios/s1/history`);
+      const tabs = page.getByRole('navigation', { name: 'Evaluaciones' });
+      await tabs.waitFor();
+      assert.equal(await tabs.getByRole('tab').count(), 0);
+      assert.deepEqual(await tabs.getByRole('link').evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute('aria-current'), getComputedStyle(a).borderBottomColor !== 'rgba(0, 0, 0, 0)'])),
+        [['Historial', 'page', true], ['Resultados', null, false]], `${width}px ${colorScheme}: tabs`);
+      await checkFocusRing(page, tabs.getByRole('link').last(), `${width}px ${colorScheme}: tabs`);
+      await shot(page, `t3-pestanas-${width}-${colorScheme}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  }
+
   // The edge of the breakpoint, on the longest trail.
   const longest = NESTED.find((screen) => screen.name === 'resultados');
   await visit(767, longest, (page, at) => checkNarrow(page, longest, at));
