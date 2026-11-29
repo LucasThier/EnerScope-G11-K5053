@@ -82,3 +82,24 @@ test('the shared status chip is unaffected: no new status, and a broken scenario
     assert.ok(html.includes(view.label));
   }
 });
+
+test('an out-of-range operating value names the node and the value in Spanish and sends to the diagram', () => {
+  const backend = "Invalid parameter lossPerKm*length = 120 for node 'Gasoducto troncal' (must be between 0 and 100)";
+  const spanish = 'El nodo «Gasoducto troncal» tiene la pérdida total del gasoducto (pérdidas por kilómetro × longitud, en %) = 120; '
+    + 'tiene que estar entre 0 y 100. Corregilo en el diagrama de la versión.';
+  assert.equal(errors.translateBackendMessage(backend), spanish);
+  assert.deepEqual(readinessView([backend]), { reason: spanish, fix: 'diagram' });
+  assert.equal(
+    errors.translateBackendMessage("Invalid parameter maxFlowCapacity = -10 for node 'Gasoducto' (must be zero or greater)"),
+    'El nodo «Gasoducto» tiene la capacidad máxima de flujo = -10; tiene que ser 0 o mayor. Corregilo en el diagrama de la versión.',
+  );
+});
+
+test('a failed simulation with an invalid quantity is explained in Spanish, with or without the node name', () => {
+  const id = '705d65b0-b3ae-4361-bfaf-1cae1cac9a67';
+  assert.match(errors.translateBackendMessage(`Invalid simulator quantity for node ${id}`), new RegExp(`en el nodo ${id}\\. Suele deberse`));
+  assert.match(
+    errors.translateBackendMessage(`Invalid simulator quantity for node ${id} ('Planta de tratamiento': input went from 0.0 to -84853.07 in year 1)`),
+    /en el nodo «Planta de tratamiento»\. Suele deberse a un nodo anterior con pérdidas mayores al 100%/,
+  );
+});

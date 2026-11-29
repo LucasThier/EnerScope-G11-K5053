@@ -1,4 +1,4 @@
-import { translateBackendMessage } from '../api/errors';
+import { SIMULATION_PARAMETER_MESSAGE, translateBackendMessage } from '../api/errors';
 
 /** Reasons about the version's diagram: they are fixed in the editor, not in the scenario configuration. */
 const DIAGRAM_REASONS = new Set([
@@ -24,7 +24,7 @@ export interface ReadinessView {
 /** What to say about a scenario that is not ready, from the backend's `readinessErrors`. */
 export function readinessView(errors: string[]): ReadinessView {
   const reason = errors.map(translateBackendMessage).join(' ') || 'la configuración está incompleta.';
-  if (errors.some((error) => DIAGRAM_REASONS.has(error))) {
+  if (errors.some((error) => DIAGRAM_REASONS.has(error) || SIMULATION_PARAMETER_MESSAGE.test(error))) {
     return { reason, fix: 'diagram' };
   }
   return { reason, fix: errors.includes(NOT_CHECKED) ? null : 'configuration' };

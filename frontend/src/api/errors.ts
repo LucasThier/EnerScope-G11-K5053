@@ -343,6 +343,66 @@ export function describeCsvImportError(message: string): CsvImportErrorDescripti
   return { line: null, text: 'El importador rechazó el archivo.', detail: message };
 }
 
+// --- Simulator: operating values out of range ---------------------------------------------------------------------
+// The backend checks every node before simulating and names the node and the value to fix. A loss above 100% or a
+// negative capacity would otherwise make the NEXT node fail with "Invalid simulator quantity", naming the wrong node.
+
+const SIMULATION_PARAMETER_LABELS: Record<string, string> = {
+  maxCollectionCapacity: 'la capacidad máxima de recolección',
+  gasRichness: 'la riqueza del gas',
+  maxTransportCapacity: 'la capacidad máxima de transporte',
+  length: 'la longitud',
+  lossPerMeter: 'las pérdidas por metro',
+  'lossPerMeter*length': 'la pérdida total de la red (pérdidas por metro × longitud, en %)',
+  maxTreatmentCapacity: 'la capacidad de tratamiento',
+  intermediateStorage: 'el almacenamiento intermedio',
+  maxFlowCapacity: 'la capacidad máxima de flujo',
+  lossPerKm: 'las pérdidas por kilómetro',
+  'lossPerKm*length': 'la pérdida total del gasoducto (pérdidas por kilómetro × longitud, en %)',
+  transferCapacity: 'la capacidad de transferencia',
+  maxCompressionCapacity: 'la capacidad de compresión',
+  processWaste: 'las pérdidas del proceso',
+  gasConsumption: 'el consumo de gas (%)',
+  'processWaste+gasConsumption': 'la pérdida total de la planta (pérdidas del proceso + consumo de gas, en %)',
+  maxProcessingCapacity: 'la capacidad de procesamiento',
+  mtpaRatio: 'la relación MTPA',
+  shipCapacity: 'la capacidad del buque',
+  consumption: 'el consumo',
+  consumptionSummer: 'el consumo de verano',
+  consumptionAutumn: 'el consumo de otoño',
+  consumptionWinter: 'el consumo de invierno',
+  consumptionSpring: 'el consumo de primavera',
+};
+
+const SIMULATION_PARAMETER_RULES: Record<string, string> = {
+  'between 0 and 100': 'estar entre 0 y 100',
+  'zero or greater': 'ser 0 o mayor',
+};
+
+/** `Invalid parameter <field> = <value> for node '<name>' (must be <rule>)`, from the backend's SimulationParameters. */
+export const SIMULATION_PARAMETER_MESSAGE = /^Invalid parameter (\S+) = (\S+) for node '(.*)' \(must be (between 0 and 100|zero or greater)\)$/;
+
+/** The annual check of the simulator; kept for evaluations that failed before the values were checked up front. */
+const SIMULATOR_QUANTITY_MESSAGE = new RegExp(`^Invalid simulator quantity for node (${UUID})(?: \\('(.*)':.*\\))?$`);
+
+function translateSimulationMessage(message: string): string | null {
+  const parameter = SIMULATION_PARAMETER_MESSAGE.exec(message);
+  if (parameter) {
+    const [, field, value, name, rule] = parameter;
+    const label = SIMULATION_PARAMETER_LABELS[field] ?? field;
+    return `El nodo «${name}» tiene ${label} = ${value}; tiene que ${SIMULATION_PARAMETER_RULES[rule]}. Corregilo en el diagrama de la versión.`;
+  }
+  const quantity = SIMULATOR_QUANTITY_MESSAGE.exec(message);
+  if (quantity) {
+    const node = quantity[2] ? `«${quantity[2]}»` : quantity[1];
+    return (
+      `El simulador obtuvo una cantidad inválida en el nodo ${node}. Suele deberse a un nodo anterior con pérdidas ` +
+      'mayores al 100% o una capacidad negativa: revisá los valores de operación del diagrama.'
+    );
+  }
+  return null;
+}
+
 export function translateBackendMessage(message: string): string {
   const exact = KNOWN_BACKEND_MESSAGES[message];
   if (exact) {
@@ -356,7 +416,7 @@ export function translateBackendMessage(message: string): string {
   if (repeatedConnection) {
     return `Ya hay una conexión con la identidad ${repeatedConnection[1]} en esta versión. No se guardó nada.`;
   }
-  return translateCsvImportMessage(message) ?? message;
+  return translateSimulationMessage(message) ?? translateCsvImportMessage(message) ?? message;
 }
 
 const TRANSPORT_MESSAGES: RegExp[] = [

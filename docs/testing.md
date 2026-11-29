@@ -11,10 +11,11 @@ fifteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to 
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
 skips. Current totals (2026-11-29, see
-[*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29)): Surefire
-**115 classes / 1918 executions** (`mvn -o clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
-executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips).
-Frontend **711 tests in 68 files** (`npm test`, 2026-11-29, see
+[*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29) and
+[*Valores de operación fuera de rango*](#valores-de-operación-fuera-de-rango--2026-11-29)): Surefire
+**116 classes / 1925 executions** (`mvn -B clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
+executions** (`mvn -o -B verify` against a throwaway PostgreSQL 16 on port 55432, 0 failures, errors and skips; the
+operating-value check was not run on PostgreSQL). Frontend **713 tests in 68 files** (`npm test`, 2026-11-29, see
 [*Editor como Inicio y 320 px*](#editor-como-inicio-y-320-px--2026-11-29)), 0 failures and
 skips. The browser scripts
 are not part of `npm test`: see [*Browser scripts: current state*](#browser-scripts-current-state).
@@ -782,6 +783,7 @@ executions differ; for every other class they are the same number. No class uses
 | `session.service.SessionServiceTest` | Unit | 9 | 9 |
 | `simulator.EconomicMetricsTest` | Unit | 7 | 7 |
 | `simulator.InvalidSimulationGraphExceptionTest` | Unit | 5 | 5 |
+| `simulator.SimulationParametersTest` | Unit | 7 | 7 |
 | `simulator.ResultMappingTest` | Data | 8 | 8 |
 | `simulator.ResultPerRoundTest` | Unit | 12 | 12 |
 | `simulator.SimulatorTest` | Unit | 15 | 15 |
@@ -3647,7 +3649,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
 | `importVersionCsvModal.test.mjs` | 24 (was 9; duplicate-node confirmation 6, the 409 flow 1, import warnings 3 and the default scenario name 5, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
-| `scenarioReadiness.test.mjs` | 6 | Reasons a scenario cannot be simulated, and the comparison tile. |
+| `scenarioReadiness.test.mjs` | 8 (was 6; 2026-11-29 adds 2) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
 | `versionCsvImport.test.mjs` | 79 (was 27; separator and import warnings 8; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
@@ -4928,7 +4930,7 @@ Real services. Cases marked ×2 run for a wrong predecessor (`WELL → TREATMENT
 | `scenario.service.ScenarioCheckFailuresTest` (Unit, 4) | Database, transaction and access failures are rethrown, wrapped or not; data failures are contained; readiness propagates a database failure and logs an unforeseen one with ids and stack trace. |
 | `common.GlobalExceptionHandlerTest.anInvalidSimulationGraphAnswers400WithItsReasonAndLogsItsCause` | Routed to `400` (not `500`) and logged with the cause type. |
 
-### `frontend/tests/scenarioReadiness.test.mjs` — **6 cases** (`utils/readiness.ts`, `ScenarioTile`, `ScenarioStatusChip`)
+### `frontend/tests/scenarioReadiness.test.mjs` — **8 cases** (`utils/readiness.ts`, `ScenarioTile`, `ScenarioStatusChip`)
 
 | Case | Verification |
 | --- | --- |
@@ -4938,6 +4940,8 @@ Real services. Cases marked ×2 run for a wrong predecessor (`WELL → TREATMENT
 | an outdated simulation on a broken graph shows the reason instead of the simulate button | Rendered tile. |
 | other tiles keep their behaviour: configuration link, no link when unchecked, the button when ready | Rendered tile. |
 | the shared status chip is unaffected: no new status, and a broken scenario renders with the existing ones | `ScenarioStatusChip`. |
+| an out-of-range operating value names the node and the value in Spanish and sends to the diagram | 2026-11-29. `Invalid parameter …` translated with node, field label, value and rule; `fix` is `diagram`. |
+| a failed simulation with an invalid quantity is explained in Spanish, with or without the node name | 2026-11-29. The old message (only the uuid) and the new one (with the node name). |
 
 ## Índice de Configuración — 2026-11-28
 
@@ -5315,3 +5319,21 @@ compares the editor's bar and h1 with *Inicio*'s at seven widths (264, 96 at 128
 
 First fit of the 11-node reference diagram (`canvasLayout` fixtures), before → after: 1440×900 1.172 → 1.172;
 1440×800 1.128 → 1.006; 1280×720 0.975 → 0.853; 1024×768 0.993 → 0.945; 768, 375 and 320px stay at the 0.75 floor.
+
+## Valores de operación fuera de rango — 2026-11-29
+
+A loss above 100% or a negative capacity made a node hand on negative gas; the node **after** it then failed the
+annual check with `Invalid simulator quantity for node <uuid>`. The simulator now checks every node's operating values
+before simulating (`SimulationParameters`), and the annual check names the node, the metric and the values.
+
+### `simulator.SimulationParametersTest` — Unit (7 cases)
+
+| Case | Verification |
+| --- | --- |
+| `pipelineTotalLossAboveHundredPercentIsRejectedNamingTheNode` | `lossPerKm × length` = 120 → `InvalidSimulationGraphException` with the exact message and node name. |
+| `gatheringNetworkTotalLossAboveHundredPercentIsRejected` | `lossPerMeter × length` = 0.01 × 15000 = 150 is rejected. |
+| `compressingPlantCombinedLossAboveHundredPercentIsRejected` | `processWaste + gasConsumption` = 120 is rejected. |
+| `negativeCapacityIsRejected` | A negative `maxFlowCapacity` is rejected ("zero or greater"). |
+| `liquefactionGasConsumptionAboveHundredPercentIsRejected` | `gasConsumption` 101 on a ground liquefaction plant is rejected. |
+| `valuesWithinRangeAreAccepted` | 0.12%, 0% and exactly 100% pass. |
+| `simulatorRejectsOutOfRangeNodeBeforeSimulating` | `new Simulator(...)` throws naming the bad pipeline, not the consumer after it. |
