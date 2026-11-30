@@ -7,16 +7,17 @@ import { describeNodeSaveError } from '../../api/errors';
 import { useTheme } from '../../hooks/useTheme';
 import { Button } from '../ui/Button';
 import { blockHeading, subHeading } from '../ui/headingClasses';
-import { ChevronDownIcon, CloseIcon } from '../ui/icons';
+import { CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { NodeIcon } from './nodeIcons';
 import {
   OPERATION_NUMBER_FIELDS,
+  PARAMETERS_HINT,
   STARTUP_LABEL,
+  filledNumbers,
   nodeFormErrors,
-  operationsHaveData,
-  operationsSummary,
+  optionalNumber,
   reviewSummary,
   visibleErrors,
   type FieldErrors,
@@ -75,59 +76,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** A section that folds under its title; folded, one line says what it holds. Its fields stay mounted. */
-function CollapsibleSection({
-  title,
-  summary,
-  open,
-  locked,
-  onToggle,
-  children,
-}: {
-  title: string;
-  summary: string;
-  open: boolean;
-  /** It has an error to show, so it cannot be folded. */
-  locked: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const titleId = useId();
-  const summaryId = useId();
-  const contentId = useId();
-  return (
-    <div role="group" aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-ink-100 pt-2">
-      <h3 className={subHeading}>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          aria-controls={contentId}
-          aria-disabled={locked || undefined}
-          aria-labelledby={titleId}
-          aria-describedby={open ? undefined : summaryId}
-          className="flex min-h-10 w-full items-center gap-2 rounded-control text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <span className="min-w-0 flex-1">
-            <span id={titleId} className="block">
-              {title}
-            </span>
-            {!open && (
-              <span id={summaryId} className="block text-xs font-normal leading-4 text-ink-500">
-                {summary}
-              </span>
-            )}
-          </span>
-          <ChevronDownIcon className={`h-4 w-4 shrink-0 text-ink-500 ${open ? 'rotate-180' : ''}`} />
-        </button>
-      </h3>
-      <div id={contentId} hidden={!open}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** Two columns; every control is 40px and every label one line, so the inputs of a row stay level. */
 const FIELD_GRID = 'grid grid-cols-2 items-start gap-x-2 gap-y-2.5';
 
@@ -158,7 +106,9 @@ export function NodeFormPanel({
   // The start-up date is shown as a day; the stored instant is only replaced when the person picks another day.
   const [startupDay, setStartupDay] = useState(initial?.base.startupDate?.slice(0, 10) ?? '');
   const [typeFields, setTypeFields] = useState<Record<string, string>>(
-    Object.fromEntries(Object.entries(initial?.typeFields ?? {}).map(([key,value]) => [key,String(value)])),
+    // A value the node does not have arrives as null: the input stays empty.
+    Object.fromEntries(Object.entries(initial?.typeFields ?? {}).filter(([, value]) => value != null)
+      .map(([key,value]) => [key,String(value)])),
   );
   const { resolved } = useTheme();
   const panelRef = useRef<HTMLFormElement>(null);
@@ -213,7 +163,7 @@ export function NodeFormPanel({
   const errors = nodeFormErrors({
     name: base.name,
     typeFields: typeParameters.map((f) => ({
-      key: f.key, text: typeFields[f.key] ?? '', badInput: badInput[`type.${f.key}`],
+      key: f.key, required: f.required, text: typeFields[f.key] ?? '', badInput: badInput[`type.${f.key}`],
     })),
     decline: type === 'WELL'
       ? { type: declineType, a: declineA, b: declineB,
@@ -225,15 +175,6 @@ export function NodeFormPanel({
   });
   const shown = visibleErrors(errors, { touched, attempted }, serverFieldErrors);
   const clientErrorCount = Object.keys(errors).length;
-
-  const operationDefaults = defaultBaseValues() as unknown as Record<OperationNumberKey, number>;
-  // Unfolded from the start only when it already holds data. Not remembered between forms.
-  const [operationsOpen, setOperationsOpen] = useState(
-    () => mode === 'edit' && operationsHaveData(numericBase, startupDay, operationDefaults),
-  );
-  const operationsError = Object.keys(shown).some((key) => key.startsWith('base.'));
-  // An error unfolds the section, and it stays unfolded once the error is fixed.
-  if (operationsError && !operationsOpen) setOperationsOpen(true);
 
   useEffect(() => {
     if (focusRequest === 0) return;
@@ -283,6 +224,7 @@ export function NodeFormPanel({
 
   const baseField = (key: OperationNumberKey) => ({
     label: OPERATION_NUMBER_FIELDS.find((f) => f.key === key)!.label,
+    requiredMark: OPERATION_NUMBER_FIELDS.find((f) => f.key === key)!.required,
     density: 'compact' as const,
     type: 'number',
     value: numericBase[key],
@@ -293,18 +235,12 @@ export function NodeFormPanel({
     ...checked(`base.${key}`),
   });
 
-  function num(v: string): number {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : 0;
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || sending.current || !spec) return;
     if (clientErrorCount > 0) {
       setAttempted(true);
       setServerError(null);
-      if (Object.keys(errors).some((key) => key.startsWith('base.'))) setOperationsOpen(true);
       setFocusRequest((request) => request + 1);
       return;
     }
@@ -314,14 +250,15 @@ export function NodeFormPanel({
     try {
       await onSubmit(spec, { ...base,
         ...(type === 'WELL' ? { declineCurve: { type: declineType, val_a: Number(declineA), val_b: declineType === 'CONSTANT' ? null : Number(declineB) } } : {}),
-        lifespanInMonths: num(numericBase.lifespanInMonths),
-        maintenanceIntervalInDays: num(numericBase.maintenanceIntervalInDays),
-        maintenanceDuration: num(numericBase.maintenanceDuration),
-        wastePercentage: num(numericBase.wastePercentage),
+        // Required, so it holds a number here.
+        lifespanInMonths: Number(numericBase.lifespanInMonths),
+        maintenanceIntervalInDays: optionalNumber(numericBase.maintenanceIntervalInDays),
+        maintenanceDuration: optionalNumber(numericBase.maintenanceDuration),
+        wastePercentage: optionalNumber(numericBase.wastePercentage),
         startupDate: startupDay && startupDay !== initial?.base.startupDate?.slice(0, 10)
           ? startupDay + 'T00:00:00Z'
           : initial?.base.startupDate ?? null,
-      }, Object.fromEntries(Object.entries(typeFields).map(([key,value]) => [key,num(value)])));
+      }, filledNumbers(typeFields));
     } catch (error) {
       const failure = describeNodeSaveError(
         error,
@@ -336,7 +273,6 @@ export function NodeFormPanel({
       setServerError(failure.message);
       setServerFieldErrors(failure.fieldErrors);
       if (Object.keys(failure.fieldErrors).length > 0) {
-        if (Object.keys(failure.fieldErrors).some((key) => key.startsWith('base.'))) setOperationsOpen(true);
         setFocusRequest((request) => request + 1);
       } else {
         // A submit button disabled while saving drops the focus; give it back so the keyboard stays in the form.
@@ -451,14 +387,44 @@ export function NodeFormPanel({
           ))}
         </SelectField>
 
+        {/* Above the type parameters and never folded: the useful life is required. */}
+        <Section title="Operación y mantenimiento">
+          <div className={FIELD_GRID}>
+            <TextField {...baseField('lifespanInMonths')} />
+            <TextField {...baseField('wastePercentage')} step="any" />
+            <div className="col-span-2">
+              <TextField {...baseField('maintenanceIntervalInDays')} />
+            </div>
+            <div className="col-span-2">
+              <TextField {...baseField('maintenanceDuration')} />
+            </div>
+            <div className="col-span-2">
+              <TextField
+                label={STARTUP_LABEL}
+                density="compact"
+                type="date"
+                value={startupDay}
+                error={shown['base.startupDate']}
+                hint={mode === 'edit' ? 'Una fecha ya cargada se puede cambiar, pero no borrar desde acá.' : undefined}
+                onChange={(e) => {
+                  forgetServerError('base.startupDate');
+                  setStartupDay(e.target.value);
+                }}
+              />
+            </div>
+          </div>
+        </Section>
+
         {spec && operationalFields(spec).length > 0 && (
           <Section title={`Parámetros de ${spec.label}`}>
+            <p className="text-xs leading-4 text-ink-500">{PARAMETERS_HINT}</p>
             {/* Keyed by type so no input keeps text of the previous type that its value cannot hold. */}
             <div key={type} className={FIELD_GRID}>
               {typeParameters.map((f) => (
                 <div key={f.key} className={f.wide ? 'col-span-2' : undefined}>
                   <TextField
                     label={f.label}
+                    requiredMark={f.required}
                     density="compact"
                     type="number"
                     step="any"
@@ -491,41 +457,6 @@ export function NodeFormPanel({
               onChange={e => setDeclineB(e.target.value)} {...checked('decline.second')} />}
           </Section>
         )}
-
-        <CollapsibleSection
-          title="Operación y mantenimiento"
-          summary={operationsSummary(numericBase, startupDay, operationDefaults)}
-          open={operationsOpen}
-          locked={operationsError}
-          onToggle={() => {
-            if (!operationsError) setOperationsOpen((open) => !open);
-          }}
-        >
-          <div className={FIELD_GRID}>
-            <TextField {...baseField('lifespanInMonths')} />
-            <TextField {...baseField('wastePercentage')} step="any" />
-            <div className="col-span-2">
-              <TextField {...baseField('maintenanceIntervalInDays')} />
-            </div>
-            <div className="col-span-2">
-              <TextField {...baseField('maintenanceDuration')} />
-            </div>
-            <div className="col-span-2">
-              <TextField
-                label={STARTUP_LABEL}
-                density="compact"
-                type="date"
-                value={startupDay}
-                error={shown['base.startupDate']}
-                hint={mode === 'edit' ? 'Una fecha ya cargada se puede cambiar, pero no borrar desde acá.' : undefined}
-                onChange={(e) => {
-                  forgetServerError('base.startupDate');
-                  setStartupDay(e.target.value);
-                }}
-              />
-            </div>
-          </div>
-        </CollapsibleSection>
 
         <p className="text-xs leading-4 text-ink-500">
           La configuración económica se edita en{' '}

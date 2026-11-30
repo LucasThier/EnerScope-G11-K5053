@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { scenariosApi } from '../../api/scenarios';
 import { useActiveProject } from '../../hooks/useActiveProject';
+import { useTruncatedTitle } from '../../hooks/useTruncatedTitle';
 import type { Scenario } from '../../types/economics';
 import type { ScenarioSummary } from '../../types/scenario';
 import type { ProjectAccess } from '../../types/versionAccess';
@@ -58,11 +59,12 @@ export function VersionCard({ version, access, children }: {
 export function VersionHeader({ version, titleId, count, aside }: {
   version: Scenario; titleId: string; count?: number; aside?: ReactNode;
 }) {
+  const heading = useTruncatedTitle<HTMLHeadingElement>(version.name);
   // On short screens the header gives up some padding, so the index of a few versions still fits without scrolling.
   return (
     <div className="flex items-center justify-between gap-4 px-6 py-3 [@media(max-height:760px)]:py-1.5">
       <div className="min-w-0">
-        <h2 id={titleId} tabIndex={-1} className={`${blockHeading} truncate`} title={version.name}>{version.name}</h2>
+        <h2 {...heading} id={titleId} tabIndex={-1} className={`${blockHeading} truncate`}>{version.name}</h2>
         <p className="text-xs text-ink-500">
           Actualizada {formatDate(version.lastModified)}{count === undefined ? '' : ` · ${scenarioCountLabel(count)}`}
         </p>
@@ -150,7 +152,7 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
                           onSelect={(action, button) => { returnFocus.current = button; setDialog({ action, scenario }); }} />
                       </div>
                     )}>
-                    <span className="shrink-0 tabular-nums text-ink-500"><span className="sr-only">Actualizado </span>{formatDate(scenario.lastModified)}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-ink-500">Actualizado {formatDate(scenario.lastModified)}</span>
                     <span data-row-cue className="flex w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap font-semibold text-brand-800">
                       {permissions.canEdit ? 'Configurar' : 'Ver configuración'}
                       <ActionChevron />

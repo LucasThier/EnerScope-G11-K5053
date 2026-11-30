@@ -89,6 +89,7 @@ public class EconomicService {
         var entity = stored.orElseGet(() -> new EconomicConfigurationEntity(version, ""));
         entity.replace(json(configuration)); entity.assignScenario(scenario); configurations.save(entity);
         drafts.deleteByScenarioId(scenario.getId());
+        scenarioDefaults.touch(scenario);
         logger.info("Economic configuration saved for scenario {} of version {}", scenario.getId(), version.getId());
         return configuration;
     }
@@ -126,6 +127,7 @@ public class EconomicService {
         draft.validateStructure();
         var entity = drafts.findByScenarioId(scenario.getId()).orElseGet(() -> new EconomicDraftEntity(version, ""));
         entity.replace(json(draft)); entity.assignScenario(scenario); drafts.save(entity);
+        scenarioDefaults.touch(scenario);
         logger.info("Economic draft saved for version {}", versionId);
         return draft;
     }

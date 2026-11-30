@@ -34,6 +34,12 @@ export function SimulationChoice({ projectId, scenarioId, scenarioName, refreshK
   }, [projectId, scenarioId, refreshKey, attempt]);
 
   const chosen = options?.find(option => option.id === value);
+  // A choice that came with the link may not be in the history any more: the selector would read «Última» while the
+  // comparison still named it. Not while the history is being read again, nor after it failed.
+  const gone = !!value && !!options && !chosen && !error;
+  useEffect(() => {
+    if (gone) onChange(undefined);
+  }, [gone, onChange]);
   return <div className="flex flex-col gap-2 border-t border-ink-100 px-4 py-3">
     <SelectField density="compact" label="Simulación a comparar" aria-label={`Simulación a comparar de ${scenarioName}`}
       value={chosen ? chosen.id : ''} disabled={!options}

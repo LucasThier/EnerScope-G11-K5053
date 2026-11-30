@@ -391,13 +391,20 @@ line 1 — and the reason), never carrying a password.
 ### Versions (`POST /projects/{projectId}/version`)
 
 - `POST /projects/{projectId}/version` creates a version (`name`) of a
-  project, optionally derived from a `parentVersionId`. A `parentVersionId`
+  project, optionally derived from a `parentVersion` (its id). A `parentVersion`
   must belong to the same project or the request is rejected. The handler is
   transactional: the version row and the link to the project are written as one
   unit, so a failure cannot leave a version orphaned. Versions stay
   nested under `/projects` for now — this minimal slice has no sub-resource
   of its own to justify promoting it to a top-level `/versions` resource like
   `Project` was.
+- **Without a parent** (`parentVersion` absent or `null`) the version is a root: no
+  nodes, no connections, and its own empty "Escenario base". It needs
+  `MANAGE_PROJECT` (project or platform administrator), also when the project
+  already has versions, so a project can hold several roots. No version role is
+  copied or created: its creator operates on it through `MANAGE_PROJECT`, as with
+  the first version of an empty project. With a parent it needs `EDIT_PROJECT` plus
+  editing the parent, and the parent's version roles are copied.
 ### Node structural role
 
 `type.role` (`GENERATOR`, `INTERMEDIATE`, `SINK`) is **derived from `type.nodeType`**
@@ -592,6 +599,13 @@ Simulador reads and simulates; the version Editor creates, renames, duplicates, 
 and simulates; deleting needs the version administrator, the project administrator or a platform administrator.
 
 Fields and states worth knowing:
+
+- **`lastModified` (contract change, 2026-11-30)** is when the scenario or its economic configuration last changed:
+  rename, default mark, configuration published (scenario routes, the old `/versions/{v}/economics` routes and a CSV
+  import that carries economics), configuration or economics saved as a draft, and a draft discarded (not a discard with
+  nothing to drop). Before, only changes of the scenario row moved it. It is for display only: `status`, `ready` and the
+  concurrency `token` are not derived from it. Node and connection edits do not move it, nor does the automatic rewrite
+  of node references when an inherited node is cloned.
 
 - Each scenario in the responses carries `configured`, `draftPending`, `defaultScenario`, `latestEvaluatedAt` and a
   `status` (`ScenarioStatus`): `UP_TO_DATE` (its latest simulation matches its configuration **and** its version's

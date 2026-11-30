@@ -4079,3 +4079,26 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     `deleteConnectionFromVersion` has the same two filters; (c) the editor's soft delete (`updateNodeBasics`) records
     no change and edits the row in place, so a merge would not carry that delete, and a row shared after a merge
     changes for both versions.
+- **2026-11-30 — Four fixes (tanda F): scenario date, empty version, node form, comparison selection.**
+  - **Scenario `lastModified` includes the economic configuration** (contract change). The configuration and drafts are
+    other tables, so `ScenarioDefaults.touch` runs a JPQL update of `last_modified` only: saving the managed `Scenario`
+    would write every column and could undo a concurrent rename or logical delete, since the entity is loaded before the
+    version lock. Checked first: `status` (`ScenarioStatusService` ignores `lastModified`), readiness and the
+    concurrency token do not derive from it. Called on publish (`EconomicService.saveIn`), on both draft saves and on a
+    discard that drops something. Not called by `ScenarioReferenceService.remap` (a node edit, not a configuration
+    save). Any new writer of a scenario's configuration must call it.
+  - **A root version in a project with versions** needs no new role: it requires `MANAGE_PROJECT`, and whoever has it
+    passes every version check without a `VersionMember`. The other members get their project permissions on it; the
+    version roles of other versions are not copied. The front offers *Sin versión padre* only with
+    `canCreateRootVersions`. With several roots, home keeps showing the oldest one.
+  - **Node form: required = what the node needs to hand gas on** (useful life, capacities, MTPA ratio). Lengths, losses,
+    process consumption, load and travel times and gas richness stay optional, because 0 means something there; the
+    DTO numbers end in primitive columns, so empty optional fields are still sent as 0, and the form says so. The rules
+    are front only: the API and the CSV import accept the same as before. `wastePercentage` has no backend validation
+    and the simulator does not read it, so it got no range. Integer fields other than the useful life are not checked
+    for decimals (Jackson truncates them).
+  - **Modificar la selección** carries the compared evaluations in the URL, not the person's «Última»/history choice,
+    which a saved run does not store. The latest of an up-to-date scenario maps back to «Última».
+  - **Noticed, not changed:** `ScenarioStatusService` compares numbers by their written form, so a configuration stored
+    again with `1000.0` where the snapshot has `1000` reads `OUTDATED`. Seen with a Java test helper; a browser sends
+    `1000`, so it was not reproduced from the screen.

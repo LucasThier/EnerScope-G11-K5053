@@ -8,8 +8,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createLoader } from './loadModule.mjs';
 
 /*
- * The node form, paso 3a: compact fields with their full names, the fields of the type above «Operación y
- * mantenimiento», the type under the title on edit, a fixed footer, the close button, the curve's error only after
+ * The node form, paso 3a: compact fields with their full names, «Operación y mantenimiento» above the fields of the
+ * type, the type under the title on edit, a fixed footer, the close button, the curve's error only after
  * an interaction and the selection of a new node. Focus, keys and sizes: valueChainEditor-browser.mjs and
  * canvasLayout-browser.mjs.
  */
@@ -39,13 +39,13 @@ const render = (mode, type, extra = {}) =>
 const labels = (markup) => [...markup.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map((m) => m[1]);
 const BASE = ['Vida útil (meses)', 'Pérdidas (%)', 'Intervalo de mantenimiento (días)', 'Duración del mantenimiento (horas)', 'Puesta en marcha'];
 
-test('every type keeps its full labels in order: basics, type fields, curve, then operation and maintenance', () => {
+test('every type keeps its full labels in order: basics, operation and maintenance, type fields, then the curve', () => {
   for (const spec of NODE_TYPE_SPECS) {
     for (const mode of ['create', 'edit']) {
       const typeLabels = operationalFields(spec).filter((f) => f.key !== 'declineCurve').map((f) => f.label);
       const curve = spec.type === 'WELL' ? ['Distribución de declinación', 'Declinación anual (puntos porcentuales)'] : [];
       assert.deepEqual(labels(render(mode, spec.type)),
-        [...(mode === 'create' ? ['Tipo'] : []), 'Nombre', 'Estado', ...typeLabels, ...curve, ...BASE], `${spec.type} ${mode}`);
+        [...(mode === 'create' ? ['Tipo'] : []), 'Nombre', 'Estado', ...BASE, ...typeLabels, ...curve], `${spec.type} ${mode}`);
     }
   }
 });
@@ -54,7 +54,7 @@ test('each block is a group named by its title', () => {
   const markup = render('create', 'WELL');
   const ids = [...markup.matchAll(/<div role="group" aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
   const titles = ids.map((id) => markup.slice(markup.indexOf(` id="${id}"`)).match(/>([^<]+)</)[1]);
-  assert.deepEqual(titles, ['Parámetros de Pozo', 'Curva de declinación', 'Operación y mantenimiento']);
+  assert.deepEqual(titles, ['Operación y mantenimiento', 'Parámetros de Pozo', 'Curva de declinación']);
 });
 
 test('the form uses 40px controls, and the shared field keeps 48px for the screens that do not ask for compact', () => {
@@ -70,10 +70,10 @@ test('the form uses 40px controls, and the shared field keeps 48px for the scree
 test('required fields show an asterisk outside the label, so their accessible name stays exact', () => {
   const markup = render('create', 'WELL');
   const marked = [...markup.matchAll(/>([^<]*)<\/label><span aria-hidden="true"[^>]*>\*<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(marked, ['Nombre', 'Declinación anual (puntos porcentuales)']);
-  assert.equal((markup.match(/aria-required="true"/g) ?? []).length, 2);
+  assert.deepEqual(marked, ['Nombre', 'Vida útil (meses)', 'Capacidad máxima de recolección', 'Declinación anual (puntos porcentuales)']);
+  assert.equal((markup.match(/aria-required="true"/g) ?? []).length, 4);
   assert.match(markup, />\* Obligatorio</);
-  assert.equal((render('create', 'PIPELINE').match(/aria-required="true"/g) ?? []).length, 1);
+  assert.equal((render('create', 'PIPELINE').match(/aria-required="true"/g) ?? []).length, 3);
 });
 
 test('long type labels take the whole row; short ones share it', () => {
@@ -81,7 +81,7 @@ test('long type labels take the whole row; short ones share it', () => {
   assert.deepEqual(wide('WELL'), ['Capacidad máxima de recolección']);
   assert.deepEqual(wide('INTERNAL_CONSUMPTION'), ['Consumo de verano', 'Consumo de otoño', 'Consumo de invierno', 'Consumo de primavera']);
   assert.deepEqual(wide('GATHERING_NETWORK'), ['Capacidad máxima de transporte']);
-  assert.match(render('create', 'WELL'), /<div class="col-span-2"><div[^>]*><label[^>]*>Capacidad máxima de recolección</);
+  assert.match(render('create', 'WELL'), /<div class="col-span-2"><div[^>]*><div class="flex[^"]*"><label[^>]*>Capacidad máxima de recolección</);
   assert.doesNotMatch(render('create', 'WELL'), /<div class="col-span-2"><div[^>]*><label[^>]*>(Riqueza|Tiempo DTM|Vida útil|Pérdidas \(%\))/);
 });
 

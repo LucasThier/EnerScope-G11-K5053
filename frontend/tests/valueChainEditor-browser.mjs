@@ -22,6 +22,13 @@ const EMPTY = 'Esta organización no tiene proyectos';
 const { browser, APP } = await startBrowserApp();
 const overlapsBox = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+/** Writes a value in every required input of the node form that is still empty (the name is filled apart). */
+async function fillRequired(page) {
+  for (const input of await page.locator('aside form input[aria-required="true"]').all()) {
+    if (await input.inputValue() === '') await input.fill('12');
+  }
+}
+
 async function open({ platformRole = 'ADMIN', canEdit = true, graph = null } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const user = { id: 'u1', mail: 'test@example.com', firstName: 'Test', lastName: 'User', platformRole };
@@ -89,7 +96,8 @@ async function open({ platformRole = 'ADMIN', canEdit = true, graph = null } = {
       return ok(created);
     }
     const detail = data.nodes.find((n) => path === `/version/v1/node/${n.id}`);
-    if (detail) return ok({ ...detail, lifespanInMonths: 12, maintenanceIntervalInDays: 30, wastePercentage: 0, maintenanceDuration: 0, attributes: {} });
+    if (detail) return ok({ ...detail, lifespanInMonths: 12, maintenanceIntervalInDays: 30, wastePercentage: 0, maintenanceDuration: 0,
+      attributes: { maxCollectionCapacity: 10, maxTransportCapacity: 10 } });
     return ok([]);
   });
   await page.goto(APP + '/editor');
@@ -307,6 +315,7 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 1, how);
     assert.equal(await page.getByRole('button', { name: 'Cancelar', exact: true }).count(), 1);
     await page.getByLabel('Nombre', { exact: true }).fill(`Nuevo ${how} ${type}`);
+    await fillRequired(page);
     await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
     await page.getByRole('button', { name: 'Crear nodo', exact: true }).waitFor({ state: 'hidden' });
     await page.locator(`.react-flow__node:has-text("Nuevo ${how} ${type}")`).waitFor();
@@ -371,6 +380,7 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.id), 'node-form-type');
   await page.locator('#node-form-type').selectOption('SEAPORT_TERMINAL');
   await page.getByLabel('Nombre', { exact: true }).fill('Por doble clic');
+  await fillRequired(page);
   await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
   await page.locator('.react-flow__node:has-text("Por doble clic")').waitFor();
   const atSpot = writes.find((w) => w.method === 'POST' && w.body.name === 'Por doble clic').body;
@@ -388,6 +398,7 @@ try {
   await page.getByRole('heading', { name: 'Agregar nodo' }).waitFor();
   await page.locator('#node-form-type').selectOption('SEAPORT_TERMINAL');
   await page.getByLabel('Nombre', { exact: true }).fill('Al borde');
+  await fillRequired(page);
   await page.getByRole('button', { name: 'Crear nodo', exact: true }).click();
   const edgeNode = page.locator('.react-flow__node.selected:has-text("Al borde")');
   await edgeNode.waitFor();
@@ -412,7 +423,7 @@ try {
   assert.equal(await page.getByText('Escribí un nombre.', { exact: true }).count(), 0, 'the name complains on opening');
   await nameField.press('Enter');
   await page.getByText('Escribí un nombre.', { exact: true }).waitFor();
-  await page.getByText('Revisá 2 campos', { exact: true }).waitFor();
+  await page.getByText('Revisá 4 campos', { exact: true }).waitFor();
   assert.equal(await nameField.evaluate((el) => el === document.activeElement), true);
   assert.equal(await nameField.getAttribute('aria-invalid'), 'true');
   assert.equal(await formHeading.count(), 1);
@@ -437,6 +448,8 @@ try {
   assert.equal(await page.locator('.react-flow__node.selected').count(), selectedBefore);
 
   // The curve complains once its input is left, and Enter with it invalid sends nothing and focuses it.
+  await page.getByLabel('Vida útil (meses)', { exact: true }).fill('240');
+  await page.getByLabel('Capacidad máxima de recolección', { exact: true }).fill('100');
   await curve.focus();
   await page.keyboard.press('Tab');
   await curveError.waitFor();
@@ -449,7 +462,6 @@ try {
   const submit = page.getByRole('button', { name: 'Crear nodo', exact: true });
   const submitAt = await submit.boundingBox();
   const scroller = page.locator('aside form > .overflow-y-auto');
-  await page.getByRole('button', { name: 'Operación y mantenimiento', exact: true }).click();
   assert.ok(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight), 'nothing to scroll');
   await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   assert.deepEqual(await submit.boundingBox(), submitAt);
@@ -482,6 +494,7 @@ try {
     : route.fallback();
   await context.route('**/api/v1/version/v1/node', refuse);
   await nameField.fill('Con Enter');
+  await fillRequired(page);
   await nameField.press('Enter');
   const serverAlert = page.getByRole('alert').filter({ hasText: 'El servidor no pudo guardar el nodo. Revisá los valores e intentá de nuevo.' });
   await serverAlert.waitFor();
@@ -679,7 +692,7 @@ try {
   assert.deepEqual(errors, []);
   await context.close();
 
-  // Paso 3b: errors by field, the folding section, server errors and the protection of unsaved changes.
+  // Paso 3b: errors by field, required fields, server errors and the protection of unsaved changes.
   {
     const guarded = await open();
     const { page } = guarded;
@@ -688,7 +701,6 @@ try {
     const keep = unsavedDialog.getByRole('button', { name: 'Seguir editando', exact: true });
     const drop = unsavedDialog.getByRole('button', { name: 'Descartar cambios', exact: true });
     const nameInput = page.getByLabel('Nombre', { exact: true });
-    const section = page.getByRole('button', { name: 'Operación y mantenimiento', exact: true });
     const lifespanInput = page.getByLabel('Vida útil (meses)', { exact: true });
     const heading = page.getByRole('heading', { name: 'Agregar nodo' });
     const path = () => new URL(page.url()).pathname;
@@ -725,19 +737,18 @@ try {
     await wait();
     await newWell();
 
-    // Folded on create, with its summary; unfolding is announced by the button.
-    assert.equal(await section.getAttribute('aria-expanded'), 'false');
-    assert.equal(await lifespanInput.isVisible(), false);
-    assert.equal(await describedBy(section), 'Intervalo de mantenimiento (días): 30');
-    await section.click();
-    assert.equal(await section.getAttribute('aria-expanded'), 'true');
-    await lifespanInput.fill('240');
-    await section.click();
-    assert.equal(await describedBy(section), 'Vida útil (meses): 240 · Intervalo de mantenimiento (días): 30');
+    // «Operación y mantenimiento» is never folded, and the useful life is above the parameters of the type.
+    assert.equal(await page.getByRole('button', { name: 'Operación y mantenimiento', exact: true }).count(), 0);
+    assert.equal(await lifespanInput.isVisible(), true);
+    const capacity = page.getByLabel('Capacidad máxima de recolección', { exact: true });
+    assert.ok((await lifespanInput.boundingBox()).y < (await capacity.boundingBox()).y);
 
-    // Gas richness 2: the error waits for the field to be left, then is tied to it and counted when sending.
     await nameInput.fill('Pozo 3b');
     await page.getByLabel('Declinación anual (puntos porcentuales)', { exact: true }).fill('8');
+    await lifespanInput.fill('240');
+    await capacity.fill('100');
+
+    // Gas richness 2: the error waits for the field to be left, then is tied to it and counted when sending.
     const richness = page.getByLabel('Riqueza del gas (0–1)', { exact: true });
     await richness.fill('2');
     assert.equal(await richness.getAttribute('aria-invalid'), null);
@@ -768,31 +779,37 @@ try {
     await surface.press('Backspace');
     assert.equal(await surface.getAttribute('aria-invalid'), null);
 
-    // An error inside the section keeps it open, and sending takes the focus there.
-    await section.click();
+    // Empty required fields and a useful life of 0 send nothing; each says why.
+    await lifespanInput.fill('0');
+    await capacity.fill('');
+    await nameInput.press('Enter');
+    await page.getByText('Tiene que ser mayor que 0: con 0 el nodo nunca opera.', { exact: true }).waitFor();
+    assert.equal(await describedBy(capacity), 'Completá este campo.');
+    await page.getByText('Revisá 2 campos', { exact: true }).waitFor();
+    await wait();
+    assert.equal(await focused(lifespanInput), true);
+    assert.deepEqual(guarded.writes, []);
+    await lifespanInput.fill('240');
+    await capacity.fill('100');
+
+    // Text that is not a number in an operation field is marked too, and sending takes the focus there.
     const losses = page.getByLabel('Pérdidas (%)', { exact: true });
     await losses.pressSequentially('e');
     await losses.press('Tab');
     await wait();
-    // `force`: a person can still click what is marked aria-disabled.
-    await section.click({ force: true });
-    assert.equal(await section.getAttribute('aria-expanded'), 'true', 'the section hides an error');
     await nameInput.press('Enter');
     await wait();
     assert.equal(await focused(losses), true);
     await losses.press('ControlOrMeta+A');
     await losses.press('Backspace');
-    assert.equal(await section.getAttribute('aria-expanded'), 'true', 'fixing the error folds the section');
-    await section.click();
 
-    // A server error by field unfolds the section and takes the focus to that field; others stay in the footer.
+    // A server error by field takes the focus to that field; others stay in the footer.
     let answer = { status: 400, json: { success: false, message: 'Validation error', data: { wastePercentage: 'Rechazado por el servidor' } } };
     const refuse = (route) => route.request().method() === 'POST' ? route.fulfill(answer) : route.fallback();
     await guarded.context.route('**/api/v1/version/v1/node', refuse);
     await nameInput.press('Enter');
     await page.getByText('Rechazado por el servidor', { exact: true }).waitFor();
     await wait();
-    assert.equal(await section.getAttribute('aria-expanded'), 'true');
     assert.equal(await focused(losses), true);
     assert.equal(await page.getByRole('alert').count(), 1);
     await losses.fill('1');

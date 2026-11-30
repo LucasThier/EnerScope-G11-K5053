@@ -552,6 +552,46 @@ export function selectionFromQuery(value: string | null, projectId?: string): Se
   return refs.slice(0, MAX_SCENARIOS);
 }
 
+/**
+ * The query with which «Modificar la selección» reopens the picker: the result's scenarios that still exist
+ * (`escenarios`) and the simulation each one was compared through (`simulaciones=scenario:evaluation,…`).
+ */
+export function reselectQuery(projectId: string, scenarios: Pick<ComparedScenario, 'scenarioId' | 'evaluationId' | 'deleted'>[]): string {
+  const kept = scenarios.filter(s => !!s.scenarioId && !s.deleted).map(s => ({ ...s, scenarioId: s.scenarioId as string }));
+  const query = new URLSearchParams({ escenarios: selectionToQuery(kept.map(s => ({ projectId, scenarioId: s.scenarioId }))) });
+  const simulations = kept.filter(s => s.evaluationId).map(s => `${s.scenarioId}:${s.evaluationId}`);
+  if (simulations.length) query.set('simulaciones', simulations.join(','));
+  return `?${query.toString()}`;
+}
+
+/** The `simulaciones` parameter: the evaluation each scenario arrives with. Broken entries are left out. */
+export function simulationsFromQuery(value: string | null): SimulationChoices {
+  const choices: SimulationChoices = {};
+  for (const part of (value ?? '').split(',')) {
+    const [scenarioId, evaluationId] = part.trim().split(':');
+    if (scenarioId && evaluationId) choices[scenarioId] = evaluationId;
+  }
+  return choices;
+}
+
+/**
+ * Which of the simulations the picker arrives with are choices from the history: only those of scenarios that are still
+ * selected. The latest simulation of an up-to-date scenario is what «Última» already means, so it stays «Última»; the
+ * latest of an outdated one has to stay chosen, or it could not be compared again.
+ */
+export function restoredChoices(arrived: SimulationChoices, refs: SelectionRef[], catalog: ComparableScenario[]): SimulationChoices {
+  const byScenario = new Map(catalog.map(s => [s.scenarioId, s]));
+  const choices: SimulationChoices = {};
+  for (const { scenarioId } of refs) {
+    const evaluationId = arrived[scenarioId];
+    const scenario = byScenario.get(scenarioId);
+    if (!evaluationId || !scenario?.latestEvaluationId) continue;
+    if (evaluationId === scenario.latestEvaluationId && scenario.status === 'UP_TO_DATE') continue;
+    choices[scenarioId] = evaluationId;
+  }
+  return choices;
+}
+
 export interface ResolvedSelection {
   refs: SelectionRef[];
   /** Entries in the old `project:version` format that were turned into their version's default scenario. */

@@ -239,6 +239,7 @@ function VersionsWorkspace({ projectId }: { projectId?: string }) {
             version={deleting?.version ?? null}
             descendants={descendants}
             isRoot={deleting?.isRoot ?? false}
+            remainingCount={Math.max(0, versions.length - descendants.length - 1)}
             onDelete={deleteVersion}
             onRefresh={reload}
             onClose={() => setDeleting(null)}

@@ -71,6 +71,7 @@ class ScenarioLifecycleTest {
     @Autowired EconomicEvaluationRepository evaluations;
     @Autowired EconomicJobRepository jobs;
     @Autowired ScenarioComparisonRepository comparisons;
+    @Autowired org.enerscope.scenario.repository.ScenarioRepository scenarioRows;
     @Autowired ObjectMapper mapper;
 
     UUID projectId, versionId;
@@ -216,6 +217,117 @@ class ScenarioLifecycleTest {
         service.delete(projectId, temporary.id());
 
         assertEquals("temporal", service.create(projectId, versionId, named("temporal")).name());
+    }
+
+    // ------------------------------------------------------------ lastModified follows the configuration
+
+    static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
+
+    /** Moves the stored {@code lastModified} back, so that a later change is visible whatever the clock's resolution. */
+    void backdate(Scenario scenario) {
+        scenarioRows.touch(scenario.getId(), LONG_AGO);
+        em.refresh(scenario);
+        assertEquals(LONG_AGO, scenario.getLastModified());
+    }
+
+    Instant storedLastModified(Scenario scenario) {
+        em.flush();
+        em.refresh(scenario);
+        return scenario.getLastModified();
+    }
+
+    @Test
+    void publishingTheConfigurationMovesTheScenarioLastModifiedAndNoOtherScenarios() {
+        var base = defaultScenario();
+        var other = entity(service.create(projectId, versionId, named("Otro")).id());
+        backdate(other);
+        backdate(base);
+
+        var saved = scenarios.saveIn(version(), base, request(scenarios.viewOf(version(), base)));
+
+        assertNull(saved.draft(), "it was published");
+        assertTrue(storedLastModified(base).isAfter(LONG_AGO));
+        assertTrue(service.get(projectId, base.getId()).lastModified().isAfter(LONG_AGO));
+        assertEquals(LONG_AGO, storedLastModified(other));
+    }
+
+    @Test
+    void savingADraftMovesTheScenarioLastModified() {
+        var other = entity(service.create(projectId, versionId, named("Con borrador")).id());
+        var input = invalidDraft(other);
+        backdate(other);
+
+        var saved = scenarios.saveIn(version(), other, input);
+
+        assertNotNull(saved.draft());
+        assertTrue(storedLastModified(other).isAfter(LONG_AGO));
+    }
+
+    @Test
+    void discardingADraftMovesTheScenarioLastModifiedAndDiscardingNothingDoesNot() {
+        var other = entity(service.create(projectId, versionId, named("Con borrador")).id());
+        var saved = scenarios.saveIn(version(), other, invalidDraft(other));
+        backdate(other);
+
+        var discarded = scenarios.discardIn(version(), other, saved.token());
+
+        assertNull(discarded.draft());
+        assertTrue(storedLastModified(other).isAfter(LONG_AGO));
+        backdate(other);
+        scenarios.discardIn(version(), other, scenarios.viewOf(version(), other).token());
+        assertEquals(LONG_AGO, storedLastModified(other), "there was nothing to discard");
+    }
+
+    @Test
+    void savingTheSameConfigurationKeepsTheSimulationUpToDateAndTheScenarioReady() throws Exception {
+        em.flush();
+        em.clear();   // simulate on the nodes as the database returns them, which is what a later request reads
+        var base = defaultScenario();
+        economics.evaluate(projectId, versionId);
+        em.flush();
+        var before = service.get(projectId, base.getId());
+        assertEquals(org.enerscope.comparison.model.enums.ScenarioStatus.UP_TO_DATE, before.status());
+        String tokenBefore = scenarios.viewOf(version(), base).token();
+
+        backdate(base);
+
+        assertEquals(tokenBefore, scenarios.viewOf(version(), base).token(), "the date is not part of the concurrency token");
+        assertEquals(org.enerscope.comparison.model.enums.ScenarioStatus.UP_TO_DATE, service.get(projectId, base.getId()).status(),
+                "an old date does not outdate it");
+
+        // The same JSON a client sends back: numbers written as they are stored.
+        var configuration = mapper.readTree(mapper.writeValueAsString(economics.configuration(base)));
+        var state = scenarios.viewOf(version(), base);
+        var saved = scenarios.saveIn(version(), base, new SaveRequest(state.token(), state.sourceToken(),
+                mapper.createObjectNode().put("mode", "advanced").set("value", configuration), configuration,
+                request(state).operations()));
+
+        assertNull(saved.draft());
+        assertTrue(storedLastModified(base).isAfter(LONG_AGO));
+        var after = service.get(projectId, base.getId());
+        assertEquals(org.enerscope.comparison.model.enums.ScenarioStatus.UP_TO_DATE, after.status(), "a newer date does not outdate it");
+        assertEquals(before.latestEvaluatedAt(), after.latestEvaluatedAt());
+        assertEquals(before.ready(), after.ready());
+        assertEquals(before.readinessWarnings(), after.readinessWarnings());
+        assertEquals("Escenario base", after.name());
+        assertTrue(after.defaultScenario());
+    }
+
+    @Test
+    void theOldEconomicEndpointsMoveTheDefaultScenarioLastModifiedToo() {
+        var base = defaultScenario();
+        var configuration = economics.configuration(base);
+        backdate(base);
+        economics.save(projectId, versionId, configuration);
+        assertTrue(storedLastModified(base).isAfter(LONG_AGO), "publishing through PUT .../economics");
+
+        backdate(base);
+        var draft = mapper.createObjectNode();
+        List.of("startYear", "years", "currency", "wacc", "entityId", "entityName", "taxRate").forEach(f -> draft.put(f, ""));
+        draft.putArray("assets");
+        draft.putArray("rules");
+        economics.saveDraft(projectId, versionId, new org.enerscope.scenario.dto.EconomicDraftDTO(1, draft));
+        assertTrue(storedLastModified(base).isAfter(LONG_AGO), "saving the legacy economic draft");
     }
 
     // ------------------------------------------------------------ duplicate

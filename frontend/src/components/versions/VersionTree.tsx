@@ -18,8 +18,14 @@ interface VersionTreeProps {
   onResolveConflicts: (version: VersionSummary) => void;
 }
 
+/** The roots come oldest first: the first is the project's base; any other was created without a parent. */
+const FIRST_ROOT_BADGE = 'Base';
+const OTHER_ROOT_BADGE = 'Sin versión padre';
+
 interface VersionTreeRowProps extends Omit<VersionTreeProps, 'nodes'> {
   node: VersionTreeNode;
+  /** The label of a root row; nested rows have none. */
+  rootBadge?: string;
   depth: number;
   parentName: string | null;
 }
@@ -37,9 +43,10 @@ export function VersionTree({
 }: VersionTreeProps) {
   return (
     <ul className="divide-y divide-ink-100">
-      {nodes.map((node) => (
+      {nodes.map((node, index) => (
         <VersionTreeRow
           key={node.version.id}
+          rootBadge={index === 0 ? FIRST_ROOT_BADGE : OTHER_ROOT_BADGE}
           node={node}
           depth={0}
           parentName={null}
@@ -59,6 +66,7 @@ export function VersionTree({
 
 function VersionTreeRow({
   node,
+  rootBadge,
   depth,
   parentName,
   canEdit,
@@ -83,7 +91,7 @@ function VersionTreeRow({
         <span className="text-sm font-medium text-ink-800">{node.version.name}</span>
         {isRoot && (
           <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-900">
-            Base
+            {rootBadge}
           </span>
         )}
         {conflictCount > 0 && (

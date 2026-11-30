@@ -231,6 +231,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   caller can edit, and **Mergear** appears only when the caller can manage the
   parent (both read from `/projects/:id/access`). Deleting a version deletes the
   whole subtree and needs permission on every version in it.
+  Who can create a root (`canCreateRootVersions`) also gets *Sin versión padre
+  (versión vacía)* as the last parent choice, with *Empieza sin nodos ni escenarios
+  heredados.* The suggestion does not change: the requested version, else the
+  project's oldest root (`utils/newVersion.ts`). The tree shows the roots oldest
+  first; the first one is labelled *Base* and any other *Sin versión padre*. The
+  delete dialog only says that the project runs out of versions when no version
+  remains (`rootDeletionNote`).
 - **Roles del proyecto** are labelled *Administrador del proyecto*, *Editor del
   proyecto* and *Ejecutivo* (`PROJECT_MEMBER_TYPE_LABELS`). An **Ejecutivo**
   (`EXECUTIVE`) only reads the whole project; `EXECUTIVE_LIMITS` (in
@@ -498,8 +505,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   **Node form** (`NodeFormPanel.tsx`): a fixed header (type icon, title, on edit
   the type as subtitle, and a *Cerrar* ✕), the fields, which scroll, and a fixed
   footer (*Cancelar*, *Crear nodo* / *Guardar nodo*). Order: *Tipo* (create
-  only), *Nombre*, *Estado*, *Parámetros de <tipo>*, *Curva de declinación*
-  (wells), *Operación y mantenimiento*. Controls are 40px
+  only), *Nombre*, *Estado*, *Operación y mantenimiento*, *Parámetros de <tipo>*,
+  *Curva de declinación* (wells). Controls are 40px
   (`density="compact"` on `TextField`/`SelectField`; other screens keep 48px).
   Labels are complete and keep their units; a field of the type whose label
   does not fit half the panel has `wide` in `nodeCatalog.ts` — set it on a new
@@ -508,19 +515,31 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   so the accessible name is the label alone. Enter in a field sends the form;
   Escape inside the panel closes it, asking first if something was typed.
   Changing the type keeps what was typed; only the chosen type's fields are
-  sent. *Operación y mantenimiento* folds (`aria-expanded`/`aria-controls`;
-  fields stay mounted): folded on create and on an edit whose values are empty
-  or default, with a one-line summary of the filled fields or *Sin datos
-  cargados*; an error inside unfolds it and keeps it open. Not persisted.
+  sent. No section folds: the useful life is required, so it is in view.
   The economics note links *Escenarios* to the active project's
   `/scenario-configurations`.
+  **Required** (asterisk; empty blocks the save with *Completá este campo.*):
+  *Nombre*, *Vida útil (meses)* for every type, the well's curve and the fields
+  marked `required` in `nodeCatalog.ts`: well collection capacity; gathering
+  network transport capacity; treatment capacity; pipeline flow capacity;
+  pipeline-connection transfer capacity; compression capacity; ground and FLNG
+  processing capacity, MTPA ratio and intermediate storage (FLNG also ship
+  capacity); seaport intermediate storage and ship capacity; carrier ship
+  capacity; the four seasonal consumptions and the industrial consumption. An
+  explicit 0 is accepted in them. Every other number is optional and, because the
+  backend has no «no value» for it, **empty is saved as 0**; the form says so under
+  the parameters.
   **Validation** (`nodeFormRules.ts`) covers only rules the code already
-  defines: *Nombre* required and up to 320 characters (`BaseNode.name`),
-  *Duración del mantenimiento (horas)* not negative
-  (`NodeService.applyMaintenanceDuration`), *Riqueza del gas* 0–1 (backend
-  `Well`), the curve, and numeric inputs refusing text that is not a number
-  (`validity.badInput`; empty is still sent as `0`). Do not add ranges without
-  a backend or domain source. An error shows under its field (`aria-invalid`,
+  defines: *Nombre* up to 320 characters (`BaseNode.name`); useful life whole and
+  above 0 (with 0 the node never operates); capacities, storage, lengths, losses
+  and consumptions 0 or more; *Consumo de gas* and *Pérdidas del proceso* 0–100 and
+  their sum at most 100; length × loss per km or per metre at most 100, in single
+  precision (all as in `SimulationParameters`); *Duración del mantenimiento
+  (horas)* not negative (`NodeService.applyMaintenanceDuration`), *Riqueza del gas*
+  0–1 (backend `Well`), the curve, and numeric inputs refusing text that is not a
+  number (`validity.badInput`). *Pérdidas (%)* (`wastePercentage`) has no range:
+  neither the backend nor the simulator defines one. Do not add ranges without a
+  backend or domain source. An error shows under its field (`aria-invalid`,
   `aria-describedby`) after leaving it or trying to send; a blocked send shows
   *Revisá N campos* in the footer and focuses the first invalid field.
   **A failed save** keeps the form and is told only in its footer
@@ -880,7 +899,11 @@ simulate it, and a `400 SCENARIO_INCOMPLETE` lists what is missing in the tile. 
 `upToDate: false` shows *Simulación anterior a un cambio del escenario.* and does not block. The panel "Tu comparación" lists
 the choice, can simulate everything pending at once and enables **Comparar escenarios** only when every scenario is up to
 date, or is outdated with a simulation chosen; a run in progress is always waited for. Removing a scenario forgets its
-choice, and *Modificar la selección* starts again from *Última*. Earlier runs are listed below. Comparing saves
+choice. *Modificar la selección* keeps each scenario's simulation: the link carries `escenarios` and
+`simulaciones=scenario:evaluation,…`, taken from the result (so it also works on a saved run and after a reload). The
+latest simulation of an up-to-date scenario comes back as *Última*; any other comes back chosen, which for an old saved
+run includes what was the latest then. An evaluation that is no longer in the history goes back to *Última*
+(`reselectQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
 the run and opens step 2, `/projects/:projectId/comparisons/:comparisonId`.
 The result starts with its warnings (*Para leer con cuidado*: `STALE_EVALUATION`, `DIFFERENT_ROUND_COUNT`,
 `MIXED_EVALUATION_MODES`, …) and *Simulaciones usadas* (date, time and rounds per scenario, with an *Anterior a un cambio*
@@ -898,6 +921,10 @@ Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 [scenario comparison](../docs/scenario-comparison.md).
 
 ## Simulaciones index and evaluation notice (2026-11-29)
+
+**Escenarios rows** show *Actualizado 29/11/2026* (the scenario's `lastModified`, which since 2026-11-30 includes its
+economic configuration). The version name in `VersionHeader` has a tooltip only while the heading cuts it
+(`useTruncatedTitle`, `utils/truncation.ts`); both indexes share the header.
 
 `/projects/:projectId/simulations` (`pages/ScenariosPage.tsx`) looks like the Escenarios index: a search by version name and
 one card per version (`VersionCard`, `VersionHeader` and `ScenarioRow`, shared with `VersionScenariosBlock`; the Simulaciones

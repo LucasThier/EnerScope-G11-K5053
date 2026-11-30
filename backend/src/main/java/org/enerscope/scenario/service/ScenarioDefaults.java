@@ -30,6 +30,14 @@ public class ScenarioDefaults {
         return scenarios.findByVersionIdAndDefaultScenarioTrueAndActiveTrue(versionId);
     }
 
+    /**
+     * Marks the scenario as updated now. Its economic configuration and drafts live in other tables, so saving them would
+     * otherwise leave the scenario's {@code lastModified} as it was.
+     */
+    public void touch(Scenario scenario) {
+        scenarios.touch(scenario.getId(), java.time.Instant.now());
+    }
+
     public Scenario forVersion(Version version) {
         return scenarios.findByVersionIdAndDefaultScenarioTrueAndActiveTrue(version.getId()).orElseGet(() -> {
             Scenario created = scenarios.saveAndFlush(new Scenario(version, Scenario.DEFAULT_NAME, true));

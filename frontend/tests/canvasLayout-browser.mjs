@@ -221,16 +221,11 @@ try {
     assert.deepEqual([...new Set(fields)], [40], `${label}: control heights`);
     const labelHeights = await formPanel.locator('label:visible').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
     assert.deepEqual([...new Set(labelHeights)], [20], `${label}: a label wraps`);
-    console.log(`${label}: create well form, section folded: content ${sizes.content}px, visible ${sizes.visible}px, scroll ${sizes.content - sizes.visible}px`);
-    const toggle = formPanel.getByRole('button', { name: 'Operación y mantenimiento', exact: true });
-    assert.ok((await box(toggle)).height >= 24, `${label}: the section toggle is under 24px`);
-    await toggle.click();
-    const unfolded = await scroller.evaluate((el) => ({ content: el.scrollHeight, visible: el.clientHeight, side: el.scrollWidth - el.clientWidth }));
-    assert.equal(unfolded.side, 0, `${label}: the unfolded form scrolls sideways`);
-    for (const name of Object.keys(before)) assert.deepEqual(await box(formPanel.getByRole('button', { name, exact: true })), before[name], `${label}: ${name} moves on unfolding`);
-    const labels = await formPanel.locator('label').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
-    assert.deepEqual([...new Set(labels)], [20], `${label}: a label wraps in the unfolded section`);
-    console.log(`${label}: create well form, section unfolded: content ${unfolded.content}px, visible ${unfolded.visible}px, scroll ${unfolded.content - unfolded.visible}px`);
+    console.log(`${label}: create well form: content ${sizes.content}px, visible ${sizes.visible}px, scroll ${sizes.content - sizes.visible}px`);
+    // The useful life is in view as the form opens, without unfolding or scrolling.
+    await scroller.evaluate((el) => { el.scrollTop = 0; });
+    const lifespanBox = await box(formPanel.getByLabel('Vida útil (meses)', { exact: true }));
+    assert.ok(inside(lifespanBox, await box(scroller)), `${label}: the useful life is out of view`);
     await formPanel.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await panelLocator.waitFor();
 

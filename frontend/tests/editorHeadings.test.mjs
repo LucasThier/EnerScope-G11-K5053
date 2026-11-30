@@ -118,6 +118,6 @@ test('each editor heading wears its shared class', () => {
   assert.deepEqual(sections, Array(3).fill({ level: 3, classes: subHeading }));
 });
 
-test('the folded section\'s summary keeps its weight under the heading', () => {
-  assert.match(form('create', 'WELL'), /class="block text-xs font-normal leading-4 text-ink-500"/);
+test('no section of the node form folds: its headings are plain text', () => {
+  assert.doesNotMatch(form('create', 'WELL'), /aria-expanded/);
 });

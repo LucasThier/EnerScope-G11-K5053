@@ -7,7 +7,7 @@ import { Alert } from '../components/ui/Alert';
 import { ButtonLink } from '../components/ui/ButtonLink';
 import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
-import { PREVIEW_ID, scenarioNames, selectionToQuery } from '../utils/comparison';
+import { PREVIEW_ID, reselectQuery, scenarioNames } from '../utils/comparison';
 
 /** The title while there is no comparison whose name or scenarios could be it. */
 const RESULT_TITLE = 'Resultado de la comparación';
@@ -32,8 +32,7 @@ function UnsavedResultView({ projectId, result }: { projectId: string; result: C
     <Alert tone="info">Esta comparación no se guardó y ya no está disponible. Volvé a elegir los escenarios.</Alert>
     <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
   </div>;
-  const again = back + '?escenarios=' + encodeURIComponent(selectionToQuery(result.scenarios
-    .filter(s => s.scenarioId && !s.deleted).map(s => ({ projectId, scenarioId: s.scenarioId as string }))));
+  const again = back + reselectQuery(projectId, result.scenarios);
   const names = scenarioNames(result);
   return <div className="relative space-y-6">
     <PageHeader
@@ -77,8 +76,7 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
 
   const { comparison } = state;
   // Deleted scenarios cannot be chosen again, so they are left out of "Modificar la selección".
-  const again = back + '?escenarios=' + encodeURIComponent(selectionToQuery(comparison.result.scenarios
-    .filter(s => s.scenarioId && !s.deleted).map(s => ({ projectId, scenarioId: s.scenarioId as string }))));
+  const again = back + reselectQuery(projectId, comparison.result.scenarios);
 
   return <div className="relative space-y-6">
     <PageHeader

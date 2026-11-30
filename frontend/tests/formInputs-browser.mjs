@@ -36,7 +36,6 @@ try {
  await page.getByRole('option',{name:'Scenario',exact:true}).waitFor({state:'attached'});
  await page.getByRole('button',{name:'Agregar nodo',exact:true}).click();
  await page.getByRole('menuitem',{name:'Pozo',exact:true}).click();
- await page.getByRole('button',{name:'Operación y mantenimiento',exact:true}).click();
  const lifespan=page.getByLabel('Vida útil (meses)',{exact:true});
  assert.equal(await lifespan.inputValue(),'');
  const capacity=page.getByLabel('Capacidad máxima de recolección',{exact:true});

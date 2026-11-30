@@ -16,8 +16,8 @@ import { SearchField } from '../components/ui/SearchField';
 import { useGuardedProjectAccess } from '../hooks/useGuardedProjectAccess';
 import type { ComparableScenario, ComparisonSummary } from '../types/comparison';
 import {
-  MAX_SCENARIOS, PREVIEW_ID, filterScenarios, groupByVersion, resolveSelection, selectionFromQuery, selectionNotice, toRequest, type SelectionRef,
-  type SimulationChoices,
+  MAX_SCENARIOS, PREVIEW_ID, filterScenarios, groupByVersion, resolveSelection, restoredChoices, selectionFromQuery, selectionNotice,
+  simulationsFromQuery, toRequest, type SelectionRef, type SimulationChoices,
 } from '../utils/comparison';
 import { subHeading } from '../components/ui/headingClasses';
 
@@ -92,9 +92,10 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
     if (selectionChecked || !readyCatalog || readyCatalog.status !== 'ready') return;
     const resolved = resolveSelection(selection, readyCatalog.scenarios);
     setSelection(resolved.refs);
+    setChoices(restoredChoices(simulationsFromQuery(search.get('simulaciones')), resolved.refs, readyCatalog.scenarios));
     setSelectionNote(selectionNotice(resolved));
     setSelectionChecked(true);
-  }, [selectionChecked, readyCatalog, selection]);
+  }, [selectionChecked, readyCatalog, selection, search]);
 
   // While anything is simulating, refresh the project's scenarios until it finishes.
   const busy = useMemo(() => [...known.values()].some(s => s.status === 'SIMULATING' || starting[s.scenarioId]), [known, starting]);

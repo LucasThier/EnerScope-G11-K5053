@@ -132,6 +132,7 @@ public class ScenarioConfigurationService {
   if(configuration==null || !ScenarioReadinessRules.configurationReady(missing)) {
    var entity=drafts.findByScenarioId(scenario.getId()).orElseGet(()->new ScenarioDraft(version,""));
    entity.replace(json(request));entity.assignScenario(scenario);drafts.saveAndFlush(entity);
+   scenarioDefaults.touch(scenario);
    logger.info("Scenario draft saved for scenario {} of version {} ({} blocking items missing)",scenario.getId(),version.getId(),
        ScenarioReadinessRules.errors(missing).size());
    return view(version,scenario,missing);
@@ -182,8 +183,11 @@ public class ScenarioConfigurationService {
  public ScenarioConfigurationDTO discardIn(Version version,Scenario scenario,String token) {
   economics.lock(version);
   if(!Objects.equals(token,view(version,scenario,List.of()).token())) throw new ScenarioConflictException();
+  // Discarding is a change of the scenario only when there was something to drop.
+  boolean hadDraft=drafts.existsByScenarioId(scenario.getId()) || legacyDrafts.findByScenarioId(scenario.getId()).isPresent();
   drafts.deleteByScenarioId(scenario.getId());legacyDrafts.deleteByScenarioId(scenario.getId());
   em.flush();
+  if(hadDraft) scenarioDefaults.touch(scenario);
   return view(version,scenario,List.of());
  }
 

@@ -10,7 +10,9 @@ nineteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. **Latest run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
+skips. **Latest run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
+Surefire 122 classes / 1981 executions, failsafe 19 classes / 190 executions, frontend 804 tests in 72 files, browser
+scripts 17 of 17; 0 failures, errors and skips.** Earlier run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
 Surefire 122 classes / 1973 executions (`mvn -B clean test`), failsafe 19 classes / 182 executions (`mvn -B verify`),
 frontend 781 tests in 71 files, browser scripts 17 of 17; 0 failures, errors and skips. The per-class summary tables
 below are older snapshots plus the rows added since.** Earlier run (2026-11-29, [*tanda B*](#importador-csv-resultado-incierto-y-textos-tanda-b--2026-11-29)):
@@ -842,11 +844,11 @@ executions differ; for every other class they are the same number. No class uses
 | `scenario.service.ScenarioChangeScopeTest` | Unit | 16 | 16 |
 | `scenario.service.ScenarioCheckFailuresTest` | Unit | 4 | 4 |
 | `scenario.service.ScenarioDefaultsTest` | Unit | 4 | 4 |
-| `scenario.service.ScenarioLifecycleTest` | Unit | 21 | 21 |
+| `scenario.service.ScenarioLifecycleTest` | Unit | 26 | 26 |
 | `scenario.service.ScenarioReadinessRulesTest` | Unit | 11 | 11 |
 | `scenario.service.ScenarioLimitsTest` | Unit | 2 | 2 |
 | `scenario.service.ScenarioReferenceServiceTest` | Unit | 4 | 4 |
-| `scenario.service.VersionDefaultScenarioTest` | Unit | 6 | 6 |
+| `scenario.service.VersionDefaultScenarioTest` | Unit | 9 | 9 |
 | `session.service.SessionServiceTest` | Unit | 9 | 9 |
 | `simulator.EconomicMetricsTest` | Unit | 7 | 7 |
 | `simulator.InvalidSimulationGraphExceptionTest` | Unit | 5 | 5 |
@@ -1031,8 +1033,8 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `project.repository.ProjectRepositoryPostgreSqlIT` | 7 | 7 |
 | `project.service.ProjectVersionCreationPostgreSqlIT` | 10 | 10 |
 | `scenario.repository.ScenarioMigrationIT` | 13 | 13 |
-| `scenario.service.ScenarioLifecyclePostgreSqlIT` | 21 inherited from `ScenarioLifecycleTest` | 21 |
-| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 6 inherited from `VersionDefaultScenarioTest` | 6 |
+| `scenario.service.ScenarioLifecyclePostgreSqlIT` | 26 inherited from `ScenarioLifecycleTest` | 26 |
+| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 9 inherited from `VersionDefaultScenarioTest` | 9 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
@@ -5606,3 +5608,65 @@ Browser scripts affected by the editor and run for this change: `canvasLayout`, 
 `formInputs`, `nodeCard`, `valueChainEditor` (6 of 6 pass; none changed). In the first full `test:browser` run
 `homeLayout` (page context destroyed), `nodeCard` (`page.goto` timeout) and `valueChainEditor` (edge count read right
 after the cycle notice, 0 instead of 3) failed; the three passed on their own and the next full run passed 17 of 17.
+
+## Fecha del escenario, versión vacía, formulario de nodos y selección de Comparaciones (tanda F) — 2026-11-30
+
+Latest run: Surefire **122 classes / 1981 executions** (`mvn -B -o clean test`), failsafe **19 classes / 190 executions**
+(`mvn -B -o verify` on a disposable `postgres:16-alpine` on port 55432, removed afterwards; `jit=off` only where the tanda E
+classes add it to their own URL), frontend **804 tests in 72 files** (`npm test`), `tsc -b`, `eslint .` and
+`npm run build` clean, browser scripts **17 of 17**; 0 failures, errors and skips.
+
+### `scenario.service.ScenarioLifecycleTest` — Integration, H2 (26; 5 new); `ScenarioLifecyclePostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `publishingTheConfigurationMovesTheScenarioLastModifiedAndNoOtherScenarios` | Publishing moves that scenario's `lastModified` (also in the DTO), no other's. |
+| `savingADraftMovesTheScenarioLastModified` | An incomplete save kept as a draft moves it. |
+| `discardingADraftMovesTheScenarioLastModifiedAndDiscardingNothingDoesNot` | A discard moves it only when there was a draft. |
+| `savingTheSameConfigurationKeepsTheSimulationUpToDateAndTheScenarioReady` | A moved date changes neither the token, `status`, readiness, name nor default mark. |
+| `theOldEconomicEndpointsMoveTheDefaultScenarioLastModifiedToo` | The version-level publish and economic draft move it too. |
+
+### `scenario.service.VersionDefaultScenarioTest` — Integration, H2 (9; 3 new); `VersionDefaultScenarioPostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `aProjectAdminWhoAddsARootToAProjectThatHasVersionsCanOperateOnIt` | A project administrator (platform role `USER`) adds a root: empty, with its empty "Escenario base", no version member; `/access` allows everything, and adding a node, importing a CSV and creating a scenario work. |
+| `aProjectEditorCannotAddARootVersion` | `403`, and `canCreateRootVersions` is false. |
+| `theVersionListReportsBothRootsWithoutAParent` | The list returns both roots with no parent. |
+
+### `scenarioRetouches.test.mjs` — component and unit (13, new)
+
+Components run on a minimal hook runtime with a stubbed API; layout is not measured.
+
+| Case | What it verifies |
+| --- | --- |
+| the version name is a tooltip only while the heading cuts it… | `title` on the `h2` only while it overflows; nothing else in the header has one. |
+| cut means wider than shown | `isTruncated`. |
+| each scenario row of the Escenarios index shows «Actualizado»… | Visible «Actualizado 29/11/2026», no screen-reader-only copy. |
+| the modal still suggests the parent… | Default unchanged; the new option, its hint, kept when the list reloads; sends `parentVersion: null`. |
+| who cannot create a root is not offered… | Only the versions; sends the parent. |
+| closing the modal forgets «Sin versión padre» | Reopening suggests the parent. |
+| two roots are two branches of the tree… | Order, *Base* / *Sin versión padre*, no merge on a root. |
+| deleting a root says the project runs out of versions only when it does | `rootDeletionNote` and the dialog with other roots left. |
+| «Modificar la selección» takes the scenarios that still exist… | `reselectQuery`, `simulationsFromQuery`. |
+| a simulation from the history stays chosen… | `restoredChoices`: latest and up to date is «Última»; latest of an outdated one stays chosen. |
+| the simulation of a scenario that is not selected is dropped | Also without a history. |
+| the picker reopens with the simulations chosen… | `ComparisonsPage`: choices restored, sent on compare, forgotten on deselect. |
+| a chosen simulation that is not in the history any more… | `SimulationChoice` goes back to «Última» once the history is read. |
+
+### Node form, new version and headings
+
+- `newVersion.test.mjs` (11; 4 new): the option only for who creates a root and what it sends; the oldest root stays the
+  suggestion; the choice is kept while offered. Changed: with no parent to branch from, who creates a root gets the form.
+- `nodeFormValidation.test.mjs` (31): required fields per type, useful life, non-negative quantities, percentages and
+  their sum, length × loss, empty never turned into a number, asterisks and hint, section in view, `null` attributes.
+  It replaces the cases of the folding section (summary, unfolding) and «no other numeric field gets a range», now
+  limited to fields without a rule, `wastePercentage` included.
+- `nodeForm.test.mjs` and `editorHeadings.test.mjs`: new section order, required marks; nothing folds.
+
+### Browser scripts
+
+`valueChainEditor` (required fields filled when creating; the folding section steps replaced by required fields and
+useful life 0), `formInputs` (no section to unfold), `consumption` (fills the useful life) and `canvasLayout` (the
+useful life is in view when the form opens). This run used a wrapper outside the repository that turns
+`page.screenshot` into a no-op.
