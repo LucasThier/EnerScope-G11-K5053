@@ -725,7 +725,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
     container that already spaces its children (`flex gap-6`, `space-y-*`) pass
     `spaced={false}`. Sign-in keeps its own; `titleId` names the h1 for a
     landmark it labels (the editor's `<main>`). `back` shows only under `md` (see *Where am I*, above); the `eyebrow`
-    (*Paso 1 de 2*) at every width. **Loading and error states carry it too**: until the entity's name is
+    at every width (no screen uses it: a line over the title moves it off the shared position). **Loading and error states carry it too**: until the entity's name is
     known the title is the screen's (*Configuración de escenario*, *Resultado de
     la comparación*, *Versionado*, *Equipo del proyecto*; the last one keeps
     that title once loaded, with the project's name as its subtitle). Long names break
@@ -977,7 +977,16 @@ Configuration starts at `/projects/:projectId/scenario-configurations` (versions
 
 ## Scenario comparison
 
-**Análisis → Comparaciones** has two screens. Step 1, `/projects/:projectId/comparisons`:
+**Análisis → Comparaciones** has two screens, neither with a step label. Their titles sit where every module's does.
+**Layout of the picker:** the list is one grid of 1, 2 or 3 columns by its own width (container query: 2 from 612px,
+3 from 924px; a card is never under 300px there). A version spans as many columns as it has scenarios (`groupLayout` in
+`ComparisonsPage`), so versions with one or two sit side by side. A card is the checkbox and name, *Versión: …* under
+them and, at the foot, the state beside *Simular ahora* (a long state sends the button to a second line); the state is a
+second label of the checkbox, so clicking it still selects. A selected card has a green edge and a soft green fill.
+Under 768px: one column, 44px targets, and long names wrap here and in *Tu comparación*. *Tu comparación* is sticky
+from `lg`.
+
+The first screen, `/projects/:projectId/comparisons`:
 pick 2–8 scenarios of **the project in the URL** (no project selector; search over scenario
 tiles grouped by version). Each tile says whether its latest simulation is usable ("al día"), changed
 since ("cambió"), was never run or is running, and can be simulated right there
@@ -993,7 +1002,7 @@ choice. *Modificar la selección* keeps each scenario's simulation: the link car
 latest simulation of an up-to-date scenario comes back as *Última*; any other comes back chosen, which for an old saved
 run includes what was the latest then. An evaluation that is no longer in the history goes back to *Última*
 (`reselectQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
-the run and opens step 2, `/projects/:projectId/comparisons/:comparisonId`.
+the run and opens the second screen, `/projects/:projectId/comparisons/:comparisonId`.
 The result starts with its warnings (*Para leer con cuidado*: `STALE_EVALUATION`, `DIFFERENT_ROUND_COUNT`,
 `MIXED_EVALUATION_MODES`, …) and *Simulaciones usadas* (date, time and rounds per scenario, with an *Anterior a un cambio*
 chip). Scenarios are compared with each other — there is no reference — : a conclusion

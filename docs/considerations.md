@@ -4259,3 +4259,13 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   detectar conflicto, porque los conflictos solo nacen entre hermanas al mergear) y las **filas compartidas entre
   versiones después de un merge (H18)**: la padre pasa a usar las filas de la hija mergeada, así que editarlas en el
   lugar desde la hija puede cambiar también la padre, y eso mueve el `lastModified` de la hija pero no el de la padre.
+- 2026-11-30 — **Comparar escenarios, tanda O (solo front).** (1) **Sin etiquetas de paso:** se quitaron *Paso 1 de 2*
+  y *Paso 2 de 2 · Resultado*; el `h1` queda en (264, 96) como el de Inicio. La prop `eyebrow` de `PageHeader` queda sin
+  uso. (2) **Una sola grilla para el catálogo** (1, 2 o 3 columnas según el ancho de la lista, con container queries):
+  cada versión ocupa tantas columnas como escenarios tiene. Una grilla por grupo no alcanzaba: con un escenario por
+  versión quedaba una columna. No cambian el orden del DOM ni el del teclado. (3) **El chip de estado no usa
+  `chipClasses`:** esa es la del chip **clicable** (K2: hover, área ampliada, sin tono gris). Conserva `TONE_CLASSES`,
+  ícono y spinner, ahora en `font-semibold` como `ScenarioStatusChip`. Es un segundo `label` de la casilla para que el
+  clic siga seleccionando, como cuando estaba dentro del primero. (4) El enlace del aviso mide 44 px solo bajo 768 px;
+  desde ahí queda en la línea del texto. (5) **Pendiente:** *Comparaciones anteriores* sigue cortando con «…» la línea de
+  escenarios; quitarlo pide reacomodar la fila en móvil (la columna de texto queda angosta junto a los botones).

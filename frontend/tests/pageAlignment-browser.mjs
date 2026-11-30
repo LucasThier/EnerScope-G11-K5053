@@ -95,7 +95,8 @@ try {
         near(m.content.width, Math.min(1600, m.content.available), `${at}: content width`);
       }
       assert.ok(m.overflow <= 0, `${at}: scrolls sideways by ${m.overflow}px`);
-      if (width === 1280 && path === '/app') assert.deepEqual([Math.round(m.h1), Math.round(m.y)], [264, 96], at);
+      // Inicio and Comparar escenarios (which had a step line over its title) put it at the same point.
+      if (width === 1280 && (path === '/app' || path === `${base}/comparisons`)) assert.deepEqual([Math.round(m.h1), Math.round(m.y)], [264, 96], at);
       xs.push(m.h1);
     }
     assert.ok(Math.max(...xs) - Math.min(...xs) <= 1, `${width}px: the titles do not share one edge ${JSON.stringify(xs)}`);

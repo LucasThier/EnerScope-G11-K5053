@@ -5936,3 +5936,27 @@ waiting for the clock. `VersionLastModifiedPostgreSqlIT` runs the same cases on 
 
 Query budgets (`VersionEditCost*`, `VersionNodeCsvImportQueryBudget*`) pass with the same limits: one more statement per
 operation that marks the version (`docs/considerations.md`, tanda N).
+
+## Comparar escenarios: grilla compacta y sin etiquetas de paso (tanda O) — 2026-11-30
+
+Frontend only. Backend not run.
+
+### `comparisonsLayout-browser.mjs` (new; browser script, mocked API, one flow of 5 checks)
+
+| Check | What it verifies |
+|---|---|
+| Title and text | No *Paso N de M*; `h1` at (264, 96), the same point as Inicio; the visible text of `main` and the accessible names, in order, equal the ones recorded before the change (minus the step label), with one never-simulated scenario in each of three versions. |
+| Second screen | A saved result has no step label. |
+| Grid | With one and with four scenarios per version: 1 column at 320 and 375px, 2 at 1280, 3 at 1920; cards of 300px or more from 1280; nothing scrolls sideways; at 1280×720 at least 3 and 4 cards fit whole. |
+| Long names and states | At 320, 375 and 1280px, unbroken names do not overflow; under 768px nothing in the catalog or *Tu comparación* is cut with «…», and the checkbox's label, *Simular ahora*, *Volver a simular* and both links of the notice are at least 44×44; a running scenario has no button. |
+| Selection (light and dark) | A click on the state selects; the selected fill differs and the grey line keeps 4.5:1 on it; keyboard selection; 2 enable comparing; the 9th and 10th are disabled; *Tu comparación* is sticky. |
+
+### Changed
+
+| Class | Change |
+|---|---|
+| `pageAlignment-browser.mjs` | `/projects/p1/comparisons` also has its `h1` at (264, 96) at 1280px, like `/app`. It had no exception to remove: only `x` was asserted there. |
+| `headingStates.test.mjs` (same cases) | Neither comparison screen passes an `eyebrow` or writes a step label. |
+
+Run once at the end: `npm test` **847**, `tsc -b`, `eslint` and `build` clean; `npm run test:browser` **22 of 22**
+(`routes-live` excluded; `page.screenshot` replaced by a no-op through `PLAYWRIGHT_MODULE`). 0 failures and skips.

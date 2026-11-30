@@ -40,7 +40,7 @@ export function SimulationChoice({ projectId, scenarioId, scenarioName, refreshK
   useEffect(() => {
     if (gone) onChange(undefined);
   }, [gone, onChange]);
-  return <div className="flex flex-col gap-2 border-t border-ink-100 px-4 py-3">
+  return <div className="flex flex-col gap-2 px-3 pb-2">
     <SelectField density="compact" label="Simulación a comparar" aria-label={`Simulación a comparar de ${scenarioName}`}
       value={chosen ? chosen.id : ''} disabled={!options}
       onChange={event => onChange(event.target.value || undefined)}>

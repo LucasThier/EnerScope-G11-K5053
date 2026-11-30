@@ -39,7 +39,6 @@ function UnsavedResultView({ projectId, result }: { projectId: string; result: C
     <PageHeader
       spaced={false}
       back={{ to: back, label: '← Comparar otros escenarios' }}
-      eyebrow="Paso 2 de 2 · Resultado"
       title={result.scenarios.map(s => names[s.evaluationId]).join(' vs ')}
       description="Tu rol en el proyecto es de solo lectura: esta comparación no se guarda."
       actions={
@@ -83,7 +82,6 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
     <PageHeader
       spaced={false}
       back={{ to: back, label: '← Comparar otros escenarios' }}
-      eyebrow="Paso 2 de 2 · Resultado"
       title={comparison.name}
       description={<>
           Comparación hecha el {new Date(comparison.createdAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short' })},

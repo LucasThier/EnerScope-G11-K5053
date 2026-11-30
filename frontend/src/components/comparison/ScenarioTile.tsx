@@ -11,6 +11,9 @@ import { Spinner } from '../ui/Spinner';
 import { AlertIcon, CheckIcon, InfoIcon } from '../ui/icons';
 import { textLinkClasses } from '../ui/linkClasses';
 
+/** Under 768px the link of the blocked notice is a 44px target; from there on it stays in the line of the text. */
+const TOUCH_LINK = 'max-md:inline-flex max-md:min-h-11 max-md:items-center';
+
 interface ScenarioTileProps {
   scenario: ComparableScenario;
   /** Position in the selection (it decides the colour), or -1 when not selected. */
@@ -29,59 +32,65 @@ interface ScenarioTileProps {
 /** One scenario in the picker: select it, see whether its latest simulation is usable, simulate it in place. */
 export function ScenarioTile({ scenario, position, disabled, starting, error, missing, choice, onToggle, onSimulate }: ScenarioTileProps) {
   const reasonId = useId();
+  const checkboxId = useId();
   const selected = position >= 0;
+  const pointer = disabled && !selected ? 'cursor-not-allowed opacity-60' : 'cursor-pointer';
   const view = scenarioStatusView(scenario);
   const simulating = scenario.status === 'SIMULATING' || starting;
   const needsRun = scenario.status === 'OUTDATED' || scenario.status === 'NEVER_SIMULATED';
   const blocked = scenario.ready ? null : readinessView(scenario.readinessErrors);
   const Icon = view.tone === 'good' ? CheckIcon : view.tone === 'bad' ? AlertIcon : InfoIcon;
 
-  return <li className={`relative flex flex-col rounded-card border bg-surface shadow-raise transition-colors motion-reduce:transition-none ${
-    selected ? 'border-brand-700 ring-2 ring-brand-700' : 'border-ink-100 hover:border-ink-300'}`}>
-    <label className={`flex flex-1 items-start gap-3 p-4 ${disabled && !selected ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-      <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand-800" checked={selected}
+  return <li className={`relative flex min-w-0 flex-col rounded-card border shadow-raise transition-colors motion-reduce:transition-none ${
+    selected ? 'border-brand-700 bg-brand-50 ring-2 ring-brand-700' : 'border-ink-100 bg-surface hover:border-ink-300'}`}>
+    <label className={`flex flex-1 items-start gap-3 px-3 pb-2 pt-3 ${pointer}`}>
+      <input id={checkboxId} type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-800" checked={selected}
         aria-label={`Comparar ${scenarioLabel(scenario)}`}
         disabled={disabled && !selected} onChange={onToggle} />
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
+      <span className="min-w-0 flex-1">
         <span className="flex items-start justify-between gap-2">
-          <span className="min-w-0">
-            <span className="block truncate text-base font-semibold text-ink-800">{scenario.scenarioName}</span>
-            <span className="block truncate text-xs text-ink-500">Versión: {scenario.versionName}{scenario.defaultScenario ? ' · escenario por defecto' : ''}</span>
-          </span>
+          {/* Names are free text: they wrap instead of being cut, also without a space to break at. */}
+          <span className="block min-w-0 break-words text-base font-semibold leading-6 text-ink-800">{scenario.scenarioName}</span>
           {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-700">
             <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${seriesColor(position).bg}`} />
             Elegido
           </span>}
         </span>
-        <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-          TONE_CLASSES[simulating ? 'neutral' : view.tone]}`}>
-          {simulating ? <Spinner className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
-          {starting && scenario.status !== 'SIMULATING' ? 'Iniciando simulación…' : view.label}
-        </span>
-        {view.detail && <span className="text-xs text-ink-500">{view.detail}</span>}
+        <span className="block break-words text-xs text-ink-500">Versión: {scenario.versionName}{scenario.defaultScenario ? ' · escenario por defecto' : ''}</span>
       </span>
     </label>
 
     {choice}
 
-    {(needsRun || error || missing) && !simulating && <div className="flex flex-col gap-2 border-t border-ink-100 px-4 py-3">
+    {(error || missing || (needsRun && (blocked || !scenario.canSimulate))) && !simulating && <div className="flex flex-col gap-1.5 px-3 pb-2">
       {error && <p className="text-xs text-danger-700">{error}</p>}
       {missing && <ScenarioIncompleteAlert missing={missing} />}
-      {needsRun && <>
-        {blocked ? <p id={reasonId} className="text-xs text-ink-600">
-            No se puede simular todavía: {blocked.reason}{' '}
-            {blocked.fix === 'diagram' && <Link className={textLinkClasses()} to={versionOperationPath(scenario.versionId)}>
-              Revisar el diagrama</Link>}
-            {blocked.fix === 'configuration' && <Link className={textLinkClasses()}
-              to={scenarioConfigurationPath(scenario.projectId, scenario.versionId, scenario.scenarioId)}>
-              Completar configuración</Link>}
-          </p>
-          : !scenario.canSimulate && <p id={reasonId} className="text-xs text-ink-600">No tenés permiso para simular en este proyecto.</p>}
-        <Button size="compact" variant="secondary" className="self-start" onClick={onSimulate}
-          disabled={!!blocked || !scenario.canSimulate} aria-describedby={blocked || !scenario.canSimulate ? reasonId : undefined}>
-          {scenario.status === 'OUTDATED' ? 'Volver a simular' : 'Simular ahora'}
-        </Button>
-      </>}
+      {needsRun && (blocked ? <p id={reasonId} className="break-words text-xs text-ink-600">
+          No se puede simular todavía: {blocked.reason}{' '}
+          {blocked.fix === 'diagram' && <Link className={`${textLinkClasses()} ${TOUCH_LINK}`} to={versionOperationPath(scenario.versionId)}>
+            Revisar el diagrama</Link>}
+          {blocked.fix === 'configuration' && <Link className={`${textLinkClasses()} ${TOUCH_LINK}`}
+            to={scenarioConfigurationPath(scenario.projectId, scenario.versionId, scenario.scenarioId)}>
+            Completar configuración</Link>}
+        </p>
+        : !scenario.canSimulate && <p id={reasonId} className="text-xs text-ink-600">No tenés permiso para simular en este proyecto.</p>)}
     </div>}
+
+    {/* The foot: the state and, beside it, the way to simulate. A long state sends the button to a second line. */}
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+      {/* A second label of the checkbox: a click on the state still selects the card. */}
+      <label htmlFor={checkboxId} className={`flex min-w-0 flex-col gap-1 ${pointer}`}>
+        <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+          TONE_CLASSES[simulating ? 'neutral' : view.tone]}`}>
+          {simulating ? <Spinner className="h-3.5 w-3.5 shrink-0" /> : <Icon className="h-3.5 w-3.5 shrink-0" />}
+          {starting && scenario.status !== 'SIMULATING' ? 'Iniciando simulación…' : view.label}
+        </span>
+        {view.detail && <span className="text-xs text-ink-500">{view.detail}</span>}
+      </label>
+      {needsRun && !simulating && <Button size="compact" variant="secondary" className="ml-auto shrink-0" onClick={onSimulate}
+        disabled={!!blocked || !scenario.canSimulate} aria-describedby={blocked || !scenario.canSimulate ? reasonId : undefined}>
+        {scenario.status === 'OUTDATED' ? 'Volver a simular' : 'Simular ahora'}
+      </Button>}
+    </div>
   </li>;
 }

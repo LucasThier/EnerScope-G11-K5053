@@ -16,7 +16,7 @@ interface PageHeaderProps {
    * «Proyectos» level. `label` keeps its own arrow.
    */
   back?: { to: string; label: ReactNode };
-  /** A short line above the title, like "Paso 1 de 2". */
+  /** A short line above the title. */
   eyebrow?: ReactNode;
   /** Buttons or links on the right; below the title under `sm`. */
   actions?: ReactNode;

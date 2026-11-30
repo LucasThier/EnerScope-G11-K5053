@@ -247,8 +247,10 @@ test('the loaded screens write the same «volver» as their loading states, and 
   assert.equal(configuration.split("back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}").length - 1, 2);
   const comparison = await source('ComparisonResultPage');
   assert.equal(comparison.split("back={{ to: back, label: '← Comparar otros escenarios' }}").length - 1, 3);
-  // Step 1 is a first-level screen: its step line stays at every width, with nothing to go back to.
+  // The list of comparisons is a first-level screen, with nothing to go back to.
   assert.doesNotMatch(await source('ComparisonsPage'), /\bback=\{/);
+  // Neither comparison screen has a step line: their titles sit where every module's does.
+  for (const page of [await source('ComparisonsPage'), comparison]) assert.doesNotMatch(page, /eyebrow|Paso \d de \d/);
 });
 
 test('the «volver» of a version’s scenarios names the module list it goes to', () => {
