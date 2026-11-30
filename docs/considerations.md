@@ -4023,3 +4023,24 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   - Round counts are written with `roundsLabel`. The `rondas` unit column of the CSV exports is data and stays.
   - `ProbabilisticResults` still shows the whole seed (inside «Datos de la ejecución» and per round); only the run cards
     shorten it.
+
+- **2026-11-29 — Simulaciones y Comparaciones (tanda D).**
+  - **Choosing the simulation (decision 1).** A comparison item takes an optional `evaluationId`. It must be one of that
+    scenario's (`404` otherwise, before any `400`); without it nothing changed: the latest one, which must be up to date.
+  - **An explicit stale simulation is not refused (decision 2).** It is compared and reported per item as
+    `STALE_EVALUATION`. Naming the latest one explicitly counts as explicit. **V29** (`stale_when_saved`) was needed: a saved
+    comparison is recalculated on every read (the result screen reads it right after saving), so without storing it the
+    warning would be lost, and recomputing it on read would turn old comparisons stale after later edits.
+  - **`DIFFERENT_ROUND_COUNT` (decision 3).** Raised whenever the compared simulations' round counts differ; a deterministic
+    one counts as 1 round, so it can appear together with `MIXED_EVALUATION_MODES`.
+  - To let the selector warn before comparing, the evaluation **list** says `upToDate` per entry (the scenario is frozen
+    once per request).
+  - The selector is only on **selected** tiles: each history entry carries a whole saved result.
+  - *Modificar la selección* does not carry the chosen simulations: it starts from *Última*.
+  - The **Simulaciones index** reads `GET /comparisons/scenarios`, which now filters by per-version view access (no role
+    loses anything today: whoever has `VIEW_PROJECT` can view every version) and adds `configured`/`draftPending` so
+    *Simular* gives the same reason as the version's list. It does not poll.
+  - **Its cost** (7 statements per scenario, 16 fixed) was kept: each scenario's readiness and freshness are the same work
+    the per-version scenario list already does. It also loads every evaluation and job of each scenario, snapshots
+    included. If long histories make it slow: read only the latest evaluation and job per scenario in two batch queries,
+    batch configurations and drafts, and freeze each configuration once for both readiness and freshness. Not done here.

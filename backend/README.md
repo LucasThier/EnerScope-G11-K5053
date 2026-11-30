@@ -534,7 +534,7 @@ All responses are wrapped in a standard envelope:
 
 The economic API evaluates project versions, with persisted configuration and
 immutable NPV history. See [economic documentation and runnable example](../docs/economic-module/economic-module.md).
-Use the complete migration chain (V1–V28, 28 files, V8.5 included). The incoming master V11 for node columns is redundant with this branch's V12 and is not included. Existing databases require reviewing their Flyway history before deployment; this merge does not reset databases or repair checksums.
+Use the complete migration chain (V1–V29, 29 files, V8.5 included). The incoming master V11 for node columns is redundant with this branch's V12 and is not included. Existing databases require reviewing their Flyway history before deployment; this merge does not reset databases or repair checksums.
 
 Economic routes use `/api/v1/projects/{projectId}/versions/{versionId}/economics`:
 `PUT/GET /configuration`, `POST/GET /evaluations`, and `GET /evaluations/{id}`.
@@ -657,21 +657,63 @@ Fields and states worth knowing:
 
 ## Scenario comparison API
 
-Compares the latest, up-to-date simulations of two to eight **scenarios** of one
+Compares saved simulations of two to eight **scenarios** of one
 project — of the same version or of different ones — with each other (no reference): financial indicators (NPV,
 IRR, ROI, ROE, paybacks), costs (CAPEX/OPEX), cash totals and physical flows, with
 each scenario's position and distance to the best, and the relevant differences
-flagged. See
-[scenario comparison](../docs/scenario-comparison.md).
+flagged. By default each scenario is compared through its latest simulation, which must be up to date; an item may
+choose another one. See [scenario comparison](../docs/scenario-comparison.md).
 
 Routes use `/api/v1/projects/{projectId}/comparisons`: `GET /scenarios` (every scenario, grouped by version, with the status of
 its own latest simulation), `POST /preview`, `POST /` (compare and save the
-run), `GET /`, `GET /{comparisonId}` and `DELETE /{comparisonId}`. Items are `{"scenarioId"}` (`{"versionId"}` is deprecated and
-means that version's default scenario). `403` for the whole request without `VIEW_PROJECT`; a generic `404` for an unknown,
-deleted or other-project scenario; then `400`. A scenario that changed since its last simulation is refused until it is simulated
-again. Saving needs `EDIT_PROJECT` (the Ejecutivo only previews; the Simulador can save). V25 adds the `scenario_comparison` and
+run), `GET /`, `GET /{comparisonId}` and `DELETE /{comparisonId}`. Items are `{"scenarioId", "evaluationId"?}`
+(`{"versionId"}` is deprecated and means that version's default scenario). `403` for the whole request without `VIEW_PROJECT`;
+a generic `404` for an unknown, deleted or other-project scenario, and for an `evaluationId` that is not one of that
+scenario's (`Economic evaluation not found`); then `400`. Without `evaluationId`, a scenario never simulated or changed since
+its last simulation is refused (`400`) until it is simulated again. Saving needs `EDIT_PROJECT` (the Ejecutivo only previews; the Simulador can save). V25 adds the `scenario_comparison` and
 `scenario_comparison_item` tables; **V28** stores the version and scenario names in each item, so a saved comparison keeps
-opening, with its data and an `deleted` flag, after a scenario or version is deleted.
+opening, with its data and an `deleted` flag, after a scenario or version is deleted. **V29** adds `stale_when_saved` to
+each item.
+
+**Choosing a simulation.** With `evaluationId`, that saved simulation is compared. If it no longer matches the scenario
+(configuration or version nodes changed since), the request is **not** refused: the result carries one `STALE_EVALUATION`
+warning per such item. A saved comparison stores which items were stale **when it was saved** and keeps reporting those, and
+only those; it is recalculated from its stored `evaluation_id`s, and a later change of a scenario adds no warning.
+
+```json
+POST /api/v1/projects/{projectId}/comparisons/preview
+{ "items": [ { "scenarioId": "0b6c…" },
+             { "scenarioId": "7d21…", "evaluationId": "e93a…" } ] }
+```
+
+```json
+{ "success": true, "data": {
+  "scenarios": [
+    { "evaluationId": "41f0…", "scenarioId": "0b6c…", "scenarioName": "Base", "evaluatedAt": "2026-11-29T18:30:00Z",
+      "mode": "PROBABILISTIC", "rounds": 10, "seed": "9223372036854775807", "…": "…" },
+    { "evaluationId": "e93a…", "scenarioId": "7d21…", "scenarioName": "Ampliación", "evaluatedAt": "2026-11-20T12:00:00Z",
+      "mode": "PROBABILISTIC", "rounds": 5, "seed": "42", "…": "…" } ],
+  "warnings": [
+    { "code": "STALE_EVALUATION", "message": "Simulación anterior a un cambio del escenario.", "evaluationIds": ["e93a…"] },
+    { "code": "DIFFERENT_ROUND_COUNT", "message": "Las simulaciones comparadas tienen distinta cantidad de rondas.",
+      "evaluationIds": ["41f0…", "e93a…"] } ],
+  "…": "…" } }
+```
+
+Each entry of `data.scenarios` says which simulation was used: `evaluationId`, `evaluatedAt`, `mode`, `rounds` and `seed`
+(new; text, `null` for simulations saved without metadata). Warnings never block: `STALE_EVALUATION` (first, one per item),
+`DIFFERENT_CURRENCY`, `DIFFERENT_START_YEAR`, `DIFFERENT_HORIZON`, `DIFFERENT_WACC`, `MIXED_EVALUATION_MODES`,
+`DIFFERENT_ROUND_COUNT` (the compared simulations do not all have the same number of rounds; a deterministic one counts as 1),
+`DIFFERENT_SIMULATION_VERSION`, `INCOMPLETE_RESULTS`.
+
+`GET /api/v1/projects/{projectId}/scenarios/{scenarioId}/evaluations` adds `upToDate` (boolean) to each entry: whether it
+still matches the scenario. It is absent elsewhere (the single-evaluation route included) and when the scenario could not be
+checked.
+
+`GET /comparisons/scenarios` also feeds the Simulaciones index. It lists only the versions the caller can view (today every
+role with `VIEW_PROJECT` can view every version: any version role grants view, and without one the project membership does)
+and each entry adds `configured` and `draftPending`. Cost, measured on H2 with Hibernate statistics: 30 statements with 2
+simulated scenarios and 72 with 8 in one version (16 fixed + 7 per scenario), guarded by `ScenarioStatusQueryBudgetTest`.
 
 Demo data to try it (scenarios, simulations and a saved comparison): `node docs/examples/seed-local-demo.mjs --simulate`
 from the repository root against a local backend, with `ENERSCOPE_SEED_LOCAL=yes` and the passwords in the
@@ -732,7 +774,7 @@ purely cross-cutting packages (`jwt`, `health`, `money`, `seed`, `logging`,
 
 backend/src/main/resources/
 ├─ application.properties
-└─ db/migration/             Flyway migrations V1–V28 (28 files, V8.5 included; V26–V28 are the scenario migrations)
+└─ db/migration/             Flyway migrations V1–V29 (29 files, V8.5 included; V26–V28 are the scenario migrations, V29 the stale comparison item)
 ```
 
 ### Logging
@@ -792,7 +834,7 @@ reset historical migrations to bypass incompatibilities.
 
 ### Scenario configuration migration and verification 
 
-Fresh PostgreSQL installations execute the individual V1–V28 migrations (28 files, V8.5 included). The former B18 snapshot is archived outside Flyway in docs/migration-reconciliation. Databases that recorded B18 require a separate compatibility review before upgrading; do not repair or reset their history automatically. V19 adds joint scenario drafts. Run `mvn test`, then `mvn -Dtest=PostgreSqlEconomicIT,ScenarioConfigurationPostgreSqlIT test` with ECONOMIC_TEST_DATABASE_URL pointing exclusively to a disposable enerscope_economic_test database. See docs/economic-module/economic-module.md for the joint configuration/readiness API.
+Fresh PostgreSQL installations execute the individual V1–V29 migrations (29 files, V8.5 included). The former B18 snapshot is archived outside Flyway in docs/migration-reconciliation. Databases that recorded B18 require a separate compatibility review before upgrading; do not repair or reset their history automatically. V19 adds joint scenario drafts. Run `mvn test`, then `mvn -Dtest=PostgreSqlEconomicIT,ScenarioConfigurationPostgreSqlIT test` with ECONOMIC_TEST_DATABASE_URL pointing exclusively to a disposable enerscope_economic_test database. See docs/economic-module/economic-module.md for the joint configuration/readiness API.
 
 ### Project description input
 
@@ -810,4 +852,4 @@ POST `/version/{versionId}/node` and PATCH `/version/{versionId}/node/{nodeId}` 
 
 ### Migration reconciliation 
 
-Use docker compose up -d --build api to compile current sources and wait for the database health check. Pending migrations continue through V28 (28 files, V8.5 included). Previously published V2/V8.5/V9 retain their historical contents; incoming alternatives are preserved in docs/migration-reconciliation outside Flyway discovery. Do not repair checksums or reset existing databases to resolve a conflicting migration number.
+Use docker compose up -d --build api to compile current sources and wait for the database health check. Pending migrations continue through V29 (29 files, V8.5 included). Previously published V2/V8.5/V9 retain their historical contents; incoming alternatives are preserved in docs/migration-reconciliation outside Flyway discovery. Do not repair checksums or reset existing databases to resolve a conflicting migration number.

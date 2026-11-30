@@ -6,9 +6,9 @@ reference**. A *scenario* is the economic and simulation configuration that rest
 what is compared is scenarios, never versions. For every indicator it says who leads, who comes last and how far each
 one is from the best, and it points out the differences that matter, in a
 form a non-technical reader (a director) can take in at a glance. A scenario's
-"result" is its **latest simulation** (a saved, immutable `EconomicEvaluation`),
-and only while it is **up to date**: if the scenario changed since, it has to be
-simulated again, which the screen lets you do in place.
+"result" is a saved, immutable `EconomicEvaluation`: by default its **latest simulation**,
+and only while it is **up to date** (if the scenario changed since, it has to be
+simulated again, which the screen lets you do in place), or **one chosen from its history**.
 
 Package: `org.enerscope.comparison` (`controller`, `service`, `repository`,
 `model`, `model/enums`, `dto`). Frontend: `pages/ComparisonsPage.tsx` (step 1),
@@ -20,21 +20,27 @@ Package: `org.enerscope.comparison` (`controller`, `service`, `repository`,
   (otherwise `403` for the whole request, before anything is looked up: never a partial result). Each item names a
   **scenario** (`{ "items": [{ "scenarioId": … }] }`); one that does not exist, is deleted, rests on an inactive version or
   belongs to any other project answers the same generic `404` "Scenario not found", and nothing is checked or revealed
-  about another project. Then `400` for two to eight scenarios, none twice, every one simulated and up to date.
+  about another project. Then `400` for two to eight scenarios, none twice, and every one without a chosen simulation
+  simulated and up to date.
   The old item `{ "versionId": … }` is **deprecated** and still accepted: it means that version's default scenario. The comparison is saved in,
   and listed under, that project; saving and deleting need `EDIT_PROJECT`. (Until E1 a
   comparison could mix projects; those saved runs are removed with
   [`sql/cross-project-comparisons.sql`](sql/cross-project-comparisons.sql), see
   [*Cleaning old cross-project comparisons*](#cleaning-old-cross-project-comparisons).)
-- **Always the latest simulation.** Each scenario uses its own newest evaluation (`evaluations` by `scenario_id`), so
+- **By default, the latest simulation.** An item without `evaluationId` uses its scenario's own newest evaluation, so
   two scenarios of the same version have their own results.
-- **Only if it is up to date.** `ScenarioStatusService.isUpToDate` compares what the
+- **Which must be up to date.** `ScenarioStatusService.isUpToDate` compares what the
   simulation froze — economic configuration, physical nodes and connections —
   with the scenario as it is now (JSON round trip, entities sorted by id; audit
   timestamps and diagram positions ignored, since they never reach the simulator;
   unpublished drafts do not count). A changed scenario is refused with
   `Scenario changed since its last simulation: <name>`; one never simulated with
   `Scenario has never been simulated: <name>`.
+- **A chosen simulation** (`evaluationId`, one of that scenario's; otherwise `404` "Economic evaluation not found") is
+  never refused for being old: when it no longer matches the scenario the result warns `STALE_EVALUATION` for it
+  (*Simulación anterior a un cambio del escenario.*), and the saved comparison keeps that warning (`stale_when_saved`,
+  V29). `DIFFERENT_ROUND_COUNT` warns when the compared simulations differ in rounds. Request and response examples:
+  [backend README](../backend/README.md#scenario-comparison-api).
 - **Statuses** (`GET /scenarios`, one entry per scenario, listed grouped by version): `UP_TO_DATE`, `OUTDATED`, `NEVER_SIMULATED`,
   `SIMULATING` (a job queued or running, with its progress), plus whether the
   scenario can be simulated now (`ready` + `readinessErrors`, from the scenario

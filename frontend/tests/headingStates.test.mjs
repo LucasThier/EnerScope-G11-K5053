@@ -266,7 +266,9 @@ test('the «volver» of a scenario’s evaluations goes to the scenarios of the 
 
 test('the links inside the scenario tables use the app focus ring', async () => {
   const { readFile } = await import('node:fs/promises');
-  for (const name of ['VersionScenariosPage', 'EconomicsPage', 'ScenariosPage']) {
+  // The Simulaciones index has no table: its rows are the shared `ScenarioRow` and its actions `ActionLink`.
+  assert.match(await readFile(resolve(root, 'components/scenarios/SimulationVersionBlock.tsx'), 'utf8'), /<ScenarioRow [\s\S]*<ActionLink /);
+  for (const name of ['VersionScenariosPage', 'EconomicsPage']) {
     const source = await readFile(resolve(root, `pages/${name}.tsx`), 'utf8');
     const table = source.slice(source.indexOf('<table'), source.lastIndexOf('</table>'));
     const links = table.match(/<Link\s+className=(\{`[^`]*`\}|"[^"]*")/g) ?? [];

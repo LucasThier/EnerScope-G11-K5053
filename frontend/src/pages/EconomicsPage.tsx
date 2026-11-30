@@ -8,7 +8,7 @@ import { isProjectAccessLoss } from '../utils/activeProject';
 import { useGuardedProjectAccess } from '../hooks/useGuardedProjectAccess';
 import { AccessFailureAlert } from '../components/versionRoles/AccessFailureAlert';
 import { versionEconomics } from '../utils/versionAccessRules';
-import { scenarioContextLine, scenarioPermissions } from '../utils/scenarioRules';
+import { OUTDATED_NOTICE, scenarioContextLine, scenarioPermissions } from '../utils/scenarioRules';
 import { scenarioHistoryPath, scenarioResultsPath, versionSimulationsPath } from '../utils/scenarioRoutes';
 import { dateTime, irrText, money, percent } from '../utils/economicFormat';
 import { Alert } from '../components/ui/Alert';
@@ -69,6 +69,7 @@ function Results({projectId,versionId,scenarioId,tab,evaluationId}:{projectId:st
   {to:scenarioResultsPath(projectId,versionId,scenarioId),label:'Resultados',active:tab==='results'},
  ]}/>
  <AccessFailureAlert message={accessFailure} onRetry={()=>void retryAccess()}/>
+ {summary?.status==='OUTDATED'&&<Alert tone="warning">{OUTDATED_NOTICE}</Alert>}
  {!canViewResults&&<Alert tone="error">No tenés permiso para ver los resultados económicos de esta versión.</Alert>}
  {tab==='history' && canViewResults && <EconomicJobs projectId={projectId} versionId={versionId} scenarioId={scenarioId} canEdit={canEdit} refreshToken={refresh} onJobSettled={()=>setSettled(n=>n+1)}/>}
  {error&&<Alert tone="error">{error}</Alert>}

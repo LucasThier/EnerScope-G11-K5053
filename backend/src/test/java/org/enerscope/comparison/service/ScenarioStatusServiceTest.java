@@ -45,7 +45,10 @@ class ScenarioStatusServiceTest {
     final EconomicJobRepository jobs = mock(EconomicJobRepository.class);
     final org.enerscope.scenario.repository.ScenarioRepository scenarioRepository = mock(org.enerscope.scenario.repository.ScenarioRepository.class);
     final ScenarioStatusService service = new ScenarioStatusService(economics, scenarios, access, codec, evaluations, jobs,
-            org.enerscope.economic.service.EconomicExample.scenarioDefaults(), scenarioRepository, MAPPER, mock(AppLogger.class));
+            org.enerscope.economic.service.EconomicExample.scenarioDefaults(), scenarioRepository,
+            mock(org.enerscope.economic.repository.EconomicConfigurationRepository.class),
+            mock(org.enerscope.scenario.repository.ScenarioDraftRepository.class),
+            mock(org.enerscope.scenario.repository.EconomicDraftRepository.class), MAPPER, mock(AppLogger.class));
 
     /** What a simulation of {@code version} with {@code configuration} freezes, as the economic module stores it. */
     EvaluationDTO.Snapshot simulated(Version version, EconomicConfiguration configuration) throws Exception {
@@ -172,6 +175,52 @@ class ScenarioStatusServiceTest {
         // Grouped by version: the two scenarios of the first version are next to each other.
         assertEquals(simulated.getId(), statuses.get(0).versionId());
         assertEquals(simulated.getId(), statuses.get(1).versionId());
+    }
+
+    @Test
+    void theListLeavesOutTheScenariosOfAVersionTheCallerCannotView() {
+        var project = new Project("Proyecto", "", null);
+        ReflectionTestUtils.setField(project, "id", UUID.randomUUID());
+        var visible = version("Visible");
+        var hidden = version("Reservada");
+        List.of(visible, hidden).forEach(project::addVersion);
+        var shown = scenario(visible, "Base", true);
+        when(economics.authorizeProject(project.getId(), org.enerscope.project.model.enums.ProjectMemberPermission.VIEW_PROJECT))
+                .thenReturn(project);
+        when(scenarioRepository.findByVersionIdInAndActiveTrueOrderByCreatedAtAscIdAsc(List.of(visible.getId()))).thenReturn(List.of(shown));
+        when(scenarios.readinessOf(visible, shown)).thenReturn(new Readiness(visible.getId(), false, List.of("x")));
+        when(evaluations.findByScenarioIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
+        when(jobs.findByScenarioIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
+        when(access.resolveForProject(project.getId())).thenReturn(new ProjectAccessDTO(project.getId(), false, null,
+                List.of(), false, false, List.of(versionAccess(visible.getId(), false),
+                new VersionAccessDTO(hidden.getId(), "v", null, List.of(), null, List.of(),
+                        false, false, false, false, false, false, false, false, false))));
+
+        var statuses = service.list(project.getId());
+
+        assertEquals(List.of(shown.getId()), statuses.stream().map(s -> s.scenarioId()).toList());
+        // Only the viewable version is even asked for.
+        verify(scenarioRepository).findByVersionIdInAndActiveTrueOrderByCreatedAtAscIdAsc(List.of(visible.getId()));
+    }
+
+    @Test
+    void eachListedEvaluationSaysWhetherItStillMatchesItsScenario() throws Exception {
+        var version = EconomicExample.version();
+        var scenario = scenario(version, "Base", true);
+        when(economics.configuration(scenario)).thenReturn(configuration());
+        var current = new EvaluationDTO(UUID.randomUUID(), Instant.now(), simulated(version, configuration()));
+        var earlier = new EvaluationDTO(UUID.randomUUID(), Instant.now(),
+                simulated(version, EconomicExample.mutate(tree -> tree.put("wacc", 0.12))));
+
+        var listed = service.withStanding(version, scenario, List.of(current, earlier));
+
+        assertEquals(List.of(true, false), listed.stream().map(EvaluationDTO::upToDate).toList());
+        verify(economics, times(1)).configuration(scenario);
+
+        when(economics.configuration(scenario)).thenThrow(new EntityNotFoundException("Economic configuration not found"));
+        assertEquals(List.of(false, false), service.withStanding(version, scenario, List.of(current, earlier)).stream()
+                .map(EvaluationDTO::upToDate).toList());
+        assertEquals(List.of(), service.withStanding(version, scenario, List.of()));
     }
 
     static Version version(String name) {

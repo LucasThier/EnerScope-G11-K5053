@@ -2,11 +2,10 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { scenariosApi } from '../../api/scenarios';
 import { getErrorMessage, getScenarioIncomplete } from '../../api/errors';
-import { sectionLabels, sections } from '../../utils/economicDraft';
-import type { Section } from '../../utils/economicDraft';
 import { executionError } from '../../utils/probabilisticResults';
 import { scenarioHistoryPath } from '../../utils/scenarioRoutes';
 import { Alert } from '../ui/Alert';
+import { ScenarioIncompleteAlert } from './ScenarioIncompleteAlert';
 import { Button } from '../ui/Button';
 import { Modal, ModalFooter } from '../ui/Modal';
 import { TextField } from '../ui/TextField';
@@ -36,10 +35,7 @@ export function SimulationDialog({ projectId, versionId, scenarioId, name, onClo
  <TextField label="Semilla (opcional)" value={seed} disabled={busy} placeholder="Generar automáticamente" onChange={e=>setSeed(e.target.value)}/>
  <p className="text-sm text-ink-500">Se utilizará la configuración guardada del escenario y los nodos actuales de su versión.</p>
  {error && <Alert tone="error">{error}</Alert>}
- {missing.length>0 && <Alert tone="warning"><p className="font-semibold">No se puede simular: la configuración está incompleta.</p>
-  <ul className="mt-1 list-disc space-y-1 pl-5">{missing.filter(m=>m.severity==='ERROR').map((m,i)=><li key={i}>
-   {(sections as readonly string[]).includes(m.section) ? sectionLabels[m.section as Section]+': ' : ''}{m.message}</li>)}</ul>
-  <p className="mt-1">Completala en Configuración del escenario y volvé a intentar.</p></Alert>}
+ {missing.length>0 && <ScenarioIncompleteAlert missing={missing}/>}
  <ModalFooter><Button variant="ghost" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" loading={busy}>Simular</Button></ModalFooter>
  </form></Modal>;
 }

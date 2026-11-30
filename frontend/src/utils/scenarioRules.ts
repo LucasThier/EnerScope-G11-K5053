@@ -127,7 +127,11 @@ export function defaultScenarioOf(scenarios: ScenarioSummary[]): ScenarioSummary
 }
 
 /** Why a scenario cannot be simulated right now (permission first, then its own state); null when it can. */
-export function simulateBlockedReason(permissions: ScenarioPermissions, scenario: ScenarioSummary): string | null {
+export type SimulableScenario = Pick<ScenarioSummary, 'configured' | 'draftPending' | 'status' | 'ready'> & {
+  readinessErrors?: { message: string }[];
+};
+
+export function simulateBlockedReason(permissions: ScenarioPermissions, scenario: SimulableScenario): string | null {
   if (!permissions.canSimulate) return permissions.reasons.simulate;
   if (!scenario.configured) return 'Configurá el escenario antes de simularlo.';
   if (scenario.draftPending) return 'Tiene un borrador pendiente: completalo o descartalo antes de simular.';
@@ -148,7 +152,9 @@ export interface ConfigurationStatusView { label: 'Configuración completa' | 'C
  * «Desactualizado» AND «Configuración incompleta», and cannot be simulated again until it is completed. null while
  * the API does not say (older responses).
  */
-export function configurationStatusView(scenario: Pick<ScenarioSummary, 'ready' | 'readinessErrors'>): ConfigurationStatusView | null {
+export function configurationStatusView(
+  scenario: Pick<ScenarioSummary, 'ready'> & { readinessErrors?: unknown[] },
+): ConfigurationStatusView | null {
   if (scenario.ready === undefined) return null;
   if (scenario.ready) return { label: 'Configuración completa', tone: 'good', hint: 'Tiene todo lo necesario para simularse.' };
   const count = scenario.readinessErrors?.length ?? 0;

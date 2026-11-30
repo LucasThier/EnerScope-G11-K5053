@@ -9,9 +9,11 @@ import type {
   MetricCell,
   MetricRow,
   MetricUnit,
+  EvaluationMode,
   SeriesPoint,
   Standing,
 } from '../types/comparison';
+import type { Evaluation } from '../types/economics';
 import { roundsLabel } from './rounds';
 
 /*
@@ -425,6 +427,52 @@ function niceStep(raw: number): number {
   return nice * power;
 }
 
+// ---------------------------------------------------------------- which simulation
+
+/** The selector's default: no simulation is named, and the backend takes the latest one, which must be up to date. */
+export const LATEST_SIMULATION_LABEL = 'Última';
+export const STALE_EVALUATION_NOTICE = 'Simulación anterior a un cambio del escenario.';
+
+/** «5 rondas», or «determinista» for a simulation with a single fixed result. */
+export function simulationKind(mode: EvaluationMode | null, rounds: number | null | undefined): string {
+  if (mode === 'DETERMINISTIC') return 'determinista';
+  return rounds == null ? '? rondas' : roundsLabel(rounds);
+}
+
+export interface SimulationOption { id: string; label: string; outdated: boolean }
+
+/**
+ * A scenario's saved simulations, in the order given (newest first): «Simulación del 29/11, 5 rondas». The time is added
+ * only to those whose day would otherwise read the same. One known to predate a change of the scenario says so.
+ */
+export function simulationOptions(evaluations: Pick<Evaluation, 'id' | 'createdAt' | 'snapshot' | 'upToDate'>[]): SimulationOption[] {
+  // Built by hand: with only day and month, es-AR drops the leading zeros.
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const day = (iso: string) => `${pad(new Date(iso).getDate())}/${pad(new Date(iso).getMonth() + 1)}`;
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const perDay = new Map<string, number>();
+  evaluations.forEach(e => perDay.set(day(e.createdAt), (perDay.get(day(e.createdAt)) ?? 0) + 1));
+  return evaluations.map(e => {
+    const probabilistic = e.snapshot.schemaVersion >= 3 || !!e.snapshot.summary;
+    const kind = simulationKind(probabilistic ? 'PROBABILISTIC' : 'DETERMINISTIC', e.snapshot.simulation?.rounds);
+    const when = day(e.createdAt) + ((perDay.get(day(e.createdAt)) ?? 0) > 1 ? ` ${time(e.createdAt)}` : '');
+    const outdated = e.upToDate === false;
+    return { id: e.id, outdated, label: `Simulación del ${when}, ${kind}${outdated ? ' (anterior a un cambio)' : ''}` };
+  });
+}
+
+/** The simulation a result compared a scenario through: «29/11/2026, 14:30 · 5 rondas». */
+export function usedSimulationText(scenario: Pick<ComparedScenario, 'evaluatedAt' | 'mode' | 'rounds'>): string {
+  const when = new Date(scenario.evaluatedAt).toLocaleString('es-AR',
+    { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${when} · ${simulationKind(scenario.mode, scenario.rounds)}`;
+}
+
+/** The evaluations a result flags as older than a change of their scenario. */
+export function staleEvaluationIds(result: Pick<ComparisonResult, 'warnings'>): Set<string> {
+  return new Set(result.warnings.filter(w => w.code === 'STALE_EVALUATION').flatMap(w => w.evaluationIds));
+}
+
 // ---------------------------------------------------------------- selection
 
 export interface StatusView { label: string; tone: Tone; detail: string | null }
@@ -460,8 +508,12 @@ export interface SelectionCheck {
   blocked: ComparableScenario[];
 }
 
-export function selectionCheck(selected: ComparableScenario[]): SelectionCheck {
-  const pending = selected.filter(s => s.status !== 'UP_TO_DATE');
+/** `choices`: the simulation picked per scenario; without an entry the scenario is compared through its latest one. */
+export type SimulationChoices = Record<string, string>;
+
+export function selectionCheck(selected: ComparableScenario[], choices: SimulationChoices = {}): SelectionCheck {
+  // A chosen simulation is compared even if the scenario changed since; a run in progress is still waited for.
+  const pending = selected.filter(s => s.status !== 'UP_TO_DATE' && !(s.status === 'OUTDATED' && choices[s.scenarioId]));
   const running = pending.filter(s => s.status === 'SIMULATING');
   const needing = pending.filter(s => s.status !== 'SIMULATING');
   const toSimulate = needing.filter(s => s.ready && s.canSimulate);
@@ -475,8 +527,8 @@ export function selectionCheck(selected: ComparableScenario[]): SelectionCheck {
 }
 
 /** The request for the selected scenarios; their order only decides their colours. */
-export function toRequest(scenarioIds: string[]): ComparisonRequest {
-  return { items: scenarioIds.map(scenarioId => ({ scenarioId })) };
+export function toRequest(scenarioIds: string[], choices: SimulationChoices = {}): ComparisonRequest {
+  return { items: scenarioIds.map(scenarioId => choices[scenarioId] ? { scenarioId, evaluationId: choices[scenarioId] } : { scenarioId }) };
 }
 
 export interface SelectionRef { projectId: string; scenarioId: string }

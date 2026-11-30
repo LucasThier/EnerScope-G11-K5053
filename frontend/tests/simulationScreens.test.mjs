@@ -332,3 +332,117 @@ test('a run ending reads the scenario and its evaluations again, without restart
   assert.equal(byType(tree, 'LoadingState').length, 0, 'the table stays on screen meanwhile');
   screen.unmount();
 });
+
+// ---- 2026-11-29, tanda D: the restored notice and the choice of which simulation is compared
+const NOTICE = 'La base cambió: revisá este escenario.';
+const notices = (tree) => byType(tree, 'Alert').filter((alert) => text(alert) === NOTICE);
+
+test('an outdated scenario gets its notice back, apart from any state line, on both tabs', async () => {
+  for (const tab of ['history', 'results']) {
+    const { screen } = evaluationScreen(tab, { ...loaded, 'scenarios.get': async () => ({ ...summary, status: 'OUTDATED' }) });
+    screen.render();
+    const tree = await screen.settle();
+    assert.equal(notices(tree).length, 1, tab);
+    assert.equal(notices(tree)[0].props.tone, 'warning');
+    assert.equal(header(tree).children, undefined);
+    assert.doesNotMatch(text(tree), /Estado:/);
+    screen.unmount();
+  }
+});
+
+test('no other status shows the notice, and a run ending takes it away', async () => {
+  for (const status of ['UP_TO_DATE', 'NEVER_SIMULATED', 'SIMULATING']) {
+    const { screen } = evaluationScreen('history', { ...loaded, 'scenarios.get': async () => ({ ...summary, status }) });
+    screen.render();
+    assert.equal(notices(await screen.settle()).length, 0, status);
+    screen.unmount();
+  }
+  let status = 'OUTDATED';
+  const { screen } = evaluationScreen('history', { ...loaded, 'scenarios.get': async () => ({ ...summary, status }) });
+  screen.render();
+  let tree = await screen.settle();
+  assert.equal(notices(tree).length, 1);
+  status = 'UP_TO_DATE';
+  byType(tree, 'EconomicJobs')[0].props.onJobSettled();
+  screen.render();
+  tree = await screen.settle();
+  assert.equal(notices(tree).length, 0);
+  screen.unmount();
+});
+
+const evaluation = (id, createdAt, extra = {}) => ({ id, createdAt, upToDate: true,
+  snapshot: { schemaVersion: 3, configuration: null, result: null, simulation: { rounds: 5, seed: '1', algorithm: 'a', calculationVersion: 1 } },
+  ...extra });
+
+test('the history reads «Simulación del 29/11, 5 rondas», with the time only for days that repeat', () => {
+  const labels = comparison.simulationOptions([
+    evaluation('a', '2026-11-29T15:30:00'), evaluation('b', '2026-11-29T09:05:00'),
+    evaluation('c', '2026-11-20T10:00:00', { upToDate: false }),
+    evaluation('d', '2026-10-01T10:00:00', { upToDate: undefined, snapshot: { schemaVersion: 2, configuration: null, result: null } }),
+  ]);
+  assert.deepEqual(labels.map((option) => option.label), [
+    'Simulación del 29/11 15:30, 5 rondas', 'Simulación del 29/11 09:05, 5 rondas',
+    'Simulación del 20/11, 5 rondas (anterior a un cambio)', 'Simulación del 01/10, determinista',
+  ]);
+  assert.deepEqual(labels.map((option) => option.outdated), [false, false, true, false]);
+  assert.equal(comparison.LATEST_SIMULATION_LABEL, 'Última');
+  assert.equal(comparison.STALE_EVALUATION_NOTICE, 'Simulación anterior a un cambio del escenario.');
+  assert.equal(comparison.simulationKind('PROBABILISTIC', 1), '1 ronda');
+  assert.equal(comparison.usedSimulationText({ evaluatedAt: '2026-11-29T15:30:00', mode: 'PROBABILISTIC', rounds: 5 }),
+    '29/11/2026, 15:30 · 5 rondas');
+});
+
+test('the request names a simulation only for the scenarios where one was chosen', () => {
+  assert.deepEqual(comparison.toRequest(['a', 'b'], { b: 'e9', z: 'e1' }),
+    { items: [{ scenarioId: 'a' }, { scenarioId: 'b', evaluationId: 'e9' }] });
+  assert.deepEqual(comparison.toRequest(['a']), { items: [{ scenarioId: 'a' }] });
+});
+
+test('a chosen simulation lets an outdated scenario be compared, while a run in progress is still waited for', () => {
+  const picked = (id, status) => ({ scenarioId: id, status, ready: false, canSimulate: true });
+  const two = [picked('a', 'UP_TO_DATE'), picked('b', 'OUTDATED')];
+  assert.equal(comparison.selectionCheck(two).canCompare, false);
+  const chosen = comparison.selectionCheck(two, { b: 'e1' });
+  assert.deepEqual([chosen.canCompare, chosen.blocked.length], [true, 0]);
+  const running = comparison.selectionCheck([two[0], picked('b', 'SIMULATING')], { b: 'e1' });
+  assert.equal(running.reason, 'Esperá a que termine la simulación en curso.');
+  assert.equal(comparison.selectionCheck([two[0], picked('b', 'NEVER_SIMULATED')], { b: 'e1' }).canCompare, false);
+});
+
+test('the stale items of a result are the ones its STALE_EVALUATION warnings name', () => {
+  const ids = comparison.staleEvaluationIds({ warnings: [
+    { code: 'STALE_EVALUATION', evaluationIds: ['b'] }, { code: 'DIFFERENT_ROUND_COUNT', evaluationIds: ['a', 'b'] },
+    { code: 'STALE_EVALUATION', evaluationIds: ['c'] },
+  ] });
+  assert.deepEqual([...ids], ['b', 'c']);
+});
+
+test('the selector starts on «Última», reads the history and warns only for an outdated choice', async () => {
+  const { SimulationChoice } = module('components/comparison/SimulationChoice.tsx');
+  const chosen = [];
+  let reads = 0;
+  world = { api: async () => { reads++; return [evaluation('new', '2026-11-29T10:00:00'), evaluation('old', '2026-11-20T10:00:00', { upToDate: false })]; } };
+  const props = (value, refreshKey = 'k') => ({ projectId: 'p', scenarioId: 's', scenarioName: 'Base', refreshKey, value,
+    onChange: (id) => chosen.push(id) });
+  const screen = mount(SimulationChoice, props());
+  screen.render();
+  let tree = await screen.settle();
+  const select = () => byType(tree, 'SelectField')[0];
+  assert.equal(select().props.value, '');
+  assert.deepEqual(all(select()).filter((node) => node.type === 'option').map(text),
+    ['Última', 'Simulación del 29/11, 5 rondas', 'Simulación del 20/11, 5 rondas (anterior a un cambio)']);
+  select().props.onChange({ target: { value: 'old' } });
+  select().props.onChange({ target: { value: '' } });
+  assert.deepEqual(chosen, ['old', undefined]);
+  const warned = () => all(tree).filter((node) => node.props.role === 'status').map(text);
+  assert.deepEqual(warned(), []);
+  tree = screen.render(props('old'));
+  assert.deepEqual(warned(), ['Simulación anterior a un cambio del escenario.']);
+  tree = screen.render(props('new'));
+  assert.deepEqual(warned(), []);
+  assert.equal(reads, 1);
+  screen.render(props('new', 'another'));
+  await screen.settle();
+  assert.equal(reads, 2, 'a new latest simulation or status reads the history again');
+  screen.unmount();
+});

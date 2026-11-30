@@ -34,6 +34,7 @@ public record ScenarioMetrics(UUID evaluationId,
                               BigDecimal wacc,
                               String simulationAlgorithm,
                               Integer simulationCalculationVersion,
+                              String seed,
                               Map<ComparisonMetric, MetricValueDTO> metrics,
                               Map<String, Node> nodes,
                               List<SeriesPoint> annual) {

@@ -5485,6 +5485,31 @@ failures and skips; `tsc -b`, `eslint .` and `npm run build` clean; `npm run tes
 | `versionCsvImport.test.mjs` (unchanged, still passes) | The backend copy of the template is byte for byte what the screen downloads. |
 
 
+## Simulaciones index and chosen simulations (tanda D) — 2026-11-29
+
+| Class / file | What it verifies |
+| --- | --- |
+| `comparison.service.ScenarioComparisonServiceTest` (+4) | A chosen simulation is used instead of the latest; another scenario's or an unknown one is `404` before any `400`; a chosen stale one is compared with one warning on that item while the default stays refused; a saved comparison stores and keeps that mark without re-checking. |
+| `comparison.service.ScenarioComparisonWarningsTest` (3) | `DIFFERENT_ROUND_COUNT` naming every scenario, none for equal counts, rounds and seed in the response; one `STALE_EVALUATION` per item, first. |
+| `comparison.service.ScenarioStatusServiceTest` (+2) | The aggregated list leaves out versions the caller cannot view; each listed evaluation says `upToDate`, freezing the configuration once. |
+| `comparison.controller.ScenarioComparisonHttpTest` (+2 tests, +6 parameterized) | Real layers: valid, foreign and unknown `evaluationId`; default stale `400`, chosen stale `200` with the warning, still there after reopening; `upToDate` only in the list; every role lists the versions it can view, with `configured`/`draftPending` (the outsider's `403` was already covered). |
+| `comparison.service.ScenarioStatusQueryBudgetTest` (1) and `ScenarioStatusQueryBudgetPostgreSqlIT` (1) | `GET /comparisons/scenarios` with 2 and 8 simulated scenarios in a version: at most 9 statements per added scenario and 90 in total (H2: 30 and 72, 7 each). |
+| `scenario.repository.ScenarioMigrationIT` (+1) | V29 leaves every earlier item not stale and is repeatable; the V28 cases now stop at V28. |
+| `node.migration.MigrationCatalogTest` | 29 migrations. |
+| `frontend/tests/simulationIndex.test.mjs` (8) | Row order, search by version, last-simulation text; one version's card (count, detail link, row and results destinations, chips, actions outside the row link); *Simular* disabled with the same reasons as the version's list; no access and no scenarios; no polling. |
+| `frontend/tests/simulationScreens.test.mjs` (+7) | The *La base cambió* notice only when outdated, and gone after a run ends; option labels; request with `evaluationId`; comparing an outdated scenario with a chosen simulation (running still waits); stale ids; the selector (default *Última*, warning only for an outdated choice, history re-read on a new status). |
+| `frontend/tests/scenarioReadiness.test.mjs` | The comparison tile now draws *Simular* disabled with its reason (also without permission) and lists the items of a refused simulation. |
+| `configurationIndex.test.mjs`, `headingStates.test.mjs` | Adjusted to the shared `ScenarioRow` and to the index having no table. |
+| `economic-browser.mjs` | Goes through the new index (row link, *Ver resultados*, *Ver detalle de la versión*). |
+
+No browser script covers the comparison selector or its result screen: they are covered by the unit tests above only.
+
+Validation (2026-11-29): `mvn -o -B test` **120 classes / 1965 executions**; `mvn -o -B verify` with
+`ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` on port 55432 (removed afterwards): failsafe
+**17 classes / 174 executions**; frontend **766 tests in 70 files** (`npm test`), `tsc -b`, `eslint .` and
+`npm run build` clean, `npm run test:browser` 17 of 17 (`routes-live` excluded; screenshots disabled for this run).
+All with 0 failures, errors and skips. These totals supersede the ones in the header and in earlier sections.
+
 ## Simulaciones: pantallas 2 y 3 (tanda C) — 2026-11-29
 
 Frontend only. Full run: `npm test` **750 tests in 69 files**, 0 failures and skips (15 new, all in the new file below).

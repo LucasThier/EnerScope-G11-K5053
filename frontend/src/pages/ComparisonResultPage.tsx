@@ -88,7 +88,7 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
       title={comparison.name}
       description={<>
           Comparación hecha el {new Date(comparison.createdAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short' })},
-          con la última simulación que tenía cada escenario en ese momento.
+          con las simulaciones que se detallan abajo.
         </>}
       actions={
         <ButtonLink to={again} variant="secondary" className="shrink-0 whitespace-nowrap">

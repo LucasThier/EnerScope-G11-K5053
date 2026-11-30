@@ -24,8 +24,10 @@ public record ComparisonResultDTO(BigDecimal relevanceThreshold,
                                   List<Finding> findings) {
 
     /**
-     * One compared scenario.
+     * One compared scenario, with the simulation it was compared through.
      *
+     * @param seed   the seed of that simulation, as text (it may exceed a JavaScript number); {@code null} for simulations
+     *               saved without simulation metadata
      * @param bestIn indicators where this scenario has the most favorable value
      */
     public record Scenario(UUID evaluationId,
@@ -39,6 +41,7 @@ public record ComparisonResultDTO(BigDecimal relevanceThreshold,
                            Instant evaluatedAt,
                            EvaluationMode mode,
                            int rounds,
+                           String seed,
                            String currency,
                            Integer startYear,
                            Integer years,

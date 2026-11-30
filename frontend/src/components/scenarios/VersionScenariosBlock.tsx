@@ -8,7 +8,7 @@ import type { ProjectAccess } from '../../types/versionAccess';
 import { isProjectAccessLoss } from '../../utils/activeProject';
 import {
   loadVersionScenarios, newScenarioControl, removeScenario, scenarioCountLabel, scenarioMenuItems, showsScenarios,
-  type ScenarioMenuAction, type ScenarioMenuItem, type VersionScenarios,
+  type ScenarioMenuAction, type VersionScenarios,
 } from '../../utils/configurationIndex';
 import { formatDate } from '../../utils/date';
 import { scenarioPermissions } from '../../utils/scenarioRules';
@@ -31,13 +31,23 @@ interface BlockProps {
 
 /** One version of the Configuración index: its header and, unless it cannot be viewed, its scenarios. */
 export function VersionScenariosBlock({ projectId, version, access }: BlockProps) {
+  return (
+    <VersionCard version={version} access={access}>
+      {titleId => <VisibleVersion projectId={projectId} version={version} access={access} titleId={titleId} />}
+    </VersionCard>
+  );
+}
+
+/** The card of one version in an index of scenarios: what `children` draws, or that the person cannot view it. */
+export function VersionCard({ version, access, children }: {
+  version: Scenario; access: ProjectAccess | null; children: (titleId: string) => ReactNode;
+}) {
   const titleId = useId();
-  const visible = showsScenarios(access, version.id);
   return (
     <section aria-labelledby={titleId}>
       <Card padded={false}>
-        {visible
-          ? <VisibleVersion projectId={projectId} version={version} access={access} titleId={titleId} />
+        {showsScenarios(access, version.id)
+          ? children(titleId)
           : <VersionHeader version={version} titleId={titleId}
               aside={<p className="text-sm text-ink-500">Sin acceso a esta versión</p>} />}
       </Card>
@@ -45,7 +55,7 @@ export function VersionScenariosBlock({ projectId, version, access }: BlockProps
   );
 }
 
-function VersionHeader({ version, titleId, count, aside }: {
+export function VersionHeader({ version, titleId, count, aside }: {
   version: Scenario; titleId: string; count?: number; aside?: ReactNode;
 }) {
   // On short screens the header gives up some padding, so the index of a few versions still fits without scrolling.
@@ -129,12 +139,25 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
           ) : !result.scenarios.length ? <EmptyState className="py-3!">Esta versión no tiene escenarios visibles.</EmptyState>
           : (
             <ul aria-labelledby={titleId} className="divide-y divide-ink-100">
-              {result.scenarios.map(scenario => (
-                <ScenarioRow key={scenario.id} scenario={scenario} canEdit={permissions.canEdit}
-                  to={scenarioConfigurationPath(projectId, version.id, scenario.id)}
-                  menu={scenarioMenuItems(permissions, result.scenarios.length)}
-                  onAction={(action, button) => { returnFocus.current = button; setDialog({ action, scenario }); }} />
-              ))}
+              {result.scenarios.map(scenario => {
+                const menu = scenarioMenuItems(permissions, result.scenarios.length);
+                return (
+                  <ScenarioRow key={scenario.id} name={scenario.name}
+                    to={scenarioConfigurationPath(projectId, version.id, scenario.id)}
+                    aside={menu && (
+                      <div className="shrink-0 pl-1 pr-4">
+                        <ScenarioRowMenu label={`Más acciones de ${scenario.name}`} items={menu}
+                          onSelect={(action, button) => { returnFocus.current = button; setDialog({ action, scenario }); }} />
+                      </div>
+                    )}>
+                    <span className="shrink-0 tabular-nums text-ink-500"><span className="sr-only">Actualizado </span>{formatDate(scenario.lastModified)}</span>
+                    <span data-row-cue className="flex w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap font-semibold text-brand-800">
+                      {permissions.canEdit ? 'Configurar' : 'Ver configuración'}
+                      <ActionChevron />
+                    </span>
+                  </ScenarioRow>
+                );
+              })}
             </ul>
           )}
       </div>
@@ -172,36 +195,37 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
 }
 
 interface RowProps {
-  scenario: ScenarioSummary;
+  name: string;
+  /** Where the row goes. */
   to: string;
-  canEdit: boolean;
-  /** Null when the person gets no «⋯» menu. */
-  menu: ScenarioMenuItem[] | null;
-  onAction: (action: ScenarioMenuAction, button: HTMLButtonElement) => void;
+  /** Beside the name, above the row's click area so their tooltips work (chips). */
+  badges?: ReactNode;
+  /** The rest of the link's content. */
+  children: ReactNode;
+  /** The row's own actions, beside the link, never inside it; falsy when it has none. */
+  aside?: ReactNode;
+  /** A line under the row, such as why an action is unavailable. */
+  note?: ReactNode;
 }
 
 /**
- * The row is the one link to the scenario ("Configurar ›" is its visible cue, not a second destination). The `li` paints
- * the hover and the link's focus ring, so both cover the whole row, and the link's `::after` stretches its click area to
- * match (so the link itself must stay unpositioned). The «⋯» menu sits beside the link, never inside it, and above that
- * area. The name is raised too, to keep its tooltip.
+ * The row is the one link to the scenario. The `li` paints the hover and the link's focus ring, so both cover the whole
+ * row, and the link's `::after` stretches its click area to match (so the link itself must stay unpositioned). The
+ * actions («⋯», «Simular») sit beside the link, never inside it, and above that area. The name is raised too, to keep its
+ * tooltip.
  */
-function ScenarioRow({ scenario, to, canEdit, menu, onAction }: RowProps) {
+export function ScenarioRow({ name, to, badges, children, aside, note }: RowProps) {
   return (
-    <li className="relative flex items-center last:rounded-b-card hover:bg-ink-50 has-[[aria-expanded=true]]:bg-ink-50 has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-inset has-[>a:focus-visible]:ring-focus">
-      <Link to={to} className={`flex min-h-11 min-w-0 flex-1 items-center gap-4 py-2 pl-6 text-sm after:absolute after:inset-0 focus:outline-none ${menu ? 'pr-3' : 'pr-6'}`}>
-        <span className="relative z-[1] min-w-0 flex-1 truncate font-medium text-ink-800" title={scenario.name}>{scenario.name}</span>
-        <span className="shrink-0 tabular-nums text-ink-500"><span className="sr-only">Actualizado </span>{formatDate(scenario.lastModified)}</span>
-        <span data-row-cue className="flex w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap font-semibold text-brand-800">
-          {canEdit ? 'Configurar' : 'Ver configuración'}
-          <ActionChevron />
+    <li className="relative flex flex-wrap items-center last:rounded-b-card hover:bg-ink-50 has-[[aria-expanded=true]]:bg-ink-50 has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-inset has-[>a:focus-visible]:ring-focus">
+      <Link to={to} className={`flex min-h-11 min-w-0 flex-1 items-center gap-4 py-2 pl-6 text-sm after:absolute after:inset-0 focus:outline-none ${aside ? 'pr-3' : 'pr-6'}`}>
+        <span className={badges ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'contents'}>
+          <span className={`relative z-[1] min-w-0 truncate font-medium text-ink-800 ${badges ? 'max-w-full' : 'flex-1'}`} title={name}>{name}</span>
+          {badges && <span className="relative z-[1] flex flex-wrap items-center gap-1.5">{badges}</span>}
         </span>
+        {children}
       </Link>
-      {menu && (
-        <div className="shrink-0 pl-1 pr-4">
-          <ScenarioRowMenu label={`Más acciones de ${scenario.name}`} items={menu} onSelect={onAction} />
-        </div>
-      )}
+      {aside}
+      {note && <div className="basis-full px-6 pb-2">{note}</div>}
     </li>
   );
 }

@@ -34,7 +34,7 @@ class ScenarioMigrationIT {
     Statement statement;
     Flyway flyway;        // up to V26 only
     Flyway toV27;         // up to V27
-    Flyway latest;        // every migration (V28 included)
+    Flyway latest;        // up to V28 (the V28 cases; V29 has its own)
 
     final String org = id(), project = id(), comparison = id();
     // v1: everything; v2: one evaluation only; v3: inactive with a configuration; v4: nothing at all.
@@ -63,7 +63,7 @@ class ScenarioMigrationIT {
         previousRows();
         flyway = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("26").load();
         toV27 = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("27").load();
-        latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
+        latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("28").load();
     }
 
     @AfterEach
@@ -317,6 +317,23 @@ class ScenarioMigrationIT {
         assertEquals(2, count("SELECT count(*) FROM scenario_comparison_item WHERE scenario_name = 'Escenario base'"));
         // The evaluations the items point at are untouched.
         assertEquals(3, count("SELECT count(*) FROM economic_evaluation"));
+    }
+
+    // ------------------------------------------------------------------ V29
+
+    @Test
+    void v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable() throws Exception {
+        latest.migrate();
+        Map<String, Long> before = rowsPerTable();
+        Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
+
+        assertEquals(1, all.migrate().migrationsExecuted, "only V29 is left to apply");
+
+        assertEquals(before, rowsPerTable(), "no row may be lost or added");
+        assertEquals(2, count("SELECT count(*) FROM scenario_comparison_item WHERE stale_when_saved = FALSE"));
+        String script = Files.readString(Path.of("src/main/resources/db/migration/V29__comparison_item_stale.sql"), StandardCharsets.UTF_8);
+        statement.execute(script);
+        assertEquals(before, rowsPerTable());
     }
 
     @Test

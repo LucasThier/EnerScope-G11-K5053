@@ -56,6 +56,7 @@ class ScenarioComparisonHttpTest {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper mapper;
     @Autowired EconomicEvaluationRepository evaluations;
+    @Autowired org.enerscope.economic.repository.EconomicConfigurationRepository configurations;
 
     AccessHttpFixture fixture;
     User admin;
@@ -188,6 +189,80 @@ class ScenarioComparisonHttpTest {
 
         call("post", project() + "/comparisons/preview", admin, body(legacy, scenario(copy))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.scenarios[0].scenarioId").value(base.getId().toString()));
+    }
+
+    // ------------------------------------------------------------------ choosing the simulation
+
+    static String chosen(Scenario s, UUID evaluationId) {
+        return "{\"scenarioId\":\"" + s.getId() + "\",\"evaluationId\":\"" + evaluationId + "\"}";
+    }
+
+    UUID latestOf(Scenario s) {
+        return evaluations.findByScenarioIdOrderByCreatedAtDesc(s.getId()).getFirst().getId();
+    }
+
+    /** Publishes another WACC on the scenario: its saved simulations no longer match it. */
+    void change(Scenario s) throws Exception {
+        var stored = configurations.findByScenarioId(s.getId()).orElseThrow();
+        var tree = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(stored.getConfigurationJson());
+        tree.put("wacc", 0.2);
+        stored.replace(mapper.writeValueAsString(tree));
+        em.flush();
+    }
+
+    @Test
+    void aChosenSimulationOfItsOwnScenarioIsAcceptedAndAnyOtherIsTheGeneric404() throws Exception {
+        UUID own = latestOf(copy);
+        call("post", project() + "/comparisons/preview", admin, body(scenario(base), chosen(copy, own))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scenarios[1].evaluationId").value(own.toString()))
+                .andExpect(jsonPath("$.data.scenarios[1].evaluatedAt").exists())
+                .andExpect(jsonPath("$.data.scenarios[1].mode").value("DETERMINISTIC"))
+                .andExpect(jsonPath("$.data.scenarios[1].rounds").value(1))
+                .andExpect(jsonPath("$.data.scenarios[1].seed").isString())
+                .andExpect(jsonPath("$.data.warnings[?(@.code=='STALE_EVALUATION')]").isEmpty());
+
+        for (UUID wrong : new UUID[] {latestOf(base), UUID.randomUUID()}) {
+            call("post", project() + "/comparisons/preview", admin, body(scenario(base), chosen(copy, wrong)))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Economic evaluation not found"));
+        }
+    }
+
+    @Test
+    void aStaleSimulationIsRefusedByDefaultAndComparedWithAWarningWhenChosenEvenAfterReopening() throws Exception {
+        UUID own = latestOf(copy);
+        change(copy);
+
+        call("post", project() + "/comparisons/preview", admin, body(scenario(base), scenario(copy))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Scenario changed since its last simulation: Copia"));
+        call("get", project() + "/scenarios/" + copy.getId() + "/evaluations", admin, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].upToDate").value(false));
+        call("get", project() + "/scenarios/" + base.getId() + "/evaluations", admin, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].upToDate").value(true));
+        call("get", project() + "/scenarios/" + base.getId() + "/evaluations/" + latestOf(base), admin, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.upToDate").doesNotExist());
+
+        String request = body(scenario(base), chosen(copy, own));
+        call("post", project() + "/comparisons/preview", admin, request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.warnings[0].code").value("STALE_EVALUATION"))
+                .andExpect(jsonPath("$.data.warnings[0].message").value("Simulación anterior a un cambio del escenario."))
+                .andExpect(jsonPath("$.data.warnings[0].evaluationIds[0]").value(own.toString()));
+        String id = mapper.readTree(call("post", project() + "/comparisons", admin, request).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asText();
+        em.flush();
+        em.clear();
+        call("get", project() + "/comparisons/" + id, admin, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[1].evaluationId").value(own.toString()))
+                .andExpect(jsonPath("$.data.result.warnings[0].code").value("STALE_EVALUATION"));
+    }
+
+    @ParameterizedTest(name = "{0} lists every version it can view")
+    @org.junit.jupiter.params.provider.EnumSource(Role.class)
+    void theAggregatedListShowsEveryRoleTheVersionsItCanView(Role role) throws Exception {
+        User user = role.user.apply(fixture);
+        call("get", project() + "/comparisons/scenarios", user, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].configured").value(true))
+                .andExpect(jsonPath("$.data[0].draftPending").value(false));
     }
 
     // ------------------------------------------------------------------ errors

@@ -17,6 +17,8 @@ import org.enerscope.comparison.model.enums.ScenarioStatus;
  * @param ready              the scenario can be simulated now (complete configuration, no pending draft)
  * @param readinessErrors    why it cannot be simulated, as the scenario configuration reports it
  * @param canSimulate        the caller may run simulations of the scenario's version
+ * @param configured         it has a published economic configuration
+ * @param draftPending       an unpublished draft is waiting (it blocks simulating)
  * @param job                the running simulation, or the last one when it failed after the latest result
  */
 public record ComparableScenarioDTO(UUID projectId,
@@ -34,7 +36,9 @@ public record ComparableScenarioDTO(UUID projectId,
                                     boolean ready,
                                     List<String> readinessErrors,
                                     boolean canSimulate,
-                                    SimulationJob job) {
+                                    SimulationJob job,
+                                    boolean configured,
+                                    boolean draftPending) {
 
     public record SimulationJob(UUID id, String status, int completedRounds, int rounds, String errorMessage) {}
 }

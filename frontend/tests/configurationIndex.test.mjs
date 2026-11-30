@@ -96,12 +96,13 @@ test('the form is titled after its scenario and goes back to the index by name',
 test('the row paints hover and focus, stretches its one link and keeps «⋯» and the name above it', () => {
   const block = readFileSync(resolve(root, 'components/scenarios/VersionScenariosBlock.tsx'), 'utf8');
   const menu = readFileSync(resolve(root, 'components/scenarios/ScenarioRowMenu.tsx'), 'utf8');
-  const row = block.slice(block.indexOf('function ScenarioRow('));
+  const row = block.slice(block.indexOf('export function ScenarioRow('));
   assert.match(row, /<li className="relative [^"]*hover:bg-ink-50 has-\[\[aria-expanded=true\]\]:bg-ink-50 has-\[>a:focus-visible\]:ring-2/);
   assert.match(row, /<Link [^\n]*after:absolute after:inset-0 focus:outline-none/);
   assert.doesNotMatch(row, /underline|<Link [^\n]*(hover:bg|ring-|relative)/);
-  assert.match(row, /className="relative z-\[1\] [^"]*truncate[^"]*" title=\{scenario\.name\}/);
-  assert.match(row, /font-semibold text-brand-800">\s*\{canEdit \? 'Configurar' : 'Ver configuración'\}\s*<ActionChevron \/>/);
+  assert.match(row, /className=\{`relative z-\[1\] [^`]*truncate[^`]*`\} title=\{name\}/);
+  // The Escenarios index draws its cue inside the row's link.
+  assert.match(block, /font-semibold text-brand-800">\s*\{permissions\.canEdit \? 'Configurar' : 'Ver configuración'\}\s*<ActionChevron \/>/);
   assert.match(readFileSync(resolve(root, 'components/ui/ActionChevron.tsx'), 'utf8'), /<svg [^>]*aria-hidden="true">/);
   assert.match(menu, /className="relative z-10 flex h-control-compact w-8 [^"]*hover:bg-ink-100/);
 });

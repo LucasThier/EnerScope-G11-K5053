@@ -852,7 +852,7 @@ with the global header.
 
 ### Scenario configuration and simulation
 
-Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` and goes on to `/versions/:versionId/simulations`, with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: `economic`, `scenarioPresentation`, `results`, `probabilistic` and `summaryVisuals` (see *Browser tests*).
+Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` (the index with every version's scenarios; a version's detail is `/versions/:versionId/simulations`), with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: `economic`, `scenarioPresentation`, `results`, `probabilistic` and `summaryVisuals` (see *Browser tests*).
 
 ## Scenario comparison
 
@@ -860,11 +860,18 @@ Configuration starts at `/projects/:projectId/scenario-configurations` (versions
 pick 2–8 scenarios of **the project in the URL** (no project selector; search over scenario
 tiles grouped by version). Each tile says whether its latest simulation is usable ("al día"), changed
 since ("cambió"), was never run or is running, and can be simulated right there
-(10 rounds) — the panel "Tu comparación" lists the choice, can simulate everything
-pending at once and enables **Comparar escenarios** only
-when every scenario is up to date. Earlier runs are listed below. Comparing saves
+(10 rounds); *Simular* is disabled, with the reason beside it, when the scenario is not ready or the person may not
+simulate it, and a `400 SCENARIO_INCOMPLETE` lists what is missing in the tile. A **selected** tile with a history also has
+*Simulación a comparar* (`SimulationChoice`, `GET …/evaluations`, read only for selected tiles): *Última* (default; sends no
+`evaluationId`) or a saved one («Simulación del 29/11, 5 rondas»; the time is added when two share a day). Choosing one with
+`upToDate: false` shows *Simulación anterior a un cambio del escenario.* and does not block. The panel "Tu comparación" lists
+the choice, can simulate everything pending at once and enables **Comparar escenarios** only when every scenario is up to
+date, or is outdated with a simulation chosen; a run in progress is always waited for. Removing a scenario forgets its
+choice, and *Modificar la selección* starts again from *Última*. Earlier runs are listed below. Comparing saves
 the run and opens step 2, `/projects/:projectId/comparisons/:comparisonId`.
-Scenarios are compared with each other — there is no reference — : a conclusion
+The result starts with its warnings (*Para leer con cuidado*: `STALE_EVALUATION`, `DIFFERENT_ROUND_COUNT`,
+`MIXED_EVALUATION_MODES`, …) and *Simulaciones usadas* (date, time and rounds per scenario, with an *Anterior a un cambio*
+chip). Scenarios are compared with each other — there is no reference — : a conclusion
 (the scenario with the highest NPV, big, and its lead over the second) with every
 scenario ranked by value, the four key indicators as bars ordered best first with
 each one's distance to the best, the most important differences in plain words, the yearly chart
@@ -876,6 +883,20 @@ Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 (keep in sync with the backend DTOs) and the pure helpers in
 `src/utils/comparison.ts` (covered by `tests/comparison.test.mjs`). Rules and API:
 [scenario comparison](../docs/scenario-comparison.md).
+
+## Simulaciones index and evaluation notice (2026-11-29)
+
+`/projects/:projectId/simulations` (`pages/ScenariosPage.tsx`) looks like the Escenarios index: a search by version name and
+one card per version (`VersionCard`, `VersionHeader` and `ScenarioRow`, shared with `VersionScenariosBlock`; the Simulaciones
+body is `SimulationVersionBlock`). Each row has the name, *Por defecto*, the simulation status plus *Configuración
+incompleta*, the last simulation (`29/11/2026 · 5 rondas`, *determinista* or *Sin simulaciones*), **Simular** (disabled with
+`simulateBlockedReason`'s text) and **Ver resultados**; the rest of the row opens the scenario's *Historial*. *Ver detalle de
+la versión* opens the version's own list (`VersionScenariosPage`, simulation mode), which stays. It reads
+`GET /comparisons/scenarios` once per visit and **does not poll**: reload to see a run that ended. A version the person
+cannot view says *Sin acceso a esta versión*. Rules: `utils/simulationIndex.ts` (`tests/simulationIndex.test.mjs`).
+
+The evaluation screen (`EconomicsPage`) shows *La base cambió: revisá este escenario.* as a warning of its own while the
+scenario is `OUTDATED`; it is re-read with the rest when a run ends (`onJobSettled`).
 
 ## Scenario configuration readiness (2026-11-29)
 
