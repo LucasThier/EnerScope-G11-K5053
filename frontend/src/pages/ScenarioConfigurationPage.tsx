@@ -24,6 +24,7 @@ import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Alert } from '../components/ui/Alert';
 import { blockHeading, subHeading } from '../components/ui/headingClasses';
+import { textLinkClasses } from '../components/ui/linkClasses';
 
 export function ScenarioConfigurationPage() {
  const {projectId='',versionId='',scenarioId=''}=useParams();
@@ -159,14 +160,14 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
    {/* Two different states: the latest simulation's, and whether the configuration can be simulated. */}
    <span className="text-sm text-ink-600">Última simulación: <strong>{status.label}</strong></span>
    {configurationStatus&&<span className="text-sm text-ink-600">Configuración: <strong>{configurationStatus.label==='Configuración completa'?'Completa':'Incompleta'}</strong></span>}
-   <Link className="text-sm text-brand-800 underline" to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Historial y resultados</Link></div>}/>
+   <Link className={`text-sm ${textLinkClasses('brand', true)}`} to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Historial y resultados</Link></div>}/>
  <AccessFailureAlert message={accessFailure} onRetry={()=>void retryAccess()}/>
  {!canEdit&&!accessFailure&&permissions.reasons.edit&&<Alert>{permissions.reasons.edit}</Alert>}
  {scenario.status==='OUTDATED'&&<Alert tone="error"><strong>{OUTDATED_NOTICE}</strong> {OUTDATED_DETAIL}</Alert>}
  <section aria-labelledby="operation-title"><Card padded={false} className="p-4">
   <h2 id="operation-title" className={blockHeading}>Operación</h2>
   <p className="mt-1 text-sm text-ink-600">Los valores de operación de los nodos (capacidades, pérdidas, fechas de puesta en marcha, mantenimiento…) pertenecen a la versión, no al escenario: se editan en cada nodo.</p>
-  <Link className="mt-2 inline-block text-sm font-semibold text-brand-800 underline" to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
+  <Link className={`mt-2 text-sm ${textLinkClasses('brand', true)}`} to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
  </Card></section>
  {error&&<Alert tone="error">{error}</Alert>}{notice&&<Alert>{notice}{snapshot.draftOperationsIgnored&&<Button variant="ghost" disabled={!canEdit||busy} onClick={()=>void discard()}>Descartar borrador</Button>}</Alert>}
  {saveNotice&&<Alert tone={saveNotice.tone}>{saveNotice.text}</Alert>}
@@ -175,7 +176,7 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   <p className="font-semibold">{NODE_ISSUES_TITLE}</p>
   <p className="mt-1">{NODE_ISSUES_NOTICE}</p>
   <ul className="mt-1 list-disc space-y-1 pl-5">{onNodes.map(m=><li key={m.message}>{m.message}</li>)}</ul>
-  <Link className="mt-2 inline-block font-semibold text-brand-800 underline" to={versionOperationPath(versionId)}>Corregir en Cadena de valor</Link>
+  <Link className={`mt-2 ${textLinkClasses('brand', true)}`} to={versionOperationPath(versionId)}>Corregir en Cadena de valor</Link>
  </div></Alert></section>}
  {conflict&&<Alert tone="error">El escenario cambió desde otra pantalla. Tus cambios se conservan; para evitar sobrescribir datos, recargá descartando los cambios afectados.<Button variant="ghost" disabled={busy||!canEdit} onClick={()=>void discard()}>Descartar y recargar</Button></Alert>}
  <DiscardChangesDialog open={pendingLogout!==null} onKeepEditing={()=>setPendingLogout(null)} onDiscard={discardAndLogout}

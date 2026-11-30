@@ -94,7 +94,7 @@ async function open(path, nodes, { importDelay = 0, server = false, landed = fal
 }
 
 async function chooseFile(page, file) {
-  await page.getByRole('button', { name: 'Importar CSV en Versión A' }).click();
+  await page.getByRole('button', { name: 'Importar CSV a Versión A' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles({ name: file, mimeType: 'text/csv', buffer: template(file) });
   await dialog.getByText('Entiendo lo anterior y quiero importar este archivo.').click();
@@ -171,7 +171,7 @@ try {
         { code: 'GRAPH_CYCLE', message: 'Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo', record: 5 },
       ],
     } }));
-    await page.getByRole('button', { name: 'Importar CSV en Versión A' }).click();
+    await page.getByRole('button', { name: 'Importar CSV a Versión A' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'excel.csv', mimeType: 'text/csv', buffer: Buffer.from('nodeKind;name\r\nWELL;Pozo\r\n') });
     await dialog.getByText("El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.").waitFor();

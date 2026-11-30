@@ -106,7 +106,7 @@ export function UserDetailModal({
       ) : error ? (
         <div className="flex flex-col items-start gap-3">
           <Alert tone="error">{error}</Alert>
-          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="secondary" size="compact" onClick={() => setAttempt((n) => n + 1)}>
             Reintentar
           </Button>
         </div>

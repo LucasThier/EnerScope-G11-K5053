@@ -498,6 +498,31 @@ class VersionMergeAccessHttpTest {
                 .andExpect(jsonPath("$.data[0].id").value(kept.getId().toString()));
     }
 
+    @Test
+    void pendingConflictsRecordedAgainstAnotherProjectDoNotBlockTheMerge() throws Exception {
+        Project foreign = fixture.foreignProject();
+        Version foreignParent = foreign.getVersions().getFirst();
+        BaseNode foreignNode = foreignParent.getNodeSnapshot().getFirst();
+        UUID child = createChild();
+        em.persist(new VersionConflict(foreignParent, foreignParent, em.find(Version.class, child),
+                ConflictEntityType.NODE, foreignNode.getIdentityId()));
+        em.flush();
+
+        merge(platformAdmin, child).andExpect(status().isOk());
+    }
+
+    @Test
+    void whoCannotMergeIsRefusedWithoutLearningAboutPendingConflicts() throws Exception {
+        UUID parentNode = fixture.addNode(NodeTypeEnum.WELL);
+        UUID child = createChild();
+        conflictOnRenamedParentNode(parentNode, child);
+        User editor = fixture.versionEditorOf(VerticalEnum.EXTRACTION);
+
+        expectForbidden(merge(editor, child), MANAGE_DENIED);
+        merge(platformAdmin, child).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.code").value("VERSION_HAS_PENDING_CONFLICTS"));
+    }
+
     private Version seededChild(Version parent, Project owner, BaseNode node, List<NodeChange> changes) {
         Version child = new Version("Seeded " + UUID.randomUUID(), parent, new ArrayList<>(List.of(node)),
                 new ArrayList<>(), new ArrayList<>(), new ArrayList<>(changes));

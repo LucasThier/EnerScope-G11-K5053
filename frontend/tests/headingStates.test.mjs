@@ -71,7 +71,7 @@ const load = createLoader((name) => {
   if (name.endsWith('/api/errors')) return { getErrorMessage: (_, fallback) => fallback, getErrorStatus: () => null };
   if (name.includes('/api/')) return { [`${last}Api`]: api(last) };
   if (name.endsWith('/unsavedChanges')) return { sessionEndGuard: () => () => {} };
-  if (name.endsWith('/focusClasses')) return undefined;
+  if (name.endsWith('/focusClasses') || name.endsWith('/linkClasses')) return undefined;
   if (name.endsWith('/navItems')) return undefined;
   if (name.includes('/components/') || name.startsWith('../ui/')) return components;
   return undefined;
@@ -275,12 +275,14 @@ test('the links inside the scenario tables use the app focus ring', async () => 
   for (const name of ['VersionScenariosPage', 'EconomicsPage']) {
     const source = await readFile(resolve(root, `pages/${name}.tsx`), 'utf8');
     const table = source.slice(source.indexOf('<table'), source.lastIndexOf('</table>'));
-    const links = table.match(/<Link\s+className=(\{`[^`]*`\}|"[^"]*")/g) ?? [];
+    const links = table.match(/<Link\s+className=(\{textLinkClasses\([^)]*\)\}|\{`[^`]*`\}|"[^"]*")/g) ?? [];
     // An `ActionLink` brings the ring with it.
     const actions = table.match(/<ActionLink\b/g) ?? [];
     assert.ok(links.length + actions.length > 0, `${name}: table links`);
     assert.equal(links.length, (table.match(/<Link\b/g) ?? []).length, `${name}: every table link has a class`);
-    for (const link of links) assert.match(link, /\$\{linkFocus\}/, `${name}: ${link}`);
+    // `textLinkClasses` brings the ring too.
+    for (const link of links) assert.match(link, /\$\{linkFocus\}|textLinkClasses\(/, `${name}: ${link}`);
   }
-  assert.match(await readFile(resolve(root, 'components/ui/ActionLink.tsx'), 'utf8'), /<Link [^\n]*\$\{linkFocus\}/);
+  assert.match(await readFile(resolve(root, 'components/ui/ActionLink.tsx'), 'utf8'), /<Link [^\n]*\$\{actionLinkClasses\}/);
+  assert.match(await readFile(resolve(root, 'components/ui/linkClasses.ts'), 'utf8'), /actionLinkClasses =[\s\S]*?\$\{linkFocus\}[\s\S]*textLinkClasses[\s\S]*\$\{linkFocus\}/);
 });

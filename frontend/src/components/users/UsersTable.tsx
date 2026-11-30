@@ -97,6 +97,7 @@ export function UsersTable({
                   </RowButton>
                   {user.active ? (
                     <RowButton
+                      tone="danger"
                       label={`Dar de baja a ${user.firstName} ${user.lastName}`}
                       title="Dar de baja"
                       onClick={() => onDeactivate(user)}

@@ -168,12 +168,14 @@ function VersionsWorkspace({ projectId }: { projectId?: string }) {
 
       <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
 
-      <Card padded={false} className="overflow-hidden">
-        {error ? (
+      {error ? (
+        <Card padded={false}>
           <div className="px-4 py-6">
             <Alert tone="error">{error}</Alert>
           </div>
-        ) : versions.length === 0 ? (
+        </Card>
+      ) : versions.length === 0 ? (
+        <Card padded={false}>
           <EmptyState
             action={
               canCreateRoot && (
@@ -189,20 +191,20 @@ function VersionsWorkspace({ projectId }: { projectId?: string }) {
               <p className="mt-2 text-sm text-ink-500">{FIRST_VERSION_ADMIN_MESSAGE}</p>
             )}
           </EmptyState>
-        ) : (
-          <VersionTree
-            nodes={tree}
-            canEdit={canEdit}
-            canMergeInto={canMergeInto}
-            canImportInto={canImportInto}
-            unresolvedConflicts={unresolvedByVersion}
-            onDelete={(version, isRoot) => setDeleting({ version, isRoot })}
-            onImport={setImporting}
-            onMerge={setMerging}
-            onResolveConflicts={setResolving}
-          />
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <VersionTree
+          nodes={tree}
+          canEdit={canEdit}
+          canMergeInto={canMergeInto}
+          canImportInto={canImportInto}
+          unresolvedConflicts={unresolvedByVersion}
+          onDelete={(version, isRoot) => setDeleting({ version, isRoot })}
+          onImport={setImporting}
+          onMerge={setMerging}
+          onResolveConflicts={setResolving}
+        />
+      )}
 
       <ResolveConflictsDialog
         version={resolving}

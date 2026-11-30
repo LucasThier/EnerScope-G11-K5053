@@ -186,7 +186,8 @@ test('the view switch is a named group of pressed buttons, not wrapped in a labe
   assert.match(markup, /^<div role="group" aria-label="Vista"/);
   assert.match(markup, /aria-pressed="true"[^>]*>Diagrama<\/button>/);
   assert.match(markup, /aria-pressed="false"[^>]*>Mapa<\/button>/);
-  assert.match(markup, /h-control-compact/);
+  // 38px inside the 1px border (40px of control), 44px under 768px.
+  assert.match(markup, /min-h-\[2\.375rem\] max-md:min-h-11/);
   assert.match(markup, /text-sm/);
   assert.doesNotMatch(markup, /<label/);
   assert.match(editor, /<SegmentedControl label="Vista"/);
@@ -213,7 +214,7 @@ test('«Agregar nodo» is a 40px button shown only to who may edit, in the diagr
 
 test('«Nueva versión» is offered only with permission to create one', () => {
   assert.match(editor, /const canCreateVersion = canCreateRoot \|\| versions\.some\(\(v\) => canBranchFrom\(v\.id\)\);/);
-  assert.match(editor, /\{canCreateVersion && \(\s*<Button[\s\S]*?aria-label="Nueva versión"/);
+  assert.match(editor, /\{canCreateVersion && \(\s*<IconButton\s+label="Nueva versión"/);
   assert.match(editor, /<NewVersionModal/);
 });
 
@@ -241,6 +242,7 @@ test('the screen\'s h1 is in the page, not in the top bar, and the rejected-conn
   assert.doesNotMatch(editor, /<h1\b/);
   assert.match(editor, /<PageHeader spaced=\{false\} title="Cadena de valor" titleId=\{titleId\}/);
   assert.doesNotMatch(source('components/layout/TopBar.tsx'), /<h1\b/);
-  assert.match(editor, /setConnectError\(null\)\}\s*className="[^"]*\bmin-h-6 min-w-6\b[^"]*"\s*>\s*Cerrar/);
-  assert.match(editor, /setConnectingFrom\(null\)\}\s*className="[^"]*\bmin-h-6\b/);
+  assert.match(editor, /setConnectError\(null\)\}\s*className=\{chipClasses\('warn'\)\}\s*>\s*Cerrar/);
+  assert.match(editor, /setConnectingFrom\(null\)\}\s*className=\{chipClasses\('brand'\)\}/);
+  assert.match(source('components/ui/chipClasses.ts'), /'relative inline-flex min-h-6 min-w-6 items-center justify-center whitespace-nowrap /);
 });

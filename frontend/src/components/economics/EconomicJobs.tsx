@@ -63,8 +63,8 @@ export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refres
     <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
       <h2 className={blockHeading}>Ejecuciones de simulación</h2>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="compact" onClick={() => setRefresh(n => n + 1)}>Actualizar avance</Button>
-        <Button variant="outline" size="compact" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mostrar' : 'Ocultar'}</Button>
+        <Button variant="secondary" size="compact" onClick={() => setRefresh(n => n + 1)}>Actualizar avance</Button>
+        <Button variant="secondary" size="compact" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mostrar' : 'Ocultar'}</Button>
       </div>
     </div>
     {error && <div className="border-t border-ink-100 px-6 py-3"><Alert tone="error">{error}</Alert></div>}

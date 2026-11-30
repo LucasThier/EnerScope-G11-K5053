@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { linkFocus } from './focusClasses';
+import { actionLinkClasses } from './linkClasses';
 
 interface PageHeaderProps {
   /** The page's only `h1`. */
@@ -53,7 +53,7 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {back && (
-          <Link to={back.to} className={`text-sm font-semibold text-brand-800 hover:underline md:hidden ${linkFocus}`}>
+          <Link to={back.to} className={`-my-2.5 max-md:-my-3 ${actionLinkClasses} md:hidden`}>
             {back.label}
           </Link>
         )}

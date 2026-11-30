@@ -130,7 +130,7 @@ The seeded `admin@enerscope.org` is the bootstrap `ADMIN`.
 | `POST` `PATCH` `DELETE` | `/version/{id}/node[/{nodeId}]` | admin / project editor | Add, edit or remove a node in a version |
 | `POST` | `/version/{versionId}/nodes/import[?allowDuplicates=true]` | admin / project editor | Import up to 10,000 typed nodes, connections and optional economic data from a CSV file (max 10 MB); `409` `DUPLICATE_NODES_IN_VERSION` (nothing imported) when rows repeat nodes of the version, unless `allowDuplicates=true` |
 | `POST` `PATCH` `DELETE` | `/version/{id}/connection[/{connectionId}]` | admin / project editor | Add, edit or remove a connection in a version |
-| `PATCH` | `/version/merge/{subId}` | admin / admin of the destination version (project or version admin) who may also edit the changed verticals | Merge a subversion into its parent |
+| `PATCH` | `/version/merge/{subId}` | admin / admin of the destination version (project or version admin) who may also edit the changed verticals | Merge a subversion into its parent; `409` `VERSION_HAS_PENDING_CONFLICTS` (nothing merged) while the subversion has pending conflicts |
 | `POST` | `/version/{id}/members` | admin / **project admin** | Grant a user a version role (`ADMIN`/`EDITOR`+vertical/`SIMULATOR`) |
 | `GET` | `/version/{id}/members` | admin / **project admin** | List a version's members and their roles |
 | `PUT` | `/version/{id}/members/{memberId}/roles/{roleId}` | admin / **project admin** | Change one version role to another type/vertical in place (keeps the role id and the membership) |
@@ -146,6 +146,21 @@ are not refused and not removed, so they stay in the version pointing at a node 
 editor does not call this endpoint: its «Eliminar» is a soft delete (`PATCH …/node/{nodeId}/basics` with
 `{"state":"REMOVED"}`) that keeps the node and its connections. Deleting a node the version had **edited** now leaves
 one `DELETE` change of the row the edit replaced (before, the `EDIT` change stayed next to it).
+
+### Merging (`PATCH /version/merge/{subId}`) and the version's `lastModified`
+
+After the authorization and same-project checks, a subversion with unresolved conflicts (the ones
+`GET /version/{subId}/conflicts` lists with `resolved: false`) is refused with `409` and nothing changes:
+
+```json
+{ "success": false, "message": "La versión tiene conflictos pendientes y no se puede mergear.",
+  "data": { "code": "VERSION_HAS_PENDING_CONFLICTS" } }
+```
+
+Resolve them with `PATCH /version/conflicts/{conflictId}/resolve/{ACCEPT|REJECT}` and merge again. A successful merge
+updates the `lastModified` of the **parent** only. Content changes (nodes, connections, a node's name or state, CSV
+import, conflict resolution) update it too; moving a node (`…/position`) does not. `GET /projects/{id}/versions` lists
+the most recently modified version first. See `docs/domain-model.md`, *Version*.
 
 ### Node CSV import (`POST /version/{versionId}/nodes/import`)
 

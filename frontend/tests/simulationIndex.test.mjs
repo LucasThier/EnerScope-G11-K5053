@@ -96,6 +96,26 @@ test('a version that cannot be viewed says so and lists nothing; one without sce
   assert.match(render([]), /Esta versión no tiene escenarios visibles\./);
 });
 
+test('long names wrap as in Escenarios, and under md the two actions go below the name', () => {
+  const long = 'EscenarioSinEspacios'.repeat(5);
+  const html = render([row('s1', { scenarioName: long, defaultScenario: true })]);
+  assert.doesNotMatch(html, /truncate|text-ellipsis|line-clamp/);
+  assert.ok(!html.includes(`title="${long}"`) && !html.includes('title="Neuquina"'), 'a name that wraps has no tooltip');
+  assert.match(html, new RegExp(`<h2 [^>]*\\[overflow-wrap:anywhere\\][^>]*>Neuquina</h2>`));
+  assert.match(html, new RegExp(`<span class="[^"]*\\[overflow-wrap:anywhere\\][^"]*">${long}</span>`));
+  assert.match(html, /<a href="[^"]*\/history" class="[^"]*max-md:flex-col[^"]*max-md:basis-full/);
+});
+
+test('every link and button of the card is named after its scenario or its version', () => {
+  const html = render([row('s1')]);
+  const names = [...html.matchAll(/<(a|button)\b([^>]*)>(.*?)<\/\1>/g)]
+    .map(([, , attributes, content]) => attributes.match(/aria-label="([^"]*)"/)?.[1] ?? content.replace(/<[^>]+>/g, ''));
+  assert.equal(names.length, 4);
+  assert.equal(names[0], 'Ver detalle de la versión Neuquina');
+  assert.match(names[1], /^Escenario s1.*Última simulación: 29\/11\/2026/);
+  assert.deepEqual(names.slice(2), ['Simular Escenario s1', 'Ver resultados de Escenario s1']);
+});
+
 test('the index adds no polling and reads the aggregated list once', () => {
   const page = readFileSync(resolve(root, 'pages/ScenariosPage.tsx'), 'utf8');
   assert.doesNotMatch(page, /setInterval|setTimeout/);

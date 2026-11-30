@@ -98,7 +98,7 @@ test('the close button is a named icon button and the actions sit outside the sc
   const markup = render('create', 'WELL');
   const close = markup.match(/<button[^>]*aria-label="Cerrar"[^>]*>(.*?)<\/button>/);
   assert.ok(close);
-  assert.match(close[0], /h-control-compact[^"]*w-10/);
+  assert.match(close[0], /\bh-11 w-11\b/);
   assert.match(close[1], /^<svg/);
   assert.doesNotMatch(markup, /underline/);
   const scroller = markup.indexOf('overflow-y-auto');

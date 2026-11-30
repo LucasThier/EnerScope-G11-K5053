@@ -3,6 +3,8 @@ import type { ComparisonSummary } from '../../types/comparison';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { blockHeading } from '../ui/headingClasses';
+import { actionLinkClasses } from '../ui/linkClasses';
+import { ActionLink } from '../ui/ActionLink';
 
 interface PreviousComparisonsProps {
   projectId: string;
@@ -21,16 +23,15 @@ export function PreviousComparisons({ projectId, comparisons, canDelete, onDelet
           {comparisons.map(comparison => <li key={comparison.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
             <div className="min-w-0 flex-1">
               <Link to={`/projects/${projectId}/comparisons/${comparison.id}`}
-                className="font-medium text-brand-800 underline-offset-2 hover:underline">{comparison.name}</Link>
+                className={`-my-2.5 max-md:-my-3 ${actionLinkClasses}`}>{comparison.name}</Link>
               <p className="mt-1 text-xs text-ink-500">
                 {comparison.scenarios.length} escenarios · {new Date(comparison.createdAt).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' })}
                 {comparison.hasDeletedScenarios && <span className="text-warn-800"> · incluye escenarios eliminados</span>}
               </p>
               <p className="mt-1 truncate text-xs text-ink-500">{comparison.scenarios.join(' · vs · ')}</p>
             </div>
-            <Link to={`/projects/${projectId}/comparisons/${comparison.id}`}
-              className="text-sm font-semibold text-brand-800 hover:underline">Ver resultado</Link>
-            {canDelete && <Button variant="ghost" size="compact" onClick={() => onDelete(comparison)}
+            <ActionLink to={`/projects/${projectId}/comparisons/${comparison.id}`}>Ver resultado</ActionLink>
+            {canDelete && <Button variant="danger-soft" size="compact" onClick={() => onDelete(comparison)}
               aria-label={`Eliminar ${comparison.name}`}>Eliminar</Button>}
           </li>)}
         </ul>

@@ -5,6 +5,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { useTrailFit } from '../../hooks/useTrailFit';
 import { projectAccessView } from '../../utils/projectAccessState';
 import { linkFocus } from '../ui/focusClasses';
+import { IconButton } from '../ui/IconButton';
 import { ChevronRightIcon, CloseIcon, MenuIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { upperLevelsFor, type UpperLevel } from './navItems';
@@ -59,22 +60,18 @@ export function TopBar() {
         }
       >
         {!isFixed && (
-          <button
+          <IconButton
             ref={menuButtonRef}
-            type="button"
+            label={action}
+            surface="bar"
             onClick={toggle}
-            aria-label={action}
             aria-expanded={isVisible}
             aria-controls={menuId}
             title={`${action} (Ctrl/⌘ B)`}
-            className={
-              '-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-500 ' +
-              'transition-colors hover:bg-nav-hover hover:text-ink-700 focus:outline-none ' +
-              'focus-visible:ring-2 focus-visible:ring-focus'
-            }
+            className="-ml-2"
           >
             {isVisible ? <CloseIcon /> : <MenuIcon />}
-          </button>
+          </IconButton>
         )}
         {/* Fixed, the green sidebar runs the full height and carries the logo
             over this cell, which stays as an empty 240px spacer so the trail

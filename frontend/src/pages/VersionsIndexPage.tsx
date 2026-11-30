@@ -68,8 +68,7 @@ export function VersionsIndexPage() {
           <div className="px-4 py-6">
             <Alert tone="error">{error}</Alert>
             <div className="mt-4 text-center">
-              <Button
-                variant="secondary"
+              <Button variant="secondary" size="compact"
                 onClick={() => {
                   void reload();
                 }}

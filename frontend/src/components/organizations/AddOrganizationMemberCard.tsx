@@ -16,6 +16,7 @@ import { usersApi } from '../../api/users';
 import { getErrorMessage } from '../../api/errors';
 import { MEMBER_TYPE_LABELS } from './memberTypeLabels';
 import type { OrganizationMemberType, UserListItem, UserSearchResult } from '../../types/auth';
+import { menuItemClasses } from '../ui/menuItemClasses';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -144,6 +145,8 @@ export function AddOrganizationMemberCard({
       selectCandidate(suggestions[highlighted]);
     } else if (event.key === 'Escape' && open) {
       event.preventDefault();
+      // The dialog around this field listens for Escape on the document: this one only closes the list.
+      event.stopPropagation();
       setOpen(false);
     }
   }
@@ -211,7 +214,7 @@ export function AddOrganizationMemberCard({
             role="listbox"
             aria-label="Cuentas que podés agregar"
             className={
-              'mt-2 max-h-56 w-full overflow-auto rounded-control border border-ink-100 bg-raised shadow-raise'
+              'mt-2 max-h-56 w-full overflow-auto rounded-control border border-ink-100 bg-raised p-1 shadow-raise'
             }
           >
             {suggestions.length === 0 ? (
@@ -232,14 +235,14 @@ export function AddOrganizationMemberCard({
                     selectCandidate(user);
                   }}
                   onMouseEnter={() => setHighlighted(index)}
-                  className={`cursor-pointer px-3 py-2 text-sm ${
-                    index === highlighted ? 'bg-ink-50 text-ink-800' : 'text-ink-700'
-                  }`}
+                  className={`${menuItemClasses({ highlighted: index === highlighted })} cursor-pointer`}
                 >
-                  <span className="font-medium">
-                    {user.firstName} {user.lastName}
+                  <span className="min-w-0 flex-1">
+                    <span className="block">
+                      {user.firstName} {user.lastName}
+                    </span>
+                    <span className="block text-xs font-normal text-ink-500">{user.mail}</span>
                   </span>
-                  <span className="block text-xs text-ink-500">{user.mail}</span>
                 </li>
               ))
             )}

@@ -60,7 +60,8 @@ test('the back link goes to its target in the standard link style, above the tit
   const [link] = byType(tree, 'a');
   assert.equal(link.props.href, '/projects');
   assert.equal(text(link), '← Proyectos');
-  assert.match(link.props.className, /^text-sm font-semibold text-brand-800 hover:underline /);
+  assert.match(link.props.className, /\bmin-h-control-compact max-md:min-h-11 .*\btext-sm font-semibold text-brand-800 hover:text-brand-900\b/);
+  assert.doesNotMatch(link.props.className, /underline/);
   assert.match(link.props.className, /focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/);
   const order = all(tree).filter((node) => node === link || node.type === 'h1');
   assert.equal(order[0], link);

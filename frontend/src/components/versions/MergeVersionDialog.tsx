@@ -200,7 +200,7 @@ export function MergeVersionDialog({
                       <Button
                         type="button"
                         variant="ghost"
-                        className="px-2 py-1 text-xs"
+                        size="compact"
                         onClick={() => onResolveConflicts(group.versionId)}
                       >
                         Resolver
@@ -239,7 +239,7 @@ export function MergeVersionDialog({
               <Button type="button" variant="ghost" onClick={onClose}>
                 Cerrar
               </Button>
-              <Button type="button" onClick={() => setCheckToken((token) => token + 1)}>
+              <Button variant="secondary" onClick={() => setCheckToken((token) => token + 1)}>
                 Reintentar
               </Button>
             </ModalFooter>

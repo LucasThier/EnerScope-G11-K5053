@@ -235,8 +235,19 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   (versión vacía)* as the last parent choice, with *Empieza sin nodos ni escenarios
   heredados.* The suggestion does not change: the requested version, else the
   project's oldest root (`utils/newVersion.ts`). The tree shows the roots oldest
-  first; the first one is labelled *Base* and any other *Sin versión padre*. The
-  delete dialog only says that the project runs out of versions when no version
+  first; the first one is labelled *Base* and any other *Sin versión padre*.
+  **Layout** (`components/versions/VersionTree`): one card per family (a root and
+  its descendants), the children as nested lists with connector lines, and a green
+  accent on the base's row. A row has the name and its labels (*Base* / *Sin
+  versión padre*, conflicts) and a secondary line: *Creada {fecha}*, the number of
+  nodes (`nodes` of the list answer) and, when there are any, of direct child
+  versions. **No** scenario count (it would take one request per version) and
+  **no** *Última modificación*: `lastModified` does not follow content changes
+  (`docs/considerations.md`, tanda M). The actions are **Mergear {versión}**,
+  **Importar CSV a {versión}** and **Eliminar {versión}**. Under `md` they go below
+  the text, names wrap (never cut), and the indent shrinks with depth: 20px for
+  the first two nested levels, 8px for the next three, none from the sixth (no
+  connectors there; the lists stay nested). The delete dialog only says that the project runs out of versions when no version
   remains (`rootDeletionNote`).
 - **Roles del proyecto** are labelled *Administrador del proyecto*, *Editor del
   proyecto* and *Ejecutivo* (`PROJECT_MEMBER_TYPE_LABELS`). An **Ejecutivo**
@@ -263,7 +274,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   escenarios* + **Crear escenario**; one → *Agregá otro escenario para poder compararlos* + **Nuevo escenario** (both buttons
   only if `createBlockedReason` allows it, and they open the scenario list's own name dialog); two or three with something to
   simulate → *N escenarios por simular* + *Ver todos*; all up to date → the last saved comparison (`GET /projects/:p/comparisons`,
-  when the person can read it); four or more rows → no footer. **Comparar** (header, `outline` button variant) and the
+  when the person can read it); four or more rows → no footer. **Comparar** (header, `secondary` button variant) and the
   **Comparar escenarios** chip appear when the sidebar reaches Comparaciones; below 2 scenarios in the shown version Comparar
   carries the title *Se necesitan al menos 2 escenarios* (the comparison screen needs 2 in the whole project and never disables
   itself). Chips: administrators
@@ -273,8 +284,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   manual `tests/homeLayout-browser.mjs`.
 - **Escenarios** (flow: version → its scenarios → one scenario). A **version** is the physical base; a **scenario** is the
   economic and simulation configuration that rests on it. `Configuración de escenarios` (`/projects/:p/scenario-configurations`,
-  sidebar entry **Escenarios**, layers icon) is one index (`ConfigurationPage`): a block per version ("Actualizada <date> · N
-  escenarios", **Nuevo escenario**) with its scenarios as rows, the default one first; the whole row is the single link to
+  sidebar entry **Escenarios**, layers icon) is one index (`ConfigurationPage`): a block per version ("N
+  escenarios", no date; **Nuevo escenario** with a «+») with its scenarios as rows, each with its own date, the default one first; the whole row is the single link to
   the scenario's form, with *Configurar ›* (*Ver configuración ›* for who cannot edit) as its cue in `brand-800`, no
   underline and a decorative chevron; hover and the keyboard ring cover the whole row, «⋯» included. The form is titled
   *Configuración de escenario: <name>* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
@@ -783,24 +794,66 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   Half steps (`py-2.5`, `gap-1.5`) are off the grid.
 - **Tabs.** In-page panels are `Tabs` (`role="tablist"`); tabs that are routes are
   `RouteTabs` (a `nav` of links with `aria-current`). Both look the same
-  (`ui/tabClasses.ts`).
+  (`ui/tabClasses.ts`). The result types (`ScenarioResults`) take the same classes
+  and keep their own tab list, whose panels stay mounted.
+- **Links, segments, menus, chips and disclosures** have one look each, in `ui/`.
+  The classes are looks only: keyboard handling stays in each component. 40px
+  tall, 44px below 768px.
+
+  | What | Use |
+  |---|---|
+  | an action of its own, «Ver resultados ›» | `ActionLink`; `actionLinkClasses` without the «›» for a back link, a toggle or a title |
+  | a link in a text | `textLinkClasses()`; `textLinkClasses('inherit')` takes the text's colour. Pass `standalone` when it is not inside a sentence: only then is it 40/44px tall |
+  | a text action that is a button | `Button variant="link"` (the standalone text link) |
+  | a navigation that looks like a button | `ButtonLink` |
+  | one choice among a few | `segmentGroupClasses` + `segmentClasses(selected, fill)` (`SegmentedControl` on the canvas) |
+  | sections of one screen | `sectionNavClasses(active)` with `aria-current` |
+  | a menu item, a picker row, a suggestion | `menuItemClasses({ tone, selected, highlighted, disabled })` |
+  | a clickable chip | `chipClasses('danger' \| 'warn' \| 'brand')`: 24px drawn, an `::after` makes the area 40/44px |
+  | a `<summary>` | `disclosureClasses` (no `flex`: it removes the ▸) |
+  | a `<select>` | `controlField` (48px) or `selectCompact` (40/44px) |
+  | trying again | «Reintentar» is a `secondary` button |
+
+  Not on these: `ProjectSwitcher` (its menu keeps its own items) and the
+  sign-in's *¿Olvidaste tu contraseña?*. `tests/linkAndMenuSystem.test.mjs` holds
+  the rules and `tests/menus-browser.mjs` the menus' keyboard and the sizes.
 - **Shared components: use them, do not rebuild them.** `PageHeader` (a page's
   title), `tableClasses` (a table's cells), `EmptyState` and `LoadingState`
   (inside a card or a section), `ButtonLink` (a navigation that looks like a
   button), `Card` (a sheet), `Modal` + `ModalFooter` (a dialog), and, as before,
   `Button`, `TextField` / `TextArea` / `SelectField`, `SearchField` /
-  `FilterSelect`, `Alert`, `Tabs`, `RowButton`. A `className` on a `Button` may
-  lay it out (`mt-4`, `w-full`) but not recolour it: the variant already did.
-- **Touch targets.** Two of them have a hit area bigger than what is drawn, with an
-  `::after` and no change to the picture. The tabs are 44px tall (the 36px button
-  extended 4px above and below). A `RowButton` is a 24×24 button whose area is
-  **24×44**: 10px added above and below (`after:-inset-y-2.5`) and none sideways,
-  because the buttons of a row sit 4px apart. It stays inside its own row (a table
-  cell pads 12px around it, a project row is 56px, a members row is 56px because the
-  role select is 40px tall), so it overlaps neither its neighbour nor the rows above
-  and below. That meets WCAG 2.2 AA (2.5.8, target size minimum 24px) and **not** the
-  44px guideline (2.5.5, AAA), which would need the row to grow on a phone (see
-  `docs/considerations.md`). `tests/uiLegibility.test.mjs` holds the arithmetic.
+  `FilterSelect`, `Alert`, `Tabs`, `IconButton`, `RowButton`. A `className` on a
+  `Button` or `IconButton` may lay it out (`mt-4`, `w-full`) but not recolour it,
+  not even with `!`: a look that is missing is a new variant.
+- **Buttons** (`ui/buttonClasses.ts`, `ui/iconButtonClasses.ts`; the decision and
+  what is still to be unified: `docs/considerations.md`, 2026-11-30).
+
+  | Role | Use |
+  |---|---|
+  | the one main action | `Button` (`primary`) |
+  | any other action | `secondary`: a `control-border` edge, no fill. There is no `outline` and no dark filled button |
+  | the quietest one (Cancelar, Reintentar in a line) | `ghost` |
+  | confirming a destruction, in its dialog | `danger` |
+  | «Eliminar» beside ordinary actions | `danger-soft`: `danger-700` text, `danger-50` on hover |
+  | on the petrol plate of Inicio | `on-dark` |
+  | an icon alone | `IconButton`: `label` required, 44×44px, `tone="danger"` for a trash can, `surface="tinted"` on a row that fills on hover, `surface="bar"` for the top bar's menu button; with `aria-expanded` it is filled while open |
+
+  `size="compact"` is 40px, and 44px below 768px. Table rows use `RowButton`,
+  which is an `IconButton` that stays focusable when disabled (`aria-disabled`).
+  A text link, a notice action or a `<summary>` takes `linkFocus` (or `focusRing`
+  when it has its own shape) from `ui/focusClasses.ts`.
+  `tests/buttonSystem.test.mjs` holds these rules.
+- **Touch targets.** The tabs are 44px tall with a hit area bigger than what is
+  drawn (the 36px button extended 4px above and below with an `::after`). An
+  `IconButton` is a real **44×44** box around a 16–20px icon. In a table row
+  `RowButton` pulls it back with `-my-2.5`, so it takes 24px of the row's height
+  and uses the cell's own 12px of padding: rows keep their height, but a row of
+  actions is wider than before (44px per button in a table). The version tree uses
+  `IconButton` at its full 44px, 4px apart, and under 768px puts the actions on
+  their own line (the `tight` variant of `RowButton`, which only the tree used, is
+  gone). Compact buttons are 44px below
+  768px. `tests/uiLegibility.test.mjs` holds the arithmetic and
+  `tests/iconButtons-browser.mjs` measures it.
 - **Brand mark.** `<Logo variant="mark">` is the monogram for tight spots (the
   top bar); `<Logo variant="full">` adds the wordmark, for sign-in. Both are
   sized by height only (`size="sm" | "md" | "lg"`; `md` — 36px for the mark — is the green sidebar's logo cell), never by width. `tone` names the
@@ -959,8 +1012,13 @@ Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 ## Simulaciones index and evaluation notice (2026-11-29)
 
 **Escenarios rows** show *Actualizado 29/11/2026* (the scenario's `lastModified`, which since 2026-11-30 includes its
-economic configuration). The version name in `VersionHeader` has a tooltip only while the heading cuts it
-(`useTruncatedTitle`, `utils/truncation.ts`); both indexes share the header.
+economic configuration). Both indexes share the card and the row (`VersionCard`, `VersionHeader`, `ScenarioRow`) and, in
+both, version and scenario names wrap and are never cut (no tooltips) and, under `md`, the header stacks (what goes
+beside the name moves below it) and each row stacks the link's content. The one difference in the header: Escenarios
+passes `dated={false}` (count only, each row has its date); Simulaciones keeps *Actualizada <date> · N escenarios*,
+because that is the **version's** date and its rows only show the last simulation. In Escenarios «⋯» stays at the right
+of the row and the link is named *Configurar <scenario>* (*Ver configuración <scenario>*) and described by the row's
+date; Simulaciones passes `asideBelow`, so under `md` **Simular** and **Ver resultados** go below the link.
 
 `/projects/:projectId/simulations` (`pages/ScenariosPage.tsx`) looks like the Escenarios index: a search by version name and
 one card per version (`VersionCard`, `VersionHeader` and `ScenarioRow`, shared with `VersionScenariosBlock`; the Simulaciones

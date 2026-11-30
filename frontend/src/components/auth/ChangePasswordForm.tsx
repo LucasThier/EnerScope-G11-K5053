@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
 import { TextField } from '../ui/TextField';
 import { EyeIcon, EyeOffIcon } from '../ui/icons';
 import { usersApi } from '../../api/users';
@@ -32,18 +33,15 @@ function ToggleVisibility({
   label: string;
 }) {
   return (
-    <button
-      type="button"
+    <IconButton
+      label={visible ? `Ocultar ${label}` : `Mostrar ${label}`}
       onClick={onToggle}
       aria-pressed={visible}
-      aria-label={visible ? `Ocultar ${label}` : `Mostrar ${label}`}
-      className={
-        'rounded-md p-1.5 text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-700 ' +
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus'
-      }
+      // The field leaves 48px for it and places it 8px from the edge: 6px back so the 44px stay inside.
+      className="-mr-1.5"
     >
       {visible ? <EyeOffIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-    </button>
+    </IconButton>
   );
 }
 

@@ -13,7 +13,7 @@ export function AccessFailureAlert({ message, onRetry }: AccessFailureAlertProps
   return (
     <Alert tone="error" className="mb-4">
       <span>{message}</span>
-      <Button variant="ghost" onClick={onRetry}>
+      <Button variant="secondary" size="compact" onClick={onRetry}>
         Reintentar
       </Button>
     </Alert>

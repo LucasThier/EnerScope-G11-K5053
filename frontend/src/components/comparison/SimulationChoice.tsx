@@ -48,7 +48,7 @@ export function SimulationChoice({ projectId, scenarioId, scenarioName, refreshK
       {options?.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
     </SelectField>
     {error && <p className="text-xs text-danger-700">{error}{' '}
-      <Button variant="ghost" size="compact" onClick={() => setAttempt(n => n + 1)}
+      <Button variant="secondary" size="compact" onClick={() => setAttempt(n => n + 1)}
         aria-label={`Reintentar el historial de ${scenarioName}`}>Reintentar</Button></p>}
     {chosen?.outdated && <p role="status" className="rounded-control border border-warn-200 bg-warn-50 px-2 py-1 text-xs text-warn-800">
       {STALE_EVALUATION_NOTICE}</p>}

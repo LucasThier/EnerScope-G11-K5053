@@ -254,7 +254,9 @@ public class VersionController {
     }
 
     @PatchMapping(value = "/merge/{subId}")
-    @Operation(summary = "Merge subversion into parent version", description = "Merge a subversion into its parent version by replacing snapshots and reconciling changes")
+    @Operation(summary = "Merge subversion into parent version", description = "Merge a subversion into its parent version by replacing snapshots and reconciling changes. "
+            + "Answers 409 with data.code VERSION_HAS_PENDING_CONFLICTS, and changes nothing, while the "
+            + "subversion has pending conflicts")
     public ResponseEntity<ApiResponse<Version>> mergeSubVersionIntoParent(
             @PathVariable UUID subId) {
         Version version = versionService.mergeSubVersionIntoParent(subId);

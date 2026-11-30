@@ -60,13 +60,14 @@ import {
 import { wouldCloseCycle } from '../utils/graphCycle';
 import { GRAPH_CYCLE_MESSAGE } from '../utils/versionCsvImport';
 import { Alert } from '../components/ui/Alert';
-import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
-import { controlCompact } from '../components/ui/controlClasses';
 import { PlusIcon } from '../components/ui/icons';
 import { Spinner } from '../components/ui/Spinner';
+import { IconButton } from '../components/ui/IconButton';
 import type { NodeDetail, NodeType, VersionSummary } from '../types/diagram';
+import { chipClasses } from '../components/ui/chipClasses';
+import { selectCompact } from '../components/ui/controlClasses';
 
 type Mode = 'diagram' | 'map';
 type Projection = 'mercator' | 'globe';
@@ -700,7 +701,7 @@ function EditorWorkspace() {
                       </label>
                       <select
                         id={versionSelectId}
-                        className={`${controlCompact} min-w-0 max-w-48`}
+                        className={`${selectCompact} min-w-0 max-w-48 max-md:-my-0.5`}
                         value={versionId}
                         onChange={(e) => {
                           const next = e.target.value;
@@ -720,17 +721,15 @@ function EditorWorkspace() {
                       </select>
                     </div>
                     {canCreateVersion && (
-                      <Button
-                        variant="ghost"
+                      <IconButton
+                        label="Nueva versión"
+                        title="Nueva versión"
                         onClick={() => setIsNewVersionModalOpen(true)}
                         disabled={!projectId}
-                        size="compact"
-                        className="w-10 px-0!"
-                        aria-label="Nueva versión"
-                        title="Nueva versión"
+                        className="-my-0.5"
                       >
                         <PlusIcon className="h-4 w-4" />
-                      </Button>
+                      </IconButton>
                     )}
                     {(loading || busy) && (
                       <Spinner className="mx-1 h-4 w-4 text-brand-600" />
@@ -812,7 +811,7 @@ function EditorWorkspace() {
                   <span>{connectError}</span>
                   <button
                     onClick={() => setConnectError(null)}
-                    className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
+                    className={chipClasses('warn')}
                   >
                     Cerrar
                   </button>
@@ -828,7 +827,7 @@ function EditorWorkspace() {
                   </span>
                   <button
                     onClick={() => setConnectingFrom(null)}
-                    className="inline-flex min-h-6 items-center rounded-full px-2 text-xs font-semibold text-brand-900 hover:bg-brand-100"
+                    className={chipClasses('brand')}
                   >
                     Cancelar (Esc)
                   </button>

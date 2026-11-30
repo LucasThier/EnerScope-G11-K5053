@@ -93,18 +93,23 @@ test('the form is titled after its scenario and goes back to the index by name',
 });
 
 // The classes are read from the source: the components are not rendered here (the layout script measures them).
-test('the row paints hover and focus, stretches its one link and keeps «⋯» and the name above it', () => {
+test('the row paints hover and focus, stretches its one link and keeps «⋯» above it', () => {
   const block = readFileSync(resolve(root, 'components/scenarios/VersionScenariosBlock.tsx'), 'utf8');
   const menu = readFileSync(resolve(root, 'components/scenarios/ScenarioRowMenu.tsx'), 'utf8');
   const row = block.slice(block.indexOf('export function ScenarioRow('));
   assert.match(row, /<li className="relative [^"]*hover:bg-ink-50 has-\[\[aria-expanded=true\]\]:bg-ink-50 has-\[>a:focus-visible\]:ring-2/);
-  assert.match(row, /<Link [^\n]*after:absolute after:inset-0 focus:outline-none/);
-  assert.doesNotMatch(row, /underline|<Link [^\n]*(hover:bg|ring-|relative)/);
-  assert.match(row, /className=\{`relative z-\[1\] [^`]*truncate[^`]*`\} title=\{name\}/);
+  const link = row.match(/<Link to=\{to\}[\s\S]*?>\n/)[0];
+  assert.match(link, /after:absolute after:inset-0 focus:outline-none/);
+  assert.doesNotMatch(row, /underline/);
+  assert.doesNotMatch(link, /hover:bg|ring-|relative/);
+  // In both indexes the name wraps: it is never cut, so it has no tooltip and stays under the row's click area.
+  assert.match(row, /text-ink-800 \[overflow-wrap:anywhere\]/);
+  assert.doesNotMatch(block, /truncate|wrapName|title=\{/);
   // The Escenarios index draws its cue inside the row's link.
-  assert.match(block, /font-semibold text-brand-800">\s*\{permissions\.canEdit \? 'Configurar' : 'Ver configuración'\}\s*<ActionChevron \/>/);
+  assert.match(block, /const cue = permissions\.canEdit \? 'Configurar' : 'Ver configuración';/);
+  assert.match(block, /font-semibold text-brand-800 md:w-40">\s*\{cue\}\s*<ActionChevron \/>/);
   assert.match(readFileSync(resolve(root, 'components/ui/ActionChevron.tsx'), 'utf8'), /<svg [^>]*aria-hidden="true">/);
-  assert.match(menu, /className="relative z-10 flex h-control-compact w-8 [^"]*hover:bg-ink-100/);
+  assert.match(menu, /<IconButton ref=\{buttonRef\} label=\{label\} surface="tinted"[\s\S]*?className="relative z-10 -mx-1\.5 -my-0\.5"/);
 });
 
 test('the row cue clears AA on the card and on the row hover, in both themes', () => {

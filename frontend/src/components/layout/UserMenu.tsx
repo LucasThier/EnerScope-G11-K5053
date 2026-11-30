@@ -6,11 +6,8 @@ import { useDismissable } from '../../hooks/useDismissable';
 import { useTheme, type ThemePreference } from '../../hooks/useTheme';
 import { Avatar } from '../ui/Avatar';
 import { ChevronDownIcon, LogoutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from '../ui/icons';
-
-const ITEM_CLASSES =
-  'flex min-h-control-compact w-full items-center gap-3 rounded-control px-3 text-left text-sm ' +
-  'font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
-  'motion-reduce:transition-none';
+import { menuItemClasses } from '../ui/menuItemClasses';
+import { segmentClasses, segmentGroupClasses } from '../ui/segmentClasses';
 
 const THEME_CHOICES: { value: ThemePreference; label: string; icon: ReactNode }[] = [
   { value: 'light', label: 'Claro', icon: <SunIcon className="h-4 w-4" /> },
@@ -185,7 +182,7 @@ export function UserMenu() {
                 close();
                 navigate('/profile');
               }}
-              className={`${ITEM_CLASSES} text-ink-700 hover:bg-nav-hover`}
+              className={menuItemClasses()}
             >
               <UserIcon className="h-4 w-4 shrink-0 text-ink-500" />
               Mi perfil
@@ -200,7 +197,7 @@ export function UserMenu() {
             <div
               role="group"
               aria-labelledby={themeLabelId}
-              className="mb-1 flex gap-1 rounded-control border border-ink-100 bg-nav p-1"
+              className={`mb-1 ${segmentGroupClasses(true)}`}
             >
               {THEME_CHOICES.map((choice, index) => {
                 const isSelected = preference === choice.value;
@@ -214,14 +211,7 @@ export function UserMenu() {
                     role="menuitemradio"
                     aria-checked={isSelected}
                     onClick={() => setPreference(choice.value)}
-                    className={
-                      'flex h-control-compact flex-1 items-center justify-center gap-1.5 rounded-lg px-1 text-xs ' +
-                      'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
-                      'motion-reduce:transition-none ' +
-                      (isSelected
-                        ? 'bg-surface font-semibold text-brand-900 shadow-raise'
-                        : 'font-medium text-ink-500 hover:bg-nav-hover hover:text-ink-700')
-                    }
+                    className={segmentClasses(isSelected, true)}
                   >
                     {choice.icon}
                     {choice.label}
@@ -237,7 +227,7 @@ export function UserMenu() {
               type="button"
               role="menuitem"
               onClick={handleLogout}
-              className={`${ITEM_CLASSES} text-danger-700 hover:bg-danger-50`}
+              className={menuItemClasses({ tone: 'danger' })}
             >
               <LogoutIcon className="h-4 w-4 shrink-0" />
               Cerrar sesión

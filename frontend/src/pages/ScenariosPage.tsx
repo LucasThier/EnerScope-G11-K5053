@@ -66,7 +66,7 @@ function VersionsWorkspace({ projectId }: { projectId: string }) {
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {error ? (
       <Alert tone="error">{error}{' '}
-        <Button variant="ghost" size="compact" onClick={() => { setState({ index: null, error: '' }); setRetry(n => n + 1); }}>Reintentar</Button>
+        <Button variant="secondary" size="compact" onClick={() => { setState({ index: null, error: '' }); setRetry(n => n + 1); }}>Reintentar</Button>
       </Alert>
     ) : !index || accessLoading ? <LoadingState>Cargando versiones…</LoadingState>
       : emptyReason ? <Card><EmptyState>{emptyReason}</EmptyState></Card>

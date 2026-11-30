@@ -4,6 +4,7 @@ import { findingTone, type Tone } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 import { AlertIcon, CheckIcon, InfoIcon } from '../ui/icons';
 import { blockHeading } from '../ui/headingClasses';
+import { actionLinkClasses } from '../ui/linkClasses';
 
 const SHOWN = 5;
 
@@ -37,7 +38,7 @@ export function KeyFindings({ findings }: { findings: Finding[] }) {
         })}
       </ul>
       {findings.length > SHOWN && <button type="button" onClick={() => setAll(value => !value)}
-        className="self-start text-sm font-semibold text-brand-800 hover:underline">
+        className={`self-start ${actionLinkClasses}`}>
         {all ? 'Ver menos' : `Ver las ${findings.length} diferencias`}
       </button>}
     </>}

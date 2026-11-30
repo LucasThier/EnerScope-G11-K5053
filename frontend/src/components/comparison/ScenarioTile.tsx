@@ -9,6 +9,7 @@ import { ScenarioIncompleteAlert } from '../economics/ScenarioIncompleteAlert';
 import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
 import { AlertIcon, CheckIcon, InfoIcon } from '../ui/icons';
+import { textLinkClasses } from '../ui/linkClasses';
 
 interface ScenarioTileProps {
   scenario: ComparableScenario;
@@ -69,9 +70,9 @@ export function ScenarioTile({ scenario, position, disabled, starting, error, mi
       {needsRun && <>
         {blocked ? <p id={reasonId} className="text-xs text-ink-600">
             No se puede simular todavía: {blocked.reason}{' '}
-            {blocked.fix === 'diagram' && <Link className="text-brand-800 underline" to={versionOperationPath(scenario.versionId)}>
+            {blocked.fix === 'diagram' && <Link className={textLinkClasses()} to={versionOperationPath(scenario.versionId)}>
               Revisar el diagrama</Link>}
-            {blocked.fix === 'configuration' && <Link className="text-brand-800 underline"
+            {blocked.fix === 'configuration' && <Link className={textLinkClasses()}
               to={scenarioConfigurationPath(scenario.projectId, scenario.versionId, scenario.scenarioId)}>
               Completar configuración</Link>}
           </p>

@@ -13,6 +13,9 @@ export const controlField = `h-control px-3 ${shared}`;
 
 export const controlCompact = `h-control-compact px-3 ${shared}`;
 
+/** A 40px `<select>`: 44px under 768px, like every other thing one taps. */
+export const selectCompact = `${controlCompact} max-md:h-11`;
+
 export const controlTextArea = `min-h-control resize-y px-3 py-2.5 ${shared}`;
 
 export const controlFile =

@@ -55,7 +55,7 @@ public class EconomicService {
 
     //TODO: revisar parametros de entrada
     public void lock(Version version) {
-        if (entityManager != null && entityManager.getLockMode(version) != jakarta.persistence.LockModeType.PESSIMISTIC_WRITE) {
+        if (entityManager != null && !org.enerscope.version.service.VersionRowLock.isHeld(entityManager, version)) {
             entityManager.flush();
             entityManager.refresh(version, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         }

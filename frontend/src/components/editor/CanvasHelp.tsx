@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
-import { buttonClasses } from '../ui/buttonClasses';
 import { Card } from '../ui/Card';
+import { IconButton } from '../ui/IconButton';
+import { HelpIcon } from '../ui/icons';
 import { popoverHeading } from '../ui/headingClasses';
 import { HELP_TITLE, canvasHelpItems, helpFootnote, type HelpContext } from './canvasHelpText';
 
@@ -43,18 +44,17 @@ export function CanvasHelp({ open, onOpenChange, ...context }: CanvasHelpProps) 
 
   return (
     <div ref={wrapRef} className="relative">
-      <button
+      <IconButton
         ref={buttonRef}
-        type="button"
-        className={`${buttonClasses('outline', 'compact')} w-10 px-0! text-base`}
-        aria-label="Ayuda"
+        label="Ayuda"
+        className="-my-0.5"
         title="Ayuda"
         aria-expanded={open}
         aria-controls={popoverId}
         onClick={() => onOpenChange(!open)}
       >
-        ?
-      </button>
+        <HelpIcon className="h-5 w-5" />
+      </IconButton>
       <div id={popoverId} hidden={!open}>
         {open && (
           <Card

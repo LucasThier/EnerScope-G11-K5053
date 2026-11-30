@@ -48,9 +48,7 @@ export function MyOrganizationsPage() {
         ) : error ? (
           <div className="p-6">
             <Alert tone="error">{error}</Alert>
-            <Button
-              variant="secondary"
-              size="compact"
+            <Button variant="secondary" size="compact"
               className="mt-4"
               onClick={() => void reload()}
             >

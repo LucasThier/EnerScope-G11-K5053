@@ -1,15 +1,14 @@
-import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, type LinkProps } from 'react-router-dom';
 import { ActionChevron } from './ActionChevron';
-import { linkFocus } from './focusClasses';
+import { actionLinkClasses } from './linkClasses';
 
 /**
  * A text action that opens another screen, «Ver resultados ›»: the cue of the Escenarios rows as a link of its own.
- * Not underlined; the chevron is decoration, so the accessible name is the text alone.
+ * Not underlined; the chevron is decoration, so the accessible name is the text alone. `className` is for placement.
  */
-export function ActionLink({ to, className = '', children }: { to: string; className?: string; children: ReactNode }) {
+export function ActionLink({ className = '', children, ...rest }: LinkProps) {
   return (
-    <Link to={to} className={`inline-flex min-h-control-compact items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-brand-800 hover:text-brand-900 ${linkFocus} ${className}`}>
+    <Link className={`whitespace-nowrap ${actionLinkClasses} ${className}`} {...rest}>
       {children}
       <ActionChevron />
     </Link>

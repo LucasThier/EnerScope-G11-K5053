@@ -29,7 +29,7 @@ test('a button link is an anchor to its target with the label inside', () => {
 });
 
 test('it wears exactly the classes a Button of the same variant and size wears', () => {
-  for (const variant of ['primary', 'secondary', 'danger', 'ghost', 'link', 'on-dark']) {
+  for (const variant of ['primary', 'secondary', 'danger', 'danger-soft', 'ghost', 'link', 'on-dark']) {
     for (const size of ['md', 'compact']) {
       const link = ButtonLink({ to: '/x', variant, size, children: 'x' });
       const button = Button({ variant, size, children: 'x' });
@@ -51,11 +51,12 @@ test('compact is the 40px control and a link variant has no box', () => {
   assert.ok(!bare.includes('h-control') && !bare.includes('h-control-compact'));
 });
 
-test('every variant keeps the standard focus ring and the secondary one is the neutral fill', () => {
-  for (const variant of ['primary', 'secondary', 'danger', 'ghost', 'link', 'on-dark']) {
+test('every variant keeps the standard focus ring and the secondary one is an edge with no fill', () => {
+  for (const variant of ['primary', 'secondary', 'danger', 'danger-soft', 'ghost', 'link', 'on-dark']) {
     assert.match(buttonClasses(variant), /focus-visible:ring-/, variant);
   }
-  assert.ok(tokens(buttonClasses('secondary')).includes('bg-fill-neutral'));
+  assert.ok(tokens(buttonClasses('secondary')).includes('border-control-border'));
+  assert.ok(tokens(buttonClasses('secondary')).includes('bg-transparent'));
 });
 
 test('a custom class and the router props go through', () => {

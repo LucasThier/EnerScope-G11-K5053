@@ -95,10 +95,10 @@ test('the open menu lists the 12 types once each, with icon and full name, in na
   assert.doesNotMatch(html, /truncate|text-ellipsis|draggable/);
 });
 
-test('the items are 32px targets with a visible focus ring, in theme tokens only, and the menu scrolls inside', () => {
+test('the items are 40px targets (44px under 768px) with a visible focus ring, in theme tokens only, and the menu scrolls inside', () => {
   const html = renderList();
-  assert.equal((html.match(/class="flex min-h-8 w-full/g) ?? []).length, 12);
-  assert.equal((html.match(/focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/g) ?? []).length, 12);
+  assert.equal((html.match(/class="flex w-full min-h-control-compact max-md:min-h-11 /g) ?? []).length, 12);
+  assert.equal((html.match(/focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset/g) ?? []).length, 12);
   for (const token of ['bg-raised', 'border-ink-100', 'shadow-float', 'overflow-y-auto', 'hover:bg-nav-hover', 'text-ink-700']) {
     assert.ok(html.includes(token), token);
   }

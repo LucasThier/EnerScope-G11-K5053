@@ -244,12 +244,12 @@ test('four or more rows fill the block and take no footer', () => {
   assert.equal(footer({ total: 5, rows: 5, pending: 1 }), null);
 });
 
-test('Comparar warns about the two-scenario minimum below it, and the secondary action has an outline variant', () => {
+test('Comparar warns about the two-scenario minimum below it, and the secondary button is an edge with no fill', () => {
   assert.equal(home.compareHint(0), 'Se necesitan al menos 2 escenarios');
   assert.equal(home.compareHint(1), 'Se necesitan al menos 2 escenarios');
   assert.equal(home.compareHint(2), undefined);
   const { buttonClasses } = load(resolve(root, 'components/ui/buttonClasses.ts'));
-  const outline = buttonClasses('outline', 'compact').split(/\s+/);
+  const outline = buttonClasses('secondary', 'compact').split(/\s+/);
   assert.ok(outline.includes('border-control-border') && outline.includes('bg-transparent'), 'an edge and no fill');
-  assert.ok(!buttonClasses('outline', 'compact').includes('bg-fill-neutral'), 'lighter than the secondary button');
+  assert.ok(!buttonClasses('secondary', 'compact').includes('bg-fill-neutral'), 'it does not compete with the primary');
 });

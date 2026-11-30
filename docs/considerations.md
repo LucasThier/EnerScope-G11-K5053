@@ -4136,4 +4136,126 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   cargadas, un endpoint; *notificaciones*, diseño y backend (qué eventos, persistencia, leídas, y cómo se enteran los
   clientes); *ayuda*, diseño y contenido (puede ser solo frontend). Cada uno pasa entonces a ser un botón con
   `aria-label`, con objetivo de 44px, y hay que decidir qué se ve bajo 768px. Tema oscuro: no revisado.
+- 2026-11-30 — **Frontend: sistema de botones, primera parte (tanda K1).** Sobre el catálogo de 58 estilos (IDs
+  B01–B58) se aprobó dejar 30 y unificar 28. Solo cambia el frontend. (1) **Un solo secundario**, con borde
+  `control-border` y sin relleno (B07): absorbe el relleno oscuro (B05, B06). La variante se llama `secondary` y
+  `outline` deja de existir. `fill-neutral` queda para el avatar y los tooltips de los gráficos. B10 pasa a *ghost*
+  compacto. (2) **Destructivo suave** como variante (`danger-soft`: texto `danger-700`, hover `danger-50`, 5,9:1), sin
+  `!`: *Eliminar nodo*, *Eliminar* de las filas de escenarios de una versión y de *Comparaciones anteriores*; el ítem
+  *Eliminar* del menú «⋯» usa el mismo tono. Las papeleras de fila siguen grises en reposo y se ponen rojas al pasar el
+  mouse. (3) **Un solo botón de ícono** (`IconButton`, B13), 44×44 reales y no un `::after`: absorbe B14–B20 y B22.
+  Costo asumido: las filas de acciones de las tablas son más anchas (44px por botón; la altura no cambia) y las listas
+  de roles de *Roles por versión* tienen 40px por rol. En el árbol de *Versionado* cada botón ocupa 32px (las áreas de
+  44px se tocan en la separación de 12px) y bajo 768px la fila puede pasar a dos líneas; el «⋯» ocupa los mismos
+  32×40px que antes. Excepciones: el botón del menú lateral conserva radio `xl` y
+  hover `nav-hover`; el «⋯» de una fila que se pinta de `ink-50` usa hover `ink-100`. **Pendiente:** B23 (zoom de React
+  Flow, 32px) no se agrandó: la pila pasaría de 96 a 132px y habría que revisar el encuadre del lienzo. B21 no se toca.
+  (4) Anillo de foco de la app en B28, B29, B30, B41, B53 y B54, sin cambiar su aspecto en reposo.
+  `AdvancedEconomicEditor.tsx` queda afuera porque nada lo importa. (5) Token nuevo `danger-100`, el hover de la
+  pastilla de conflictos (B40): sobre `danger-200` el texto quedaba en 4,43:1. (6) *Minimapa* abierto se ve relleno
+  `ink-100` con borde `control-border`. (7) Los botones compactos miden 44px bajo 768px y 40px desde ahí.
+  **Quedan como están:** B01–B04, B08, B11, B12 (como variante suave), B21, B23, B31, B42, B47, B50–B52 y B55–B58.
+  **Para la tanda K2** (aprobado; hecho el mismo día, ver la entrada siguiente):
 
+  | Queda | Absorbe | Qué es |
+  |---|---|---|
+  | B07 secundario con borde | B39 (B05 y B06 ya migrados) | accesos rápidos de Inicio |
+  | B24 enlace-acción «texto ›» | B25, B27, B28 | |
+  | B29 enlace en texto | B26, B30 | |
+  | B32 pestañas subrayadas | B33 | |
+  | B34 segmentado | B35, B36 | |
+  | B38 navegación de secciones | B37 | |
+  | B40 chip | B41 | |
+  | B43 ítem de menú | B44, B45, B46, B48, B49 | |
+  | B53 desplegable simple | B54 | |
+
+  B09 (absorbe B10) y B13 (absorbe B14–B20 y B22) quedaron hechos en K1. Tema oscuro: no revisado; `danger-100` tiene
+  su valor oscuro y se mide su contraste.
+- 2026-11-30 — **Frontend: enlaces, pestañas, segmentos, menús, chips y desplegables (tanda K2).** Solo cambia el
+  frontend. Cada estilo que queda vive en `components/ui/` y los componentes conservan su comportamiento. Hecho:
+  B24 absorbe B27 y B28 (B25, la pista de la fila, ya se veía igual); B29 absorbe B26 y B30; B32 absorbe B33; B34
+  absorbe B35 y B36; B38 absorbe B37; B40 absorbe B41; B43 absorbe B45, B46, B48 y B49; B53 absorbe B54; B39 usa el
+  aspecto del secundario; las 16 acciones *Reintentar* son el secundario. **Sin hacer: B44**, el ítem del menú del
+  selector de proyecto: se pidió no tocar `ProjectSwitcher`. Decisiones: (1) Un enlace **dentro de una frase** no tiene
+  40/44px de alto: rompería el interlineado (WCAG 2.5.8 exceptúa los enlaces en línea). Los sueltos sí. (2) Los
+  «volver», *Ver menos* y los títulos usan el enlace de acción sin «›»; en *Última comparación* solo el nombre es verde.
+  (3) Los tipos de resultado pasan a pestañas subrayadas, a todo el ancho y a la izquierda; no usan `Tabs` para
+  conservar *Home*/*End* y los paneles montados. (4) La navegación de secciones usa hover `ink-100`: sobre la página
+  (`ink-50`) el `ink-50` de B38 no se veía. (5) El chip tiene relleno en reposo en todos sus tonos (`warn-100` con
+  `warn-800`, `brand-100` con `brand-900`): sin él no se distingue dentro de su aviso. Mide 24px y su área 40/44px.
+  (6) *Detalle completo* usa el ▸ del `summary` y deja de escribir *Mostrar* / *Ocultar*. (7) *Desplegables*: los
+  `<summary>`; los `<select>` ya compartían `controlClasses` y solo suman 44px bajo 768px en el tamaño compacto.
+  (8) *Reintentar* es compacto, salvo en el pie del diálogo de merge, que mide como su *Cerrar*. (9) Los ítems de
+  *Agregar nodo* pasan de 32 a 40px (44 en móvil): el menú se desplaza antes. El selector de versión pierde las líneas
+  entre filas. **Bug corregido:** con las sugerencias de cuentas abiertas dentro de un diálogo, *Escape* cerraba la
+  lista y además el diálogo volvía atrás; ahora el evento se detiene en el campo. **Pendiente:** B23, B44 y el
+  desplazamiento horizontal de *Configuración de escenarios* a 320/375px. Tema oscuro: no revisado; el contraste de
+  los chips se mide en los dos temas.
+- 2026-11-30 — **Frontend: índice *Configuración de escenarios*, fecha y móvil (tanda L).** Solo frontend, sin texto
+  visible nuevo (pedido expreso). Cada tarjeta es una **versión**. (1) La fecha queda solo en cada fila; la cabecera
+  conserva el conteo. La etiqueta sigue siendo *Actualizado* (no se cambió a «Última modificación», que sería texto
+  nuevo). La tarjeta *Sin acceso a esta versión* tampoco muestra fecha. (2) `VersionCard`, `VersionHeader` y
+  `ScenarioRow` son compartidos con *Simulaciones*: lo nuevo va en props (`dated`, `wrapName`, `label`, `describedBy`)
+  apagadas por defecto, y *Simulaciones* no cambia (sigue con fecha en la cabecera y nombres cortados con tooltip).
+  (3) En *Escenarios* los nombres se acomodan (`overflow-wrap: anywhere`) y no se cortan. Costo asumido: con nombres
+  largos las tarjetas son más altas y a 1280×720 o 1024×768 puede aparecer scroll vertical; con nombres de una línea no.
+  (4) Bajo `md` la cabecera pone el botón debajo del nombre y cada fila apila nombre, fecha y acción (a la derecha), con
+  «⋯» al costado. **Resuelve** el pendiente del desplazamiento horizontal a 320/375px; `pageAlignment-browser` ya no
+  tiene excepciones. (5) El enlace de la fila se llama *Configurar <escenario>* y la fecha es su descripción
+  (`aria-describedby`). (6) *Nuevo escenario* suma el ícono «+». **Posible mejora (no hecha):** la lista de escenarios
+  ya trae `status`, `configured`, `draftPending`, `ready`, `readinessErrors`, `readinessWarnings` y
+  `latestEvaluatedAt`; mostrar un estado en la fila no requiere backend. Tema oscuro: sin cambios de color.
+- 2026-11-30 — **Frontend: índice *Simulación de escenarios* igualado a *Configuración de escenarios* (tanda L2).**
+  Solo frontend, sin texto visible nuevo. Reemplaza lo dicho en el punto (2) de la tanda L. (1) Los nombres de versión
+  y de escenario se acomodan en varias líneas en los dos índices: es el único comportamiento, se quitó `wrapName` y se
+  borraron `useTruncatedTitle` y `utils/truncation.ts`, que quedaron sin uso. (2) Bajo `md` la cabecera pone *Ver
+  detalle de la versión* debajo del nombre y la fila apila nombre, última simulación y, debajo, *Simular* y *Ver
+  resultados* (`asideBelow`; en *Escenarios* «⋯» sigue al costado). (3) **La cabecera de Simulaciones conserva la
+  fecha** (`dated`): es la de la **versión**, y sus filas muestran solo la fecha de la última simulación
+  (`ComparableScenario` no trae otra), así que quitarla sacaría un dato de la pantalla. Lo mismo en la tarjeta *Sin
+  acceso a esta versión*. (4) Los nombres accesibles no cambian: *Simular*, *Ver resultados*, *Ver detalle de la
+  versión* y el enlace de la fila ya incluyen el nombre; el de la fila sigue siendo todo su contenido, para que se
+  lean los estados. Simulaciones no tiene «⋯» ni un botón equivalente a *Nuevo escenario*.
+- 2026-11-30 — **Frontend: *Versionado* como árbol por familias (tanda M).** Solo frontend; sin cambios de backend, de
+  contrato ni de comportamiento de crear, importar, *Mergear* y eliminar. (1) Una tarjeta por familia, hijas en listas
+  anidadas con línea conectora, acento verde en la fila de la base. Se conservan las etiquetas *Base* y *Sin versión
+  padre*, como en la maqueta aprobada. (2) Línea secundaria: *Creada {fecha}*, cantidad de nodos (`nodes` de
+  `GET /projects/{id}/versions`, que ya excluye los `REMOVED`; si no viene, no se muestra) y cantidad de hijas
+  directas (solo si hay). **Sin cantidad de escenarios** (decisión de producto: pediría un request por versión).
+  (3) **`lastModified` no se muestra.** *Corregido por la tanda N (entrada siguiente):* esta entrada decía, deducido
+  del código y sin test de backend, que el merge no actualizaba `lastModified`. Medido después con H2 y PostgreSQL 16,
+  el merge **sí** actualizaba la versión padre; las operaciones de contenido (nodos, conexiones, nombre y estado de un
+  nodo, importación de CSV y resolución de conflictos) no lo hacían.
+  (4) Nombres accesibles: *Importar CSV a
+  {versión}*, *Mergear {versión}* y *Eliminar {versión}*; con conflictos, el motivo del bloqueo queda en el `title`.
+  (5) Bajo `md` la sangría baja con la profundidad (20px, 8px y 0 desde el sexto nivel anidado, ahí sin conectores)
+  para que las acciones de 44px entren a 320px.
+- 2026-11-30 — **Backend: `lastModified` de las versiones (H16) y merge bloqueado con conflictos pendientes (H17),
+  tanda N.** Sin migración ni `@Version`.
+  (1) **H16.** `Version.markModified()` se llama al agregar, editar y eliminar nodos y conexiones (la importación de CSV
+  queda cubierta porque usa las altas), al cambiar de verdad el nombre o el estado de un nodo (`updateNodeBasics`,
+  incluido el borrado lógico; un pedido que no cambia nada no cuenta), al mergear (**solo la padre**, también en un
+  merge sin cambios) y al resolver un conflicto (la hermana). **No** cuenta mover un nodo (`updateNodePosition`). Si al
+  resolver un conflicto ninguna de las dos versiones tiene ya el elemento, la hermana no se marca; en ese caso la
+  resolución igual puede quitar del historial de la hermana las entradas de esa identidad. Hay que llamar a
+  `markModified()` después de cualquier `refresh` de la versión.
+  (2) **Las fechas ya guardadas no se corrigen** (decisión de producto): no hay migración. Una versión editada antes de
+  este cambio conserva su fecha vieja, y su lugar en `GET /projects/{id}/versions` (orden `lastModified DESC`, que usan
+  el Editor para elegir la versión por defecto y Simulaciones para *Actualizada {fecha}*), hasta que se modifique.
+  (3) **Bloqueo de fila.** Una vez que la transacción escribió la fila de la versión, JPA informa su bloqueo como
+  `PESSIMISTIC_FORCE_INCREMENT` y ya no como `PESSIMISTIC_WRITE`. `VersionRowLock.isHeld` acepta los dos y lo usan
+  `VersionService.lockScenario` y `EconomicService.lock`. Sin eso, el CSV pasaba de 30 a 95 sentencias en H2: el bloqueo
+  de la parte económica volvía a hacer `refresh` y recargaba el historial cambio por cambio. No volver a comparar solo
+  contra `PESSIMISTIC_WRITE`.
+  (4) **Costo.** Una sentencia más (el `UPDATE` de la versión) en cada operación que la marca, en H2 y PostgreSQL;
+  mover un nodo cuesta lo mismo. El CSV de referencia pasa de 30 a 31 (H2) y de 31 a 32 (PostgreSQL).
+  (5) **H17.** `PATCH /version/merge/{id}` responde `409` con `data.code = VERSION_HAS_PENDING_CONFLICTS`, sin cambiar
+  nada, si la versión hija tiene conflictos sin resolver. Criterio único con la pantalla
+  (`VersionConflictService.hasPendingConflicts`): los conflictos registrados contra otro proyecto no cuentan. Se
+  comprueba después de los permisos y del proyecto. No usa un bloqueo: un conflicto creado por otro merge entre la
+  comprobación y el commit no se detecta. El front ya bloqueaba en `MergeVersionDialog`; solo se sumó la traducción del
+  error. Queda en el backlog que la lista de versiones descarta en silencio los pedidos de conflictos que fallan.
+  (6) **Fuera de esta tanda, trabajo de diseño pendiente:** la **edición directa de la padre** (el merge la pisa sin
+  detectar conflicto, porque los conflictos solo nacen entre hermanas al mergear) y las **filas compartidas entre
+  versiones después de un merge (H18)**: la padre pasa a usar las filas de la hija mergeada, así que editarlas en el
+  lugar desde la hija puede cambiar también la padre, y eso mueve el `lastModified` de la hija pero no el de la padre.

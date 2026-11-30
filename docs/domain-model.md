@@ -340,6 +340,13 @@ No creation timestamp field of its own; it reuses `createdAt` from
 | `name` | String | 2–120 chars |
 | `project` | Project | `@ManyToOne`, required |
 | `parentVersion` | Version | `@ManyToOne`, self-reference, optional (the first version of a project has none) |
+| `lastModified` | Instant | From `BaseEntity`. Last change of the version or of its content (see below); orders `GET /projects/{id}/versions` |
+
+`lastModified` moves when the version is created, renamed or re-parented, and — through `Version.markModified()`,
+because those changes only touch collections and other tables — when nodes or connections are added (CSV import
+included), edited or deleted, when a node's name or state changes (soft delete included), when the version receives a
+merge (the parent only) and when one of its conflicts is resolved (unless neither version has the element anymore).
+Moving a node on the canvas or the map does not move it. Dates stored before this rule were not backfilled.
 
 `ProjectService.saveVersion` rejects a `parentVersion` that belongs to a
 different `project` than the one the new version is being created under, and a
@@ -516,6 +523,10 @@ equivalents) are `@ManyToOne`, not `@OneToOne`: several change rows can
 legitimately reference the same node/connection (its `resultNode` from an
 ADD can later be some other change's `changedNode`), and `@OneToOne` makes
 Hibernate infer a DB-level uniqueness the real schema was never given.
+
+A merge is **refused** (`409`, `VERSION_HAS_PENDING_CONFLICTS`, nothing changed) while the subversion has unresolved
+conflicts, counting the same ones its conflict list shows (conflicts recorded against another project are left out).
+It does not cover direct edits of the parent, which a later merge still overwrites without detecting anything.
 
 ## VersionConflict
 

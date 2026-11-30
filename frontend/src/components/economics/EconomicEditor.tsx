@@ -7,6 +7,8 @@ import { FilterSelect } from '../ui/FilterSelect';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { blockHeading, subHeading } from '../ui/headingClasses';
+import { textLinkClasses } from '../ui/linkClasses';
+import { sectionNavClasses } from '../ui/sectionNavClasses';
 
 export const assumptions = 'Una entidad con participación del 100 %. Régimen hipotético: ingresos gravados, costos deducibles y depreciación lineal. Sin traslado de pérdidas. Cobros, pagos operativos e impuestos al cierre del mismo año. Sin inflación, financiamiento, cambio de moneda ni cobro automático del residual. Los costos físicos existentes no se importan.';
 
@@ -70,7 +72,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
     <div className="grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
-          className={'rounded-lg px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' + (section === s ? 'bg-brand-50 font-semibold text-brand-800' : 'text-ink-600 hover:bg-ink-100')}>{sectionLabels[s]}</button>)}</nav>
+          className={sectionNavClasses(section === s)}>{sectionLabels[s]}</button>)}</nav>
       <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>{sectionLabels[section]}</h2>
         {section === 'Inversion' && <div className="mx-auto w-full min-w-0 sm:w-auto sm:max-w-full"><FilterSelect label="Filtrar inversiones por nodo" value={assetNodeFilter} onChange={setAssetNodeFilter} options={[
           { value: '*', label: 'Todos los nodos' }, { value: '', label: 'General del escenario (sin nodo)' },
@@ -132,9 +134,9 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
       </Card>
       <Card><h2 className={blockHeading}>Resumen de la configuración</h2>
         <ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}>
-          <button className={'text-left underline ' + stateTone(states[s])} onClick={() => setSection(s)}>{sectionLabels[s]}: {stateText(states[s])}</button></li>)}</ul>
+          <button className={`text-left ${stateTone(states[s])} ${textLinkClasses('inherit', true)}`} onClick={() => setSection(s)}>{sectionLabels[s]}: {stateText(states[s])}</button></li>)}</ul>
         <div className="mt-4 space-y-3 text-sm text-ink-600">{sections.filter(s => issues.some(i => i.section === s)).map(s => <div key={s}>
-          <button aria-label={'Revisar ' + sectionLabels[s]} className="font-semibold underline" onClick={() => setSection(s)}>{sectionLabels[s]}</button>
+          <button aria-label={'Revisar ' + sectionLabels[s]} className={textLinkClasses('inherit', true)} onClick={() => setSection(s)}>{sectionLabels[s]}</button>
           <ul className="mt-1 space-y-2">{[...new Map(issues.filter(i => i.section === s).map(i => [i.severity + i.message, i])).values()].map(i =>
             <li key={i.severity + i.message} className={i.severity === 'WARNING' ? 'text-warn-800' : undefined}>{i.severity === 'WARNING' ? 'Aviso: ' : ''}{i.message}</li>)}</ul></div>)}</div>
         {!valid && <p className="mt-4 text-sm text-ink-500">{configurationReady(issues)

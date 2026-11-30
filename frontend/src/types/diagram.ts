@@ -102,6 +102,8 @@ export interface VersionSummary {
   name: string;
   parentVersionId: string | null;
   createdAt: string;
+  /** The version's current nodes (removed ones are left out), as the list of versions sends them. */
+  nodes?: Array<{ id: string; name: string; type: string }>;
 }
 
 export type ConflictEntityType = 'NODE' | 'CONNECTION';

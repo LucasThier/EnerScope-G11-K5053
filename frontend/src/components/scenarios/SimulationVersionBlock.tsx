@@ -59,7 +59,7 @@ function SimulationRow({ projectId, scenario, permissions, onSimulate }: {
   const configuration = configurationStatusView(scenario);
   const blocked = simulateBlockedReason(permissions, simulable(scenario));
   return (
-    <ScenarioRow name={scenarioName} to={scenarioHistoryPath(projectId, versionId, scenarioId)}
+    <ScenarioRow name={scenarioName} to={scenarioHistoryPath(projectId, versionId, scenarioId)} asideBelow
       badges={<>
         {scenario.defaultScenario && <span className="rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-600">Por defecto</span>}
         <ScenarioStatusChip label={status.label} tone={status.tone} hint={SCENARIO_STATUS_HINTS[scenario.status]} />
@@ -67,7 +67,7 @@ function SimulationRow({ projectId, scenario, permissions, onSimulate }: {
           <ScenarioStatusChip label={configuration.label} tone={configuration.tone} hint={configuration.hint} />}
       </>}
       aside={
-        <div className="relative z-10 flex shrink-0 items-center gap-3 py-1 pl-1 pr-6">
+        <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 py-1 pl-1 pr-6 max-md:max-w-full max-md:pl-6">
           <Button size="compact" disabled={blocked !== null} title={blocked ?? undefined} onClick={onSimulate}
             aria-label={`Simular ${scenarioName}`} aria-describedby={blocked ? reasonId : undefined}>Simular</Button>
           <ActionLink to={scenarioResultsPath(projectId, versionId, scenarioId)}>

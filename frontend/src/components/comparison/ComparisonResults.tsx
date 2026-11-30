@@ -29,6 +29,7 @@ import { ExecutiveSummary } from './ExecutiveSummary';
 import { KeyFindings } from './KeyFindings';
 import { MetricBars } from './MetricBars';
 import { blockHeading, subHeading } from '../ui/headingClasses';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 /**
  * A comparison result, densest at the bottom: the conclusion, the four headline
@@ -121,16 +122,12 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
     </th>)}
   </tr>;
 
-  return <details className="group rounded-card border border-ink-100 bg-surface shadow-raise">
-    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-6">
-      <span>
-        <span className="block text-lg font-semibold text-ink-800">Detalle completo</span>
-        <span className="block text-sm text-ink-500">Todos los indicadores con la posición de cada escenario y los flujos de cada nodo.</span>
-      </span>
-      <span className="text-sm font-semibold text-brand-800 group-open:hidden">Mostrar</span>
-      <span className="hidden text-sm font-semibold text-brand-800 group-open:inline">Ocultar</span>
+  return <details className="rounded-card border border-ink-100 bg-surface py-3 shadow-raise">
+    <summary className={`px-6 ${disclosureClasses}`}>
+      Detalle completo
+      <span className="block pb-1 font-normal text-ink-500">Todos los indicadores con la posición de cada escenario y los flujos de cada nodo.</span>
     </summary>
-    <div className="space-y-6 border-t border-ink-100 pb-6">
+    <div className="mt-3 space-y-6 border-t border-ink-100 pb-3">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>{header}</thead>

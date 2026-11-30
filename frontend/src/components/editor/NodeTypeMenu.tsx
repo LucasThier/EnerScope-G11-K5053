@@ -6,17 +6,13 @@ import { PlusIcon } from '../ui/icons';
 import { addMenuMaxHeight } from './canvasLayout';
 import { NODE_TYPE_GROUPS, verticalColor } from './nodeCatalog';
 import { NodeIcon } from './nodeIcons';
+import { menuItemClasses } from '../ui/menuItemClasses';
 
 /** The menu's accessible name. */
 export const NODE_TYPE_MENU_LABEL = 'Tipo de nodo';
 
 /** Marks the element whose top edge (plus the top tool row) the open menu must not pass. */
 export const CANVAS_BOUNDS_ATTRIBUTE = 'data-canvas-bounds';
-
-const itemClass =
-  'flex min-h-8 w-full items-center gap-2 px-3 py-1 text-left text-sm font-medium leading-tight text-ink-700 ' +
-  'transition-colors hover:bg-nav-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ' +
-  'focus-visible:ring-focus motion-reduce:transition-none';
 
 /** The menu's items in DOM order, which is the order the arrow keys walk. */
 function menuItems(menu: HTMLUListElement | null): HTMLButtonElement[] {
@@ -170,8 +166,8 @@ interface NodeTypeMenuListProps {
 /**
  * The open menu: one `group` per stretch of the value chain, named by its
  * heading, with a `menuitem` per node type (icon in its category colour and
- * the full name, never cut). Items are 32px tall; it scrolls inside past
- * `maxHeight`.
+ * the full name, never cut). Items are 40px tall (44px under 768px); it
+ * scrolls inside past `maxHeight`.
  */
 export function NodeTypeMenuList({ id, onPick, onKeyDown, listRef, maxHeight }: NodeTypeMenuListProps) {
   const { resolved } = useTheme();
@@ -195,14 +191,14 @@ export function NodeTypeMenuList({ id, onPick, onKeyDown, listRef, maxHeight }: 
             <p id={headingId} className="px-3 pb-0.5 pt-1.5 text-xs font-semibold text-ink-500">
               {group.label}
             </p>
-            <ul role="group" aria-labelledby={headingId} className="pb-1">
+            <ul role="group" aria-labelledby={headingId} className="px-1 pb-1">
               {group.specs.map((spec) => (
                 <li key={spec.type} role="none">
                   <button
                     type="button"
                     role="menuitem"
                     data-node-type={spec.type}
-                    className={itemClass}
+                    className={menuItemClasses()}
                     onClick={() => onPick(spec.type)}
                   >
                     <span

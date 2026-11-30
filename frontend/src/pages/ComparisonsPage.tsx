@@ -192,7 +192,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
 
         {!catalog || catalog.status === 'loading' ? <p role="status" className="text-sm text-ink-500">Cargando escenarios…</p>
           : catalog.status === 'error' ? <Alert tone="error">{catalog.message}{' '}
-              <Button variant="ghost" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
+              <Button variant="secondary" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
           : !catalog.scenarios.length ? <Card><p className="text-sm text-ink-500">Este proyecto todavía no tiene escenarios.</p></Card>
           : !visible.length ? <p className="text-sm text-ink-500">Ningún escenario coincide con la búsqueda.</p>
           : groups.map(group => <div key={group.versionId} className="flex flex-col gap-3">

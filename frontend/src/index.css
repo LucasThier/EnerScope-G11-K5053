@@ -68,6 +68,7 @@
   --color-ink-900: #161b21;
 
   --color-danger-50: oklch(97.1% 0.013 17.38);
+  --color-danger-100: oklch(93.6% 0.032 17.717); /* the hover of a danger-50 pill: danger-700 keeps AA on it */
   --color-danger-200: oklch(88.5% 0.062 18.334);
   --color-danger-400: oklch(70.4% 0.191 22.216);
   --color-danger-600: oklch(57.7% 0.245 27.325);
@@ -328,6 +329,7 @@ html[data-theme='dark'] {
   --color-ink-900: #f7fafc;
 
   --color-danger-50: #34161a;
+  --color-danger-100: #4f2026;
   --color-danger-200: #6a2a31;
   --color-danger-400: #d4707a;
   --color-danger-600: #f09aa1;

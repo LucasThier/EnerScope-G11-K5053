@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
@@ -95,16 +96,9 @@ export function NodeDataPanel({
         />
         <h2 className={`${blockHeading} min-w-0 flex-1`}>Datos del nodo</h2>
         {onClose && (
-          <Button
-            variant="ghost"
-            size="compact"
-            className="-mr-2 w-10 shrink-0 px-0!"
-            onClick={onClose}
-            aria-label="Cerrar panel"
-            title="Cerrar panel"
-          >
+          <IconButton label="Cerrar panel" title="Cerrar panel" onClick={onClose} className="-my-0.5 -mr-2">
             <CloseIcon className="h-4 w-4" />
-          </Button>
+          </IconButton>
         )}
       </div>
 
@@ -223,9 +217,8 @@ export function NodeDataPanel({
         </Button>
       ) : (
         <Button
-          variant="ghost"
+          variant="danger-soft"
           size="compact"
-          className="text-danger-600!"
           disabled={!canEdit}
           onClick={() => {
             if (canEdit) onDelete(node.id);

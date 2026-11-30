@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { describeNodeSaveError } from '../../api/errors';
 import { useTheme } from '../../hooks/useTheme';
 import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { CloseIcon } from '../ui/icons';
 import { SelectField } from '../ui/SelectField';
@@ -36,6 +37,7 @@ import {
   type NodeTypeSpec,
 } from './nodeCatalog';
 import type { NodeState, NodeType } from '../../types/diagram';
+import { textLinkClasses } from '../ui/linkClasses';
 
 export interface NodeFormInitial {
   type: NodeType;
@@ -323,16 +325,9 @@ export function NodeFormPanel({
           </h2>
           {mode === 'edit' && <p className="text-xs text-ink-500">{spec?.label}</p>}
         </div>
-        <Button
-          variant="ghost"
-          size="compact"
-          className="w-10 shrink-0 px-0!"
-          onClick={onClose}
-          aria-label="Cerrar"
-          title="Cerrar"
-        >
+        <IconButton label="Cerrar" title="Cerrar" onClick={onClose} className="-my-0.5">
           <CloseIcon className="h-4 w-4" />
-        </Button>
+        </IconButton>
       </div>
 
       <div className="flex min-h-0 flex-1 scroll-py-3 flex-col gap-3 overflow-y-auto px-4 py-3">
@@ -463,7 +458,7 @@ export function NodeFormPanel({
           {scenariosPath ? (
             <Link
               to={scenariosPath}
-              className="rounded font-semibold text-brand-800 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className={textLinkClasses()}
             >
               Escenarios
             </Link>

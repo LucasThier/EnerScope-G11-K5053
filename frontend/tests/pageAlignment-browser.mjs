@@ -36,11 +36,6 @@ const SCREENS = [
 ];
 const DESKTOP = [1280, 1440, 1512, 1680, 1920];
 const OVERFLOW = [320, 375, 768];
-/**
- * Known sideways scroll inside a page's own content, as it was before this rule and outside it: the screen is named so
- * that a new one, or this one fixed, shows up.
- */
-const KNOWN_OVERFLOW = new Set([`375 ${base}/scenario-configurations`, `320 ${base}/scenario-configurations`]);
 
 const measure = (page) => page.evaluate(() => {
   const h1 = document.querySelector('h1');
@@ -99,8 +94,7 @@ try {
         near(m.content.left, edge, `${at}: content`);
         near(m.content.width, Math.min(1600, m.content.available), `${at}: content width`);
       }
-      if (KNOWN_OVERFLOW.has(`${width} ${path}`)) assert.ok(m.overflow > 0, `${at}: no longer overflows, remove it from KNOWN_OVERFLOW`);
-      else assert.ok(m.overflow <= 0, `${at}: scrolls sideways by ${m.overflow}px`);
+      assert.ok(m.overflow <= 0, `${at}: scrolls sideways by ${m.overflow}px`);
       if (width === 1280 && path === '/app') assert.deepEqual([Math.round(m.h1), Math.round(m.y)], [264, 96], at);
       xs.push(m.h1);
     }

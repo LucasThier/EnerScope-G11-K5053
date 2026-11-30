@@ -8,6 +8,7 @@ import { ButtonLink } from '../components/ui/ButtonLink';
 import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
 import { PREVIEW_ID, reselectQuery, scenarioNames } from '../utils/comparison';
+import { actionLinkClasses } from '../components/ui/linkClasses';
 
 /** The title while there is no comparison whose name or scenarios could be it. */
 const RESULT_TITLE = 'Resultado de la comparación';
@@ -30,7 +31,7 @@ function UnsavedResultView({ projectId, result }: { projectId: string; result: C
   if (!result) return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />
     <Alert tone="info">Esta comparación no se guardó y ya no está disponible. Volvé a elegir los escenarios.</Alert>
-    <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
+    <Link to={back} className={actionLinkClasses}>← Volver a elegir escenarios</Link>
   </div>;
   const again = back + reselectQuery(projectId, result.scenarios);
   const names = scenarioNames(result);
@@ -71,7 +72,7 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
   if (state.status === 'error') return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />
     <Alert tone="error">{state.message}</Alert>
-    <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
+    <Link to={back} className={actionLinkClasses}>← Volver a elegir escenarios</Link>
   </div>;
 
   const { comparison } = state;

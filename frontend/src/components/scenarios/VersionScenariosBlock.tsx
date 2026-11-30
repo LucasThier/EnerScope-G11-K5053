@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { scenariosApi } from '../../api/scenarios';
 import { useActiveProject } from '../../hooks/useActiveProject';
-import { useTruncatedTitle } from '../../hooks/useTruncatedTitle';
 import type { Scenario } from '../../types/economics';
 import type { ScenarioSummary } from '../../types/scenario';
 import type { ProjectAccess } from '../../types/versionAccess';
@@ -20,6 +19,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
 import { LoadingState } from '../ui/LoadingState';
+import { PlusIcon } from '../ui/icons';
 import { DeleteScenarioDialog, ScenarioNameDialog } from './ScenarioDialogs';
 import { ScenarioRowMenu } from './ScenarioRowMenu';
 import { blockHeading } from '../ui/headingClasses';
@@ -33,14 +33,19 @@ interface BlockProps {
 /** One version of the Configuración index: its header and, unless it cannot be viewed, its scenarios. */
 export function VersionScenariosBlock({ projectId, version, access }: BlockProps) {
   return (
-    <VersionCard version={version} access={access}>
+    <VersionCard version={version} access={access} dated={false}>
       {titleId => <VisibleVersion projectId={projectId} version={version} access={access} titleId={titleId} />}
     </VersionCard>
   );
 }
 
+interface HeaderLook {
+  /** Off where the rows already carry their own dates (the Escenarios index): the header keeps only the count. */
+  dated?: boolean;
+}
+
 /** The card of one version in an index of scenarios: what `children` draws, or that the person cannot view it. */
-export function VersionCard({ version, access, children }: {
+export function VersionCard({ version, access, children, ...look }: HeaderLook & {
   version: Scenario; access: ProjectAccess | null; children: (titleId: string) => ReactNode;
 }) {
   const titleId = useId();
@@ -49,25 +54,27 @@ export function VersionCard({ version, access, children }: {
       <Card padded={false}>
         {showsScenarios(access, version.id)
           ? children(titleId)
-          : <VersionHeader version={version} titleId={titleId}
+          : <VersionHeader {...look} version={version} titleId={titleId}
               aside={<p className="text-sm text-ink-500">Sin acceso a esta versión</p>} />}
       </Card>
     </section>
   );
 }
 
-export function VersionHeader({ version, titleId, count, aside }: {
+/** The name wraps and is never cut; under `md` what goes beside it moves below. */
+export function VersionHeader({ version, titleId, count, aside, dated = true }: HeaderLook & {
   version: Scenario; titleId: string; count?: number; aside?: ReactNode;
 }) {
-  const heading = useTruncatedTitle<HTMLHeadingElement>(version.name);
+  const details = [
+    dated ? `Actualizada ${formatDate(version.lastModified)}` : null,
+    count === undefined ? null : scenarioCountLabel(count),
+  ].filter(Boolean).join(' · ');
   // On short screens the header gives up some padding, so the index of a few versions still fits without scrolling.
   return (
-    <div className="flex items-center justify-between gap-4 px-6 py-3 [@media(max-height:760px)]:py-1.5">
-      <div className="min-w-0">
-        <h2 {...heading} id={titleId} tabIndex={-1} className={`${blockHeading} truncate`}>{version.name}</h2>
-        <p className="text-xs text-ink-500">
-          Actualizada {formatDate(version.lastModified)}{count === undefined ? '' : ` · ${scenarioCountLabel(count)}`}
-        </p>
+    <div className="flex items-center justify-between gap-4 px-6 py-3 [@media(max-height:760px)]:py-1.5 max-md:flex-col max-md:items-start max-md:gap-2">
+      <div className="min-w-0 max-w-full">
+        <h2 id={titleId} tabIndex={-1} className={`${blockHeading} [overflow-wrap:anywhere]`}>{version.name}</h2>
+        {details && <p className="text-xs text-ink-500">{details}</p>}
       </div>
       {aside && <div className="shrink-0">{aside}</div>}
     </div>
@@ -117,10 +124,11 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
 
   return (
     <>
-      <VersionHeader version={version} titleId={titleId} count={scenarios?.length}
+      <VersionHeader version={version} titleId={titleId} count={scenarios?.length} dated={false}
         aside={create.visible && (
-          <Button variant="outline" size="compact" disabled={create.disabled} onClick={() => setCreating(true)}
+          <Button variant="secondary" size="compact" disabled={create.disabled} onClick={() => setCreating(true)}
             aria-label={`Nuevo escenario en ${version.name}`} aria-describedby={create.reason ? reasonId : undefined}>
+            <PlusIcon className="h-4 w-4" />
             Nuevo escenario
           </Button>
         )} />
@@ -134,7 +142,7 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
             <div className="px-6 py-2">
               <Alert tone="error">
                 {result.message}{' '}
-                <Button variant="ghost" size="compact" aria-label={`Reintentar la carga de ${version.name}`}
+                <Button variant="secondary" size="compact" aria-label={`Reintentar la carga de ${version.name}`}
                   onClick={() => { setResult({ status: 'loading' }); setAttempt(n => n + 1); }}>Reintentar</Button>
               </Alert>
             </div>
@@ -143,8 +151,11 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
             <ul aria-labelledby={titleId} className="divide-y divide-ink-100">
               {result.scenarios.map(scenario => {
                 const menu = scenarioMenuItems(permissions, result.scenarios.length);
+                const cue = permissions.canEdit ? 'Configurar' : 'Ver configuración';
+                const dateId = `${titleId}-${scenario.id}-date`;
                 return (
                   <ScenarioRow key={scenario.id} name={scenario.name}
+                    label={`${cue} ${scenario.name}`} describedBy={dateId}
                     to={scenarioConfigurationPath(projectId, version.id, scenario.id)}
                     aside={menu && (
                       <div className="shrink-0 pl-1 pr-4">
@@ -152,9 +163,9 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
                           onSelect={(action, button) => { returnFocus.current = button; setDialog({ action, scenario }); }} />
                       </div>
                     )}>
-                    <span className="shrink-0 whitespace-nowrap tabular-nums text-ink-500">Actualizado {formatDate(scenario.lastModified)}</span>
-                    <span data-row-cue className="flex w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap font-semibold text-brand-800">
-                      {permissions.canEdit ? 'Configurar' : 'Ver configuración'}
+                    <span id={dateId} className="shrink-0 whitespace-nowrap tabular-nums text-ink-500">Actualizado {formatDate(scenario.lastModified)}</span>
+                    <span data-row-cue className="flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap font-semibold text-brand-800 md:w-40">
+                      {cue}
                       <ActionChevron />
                     </span>
                   </ScenarioRow>
@@ -202,10 +213,16 @@ interface RowProps {
   to: string;
   /** Beside the name, above the row's click area so their tooltips work (chips). */
   badges?: ReactNode;
+  /** The link's accessible name, instead of all of its content. */
+  label?: string;
+  /** What `label` leaves out and is still read, such as the row's date. */
+  describedBy?: string;
   /** The rest of the link's content. */
   children: ReactNode;
   /** The row's own actions, beside the link, never inside it; falsy when it has none. */
   aside?: ReactNode;
+  /** Under `md` the actions go below the link instead of beside it: for actions with text, which leave the name no room. */
+  asideBelow?: boolean;
   /** A line under the row, such as why an action is unavailable. */
   note?: ReactNode;
 }
@@ -213,15 +230,16 @@ interface RowProps {
 /**
  * The row is the one link to the scenario. The `li` paints the hover and the link's focus ring, so both cover the whole
  * row, and the link's `::after` stretches its click area to match (so the link itself must stay unpositioned). The
- * actions («⋯», «Simular») sit beside the link, never inside it, and above that area. The name is raised too, to keep its
- * tooltip.
+ * actions («⋯», «Simular») sit beside the link, never inside it, and above that area. The name wraps and is never cut;
+ * under `md` the link's content stacks.
  */
-export function ScenarioRow({ name, to, badges, children, aside, note }: RowProps) {
+export function ScenarioRow({ name, to, badges, children, aside, asideBelow = false, note, label, describedBy }: RowProps) {
   return (
     <li className="relative flex flex-wrap items-center last:rounded-b-card hover:bg-ink-50 has-[[aria-expanded=true]]:bg-ink-50 has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-inset has-[>a:focus-visible]:ring-focus">
-      <Link to={to} className={`flex min-h-11 min-w-0 flex-1 items-center gap-4 py-2 pl-6 text-sm after:absolute after:inset-0 focus:outline-none ${aside ? 'pr-3' : 'pr-6'}`}>
+      <Link to={to} aria-label={label} aria-describedby={describedBy}
+        className={`flex min-h-11 min-w-0 flex-1 items-center gap-4 py-2 pl-6 text-sm after:absolute after:inset-0 focus:outline-none max-md:flex-col max-md:items-stretch max-md:gap-1 ${aside ? 'pr-3' : 'pr-6'} ${asideBelow ? 'max-md:basis-full' : ''}`}>
         <span className={badges ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'contents'}>
-          <span className={`relative z-[1] min-w-0 truncate font-medium text-ink-800 ${badges ? 'max-w-full' : 'flex-1'}`} title={name}>{name}</span>
+          <span className={`min-w-0 font-medium text-ink-800 [overflow-wrap:anywhere] ${badges ? 'max-w-full' : 'flex-1'}`}>{name}</span>
           {badges && <span className="relative z-[1] flex flex-wrap items-center gap-1.5">{badges}</span>}
         </span>
         {children}

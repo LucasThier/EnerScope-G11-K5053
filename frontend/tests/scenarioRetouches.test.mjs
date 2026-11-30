@@ -107,35 +107,32 @@ const text = (node) => {
   return node === null || node === undefined || node === false ? '' : String(node);
 };
 
-// ---- the scenario's date and the version's tooltip
+// ---- the scenario's date and the version's name
 
 const version = { id: 'v1', name: 'Ampliación de la planta compresora con un nombre largo', lastModified: '2026-11-29T15:00:00Z' };
 const { VersionHeader } = module('components/scenarios/VersionScenariosBlock.tsx');
+const header = (props) => all(mount(VersionHeader, { version, titleId: 't', ...props }).render());
+const headerLine = (nodes) => nodes.filter((node) => node.type === 'p').map(text);
 
-test('the version name is a tooltip only while the heading cuts it, and never over the «Actualizada» line', () => {
-  const screen = mount(VersionHeader, { version, titleId: 't' });
-  let tree = screen.render();
-  const heading = () => all(tree).find((node) => node.type === 'h2');
-  const measured = (scrollWidth, clientWidth) => {
-    heading().props.ref.current = { scrollWidth, clientWidth };
-    heading().props.onMouseEnter();
-    tree = screen.render();
-    return heading().props.title;
-  };
-  assert.equal(heading().props.title, undefined);
-  assert.equal(measured(200, 200), undefined, 'it fits');
-  assert.equal(measured(520, 200), version.name, 'it is cut');
-  assert.equal(measured(180, 200), undefined, 'the window grew');
-  measured(520, 200);
-  const titled = all(tree).filter((node) => node.props.title !== undefined);
-  assert.deepEqual(titled.map((node) => node.type), ['h2']);
-  assert.match(text(all(tree).find((node) => node.type === 'p')), /^Actualizada 29\/11\/2026/);
+test('the version name wraps in both indexes: never cut, no tooltip', () => {
+  for (const props of [{}, { dated: false }]) {
+    const nodes = header(props);
+    const heading = nodes.find((node) => node.type === 'h2');
+    assert.match(heading.props.className, /\[overflow-wrap:anywhere\]/);
+    assert.doesNotMatch(heading.props.className, /truncate/);
+    assert.deepEqual(nodes.filter((node) => node.props.title !== undefined), []);
+  }
 });
 
-test('cut means wider than shown', () => {
-  const { isTruncated } = module('utils/truncation.ts');
-  assert.deepEqual([[101, 100], [100, 100], [0, 0]].map(([scrollWidth, clientWidth]) => isTruncated({ scrollWidth, clientWidth })),
-    [true, false, false]);
+test('in the Escenarios index the header keeps only the count', () => {
+  const line = (props) => headerLine(header({ dated: false, ...props }));
+  assert.deepEqual(line({ count: 1 }), ['1 escenario']);
+  assert.deepEqual(line({ count: 3 }), ['3 escenarios']);
+  assert.deepEqual(line({}), [], 'no empty line while the list is not there');
+});
+
+test('the Simulaciones header keeps the version’s date, which no row there shows', () => {
+  assert.deepEqual(headerLine(header({ count: 1 })), ['Actualizada 29/11/2026 · 1 escenario']);
 });
 
 test('each scenario row of the Escenarios index shows «Actualizado» and its date, in view', async () => {
@@ -150,6 +147,9 @@ test('each scenario row of the Escenarios index shows «Actualizado» and its da
   const [row] = byType(tree, 'ScenarioRow');
   const date = all(row.props.children).find((node) => node.type === 'span' && text(node).startsWith('Actualizado'));
   assert.equal(text(date), 'Actualizado 29/11/2026');
+  // The link is named after its action and scenario; the date is still read, as its description.
+  assert.equal(row.props.label, 'Ver configuración Escenario base');
+  assert.equal(row.props.describedBy, date.props.id);
   assert.doesNotMatch(JSON.stringify(row.props.children), /sr-only/);
 });
 
@@ -225,12 +225,19 @@ test('two roots are two branches of the tree, oldest first, and only the first i
   const none = () => false;
   const list = VersionTree({ nodes, canEdit: true, canMergeInto: () => true, canImportInto: none, unresolvedConflicts: {},
     onDelete() {}, onImport() {}, onMerge() {}, onResolveConflicts() {} });
-  /** A row's own elements, without its children's list. */
-  const rows = list.props.children.flatMap(function expand(row) {
-    const item = row.type(row.props);
-    const [line, nested] = item.props.children;
-    return [{ name: row.props.node.version.name, line }, ...(nested ? nested.props.children.flatMap(expand) : [])];
-  });
+  /** The rows in reading order. The tree's own components are expanded; the shared ones stay as elements. */
+  const own = new Set(['VersionChildren', 'VersionRow']);
+  const rows = [];
+  (function walk(node) {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.type === 'function' && own.has(node.type.name)) {
+      const drawn = node.type(node.props);
+      if (node.type.name === 'VersionRow') rows.push({ name: node.props.node.version.name, line: drawn });
+      return walk(drawn);
+    }
+    walk(node.props?.children);
+  })(list);
   const badge = (line) => text(all(line).find((node) => node.type === 'span' && /rounded-full/.test(node.props.className ?? '')) ?? '');
   assert.deepEqual(rows.map((row) => [row.name, badge(row.line)]),
     [['base', 'Base'], ['child', ''], ['empty', 'Sin versión padre'], ['grandchild', '']]);

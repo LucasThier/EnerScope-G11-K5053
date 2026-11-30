@@ -3,6 +3,7 @@ import { MAX_SCENARIOS, MIN_SCENARIOS, scenarioLabel, selectionCheck, seriesColo
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CloseIcon } from '../ui/icons';
+import { IconButton } from '../ui/IconButton';
 import { blockHeading } from '../ui/headingClasses';
 
 interface SelectionPanelProps {
@@ -40,10 +41,10 @@ export function SelectionPanel({ selected, starting, choices, comparing, onRemov
             : choices[scenario.scenarioId] ? <span className="block truncate text-xs text-ink-500">Con una simulación del historial</span>
             : scenario.status !== 'UP_TO_DATE' && <span className="block truncate text-xs text-danger-700">Falta simular</span>}
         </span>
-        <button type="button" onClick={() => onRemove(scenario.scenarioId)} aria-label={`Quitar ${scenarioLabel(scenario)}`}
-          className="shrink-0 rounded-control p-1 text-ink-500 hover:bg-ink-50 hover:text-ink-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+        <IconButton label={`Quitar ${scenarioLabel(scenario)}`} onClick={() => onRemove(scenario.scenarioId)}
+          className="-my-1.5 -mr-2">
           <CloseIcon className="h-4 w-4" />
-        </button>
+        </IconButton>
       </li>)}
     </ol>}
 

@@ -24,6 +24,7 @@ import {
   serverWarningText,
 } from '../../utils/versionCsvImport';
 import type { VersionAccess } from '../../types/versionAccess';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 interface ImportVersionCsvModalProps {
   projectId: string;
@@ -142,19 +143,18 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
           {showTemplates && (
             <>
               <div className="-mt-2 flex flex-col items-start gap-1">
-                <Button variant="link" className="min-h-6" onClick={() => flow.downloadTemplate('connections')}>
+                <Button variant="link" onClick={() => flow.downloadTemplate('connections')}>
                   <DownloadIcon className="h-4 w-4 shrink-0" />
                   Descargar plantilla (nodos y conexiones)
                 </Button>
                 <div className="flex flex-wrap items-center gap-x-2 text-sm text-ink-600">
                   <span>Otros ejemplos:</span>
-                  <Button variant="link" className="min-h-6" onClick={() => flow.downloadTemplate('operational')}>
+                  <Button variant="link" onClick={() => flow.downloadTemplate('operational')}>
                     solo nodos
                   </Button>
                   <span aria-hidden="true">·</span>
                   <Button
                     variant="link"
-                    className="min-h-6"
                     disabled={!canEditEconomics}
                     aria-describedby={canEditEconomics ? undefined : economicsHintId}
                     onClick={() => flow.downloadTemplate('full')}
@@ -169,7 +169,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                 </div>
               </div>
               <details className="text-sm">
-                <summary className="min-h-6 cursor-pointer rounded-control py-0.5 font-medium text-ink-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                <summary className={disclosureClasses}>
                   Ayuda sobre las columnas type e identity
                 </summary>
                 <div className="mt-2 flex flex-col gap-2 text-ink-500">

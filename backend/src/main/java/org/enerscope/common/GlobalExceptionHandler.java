@@ -6,6 +6,7 @@ import org.enerscope.scenario.service.ScenarioIncompleteException;
 import org.enerscope.scenario.service.ScenarioRuleConflictException;
 import org.enerscope.version.service.DuplicateNodesInVersionException;
 import org.enerscope.version.service.InvalidConnectionException;
+import org.enerscope.version.service.VersionHasPendingConflictsException;
 import org.enerscope.version.service.VersionHasResultsException;
 import org.enerscope.util.ApiResponse;
 import org.enerscope.util.Responses;
@@ -163,6 +164,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(VersionHasResultsException.class)
     public ResponseEntity<ApiResponse<Void>> handleVersionHasResults(VersionHasResultsException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    /** A merge of a version with pending conflicts: 409 with a stable code. */
+    @ExceptionHandler(VersionHasPendingConflictsException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handlePendingConflicts(
+            VersionHasPendingConflictsException ex) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("code", VersionHasPendingConflictsException.CODE);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage(), data));
     }
 
     /** A connection a version cannot hold: 400 with a stable code, and the CSV record when an import raised it. */

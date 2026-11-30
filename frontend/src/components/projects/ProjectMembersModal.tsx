@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { Alert } from '../ui/Alert';
 import { Modal } from '../ui/Modal';
 import { MembersTable } from '../members/MembersTable';
@@ -15,6 +14,7 @@ import { canManageProject, isPlatformAdmin } from '../../permissions/access';
 import { formatDate } from '../../utils/date';
 import type { ProjectMember, ProjectSummary } from '../../types/project';
 import { subHeading } from '../ui/headingClasses';
+import { ActionLink } from '../ui/ActionLink';
 
 interface ProjectMembersModalProps {
   project: ProjectSummary | null;
@@ -86,13 +86,12 @@ export function ProjectMembersModal({ project, onClose }: ProjectMembersModalPro
           )}
         </h3>
         {canManage && project && (
-          <Link
+          <ActionLink
             to={`/projects/${project.id}/team`}
             onClick={onClose}
-            className="text-sm font-semibold text-brand-800 hover:underline"
           >
             Administrar integrantes
-          </Link>
+          </ActionLink>
         )}
       </div>
 

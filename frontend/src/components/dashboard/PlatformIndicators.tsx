@@ -1,11 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { Alert } from '../ui/Alert';
 import { Card } from '../ui/Card';
-import { ArrowRightIcon, BuildingIcon, FolderIcon, UsersIcon } from '../ui/icons';
+import { BuildingIcon, FolderIcon, UsersIcon } from '../ui/icons';
 import { useActiveProject } from '../../hooks/useActiveProject';
 import { useUsers } from '../../hooks/useUsers';
 import type { OrganizationSummary } from '../../types/auth';
+import { ActionLink } from '../ui/ActionLink';
 
 interface IndicatorProps {
   icon: ReactNode;
@@ -42,17 +42,12 @@ function Indicator({ icon, label, value, loading, error, to, linkLabel }: Indica
         ) : (
           <p className="text-3xl font-bold leading-tight text-ink-800">{value}</p>
         )}
-        <Link
+        <ActionLink
           to={to}
-          className={
-            'inline-flex items-center gap-1 rounded text-sm font-medium text-brand-800 underline ' +
-            'underline-offset-2 hover:text-brand-900 focus:outline-none focus-visible:ring-2 ' +
-            'focus-visible:ring-focus'
-          }
+          className="shrink-0 self-start -my-2.5 max-md:-my-3"
         >
           {linkLabel}
-          <ArrowRightIcon className="h-3.5 w-3.5" />
-        </Link>
+        </ActionLink>
       </div>
     </Card>
   );

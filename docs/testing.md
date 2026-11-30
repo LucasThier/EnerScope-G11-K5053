@@ -6,11 +6,13 @@ change a test, update the matching entry here (see `AGENTS.md` → Definition of
 done).
 
 Run the backend with `cd backend && mvn test` (H2, no database), and with `cd backend && mvn -B verify` to also run the
-nineteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
+twenty `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. **Latest run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
+skips. **Latest run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
+Surefire 123 classes / 2006 executions, failsafe 20 classes / 213 executions (one `mvn -o -B clean verify`), frontend 847
+tests; 0 failures, errors and skips; browser scripts not run.** Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
 Surefire 122 classes / 1981 executions, failsafe 19 classes / 190 executions, frontend 804 tests in 72 files, browser
 scripts 17 of 17; 0 failures, errors and skips.** Earlier run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
 Surefire 122 classes / 1973 executions (`mvn -B clean test`), failsafe 19 classes / 182 executions (`mvn -B verify`),
@@ -1039,6 +1041,7 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
 | `version.service.VersionEditCostPostgreSqlIT` | 4 inherited from `VersionEditCostTest` | 4 |
+| `version.controller.VersionLastModifiedPostgreSqlIT` | 17 inherited from `VersionLastModifiedHttpTest` (no test transaction) | 23 |
 | `version.service.VersionNodeEditAndDeletePostgreSqlIT` | 4 inherited from `VersionNodeEditAndDeleteTest` | 4 |
 | `version.service.VersionNodeCsvImportAllKindsPostgreSqlIT` | 2 inherited from `VersionNodeCsvImportAllKindsTest` | 2 |
 | `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
@@ -5732,3 +5735,204 @@ Not covered: how it looks (spacing, weight of the greys), and the dark theme.
 
 `valueChainEditor-browser.mjs` changed in one line: after the cycle notice it **waits** for the 3 edges instead of
 counting them at once. It failed twice that way here (0 edges); a probe showed them back 100ms later.
+
+## Sistema de botones (tanda K1) — 2026-11-30
+
+Frontend only.
+
+### `buttonSystem.test.mjs` — unit and static (11, new)
+
+| Case | What it checks |
+|---|---|
+| secondary | An edge and no fill; no `outline` variant. |
+| soft destructive | `danger-700`, `danger-50` on hover, no hover text colour and no `!`. |
+| compact | 40px, 44px under 768px; `md` unchanged. |
+| icon button | 44×44, focus ring, `disabled` and `aria-disabled` looks, the danger, open, tinted and bar looks. |
+| dark fill | `bg-fill-neutral` only in the avatar and two chart tooltips; no `outline` use. |
+| names | The 11 uses of `IconButton` and every `RowButton` have a `label`. |
+| trash | `tone="danger"` on exactly the `RowButton`s with a trash icon. |
+| focus rings | The listed links, buttons and summaries (and the editor's two notice actions) carry `linkFocus` or `focusRing`. |
+| summaries | Every `<summary>` in use shows keyboard focus. |
+| contrast | `danger-700` on `danger-50` and `danger-100` is at least 4.5:1 in both themes. |
+| minimap | The open toggle has its own fill and edge. |
+
+### Changed cases (the approved new values)
+
+`buttonLink`, `homeScenarios` (the secondary is the bordered one), `canvasPanel`, `nodeForm`, `configurationIndex`,
+`canvasTools` (44px icon buttons; the notice actions' classes are now a template with the focus ring) and
+`uiLegibility` (the `RowButton` arithmetic; the `<Button>` guard now also reads `ButtonLink` and `IconButton` and
+rejects a colour, border or radius forced with `!`).
+
+### Browser (`iconButtons-browser.mjs`, new, mocked API)
+
+At 375 and 1280px, nine icon buttons (eight at 1280px, where there is no menu button) measure at least 44×44 and their
+four edge midpoints hit them: Versiones' trash, Comparaciones' *Quitar*, the «⋯» of Configuración de escenarios, the
+value chain's *Ayuda* and *Nueva versión*, the top bar's menu, a dialog's close, and the node panel's and form's close.
+Also: «⋯» looks open and *Eliminar* differs in its menu; the soft destructive fills on hover and stays red; compact
+buttons are 44px under 768px and 40px from there; the open minimap toggle paints differently; no sideways scroll on
+Versiones, Comparaciones and the value chain at 320, 375, 768, 1280 and 1920px. Versiones is
+mocked with two derived versions with long names, and no row of the tree may spill over (at 320px it did by 123px
+before the row was allowed to wrap). The Inicio `h1` at (264, 96) and the
+overflow of every module stay in `pageAlignment-browser.mjs`.
+
+Not covered: how it looks, the dark theme, and the other icon buttons' rendered size (they share the component).
+
+## Enlaces, pestañas, segmentos, menús, chips y desplegables (tanda K2) — 2026-11-30
+
+Frontend only. Full run: `npm test` **837 tests**, 0 failures and skips; `tsc -b`, `eslint .` and the build clean;
+`npm run test:browser` 20 of 20.
+
+### `linkAndMenuSystem.test.mjs` — unit and static (13, new)
+
+Each shared look (action and text link, segment, section navigation, menu item and its states, chip, `<summary>`,
+compact `<select>`): its classes, its 40/44px and its ring; which files use it; and what must not come back (a
+hand-written underline, a menu item or `<summary>` without the shared classes, a «Reintentar» that is not secondary,
+an `!`). Also that the open suggestions stop `Escape`.
+
+### Changed cases (the approved new values)
+
+| File | Change |
+|---|---|
+| `buttonSystem` | The focus-ring table accepts the shared looks; the contrast case now measures `danger-soft` and every chip tone, at rest and on hover, in both themes (7 pairs each). |
+| `canvasTools` | Segment heights (38px inside the border, 44px under 768px); the editor's notice actions are chips. |
+| `nodeTypeMenu` | Items are 40px (44px under 768px), not 32px. |
+| `pageHeader` | The «volver» is the action link. |
+| `headingStates` | Table links may take `textLinkClasses`; its loader lets `linkClasses` through, as it did `focusClasses`. |
+
+### Browser (`menus-browser.mjs`, new, mocked API), at 375 and 1280px
+
+- User menu, «⋯» and *Agregar nodo*: arrows, *Home*, *End*, wrap-around, *Escape* with the focus back on the button,
+  and *Tab* closes the menu without leaving the focus on the page or on the button.
+- Account suggestions in a dialog: arrows; *Escape* closes only the list and keeps the focus (it fails without the
+  fix); the next *Escape* leaves the *Agregar* step and the one after closes the dialog.
+- 44px under 768px and 40px from there: section navigation of Perfil, user menu items and theme segment, «⋯» and
+  *Agregar nodo* items, the canvas segments, the *Cancelar (Esc)* chip's area, the CSV import's link button and
+  `<summary>` (which keeps its marker), a suggestion and an Inicio action link.
+
+Not covered in a browser: the height of the tabs, of the configuration's section navigation, of the chart series, of
+the version picker rows and of the other `<summary>`s, the conflicts chip's area, how any of it looks, and the dark
+theme. `ProjectSwitcher`'s keyboard stays in `topBarHeadings-browser.mjs`.
+
+## Configuración de escenarios: fecha y móvil (tanda L) — 2026-11-30
+
+Frontend only. `npm test`: **838 tests in 74 files**, 0 failures and skips.
+
+### Unit
+
+| File | Change |
+|---|---|
+| `scenarioRetouches` | **New case** (in the Escenarios index the header keeps only the count and its name wraps): «1 escenario» / «3 escenarios» with no date, no empty line without a count, no `truncate`. The row case now also checks the link's name (action + scenario; read-only in that mock) and that the date is its description. |
+| `configurationIndex` | Adjusted: only a cut name keeps its raised tooltip; the cue is 160px only from `md`; the link's classes are read from its whole tag. |
+| `simulationIndex` | Unchanged: it holds that Simulaciones keeps «Actualizada <date> · N escenarios». |
+
+### Browser (`npm run test:browser`, mocked API)
+
+- `configurationLayout`, new `narrow` step at 1280, 375 and 320px: the whole visible text of `main` is listed (so no
+  date in a header, one date per row, and no new text); no sideways scroll, nothing outside its card, nothing cut or
+  ellipsized (also with a long name without spaces, and read-only); every row link is named *Configurar* / *Ver
+  configuración* + scenario and described by its date; every «⋯» names its scenario. Under 768px: links and buttons at
+  least 44px tall, and each row stacks name, date and cue, the cue on the right. A version with no scenarios keeps its
+  empty state.
+- `configurationLayout`, changed: instead of no vertical scroll at all, only what wrapped names add is allowed (with
+  the long fixtures, 41px at 1280×720 and 29px at 1024×768; with one-line names none). The name is clicked through to
+  the link and has no tooltip.
+- `pageAlignment`: `KNOWN_OVERFLOW` is gone; no screen scrolls sideways at any width. It uses short names.
+
+Not covered: how it looks, and the dark theme under 768px.
+
+## Simulaciones igualada a Configuración de escenarios (tanda L2) — 2026-11-30
+
+Frontend only. `npm test`: **840 tests, 0 failures and skips**.
+
+### Unit
+
+| File | Change |
+|---|---|
+| `simulationIndex` | **2 new:** long version and scenario names wrap (no `truncate`, no tooltip) and the link takes its own line under `md`; every link and button of the card is named after its scenario or version. The header case (date and count) is unchanged. |
+| `scenarioRetouches` | The two cases of the tooltip of a cut name are removed with the hook and `isTruncated`. **New:** the name wraps in both headers with no tooltip, and the Simulaciones header keeps the version's date. The Escenarios header case no longer passes `wrapName`. |
+| `configurationIndex` | The row's name always wraps; the block has no `truncate`, `wrapName` or `title`. |
+
+### Browser (`npm run test:browser`, mocked API)
+
+`configurationLayout`, new `simulations` step at 1280, 768, 375 and 320px, with short and long names (also without
+spaces, and a row with a blocked **Simular**): no sideways scroll, nothing outside its card, nothing cut, no name
+tooltip; **Simular** and **Ver resultados** named after their scenario; the row follows its link. Under `md`: header and
+rows stack, actions below the last simulation and aligned with the name, links and buttons at least 44px tall. From
+`md`: actions beside the link. With short names the whole visible text of `main` is listed (`sr-only` hidden), so new
+text would fail. The «fits in its card» measure is now shared with the Escenarios step. `pageAlignment` had no exception
+left to remove and passes.
+
+Not covered: how it looks, and the dark theme of Simulaciones under 768px.
+
+## Versionado como árbol por familias (tanda M) — 2026-11-30
+
+Frontend only. `npm test`: **846 tests, 0 failures and skips**; `tsc -b`, `eslint` and `build` clean.
+
+### Unit
+
+| File | Change |
+|---|---|
+| `versionTreeLayout` | **New, 6 cases:** one card per family and nested lists four levels deep; accent and *Base* only on the base; the secondary line (date, nodes, direct children; no count without `nodes`; no scenarios and no `lastModified`); the tree's whole text; accessible names, tooltips, 44px and the red trash; a blocked *Mergear* says why and does nothing. |
+| `versionAccessRules`, `scenarioRetouches` | The new accessible names; the labels case walks the tree's new components. |
+| `uiLegibility` | `RowButton` has no `tight` variant any more; the version tree has no negative margins. |
+| `buttonSystem` | 14 `IconButton` uses (three in the version tree). |
+
+No «Última modificación» formatting test: the date is not shown (`docs/considerations.md`, tanda M).
+
+### Browser (`npm run test:browser`, mocked API)
+
+**New `versionTree`**, at 320, 375, 767, 768 and 1280px, with eight levels, a long name, a long name without spaces and
+a version with conflicts: the exact visible text of every row and none outside the rows, two cards, nested lists, the
+accent only on the base, no sideways scroll, nothing outside its card or cut (the long names wrap at 320 and 375px),
+the 20 actions 44×44 and uncovered, tab order and visible focus, a blocked *Mergear* opens nothing, no request for
+scenarios. `iconButtons`, `menus` and `csvImportDuplicates` use the new accessible names.
+
+Not covered: how it looks, the dark theme of the new tree, screen readers, and `lastModified` on the backend (read
+only; nothing was run there).
+
+## `lastModified` de las versiones y merge con conflictos pendientes (tanda N) — 2026-11-30
+
+One `mvn -o -B clean verify` on a throwaway `postgres:16-alpine` on port 55432 (removed afterwards): Surefire **123
+classes / 2006 executions**, failsafe **20 classes / 213 executions**. Frontend: `npm test` **847**, `tsc -b`, `eslint`
+and `build` clean. 0 failures, errors and skips. Browser scripts not run.
+
+**Test configuration:** new `src/test/resources/spring.properties` with `spring.test.context.cache.maxSize=64`. The
+suite starts more contexts than Spring's default cache of 32; an eviction closes a context and `create-drop` drops the
+H2 schema it shares with others. With the new test's context, a first `verify` failed that way: the 46 executions of
+`NodeCreateAccessHttpTest`, `Table "NODE_GRAPH_DATA" not found`.
+
+### `version.controller.VersionLastModifiedHttpTest` — Integration, H2, own database (17 cases, 23 executions)
+
+HTTP requests that commit, as in production. Each case writes a fixed old date on the watched versions instead of
+waiting for the clock. `VersionLastModifiedPostgreSqlIT` runs the same cases on PostgreSQL.
+
+| Test | What it verifies |
+|---|---|
+| `addingANodeUpdatesTheVersion` | Adding a node moves `lastModified`. |
+| `editingAnInheritedNodeAndThenItsOwnCopyUpdatesTheVersion` | Both the clone-on-write edit and the in-place one. |
+| `renamingANodeUpdatesTheVersion` | A new node name counts. |
+| `softDeletingANodeThroughItsStateUpdatesTheVersion` | `state: REMOVED` counts. |
+| `basicsThatChangeNothingDoNotUpdateTheVersion` | Same name and state: unchanged. |
+| `movingANodeDoesNotUpdateTheVersion` | `…/position`: unchanged. |
+| `deletingAnInheritedNodeAndAnAddedOneUpdatesTheVersion` | `DELETE` of a node. |
+| `addingEditingAndDeletingAnOwnConnectionUpdatesTheVersion` | Add, in-place edit and delete of a connection. |
+| `editingAndDeletingInheritedConnectionsUpdatesTheVersion` | Clone-on-write edit and delete of inherited connections. |
+| `importingACsvFileUpdatesTheVersion` (×2) | CSV import, without and with economics (which locks the version again). |
+| `mergingUpdatesTheParentAndNotTheMergedVersion` | Merge: parent moves, child does not. |
+| `mergingAVersionWithoutChangesStillUpdatesTheParent` | A merge without changes still moves the parent. |
+| `resolvingAConflictUpdatesOnlyTheSibling` (×4) | Node and connection, `ACCEPT` and `REJECT`: sibling only. |
+| `resolvingAConflictWhoseElementNeitherVersionHasDoesNotUpdateTheSibling` (×2) | Neither side has the element: unchanged. |
+| `mergingAVersionWithAPendingConflictIsRefusedAndTheParentKeepsItsData` (×2) | Node and connection conflict: `409` with its code and message; parent's data and date unchanged. |
+| `mergingWorksOnceEveryConflictIsResolved` | After resolving, the same merge answers `200` and applies. |
+| `editingTheContentOfAnOlderVersionPutsItFirstInTheList` | `GET /projects/{id}/versions` order follows a content edit. |
+
+### Changed
+
+| Class | Change |
+|---|---|
+| `version.controller.VersionMergeAccessHttpTest` | **+2** (26 cases, 43 executions): `pendingConflictsRecordedAgainstAnotherProjectDoNotBlockTheMerge`; `whoCannotMergeIsRefusedWithoutLearningAboutPendingConflicts` (`403` before `409`). |
+| `version.service.VersionConflictIntegrationTest` | `mergingASiblingThatNeverTouchedAnythingDoesNotRevertWhatAnEarlierMergeAdded` merged a sibling with a pending conflict; it now accepts it first (its history stays empty, which is what the case is about). |
+| `mergeConflictError.test.mjs` (frontend) | **New, 1:** the `409` is shown with its Spanish translation. |
+
+Query budgets (`VersionEditCost*`, `VersionNodeCsvImportQueryBudget*`) pass with the same limits: one more statement per
+operation that marks the version (`docs/considerations.md`, tanda N).

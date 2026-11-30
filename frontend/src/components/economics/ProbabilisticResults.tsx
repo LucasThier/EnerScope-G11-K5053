@@ -17,6 +17,7 @@ import { finite, recoveryView } from '../../utils/summaryVisuals';
 import type { OperationalField } from '../../utils/operationalResults';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { roundsLabel } from '../../utils/rounds';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 const statusLabels: Record<string, string> = { CALCULATED: 'Calculable', NO_SIGN_CHANGE: 'Sin cambio de signo', NON_CONVENTIONAL: 'Flujos no convencionales', NUMERICAL_FAILURE: 'Fallo numérico', INSUFFICIENT_DATA: 'Datos insuficientes', RECOVERED: 'Recuperada', NOT_RECOVERED_WITHIN_HORIZON: 'Sin recuperar en el horizonte', NOT_APPLICABLE: 'No aplicable' };
 const statistics = ['mean','min','max','p10','p50','p90'] as const;
@@ -60,7 +61,7 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
         <option value="summary">Resumen de {roundsLabel(summary.rounds)}</option>
         {Array.from({ length: summary.rounds }, (_, i) => <option key={i + 1} value={i + 1}>Ronda {i + 1}</option>)}
       </SelectField></div><Button variant="secondary" onClick={() => downloadCsv('resumen-rondas-' + evaluation.id, summaryCsv(evaluation))}>Descargar resumen CSV</Button></div><p className="mt-3 text-sm text-ink-600">{roundsLabel(summary.rounds)} · {currency ?? 'Moneda no disponible'} · WACC anual: {percent(evaluation.snapshot.configuration?.wacc)}</p>
-      <details className="mt-3 text-sm"><summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-brand-800">Datos de la ejecución</summary><p className="mt-2 break-all">Semilla principal: {evaluation.snapshot.simulation?.seed ?? 'No disponible'}</p><p>Versión: {evaluation.snapshot.simulation?.calculationVersion ?? 'No disponible'}</p></details>
+      <details className="mt-3 text-sm"><summary className={disclosureClasses}>Datos de la ejecución</summary><p className="mt-2 break-all">Semilla principal: {evaluation.snapshot.simulation?.seed ?? 'No disponible'}</p><p>Versión: {evaluation.snapshot.simulation?.calculationVersion ?? 'No disponible'}</p></details>
     </Card>
     {error && <Alert tone="error">{error}</Alert>}
     {selection !== 'summary' ? round && round.round === Number(selection) ?

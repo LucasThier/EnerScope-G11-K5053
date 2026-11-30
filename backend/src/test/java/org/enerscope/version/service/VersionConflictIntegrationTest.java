@@ -136,6 +136,13 @@ class VersionConflictIntegrationTest {
         versionService.addNodeToVersion(branchA.getId(), wellDTO("Added By A", UUID.randomUUID()));
         versionService.mergeSubVersionIntoParent(branchA.getId());
 
+        // The merge left BranchB stale, with a pending conflict that blocks its own merge. Accepting it keeps its history
+        // empty, which is what this case is about.
+        for (VersionConflictDTO conflict : versionConflictService.getConflictsForVersion(branchB.getId())) {
+            versionConflictService.resolveConflict(conflict.getId(),
+                    org.enerscope.version.dto.ConflictResolutionType.ACCEPT);
+        }
+
         versionService.mergeSubVersionIntoParent(branchB.getId());
 
         Version reloadedParent = versionRepository.findById(parent.getId()).orElseThrow();
