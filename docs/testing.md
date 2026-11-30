@@ -12,7 +12,8 @@ Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,fail
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
 skips. **Latest run (2026-11-29, [*tanda B*](#importador-csv-resultado-incierto-y-textos-tanda-b--2026-11-29)):
 Surefire 118 classes / 1947 executions, failsafe 16 classes / 172 executions, frontend 735 tests in 68 files, all
-0 failures, errors and skips.** Earlier totals (2026-11-29, see
+0 failures, errors and skips.** The frontend count is now **750 in 69 files**
+([*tanda C*](#simulaciones-pantallas-2-y-3-tanda-c--2026-11-29)). Earlier totals (2026-11-29, see
 [*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29) and
 [*Valores de operación fuera de rango*](#valores-de-operación-fuera-de-rango--2026-11-29)): Surefire
 **116 classes / 1925 executions** (`mvn -B clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
@@ -5483,3 +5484,40 @@ failures and skips; `tsc -b`, `eslint .` and `npm run build` clean; `npm run tes
 | `economicDraft.test.mjs` — 2 new cases | `fixIn: 'NODE'` on the screen's node items, `configurationReady`, `nodeIssues` (no repeats), and `configurationSaveNotice`: «Guardado como borrador» counts only the configuration's items; a node-only save reads «Configuración económica guardada. Para simular, falta corregir N dato(s)…». |
 | `versionCsvImport.test.mjs` (unchanged, still passes) | The backend copy of the template is byte for byte what the screen downloads. |
 
+
+## Simulaciones: pantallas 2 y 3 (tanda C) — 2026-11-29
+
+Frontend only. Full run: `npm test` **750 tests in 69 files**, 0 failures and skips (15 new, all in the new file below).
+
+### `simulationScreens.test.mjs` — unit / component / static (15)
+
+| Case | What it verifies |
+| --- | --- |
+| a number of rounds agrees with its noun | `roundsLabel`: «1 ronda», «5 rondas», «0 rondas». |
+| the comparison texts write one round in singular | `roundsNote` and the picker's `scenarioStatusView` details, including an unknown count. |
+| no screen writes a round count with a fixed plural | Static: the four files that write a count do not append «rondas» to it. |
+| a long seed shows its last six digits… | `shortSeed`: long, negative, six, seven and two characters, as strings. |
+| a run is seen ending only when it was pending before | `jobsSettled`: every pending → ended pair; not for a run first seen ended, nor another run. |
+| onJobSettled is called once… | `EconomicJobs` with mocked timers: one call when the poll sees the end, reads at 2 s, none after; a new callback per render does not restart the polling. |
+| onJobSettled is also called when «Actualizar» of the page… | A refresh token that finds the run ended calls it; an old ended run does not. |
+| a pending run announces its rounds… | `role="status"` holds «0 de 1 ronda» only; bar and seed are rendered. |
+| «Ocultar» and «Mostrar» carry aria-expanded… | Same variant and size as «Actualizar avance», «Ver resultados» action and its route, singular collapsed summary. |
+| the progress bar is a named progressbar… | Role, label, values, value text, track classes, fill width. |
+| «Copiar» puts the whole seed on the clipboard… | Short text and tooltip, label, whole seed written, «Copiada» cleared after 2 s, «No se pudo copiar» on refusal. |
+| the context line names the version… | `scenarioContextLine` with and without default, name or scenario. |
+| the evaluation is titled with the scenario… | Both tabs: title, fallback before the name, description, no state line. |
+| without the version's name… | Pending or failed versions request: no line, no alert, the rest renders. |
+| a run ending reads the scenario and its evaluations again… | `EconomicsPage`: both re-read, the versions not, the jobs' refresh token unchanged, no loader. |
+
+### Changed cases
+
+- `comparison.test.mjs` (same cases): loads through `createLoader`, since `comparison.ts` now imports `rounds.ts`.
+- `configurationIndex.test.mjs`, row cue: the chevron is `ActionChevron`, checked `aria-hidden` in its file.
+- `headingStates.test.mjs`, table links: an `ActionLink` counts, and its file must carry `linkFocus`.
+
+### Browser scripts
+
+`probabilistic` (title and version line, no state line, track of the empty bar, short seed and clipboard, no sideways
+scroll at 320px, saved evaluations refreshed without «Actualizar», «Ocultar»/«Mostrar», new action names), `startup`
+(new h1, version line, tab title), `topBarHeadings` (new h1 and version line on *historial* and *resultados*),
+`results` («Ver evaluación»).

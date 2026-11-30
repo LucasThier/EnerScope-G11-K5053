@@ -4013,3 +4013,13 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     deshacer» in one warning (`no-undo` id gone), «Importando… no cierres esta ventana.», the repeated-nodes
     confirmation keeps one paragraph (the SCENARIO one stays only when nothing repeats), the result drops «El archivo
     traía…» and shortens the economics note.
+
+- **2026-11-29 — Simulaciones, pantallas 2 y 3 (tanda C, frontend only).**
+  - The evaluation screen has **no state line**: it was read on mount and went stale. With it went its «La base cambió:
+    revisá este escenario.» suffix; the simulation list of the version still shows that notice for *Desactualizado*.
+  - `onJobSettled` refreshes the page through its own counter, **not** `refreshToken`: that one also restarts the runs'
+    polling. It fires only for a transition seen by the mounted card, which lives on *Historial*; a run that ends while
+    *Resultados* is open is not reported (switching tabs does not re-read the evaluations, as before).
+  - Round counts are written with `roundsLabel`. The `rondas` unit column of the CSV exports is data and stays.
+  - `ProbabilisticResults` still shows the whole seed (inside «Datos de la ejecución» and per round); only the run cards
+    shorten it.

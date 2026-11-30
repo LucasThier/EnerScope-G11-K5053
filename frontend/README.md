@@ -291,6 +291,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   borrador*) and `/versions/:v/scenarios/:s/history|results/:evaluationId?`. The old `/versions/:v/economics/...` routes
   redirect to the version's default scenario. All scenario calls are in `api/scenarios.ts`
   (`/projects/{p}/scenarios/{s}/...`); their errors are translated in `api/errors.ts`. The comparison screens are unchanged.
+- **Simulation screens.** A scenario's *Historial* and *Resultados* are titled with the scenario's name, with
+  *Versión: <name> · escenario por defecto* under it (the suffix only for the default one; no line if the version's name
+  cannot be read) and no state line. *Ejecuciones de simulación* rows follow the *Escenarios* rows: rounds
+  (`roundsLabel`, `utils/rounds.ts`), the seed's last six digits (whole in the tooltip and through **Copiar**), a
+  progress bar with a visible track (`JobProgress`), and **Actualizar avance** / **Ocultar**-**Mostrar**. When the poll
+  sees a queued or running run end (`onJobSettled`), *Evaluaciones guardadas* and the scenario are read again; the
+  polling intervals are unchanged. Actions that open a screen use `components/ui/ActionLink` (*Ver resultados ›*).
 - **Configuración del escenario**: *Guardar* follows the version-edit permission (`utils/scenarioRules.ts`); *Crear copia simple*
   creates a **new scenario** (typed name) with the simple equivalent of an advanced configuration; a failure leaves the
   empty scenario in the list and says so.

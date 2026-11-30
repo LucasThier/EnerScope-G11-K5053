@@ -13,6 +13,7 @@ import {
 import { formatDate } from '../../utils/date';
 import { scenarioPermissions } from '../../utils/scenarioRules';
 import { scenarioConfigurationPath } from '../../utils/scenarioRoutes';
+import { ActionChevron } from '../ui/ActionChevron';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -193,9 +194,7 @@ function ScenarioRow({ scenario, to, canEdit, menu, onAction }: RowProps) {
         <span className="shrink-0 tabular-nums text-ink-500"><span className="sr-only">Actualizado </span>{formatDate(scenario.lastModified)}</span>
         <span data-row-cue className="flex w-40 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap font-semibold text-brand-800">
           {canEdit ? 'Configurar' : 'Ver configuración'}
-          <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 3.5 10.5 8 6 12.5" />
-          </svg>
+          <ActionChevron />
         </span>
       </Link>
       {menu && (

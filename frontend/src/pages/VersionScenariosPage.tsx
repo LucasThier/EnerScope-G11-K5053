@@ -9,6 +9,7 @@ import { AccessFailureAlert } from '../components/versionRoles/AccessFailureAler
 import { SimulationDialog } from '../components/economics/SimulationDialog';
 import { DeleteScenarioDialog, ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
 import { ScenarioStatusChip } from '../components/scenarios/ScenarioStatusChip';
+import { ActionLink } from '../components/ui/ActionLink';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
@@ -165,8 +166,8 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
                         onClick={() => setDeleting(scenario)}>Eliminar</Button>
                     </> : <>
                       <Button size="compact" disabled={simulateBlock !== null} title={simulateBlock ?? undefined} onClick={() => setSimulating(scenario)}>Simular</Button>
-                      <Link className={`self-center text-brand-800 underline ${linkFocus}`} to={scenarioHistoryPath(projectId, versionId, scenario.id)}>Historial</Link>
-                      <Link className={`self-center text-brand-800 underline ${linkFocus}`} to={scenarioResultsPath(projectId, versionId, scenario.id)}>Resultados</Link>
+                      <ActionLink to={scenarioHistoryPath(projectId, versionId, scenario.id)}>Historial</ActionLink>
+                      <ActionLink to={scenarioResultsPath(projectId, versionId, scenario.id)}>Resultados</ActionLink>
                     </>}
                   </div>
                   {mode === 'simulation' && simulateBlock && <p className="mt-1 max-w-xs text-xs text-ink-500">{simulateBlock}</p>}

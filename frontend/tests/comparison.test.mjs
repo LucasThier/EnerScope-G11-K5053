@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import ts from 'typescript';
+import { fileURLToPath } from 'node:url';
+import { createLoader } from './loadModule.mjs';
 
-const source = await readFile(new URL('../src/utils/comparison.ts', import.meta.url), 'utf8');
-const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+const load = createLoader();
 const {
   formatMetric, cellText, roundsNote, gapText, rankLabel, standingTone, byRank, findingTone, groupMetrics, scenarioNames,
   lineSegments, chartScale, toRequest, nodeTypeLabel, compactMetric, headline, barScale, seriesColor,
   scenarioStatusView, selectionCheck, selectionToQuery, selectionFromQuery, MAX_SCENARIOS,
   deletedCount, scenarioLabel, DELETED_NOTE, groupByVersion, filterScenarios, resolveSelection, selectionNotice,
-} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+} = load(fileURLToPath(new URL('../src/utils/comparison.ts', import.meta.url)));
 
 const value = (v, status = 'AVAILABLE', availableRounds = 1, totalRounds = 1) => ({ value: v, status, availableRounds, totalRounds, distribution: null });
 const nbsp = text => text.replace(/ /g, ' ');

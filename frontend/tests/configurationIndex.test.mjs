@@ -101,7 +101,8 @@ test('the row paints hover and focus, stretches its one link and keeps «⋯» a
   assert.match(row, /<Link [^\n]*after:absolute after:inset-0 focus:outline-none/);
   assert.doesNotMatch(row, /underline|<Link [^\n]*(hover:bg|ring-|relative)/);
   assert.match(row, /className="relative z-\[1\] [^"]*truncate[^"]*" title=\{scenario\.name\}/);
-  assert.match(row, /font-semibold text-brand-800">\s*\{canEdit \? 'Configurar' : 'Ver configuración'\}\s*<svg [^>]*aria-hidden="true">/);
+  assert.match(row, /font-semibold text-brand-800">\s*\{canEdit \? 'Configurar' : 'Ver configuración'\}\s*<ActionChevron \/>/);
+  assert.match(readFileSync(resolve(root, 'components/ui/ActionChevron.tsx'), 'utf8'), /<svg [^>]*aria-hidden="true">/);
   assert.match(menu, /className="relative z-10 flex h-control-compact w-8 [^"]*hover:bg-ink-100/);
 });
 

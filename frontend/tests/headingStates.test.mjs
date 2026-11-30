@@ -270,8 +270,11 @@ test('the links inside the scenario tables use the app focus ring', async () => 
     const source = await readFile(resolve(root, `pages/${name}.tsx`), 'utf8');
     const table = source.slice(source.indexOf('<table'), source.lastIndexOf('</table>'));
     const links = table.match(/<Link\s+className=(\{`[^`]*`\}|"[^"]*")/g) ?? [];
-    assert.ok(links.length > 0, `${name}: table links`);
-    assert.equal(links.length, table.match(/<Link\b/g).length, `${name}: every table link has a class`);
+    // An `ActionLink` brings the ring with it.
+    const actions = table.match(/<ActionLink\b/g) ?? [];
+    assert.ok(links.length + actions.length > 0, `${name}: table links`);
+    assert.equal(links.length, (table.match(/<Link\b/g) ?? []).length, `${name}: every table link has a class`);
     for (const link of links) assert.match(link, /\$\{linkFocus\}/, `${name}: ${link}`);
   }
+  assert.match(await readFile(resolve(root, 'components/ui/ActionLink.tsx'), 'utf8'), /<Link [^\n]*\$\{linkFocus\}/);
 });

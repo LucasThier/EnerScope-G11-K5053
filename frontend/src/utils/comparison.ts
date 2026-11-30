@@ -12,10 +12,11 @@ import type {
   SeriesPoint,
   Standing,
 } from '../types/comparison';
+import { roundsLabel } from './rounds';
 
 /*
- * Pure helpers for the scenario comparison screens. No React, no API client and
- * no runtime imports, so they run under the Node test runner as they are.
+ * Pure helpers for the scenario comparison screens. No React and no API client
+ * (the only runtime import is another pure helper), so they run under the Node test runner.
  * Missing values are always shown as missing — never as zero.
  */
 
@@ -159,7 +160,7 @@ export function cellText(row: Pick<MetricRow, 'unit'>, cell: Pick<MetricCell, 'v
 export function roundsNote(cell: Pick<MetricCell, 'value'>): string | null {
   const { availableRounds, totalRounds, value } = cell.value;
   if (totalRounds <= 1 || !finite(value)) return null;
-  return availableRounds === totalRounds ? `Media de ${totalRounds} rondas` : `Media de ${availableRounds} de ${totalRounds} rondas`;
+  return availableRounds === totalRounds ? `Media de ${roundsLabel(totalRounds)}` : `Media de ${availableRounds} de ${roundsLabel(totalRounds)}`;
 }
 
 /**
@@ -433,12 +434,12 @@ export function scenarioStatusView(scenario: Pick<ComparableScenario, 'status' |
   const when = scenario.latestEvaluatedAt
     ? new Date(scenario.latestEvaluatedAt).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
-  const kind = scenario.mode === 'PROBABILISTIC' ? `${scenario.rounds ?? '?'} rondas` : scenario.mode === 'DETERMINISTIC' ? 'determinista' : null;
+  const kind = scenario.mode === 'PROBABILISTIC' ? (scenario.rounds == null ? '? rondas' : roundsLabel(scenario.rounds)) : scenario.mode === 'DETERMINISTIC' ? 'determinista' : null;
   const failed = scenario.job && (scenario.job.status === 'FAILED' || scenario.job.status === 'INTERRUPTED');
   switch (scenario.status) {
     case 'SIMULATING':
       return { label: 'Simulando…', tone: 'neutral',
-        detail: scenario.job ? `${scenario.job.completedRounds} de ${scenario.job.rounds} rondas` : null };
+        detail: scenario.job ? `${scenario.job.completedRounds} de ${roundsLabel(scenario.job.rounds)}` : null };
     case 'UP_TO_DATE':
       return { label: 'Simulación al día', tone: 'good', detail: [when && `Simulado el ${when}`, kind].filter(Boolean).join(' · ') || null };
     case 'OUTDATED':

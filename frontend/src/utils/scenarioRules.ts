@@ -11,6 +11,15 @@ export const OUTDATED_DETAIL = 'Desde la última simulación cambió la configur
 export const IGNORED_OPERATIONS_NOTICE = 'Este borrador traía cambios de operación; editalos en el nodo.';
 export const DELETE_SCENARIO_NOTE = 'Sus resultados y las comparaciones guardadas que lo usaron se conservan.';
 
+/**
+ * Which version a scenario is on, under its name: «Versión: Base · escenario por defecto» (the pattern of the comparison
+ * picker). Nothing until both the version's name and the scenario are known.
+ */
+export function scenarioContextLine(versionName: string, scenario: Pick<ScenarioSummary, 'defaultScenario'> | null): string | undefined {
+  if (!versionName || !scenario) return undefined;
+  return `Versión: ${versionName}${scenario.defaultScenario ? ' · escenario por defecto' : ''}`;
+}
+
 export interface ScenarioPermissions {
   canView: boolean;
   /** Create, duplicate, rename and edit the configuration. */
