@@ -83,6 +83,31 @@ test('the trigger names the organization and the project', () => {
   assert.match(menu, /aria-haspopup="menu"/);
 });
 
+test('the trigger is a quiet pill, with the folder and the chevron: organization in grey, project in bold ink', () => {
+  const markup = renderSwitcher({ projects: [demo, other] });
+  const [, classes, inside] = markup.match(/<button type="button"[^>]*class="([^"]*)">(.*?)<\/button>/);
+  const names = classes.split(' ');
+  for (const wanted of ['bg-nav', 'hover:bg-nav-hover', 'rounded-control', 'min-h-10', 'sm:px-3', 'focus-visible:ring-2', 'focus-visible:ring-focus']) {
+    assert.ok(names.includes(wanted), wanted);
+  }
+  assert.doesNotMatch(classes, /bg-brand|text-on-accent|(?<![\w-])border|max-w-/);
+  assert.match(inside, /^<svg [^>]*max-\[400px\]:group-data-\[fit=wrap\]\/trail:hidden[^>]*><path d="M3 7a2/);
+  assert.match(inside, /<span class="text-ink-500 [^"]*">YPF \/ <\/span><span class="font-semibold text-ink-800">Demo<\/span>/);
+  assert.match(inside, /<\/span><svg [^>]*><path d="m6 9 6 6 6-6"><\/path><\/svg>$/);
+  const open = renderSwitcher({ projects: [demo, other], open: true }).match(/<button type="button"[^>]*aria-expanded="true"[^>]*class="([^"]*)">(.*?)<\/button>/);
+  assert.ok(open[1].split(' ').includes('bg-nav-hover') && !open[1].split(' ').includes('bg-nav'));
+  assert.match(open[2], /rotate-180/);
+});
+
+test('with no project the pill invites to pick one, with the same icons and no organization', () => {
+  const markup = renderSwitcher({ projects: [demo, other], active: null });
+  const [, attributes, inside] = markup.match(/<button ([^>]*)>(.*?)<\/button>/);
+  assert.match(attributes, /aria-label="Elegí un proyecto"/);
+  assert.match(attributes, /class="[^"]*\bbg-nav\b/);
+  assert.equal(inside.replace(/<[^>]*>/g, ''), 'Elegí un proyecto');
+  assert.equal(inside.match(/<svg /g).length, 2);
+});
+
 test('an organization without projects says so and links to Proyectos for who may create one', () => {
   const markup = renderSwitcher({
     projects: [demo, acme],

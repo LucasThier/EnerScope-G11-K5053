@@ -4,6 +4,8 @@
 // screen has exactly one h1 inside the screen; and a nested screen has its «volver» as the page's first line. At 768px
 // and 1280px the bar links to the levels above, and the «volver» is gone; 767px is still the narrow side. From 320px to
 // 1920px, with everyday names and with long ones: the organization gives way first, then the trail takes a second line.
+// The switcher is a pill (resting, hover, open, with no project), and the three decorative icons beside the user menu are
+// drawn from 768px, out of the tab order.
 // Like every *-browser.mjs it is NOT part of `npm test`; it starts its own Vite (browserHarness.mjs) and mocks the API
 // here:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- topBarHeadings
@@ -89,6 +91,15 @@ const measureBar = (page) => page.evaluate(() => {
     switcher: box(list.firstElementChild.firstElementChild),
     user: box(header.querySelector('button[aria-label$="Menú de usuario"]')),
     fit: nav.dataset.fit,
+    // The decorative icons (null where they are not drawn), the folder of the switcher and how its pill sits in the bar.
+    icons: [...header.querySelectorAll('[data-topbar-decorations] > svg')].filter((el) => el.getClientRects().length).map(box),
+    folder: [...list.querySelectorAll(':scope > li:first-child svg.max-\\[400px\\]\\:group-data-\\[fit\\=wrap\\]\\/trail\\:hidden')].some((el) => el.getClientRects().length > 0),
+    offCentre: (() => {
+      const middle = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      const pill = list.firstElementChild.firstElementChild;
+      return [pill, header.querySelector('button[aria-label$="Menú de usuario"]'), ...[...header.querySelectorAll('[data-topbar-decorations] > svg')].filter((el) => el.getClientRects().length)]
+        .map((el) => Math.abs(middle(el) - middle(nav)));
+    })(),
     list: { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight },
     // An inline box reports 0 for both widths, so its own box is also held against the nav's.
     cut: names.filter((el) => el.scrollWidth > el.clientWidth + (el.clientWidth ? 1 : Infinity) || el.getBoundingClientRect().right > nav.getBoundingClientRect().right + 0.5)
@@ -111,9 +122,15 @@ async function checkBar(page, width, at) {
   assert.equal(bar.user.height, 44, `${at}: user menu height`);
   assert.ok(bar.user.width >= 44, `${at}: the avatar is not squeezed (${bar.user.width}px)`);
   assert.ok(bar.switcher.right <= bar.user.left && bar.trail.right <= bar.user.left, `${at}: the trail covers the user menu`);
+  assert.equal(bar.icons.length, width >= 768 ? 3 : 0, `${at}: decorative icons`);
+  if (bar.icons.length) {
+    const row = [bar.trail, ...bar.icons, bar.user];
+    assert.ok(row.every((part, i) => i === 0 || row[i - 1].right <= part.left), `${at}: trail, icons and user menu overlap ${JSON.stringify(row)}`);
+    assert.ok(bar.switcher.right <= bar.icons[0].left, `${at}: the pill covers the icons`);
+  }
   assert.deepEqual([bar.cut, bar.ellipsis, bar.titled], [[], 0, 0], `${at}: a name of the trail is cut ${JSON.stringify(bar)}`);
   assert.ok(bar.list.scrollWidth <= bar.list.clientWidth, `${at}: the trail scrolls sideways ${JSON.stringify(bar.list)}`);
-  console.log(`  ${at}: barra ${bar.header.scroll}/${bar.header.client}px, documento ${bar.document}px, ajuste ${bar.fit}; selector ${bar.switcher.left}–${bar.switcher.right} (${bar.switcher.width}px), usuario ${bar.user.left}–${bar.user.right} (${bar.user.width}px)`);
+  console.log(`  ${at}: barra ${bar.header.scroll}/${bar.header.client}px, documento ${bar.document}px, ajuste ${bar.fit}; selector ${bar.switcher.left}–${bar.switcher.right} (${bar.switcher.width}×${bar.switcher.height}px, carpeta ${bar.folder ? 'sí' : 'no'}), usuario ${bar.user.left}–${bar.user.right} (${bar.user.width}px)`);
   return bar;
 }
 
@@ -360,6 +377,9 @@ try {
       const bar = await checkBar(page, width, at);
       // Whole inside the bar: nothing has to be scrolled to.
       assert.ok(bar.list.scrollHeight <= bar.list.clientHeight, `${at}: the trail is taller than the bar ${JSON.stringify(bar.list)}`);
+      // From a common phone the demo's names take two lines at most: the folder gives up its room before a third one.
+      if (width === 375) assert.ok(bar.switcher.height <= 34 && !bar.folder, `${at}: ${bar.switcher.height}px, folder ${bar.folder}`);
+      if (width >= 768) assert.ok(bar.switcher.height >= 24 && bar.folder, `${at}: the pill is not squashed (${bar.switcher.height}px)`);
       if (width === 1920) {
         assert.equal(bar.fit, 'full', `${at}: one line with the organization`);
         assert.ok(bar.switcher.height === 40, `${at}: one line ${bar.switcher.height}`);
@@ -408,6 +428,64 @@ try {
     for (const fit of ['full', 'compact', 'wrap']) assert.ok(seen.some(([, other]) => other === fit), `never «${fit}»: ${JSON.stringify(seen)}`);
     console.log(`  nombres largos: ${['full', 'compact', 'wrap'].map((fit) => `${fit} ${seen.filter(([, other]) => other === fit).map(([width]) => width).join(',')}`).join(' | ')}`);
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // The pill and the three decorative icons: not controls, not in the tab order, and the pill's states.
+  for (const width of [320, 375, 768, 1280, 1440, 1920]) {
+    const { context, page, errors } = await open(width, demo);
+    const at = `${width}px, pastilla e íconos`;
+    await page.goto(`${base}/app`);
+    const header = page.getByRole('banner');
+    const trigger = header.getByRole('button', { name: `Proyecto activo: ${DEMO_NAME}, de ${DEMO_ORG}`, exact: true });
+    await trigger.waitFor();
+    const bar = await checkBar(page, width, at);
+    if (width >= 400) assert.ok(bar.folder, `${at}: the folder is drawn`);
+    // Centred on the bar, as the user menu is.
+    assert.ok(bar.offCentre.every((distance) => distance <= 1), `${at}: not centred in the bar ${bar.offCentre}`);
+    if (width >= 1280) assert.equal(bar.switcher.left, 264, `${at}: the pill starts on the pages' left edge`);
+    // Under md the menu and the logo come first; the trail's only stop is the switcher either way.
+    await trigger.focus();
+    await page.keyboard.press('Tab');
+    assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /Menú de usuario$/, `${at}: Tab goes from the switcher to the user menu`);
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await trigger.evaluate((el) => el === document.activeElement), `${at}: and back`);
+    assert.match(await trigger.evaluate((el) => getComputedStyle(el).boxShadow), /0px 0px 0px 2px/, `${at}: focus ring`);
+    const decorations = await header.locator('[data-topbar-decorations]').evaluate((el) => ({
+      hidden: el.getAttribute('aria-hidden'),
+      controls: el.querySelectorAll('button, a, input, [role], [tabindex], [onclick], [title]').length,
+      cursors: [...new Set([el, ...el.querySelectorAll('*')].map((node) => getComputedStyle(node).cursor))],
+    }));
+    assert.deepEqual(decorations, { hidden: 'true', controls: 0, cursors: ['auto'] }, `${at}: decoration only`);
+    assert.equal(await header.getByRole('button').count(), width < 1280 ? 3 : 2, `${at}: no button besides the menu, the switcher and the user`);
+    await trigger.evaluate((el) => el.blur());
+    await page.mouse.move(0, 700);
+    const fill = () => trigger.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const rest = await fill();
+    await trigger.hover();
+    await page.waitForFunction((el) => getComputedStyle(el).backgroundColor === 'rgb(224, 231, 238)', await trigger.elementHandle());
+    assert.equal(rest, 'rgb(236, 240, 245)', `${at}: resting fill`);
+    await trigger.click();
+    await page.mouse.move(0, 700);
+    await page.waitForFunction((el) => getComputedStyle(el).backgroundColor === 'rgb(224, 231, 238)', await trigger.elementHandle());
+    assert.notEqual(await trigger.locator(':scope > svg').last().evaluate((el) => getComputedStyle(el).rotate), 'none', `${at}: the chevron turns`);
+    assert.deepEqual(errors, [], at);
+    await context.close();
+  }
+
+  // No project picked: the same pill, inviting to pick one.
+  for (const width of [320, 375, 768, 1280, 1440, 1920]) {
+    const { context, page, errors } = await open(width, { projects: [] });
+    const at = `${width}px, sin proyecto`;
+    await page.goto(`${base}/app`);
+    const trigger = page.getByRole('banner').getByRole('button', { name: 'Elegí un proyecto', exact: true });
+    await trigger.waitFor();
+    assert.equal(await trigger.innerText(), 'Elegí un proyecto', at);
+    assert.equal(await trigger.locator('svg').count(), 2, `${at}: folder and chevron`);
+    assert.equal(await trigger.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(236, 240, 245)', at);
+    const bar = await checkBar(page, width, at);
+    if (width >= 400) assert.ok(bar.folder, `${at}: the folder is drawn`);
+    assert.deepEqual(errors, [], at);
     await context.close();
   }
 

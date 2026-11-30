@@ -5704,3 +5704,31 @@ Changed on purpose, because the *Proyectos* level is gone: the level tables of `
 - `canvasLayout-browser.mjs`: the version card is now 24px from the canvas's left edge.
 
 Not covered: the dark theme, and how the bar looks (hover, spacing, contrast of the chevron).
+
+## Pastilla del selector e íconos decorativos (tanda H5b) — 2026-11-30
+
+### Unit / component / static (`npm test`)
+
+| Test | Checks |
+| --- | --- |
+| `canvasTools.test.mjs`, *the trigger is a quiet pill…* | Classes of the trigger (fill, hover, radius, padding, focus ring; no brand fill, border or width cap); folder, grey *organization /*, bold project, chevron; open: darker fill and chevron turned. The accessible name with a project is in *the trigger names the organization and the project*. |
+| `canvasTools.test.mjs`, *with no project the pill invites to pick one…* | *Elegí un proyecto* as text and accessible name, folder and chevron, no organization. |
+| `topBarLevels.test.mjs`, *the three icons are decoration…* | Order; `aria-hidden`; no button, link, role, tabindex, title, hover or cursor; `hidden md:flex`; no handler, hook or request in the component. |
+| `topBarLevels.test.mjs`, *the room of the trail is what the icons leave…* | The icons sit outside the nav; with the room they take, `fitTrail` goes to `compact` and then `wrap` sooner; the hook measures the list against the nav. |
+
+### Browser (`topBarHeadings-browser.mjs`, mocked API)
+
+- Every bar measured: the icons are drawn from 768px (none below), and trail, pill, icons and user menu do not overlap.
+- At 320, 375, 768, 1280, 1440 and 1920px, with the demo's names: Tab goes from the switcher to the user menu and
+  back, focus ring, no control or pointer cursor among the icons, fill at rest, on hover and open, chevron turned,
+  pill and icons centred in the bar, pill at x=264 from 1280px.
+- The same widths with no project: *Elegí un proyecto*, same fill and two icons.
+- Demo names: two lines at most at 375px (without the folder); from 768px the folder is drawn and the pill is at least
+  24px tall.
+- Unchanged and still passing: nothing cut or ellipsized, bar height, no sideways overflow, organization first and
+  then a second line, h1 of Inicio at (264, 96) at 1280×720.
+
+Not covered: how it looks (spacing, weight of the greys), and the dark theme.
+
+`valueChainEditor-browser.mjs` changed in one line: after the cycle notice it **waits** for the 3 edges instead of
+counting them at once. It failed twice that way here (0 edges); a probe showed them back 100ms later.

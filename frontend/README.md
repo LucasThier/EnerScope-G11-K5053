@@ -663,10 +663,24 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   (*← Volver a elegir escenarios*, *Volver a las versiones*) is the way out of
   that error and shows at every width. The tab title still comes from
   `breadcrumbsFor`, which keeps the current page and the project name.
+- **Project switcher pill.** At rest `bg-nav` with 12px corners, the folder,
+  *organization / **project*** (grey and regular, ink and bold) and a chevron;
+  `bg-nav-hover` under the pointer and while open (chevron turned); the app's
+  focus ring. With no project picked it reads *Elegí un proyecto*. With a single
+  project and nothing else to offer it is the same pill without chevron or
+  hover; *Cargando proyectos…*, *Proyectos no disponibles* and *Sin proyectos*
+  stay plain text. With the sidebar fixed the pill's edge is at x=264. The order
+  in which names give way is `useTrailFit`'s; the pill's padding is part of the
+  width it measures.
+- **Three decorative icons** (`TopBarDecorations`): search, notifications and
+  help, left of the user menu, from `md` up. They **do nothing on purpose**: an
+  `aria-hidden` container, not focusable, no hover, cursor or click. When one
+  gains a function it must become a button with an `aria-label`, outside that
+  container. The container does not shrink, so the trail's nav is what is left.
 - **Top bar on narrow screens** (320px, or 200% zoom). The menu button, the
   brand and the user menu keep their size; the switcher takes the rest and wraps
-  its project name (the folder icon is dropped under `sm`). The bar does not
-  scroll sideways. Below `sm` the switcher's menu hangs from the header's left
+  its project name. The folder is dropped only under 400px and only when the
+  names do not fit on one line. The bar does not scroll sideways. Below `sm` the switcher's menu hangs from the header's left
   edge. Measured by `tests/topBarHeadings-browser.mjs`.
 - **One left edge for every module.** A page's title, subtitle and content
   start 24px from the fixed sidebar (x=264) or from the window, at every width.

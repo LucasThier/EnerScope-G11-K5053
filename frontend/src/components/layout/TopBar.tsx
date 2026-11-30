@@ -9,6 +9,7 @@ import { ChevronRightIcon, CloseIcon, MenuIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { upperLevelsFor, type UpperLevel } from './navItems';
 import { ProjectSwitcher } from './ProjectSwitcher';
+import { TopBarDecorations } from './TopBarDecorations';
 import { UserMenu } from './UserMenu';
 
 /**
@@ -26,12 +27,12 @@ function useTrailLevels(pathname: string): UpperLevel[] {
 
 /**
  * The application header: the menu button and brand, then the trail (the project switcher and the levels above a nested
- * screen) and, at the right, the signed-in user. It never carries a screen's title: every screen, the editor included,
+ * screen) and, at the right, three decorative icons (`TopBarDecorations`) and the signed-in user. It never carries a screen's title: every screen, the editor included,
  * has its h1 in the page. It spans the full width and sits above the sidebar, so the project the trail starts with
  * reads as scoping the whole app rather than one section.
  *
  * The horizontal padding is 24px, and the menu button pulls 8px back into it so its 44px hit area is optically flush
- * with the edge rather than indented. With the sidebar fixed, the trail's text starts on the pages' left edge.
+ * with the edge rather than indented. With the sidebar fixed, the switcher's pill starts on the pages' left edge.
  *
  * Names are never cut: see `useTrailFit` for the order in which the trail gives way. The bar keeps its height; only a
  * name too long even for the wrapped lines makes the list scroll.
@@ -124,7 +125,8 @@ export function TopBar() {
         </ol>
       </nav>
 
-      <div className="shrink-0 pl-1 pr-4 sm:pl-4 lg:pr-6">
+      <div className="flex shrink-0 items-center gap-4 pl-1 pr-4 sm:pl-4 lg:pr-6">
+        <TopBarDecorations />
         <UserMenu />
       </div>
     </header>

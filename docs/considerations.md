@@ -4123,3 +4123,17 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   avisos bajo ella entran 12px más; el lienzo y su ajuste no cambian. Bajo `md` el padding ya era de 24px en todas.
   **Pendiente:** *Configuración de escenarios* se desplaza 23px a 375px (la acción de ancho fijo de cada fila; ya
   pasaba). Tema oscuro: no revisado.
+- 2026-11-30 — **Frontend: el selector de proyecto es una pastilla y la barra suma tres íconos decorativos (tanda
+  H5b).** (1) La pastilla usa los grises de navegación (`nav` en reposo, `nav-hover` al pasar el mouse y abierta, sin
+  tokens nuevos ni borde): se lee como contexto y no como acción primaria. **Reemplaza** el «sin relleno ni borde
+  propio» del selector. En la maqueta A el reposo no tenía relleno; se siguió el pedido escrito. El borde de la
+  pastilla queda en x=264, así que el texto empieza más adentro que el título. La carpeta vuelve; solo se oculta por
+  debajo de 400px y cuando los nombres no entran en una línea (con ella, a 375px el nombre de la demo ocupaba tres).
+  A 320px sigue ocupando tres. En dos o más líneas la pastilla reduce su padding para no pasar la altura de la barra.
+  (2) **Lupa, campana y ayuda son adorno, sin función** (pedido de diseño): `aria-hidden`, fuera del tabulado, solo
+  desde 768px. Riesgo asumido: quien ve la pantalla puede intentar usarlos. **Para darles función** harían falta:
+  *búsqueda*, diseño (qué se busca, dónde se muestran los resultados) y, para buscar más allá de las listas ya
+  cargadas, un endpoint; *notificaciones*, diseño y backend (qué eventos, persistencia, leídas, y cómo se enteran los
+  clientes); *ayuda*, diseño y contenido (puede ser solo frontend). Cada uno pasa entonces a ser un botón con
+  `aria-label`, con objetivo de 44px, y hay que decidir qué se ve bajo 768px. Tema oscuro: no revisado.
+

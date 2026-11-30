@@ -201,6 +201,31 @@ test('the trail gives way in order: the organization first, then a second line',
   }
 });
 
+test('the three icons are decoration: hidden from screen readers, nothing to focus or click, only from md', () => {
+  const bar = render('/app');
+  const [, attributes, icons] = bar.match(/<div (aria-hidden="true" data-topbar-decorations="true"[^>]*)>((?:<svg\b.*?<\/svg>){3})<\/div><button>USUARIO/);
+  const classes = attributes.match(/class="([^"]*)"/)[1].split(' ');
+  for (const wanted of ['hidden', 'md:flex', 'shrink-0', 'gap-6', 'text-ink-500']) assert.ok(classes.includes(wanted), wanted);
+  assert.doesNotMatch(attributes + icons, /<(?:button|a)\b|role=|tabindex|focusable|<title|aria-label|hover:|cursor-/);
+  // In order: magnifier, bell, question mark.
+  assert.deepEqual([...icons.matchAll(/<svg\b.*?<\/svg>/g)].map(([svg]) => ['m20 20-3.5-3.5', 'M10 21h4', 'M12 17h.01'].find((d) => svg.includes(d))), ['m20 20-3.5-3.5', 'M10 21h4', 'M12 17h.01']);
+  const code = readFileSync(resolve(root, 'components/layout/TopBarDecorations.tsx'), 'utf8');
+  assert.doesNotMatch(code, /onClick|onKey|use[A-Z]\w*\(|Api\b|fetch\(/);
+  assert.match(code, /DECORATIVE on purpose[\s\S]*?button with an `aria-label`/);
+});
+
+test('the room of the trail is what the icons leave: the same names give way sooner beside them', () => {
+  // The icons (3 × 20px and two gaps of 24px) plus the 16px to the user menu, outside the nav that `useTrailFit` measures.
+  const decorations = 3 * 20 + 2 * 24 + 16;
+  assert.match(render('/app'), /<\/nav><div class="flex shrink-0 items-center gap-4 [^"]*"><div aria-hidden="true"/);
+  const measure = (fit) => ({ full: 500, compact: 300 })[fit];
+  assert.equal(fitTrail(560, measure), 'full');
+  assert.equal(fitTrail(560 - decorations, measure), 'compact');
+  assert.equal(fitTrail(400 - decorations, measure), 'wrap');
+  // The hook measures the list, padding of the pill included, against the nav.
+  assert.match(readFileSync(resolve(root, 'hooks/useTrailFit.ts'), 'utf8'), /return list\.offsetWidth;[\s\S]*fitTrail\(nav\.clientWidth, draw\)/);
+});
+
 test('regular pages share one left edge: 24px of padding, capped at 1600px and never centred', () => {
   const main = readFileSync(resolve(root, 'components/layout/PaddedMain.tsx'), 'utf8');
   assert.match(main, /<main className="min-w-0 flex-1 overflow-y-auto px-6 py-8">\s+<div className="w-full max-w-\[1600px\]">/);

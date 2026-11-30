@@ -1051,7 +1051,8 @@ try {
     assert.deepEqual(writes.map((w) => [w.method, w.path, w.body.fromNodeId, w.body.toNodeId]), [
       ['POST', '/version/v1/connection', 'p1', 'p2'], ['POST', '/version/v1/connection', 'p2', 'p0'],
     ], 'the cycle is not blocked');
-    assert.equal(await page.locator('.react-flow__edge').count(), 3);
+    // The notice can come a frame before React Flow draws the edges again: wait for them instead of counting at once.
+    await page.waitForFunction(() => document.querySelectorAll('.react-flow__edge').length === 3);
     assert.deepEqual(errors, []);
     await context.close();
   }

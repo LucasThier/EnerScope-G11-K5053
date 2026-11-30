@@ -26,13 +26,21 @@ function ProjectName({ organization, name }: { organization: string; name: strin
       <span className="text-ink-500 group-data-[fit=compact]/trail:sr-only group-data-[fit=wrap]/trail:sr-only">
         {organization} /{' '}
       </span>
-      <span className="font-medium text-ink-800">{name}</span>
+      <span className="font-semibold text-ink-800">{name}</span>
     </span>
   );
 }
 
-/** Under `sm` the folder gives its room to the names. */
-const folderClass = 'hidden h-4 w-4 shrink-0 text-ink-500 sm:block';
+/** The folder is only given up on the narrowest screens (under 400px), and only when the names do not fit on a line. */
+const folderClass = 'h-4 w-4 shrink-0 text-ink-500 max-[400px]:group-data-[fit=wrap]/trail:hidden';
+
+/**
+ * The pill of the switcher, shared by the trigger and the single-project label. Its padding is part of the line
+ * `useTrailFit` measures. Wrapped, it gives up height so that the lines stay inside the bar.
+ */
+const pillClass =
+  'flex min-h-10 min-w-0 items-center gap-1 rounded-control px-2 py-1 sm:gap-2 sm:px-3 ' +
+  'group-data-[fit=wrap]/trail:min-h-6 group-data-[fit=wrap]/trail:py-px';
 
 const itemClass =
   'flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ' +
@@ -54,9 +62,10 @@ function menuItems(menu: HTMLUListElement | null): HTMLElement[] {
  * — while the list loads, when it failed, or with a single project and no empty
  * organization — so the chevron only ever appears next to a menu that opens.
  *
- * The trigger is set in ink, with no fill or border of its own: it names the
- * current context rather than offering an action. Green marks the selected row
- * inside the menu.
+ * The trigger is a pill in the quiet nav greys, one step darker under the
+ * pointer and while open, with the project in ink: it names the current context
+ * rather than offering a primary action. Green marks the selected row inside the
+ * menu.
  *
  * Neither wrapper is positioned: the menu hangs from the bar's trail (from the
  * header under `sm`), outside the list that may scroll.
@@ -89,7 +98,7 @@ export function ProjectSwitcher() {
   if (!switcherHasMenu(groups, activeId)) {
     if (!activeProject) return <span className={statusClass}>Sin proyectos</span>;
     return (
-      <span className="flex min-h-10 min-w-0 items-center gap-2 group-data-[fit=wrap]/trail:min-h-0">
+      <span className={`${pillClass} bg-nav`}>
         <FolderIcon className={folderClass} />
         <ProjectName organization={activeProject.organizationName} name={activeProject.name} />
       </span>
@@ -156,18 +165,16 @@ export function ProjectSwitcher() {
         aria-controls={isOpen ? menuId : undefined}
         aria-label={triggerLabel}
         className={
-          /* The negative margin keeps the contents, not the hover area, on the page's left edge. */
-          '-ml-1.5 flex min-h-10 min-w-0 items-center gap-1 rounded-control px-1.5 text-left sm:-ml-2 sm:gap-2 sm:px-2 ' +
-          'transition-colors hover:bg-nav-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
-          'group-data-[fit=wrap]/trail:min-h-0 ' +
-          (isOpen ? 'bg-nav-hover' : '')
+          `${pillClass} text-left transition-colors hover:bg-nav-hover ` +
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
+          (isOpen ? 'bg-nav-hover' : 'bg-nav')
         }
       >
         <FolderIcon className={folderClass} />
         {activeProject ? (
           <ProjectName organization={activeProject.organizationName} name={activeProject.name} />
         ) : (
-          <span className={statusClass}>Elegí un proyecto</span>
+          <span className={`${nameClass} font-medium text-ink-800`}>Elegí un proyecto</span>
         )}
         <ChevronDownIcon
           className={`h-4 w-4 shrink-0 text-ink-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
