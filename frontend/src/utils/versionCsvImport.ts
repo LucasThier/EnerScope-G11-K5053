@@ -442,20 +442,19 @@ export function defaultScenarioLabel(name: string | null): string {
 // --- warnings that need a confirmation --------------------------------------------------------------------------
 
 export interface ImportWarning {
-  id: 'adds-only' | 'replaces-base-economics' | 'no-undo';
+  id: 'adds-only' | 'replaces-base-economics';
   text: string;
 }
 
 export function importWarnings(analysis: CsvAnalysis, versionName: string, scenarioName: string | null = null): ImportWarning[] {
-  const warnings: ImportWarning[] = [];
-  if (analysis.nodeCount > 0) {
-    warnings.push({
+  const warnings: ImportWarning[] = [
+    {
       id: 'adds-only',
       text:
-        `Solo agrega nodos nuevos a «${versionName}»: no actualiza ni reemplaza los que ya tiene. ` +
-        'Si el archivo repite nodos que ya están, quedan duplicados.',
-    });
-  }
+        `Solo agrega nodos a «${versionName}» (los que ya están quedan duplicados) y no hay deshacer: ` +
+        'los nodos importados se borran uno por uno desde el editor.',
+    },
+  ];
   if (analysis.scenarioCount > 0) {
     warnings.push({
       id: 'replaces-base-economics',
@@ -464,12 +463,6 @@ export function importWarnings(analysis: CsvAnalysis, versionName: string, scena
         'Los demás escenarios no se modifican, pero quedan desactualizados si usan los nodos nuevos.',
     });
   }
-  warnings.push({
-    id: 'no-undo',
-    text:
-      'Si una fila falla, no se importa nada. Si todo sale bien no hay deshacer: para quitar nodos importados ' +
-      'hay que borrarlos uno por uno desde el editor.',
-  });
   return warnings;
 }
 
@@ -582,7 +575,8 @@ export function existingNodesWarning(
   if (check.matchCount > 0) {
     paragraphs.push(repeatedNodesParagraph(check.matchCount, listedNames(check.matchNames), versionName));
   }
-  if (check.replacesEconomics) {
+  // With repeats, one paragraph: the economics replacement is already in «Antes de importar».
+  if (check.replacesEconomics && check.matchCount === 0) {
     const existing =
       check.existingNodeCount === 1 ? 'el nodo que la versión ya tiene pierde' : `los ${check.existingNodeCount.toLocaleString('es-AR')} nodos que la versión ya tiene pierden`;
     paragraphs.push(
@@ -604,7 +598,7 @@ export function existingNodesWarning(
  * screen adds to the uncertain-result message. The server may still finish after a cancel, so "nothing yet" is no
  * all-clear.
  */
-export function uncertainReloadMessage(check: ExistingNodesCheck): string {
+export function uncertainReloadMessage(check: ExistingNodesCheck, waitedMs = 0): string {
   if (!check.known) {
     return 'Tampoco pudimos volver a leer la versión. Revisala en el editor antes de reintentar.';
   }
@@ -615,9 +609,10 @@ export function uncertainReloadMessage(check: ExistingNodesCheck): string {
       'es probable que la importación se haya completado. Revisala en el editor antes de reintentar.'
     );
   }
+  const during = waitedMs >= 1000 ? ` durante ${Math.round(waitedMs / 1000)} segundos` : '';
   return (
-    'Volvimos a leer la versión y todavía no aparecen los nodos del archivo, pero el servidor puede terminar ' +
-    'después. Esperá unos segundos y revisá la versión en el editor antes de reintentar.'
+    `Volvimos a leer la versión${during} y todavía no aparecen los nodos del archivo, pero el servidor puede terminar ` +
+    'después. Revisá la versión en el editor antes de volver a importar.'
   );
 }
 
@@ -677,9 +672,10 @@ export type SentImport = number | { importedCount: number; warnings?: ServerImpo
 
 /** What the window does after an attempt: the next stage and what it shows. */
 export type ImportStep =
-  | { stage: 'result'; importedCount: number; warnings?: ServerImportWarning[] }
+  | { stage: 'result'; importedCount: number; warnings?: ServerImportWarning[]; finishedLate?: true }
   | { stage: 'confirm'; warning: ExistingNodesWarning; allowDuplicates: true }
-  | { stage: 'review'; failure: ImportFailure; reloadNote: string | null };
+  | { stage: 'review'; failure: ImportFailure; reloadNote: null }
+  | { stage: 'uncertain'; failure: ImportFailure; reloadNote: string };
 
 /**
  * Turns an attempt into the next step. A 409 for repeated nodes (another import landed meanwhile, or a retry after a
@@ -692,31 +688,111 @@ export function importStepAfter(attempt: ImportAttempt, versionName: string): Im
       stage: 'result',
       importedCount: attempt.importedCount,
       ...(attempt.warnings ? { warnings: attempt.warnings } : {}),
+      ...(attempt.finishedLate ? { finishedLate: true as const } : {}),
     };
   }
   if (attempt.failure.kind === 'duplicates' && attempt.failure.duplicates) {
     return { stage: 'confirm', warning: serverDuplicatesWarning(attempt.failure.duplicates, versionName), allowDuplicates: true };
   }
-  return {
-    stage: 'review',
-    failure: attempt.failure,
-    reloadNote: attempt.reload ? uncertainReloadMessage(attempt.reload) : null,
-  };
+  if (attempt.reload) {
+    return { stage: 'uncertain', failure: attempt.failure, reloadNote: uncertainReloadMessage(attempt.reload, attempt.waitedMs ?? 0) };
+  }
+  return { stage: 'review', failure: attempt.failure, reloadNote: null };
 }
 
 export type ImportAttempt =
-  | { ok: true; importedCount: number; warnings?: ServerImportWarning[] }
-  | { ok: false; failure: ImportFailure; reload: ExistingNodesCheck | null };
+  | { ok: true; importedCount: number; warnings?: ServerImportWarning[]; finishedLate?: true }
+  | { ok: false; failure: ImportFailure; reload: ExistingNodesCheck | null; waitedMs?: number };
+
+/** After an uncertain result the version is read every 3 s for up to 60 s before the window calls it uncertain. */
+export const UNCERTAIN_POLL_INTERVAL_MS = 3_000;
+export const UNCERTAIN_POLL_TIMEOUT_MS = 60_000;
+
+/** NODE rows a read of the version can find again: they have a known type and a name. */
+function matchableRowCount(analysis: CsvAnalysis): number {
+  return analysis.nodes.filter((row) => row.nodeType !== null && normalizeNodeName(row.name) !== '').length;
+}
 
 /**
- * Sends the file and, when the result is uncertain (no answer from the server), reads the version's diagram again so
- * the screen can say whether the nodes are already there. A rejected file (the server answered) is not re-read.
+ * Whether a read of the version shows the file's import landed: compared with the read made right before sending
+ * (`baseline`), the version has at least as many more visible nodes as the file has NODE rows, and every row of the
+ * file now has a node with its name and type. The import is one transaction, so it is all or nothing. Without a
+ * baseline nothing can be told apart from nodes that were already there, so the answer is no.
+ */
+export function importLanded(analysis: CsvAnalysis, baseline: ExistingNodesCheck | null, check: ExistingNodesCheck): boolean {
+  if (!baseline?.known || !check.known || analysis.nodeCount === 0) {
+    return false;
+  }
+  return (
+    check.existingNodeCount - baseline.existingNodeCount >= analysis.nodeCount &&
+    check.matchCount >= matchableRowCount(analysis)
+  );
+}
+
+const sleepFor = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** What reading the version again showed: whether the import landed, the last read and how long it waited. */
+export interface ImportWait {
+  landed: boolean;
+  check: ExistingNodesCheck;
+  waitedMs: number;
+}
+
+/**
+ * Reads the version right away and then every `intervalMs` until the import shows up (see {@link importLanded}),
+ * `timeoutMs` have gone by, or `signal` aborts (the window was closed). Without a baseline it reads once: no read
+ * could tell the import apart. A failed read counts as unknown and the wait goes on.
+ */
+export async function waitForImport(input: {
+  analysis: CsvAnalysis;
+  baseline: ExistingNodesCheck | null;
+  loadDiagram: () => Promise<Diagram | null>;
+  intervalMs?: number;
+  timeoutMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  signal?: AbortSignal;
+}): Promise<ImportWait> {
+  const intervalMs = input.intervalMs ?? UNCERTAIN_POLL_INTERVAL_MS;
+  const timeoutMs = input.baseline?.known ? (input.timeoutMs ?? UNCERTAIN_POLL_TIMEOUT_MS) : 0;
+  const sleep = input.sleep ?? sleepFor;
+  let waitedMs = 0;
+  for (;;) {
+    let diagram: Diagram | null = null;
+    try {
+      diagram = await input.loadDiagram();
+    } catch {
+      diagram = null;
+    }
+    const check = checkExistingNodes(input.analysis, diagram);
+    if (importLanded(input.analysis, input.baseline, check)) {
+      return { landed: true, check, waitedMs };
+    }
+    if (waitedMs + intervalMs > timeoutMs || input.signal?.aborted) {
+      return { landed: false, check, waitedMs };
+    }
+    await sleep(intervalMs);
+    waitedMs += intervalMs;
+    if (input.signal?.aborted) {
+      return { landed: false, check, waitedMs };
+    }
+  }
+}
+
+/**
+ * Sends the file. When the result is uncertain (no answer from the server, or a 5xx such as a proxy's 504), it calls
+ * `onUncertain` and reads the version again for a while ({@link waitForImport}): if the file's nodes show up the import
+ * finished after all and counts as done (`finishedLate`, without the server's warnings, which never arrived). A
+ * rejected file (the server answered) is not re-read.
  */
 export async function attemptImport(input: {
   analysis: CsvAnalysis;
   send: () => Promise<SentImport>;
   loadDiagram: () => Promise<Diagram | null>;
   classify: (error: unknown) => ImportFailure;
+  /** The read of the version made right before sending; null when it could not be read. */
+  baseline?: ExistingNodesCheck | null;
+  onUncertain?: () => void;
+  wait?: { intervalMs?: number; timeoutMs?: number; sleep?: (ms: number) => Promise<void>; signal?: AbortSignal };
 }): Promise<ImportAttempt> {
   try {
     const sent = await input.send();
@@ -727,15 +803,23 @@ export async function attemptImport(input: {
     if (failure.kind !== 'uncertain') {
       return { ok: false, failure, reload: null };
     }
-    let diagram: Diagram | null = null;
-    try {
-      diagram = await input.loadDiagram();
-    } catch {
-      diagram = null;
+    input.onUncertain?.();
+    const waited = await waitForImport({
+      analysis: input.analysis,
+      baseline: input.baseline ?? null,
+      loadDiagram: input.loadDiagram,
+      ...input.wait,
+    });
+    if (waited.landed) {
+      return { ok: true, importedCount: input.analysis.nodeCount, finishedLate: true };
     }
-    return { ok: false, failure, reload: checkExistingNodes(input.analysis, diagram) };
+    return { ok: false, failure, reload: waited.check, waitedMs: waited.waitedMs };
   }
 }
+
+/** Shown on a result found by reading the version again: the server's own answer, and its warnings, never arrived. */
+export const FINISHED_LATE_MESSAGE =
+  'La importación terminó después de la espera. No recibimos las advertencias del servidor: revisá las conexiones en el editor.';
 
 /** The import may start only with a clean file, nothing blocking it and every warning acknowledged. */
 export function canStartImport(input: {
@@ -966,11 +1050,6 @@ export function templateFileName(kind: TemplateKind): string {
 }
 
 /** Collapsed help in the import window about the optional `identity` column. */
-/** Shown under the template links and in docs/importador-csv-nodos.md: the templates are alternatives, not parts. */
-export const TEMPLATES_HELP =
-  'Las plantillas son ejemplos alternativos: usá una sola por versión, no se combinan. El importador solo agrega ' +
-  'nodos, así que importar dos plantillas, o el mismo archivo dos veces, deja nodos duplicados.';
-
 export const IDENTITY_HELP =
   'La columna identity es opcional. Si la incluís, cada valor tiene que ser un UUID que no exista ya en esta versión ' +
   'y que no se repita en el archivo; si la dejás vacía, el sistema genera una identidad nueva.';

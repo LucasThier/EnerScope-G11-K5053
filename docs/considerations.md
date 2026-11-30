@@ -3977,3 +3977,39 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     reads `GET …/economics/evaluations`. Neither was changed. To retire the legacy POST: move those tests to
     `evaluation-jobs`/`scenarios/{s}/simulations`, remove `economicsApi.evaluate`/`save`, then the endpoint and
     `EconomicService.evaluate`.
+- 2026-11-29 — **CSV importer: «Resultado incierto» after an import that did finish (tanda B).** Seen on enerscope.org:
+  30 nodes + 29 connections + SCENARIO into an empty version answered a 5xx («El servidor no pudo completar…»), but
+  the nodes were saved. Diagnosis:
+  - **Front.** `classifyImportFailure` calls the result `uncertain` on a cancel, no HTTP status (network, or the axios
+    timeout of `importVersionNodesCsv`, **180 s**) or any status ≥ 500 (a proxy's 502/504/524 included). Until now it
+    read the version **once**, right away, and left the import button enabled.
+  - **Deploy (read only, nothing changed).** browser → Cloudflare Pages Function `frontend/functions/api/[[path]].js`
+    (plain `fetch` to Lightsail, no timeout of its own; a failed fetch becomes its own 502) → AWS Lightsail container
+    service public endpoint → Spring Boot. No nginx, no Tomcat/Hikari query timeout in `application.properties`. The
+    repo sets **no** request time limit; the effective one is the platforms' (Cloudflare's proxy limit, ~100 s, and
+    the Lightsail endpoint's load balancer, believed to be ~60 s; neither is configurable from the repo nor verified
+    here). Both are below the client's 180 s, so the client timeout is **not** raised.
+  - **Backend.** `VersionNodeCsvImportQueryBudgetTest` (H2 and PostgreSQL IT) imports that reference file: **371
+    statements before** (372 on PostgreSQL), all linear — ~12 inserts per node (`base_node`, subtype, type, graph,
+    investment cost, `versionxnode`, `node_change` + an `update node_change` for the unidirectional `@OneToMany`), ~4
+    per connection, ~25 selects in total, 2 flushes (`lockScenario` flushes and refreshes the version only the first
+    time). No N+1 reads, no snapshot rewrites, no repeated validation. Local time ~280 ms (H2) / ~490 ms (PostgreSQL in
+    Docker); in production each statement is a round trip to a database outside the container, so latency × ~370
+    is what grows.
+  - **Fix.** `hibernate.jdbc.batch_size=50` + `order_inserts` + `order_updates` (ids are Hibernate-generated UUIDs,
+    so batching applies): **29 statements** (30 on PostgreSQL), ~345 ms on local PostgreSQL. App-wide setting; the
+    full suites stay green. The budget test fails above 50. Not done: `reWriteBatchedInserts=true` on the PostgreSQL
+    URL (deploy config, would cut batches to one multi-row insert); `@JoinColumn(nullable = false)` on
+    `Version.nodeChanges`/`connectionChanges` to drop the 59 `update … set node_changes_id` (mapping change, review
+    other writers first); running the import asynchronously with a job id (contract change).
+  - **Front fix.** After an uncertain result the window reads the version right away and every 3 s for 60 s
+    (`waitForImport`), compared with the read made right before sending (`baselineRef`). «Landed» = at least
+    `nodeCount` more visible nodes **and** every NODE row matched by name and type (the import is one transaction).
+    Found → the usual result plus «terminó después de la espera» (server warnings unknown). Not found → stage
+    `uncertain`: only «Comprobar de nuevo» (one more read) and «Cerrar»; to import again the modal has to be closed
+    and reopened. Without a baseline (the version could not be read before sending) it reads once and never claims
+    success. Closing the window aborts the reads.
+  - **Texts trimmed** (same tanda): intro in one sentence, `TEMPLATES_HELP` removed, «solo agrega» + «no hay
+    deshacer» in one warning (`no-undo` id gone), «Importando… no cierres esta ventana.», the repeated-nodes
+    confirmation keeps one paragraph (the SCENARIO one stays only when nothing repeats), the result drops «El archivo
+    traía…» and shortens the economics note.

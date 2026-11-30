@@ -6,11 +6,13 @@ change a test, update the matching entry here (see `AGENTS.md` → Definition of
 done).
 
 Run the backend with `cd backend && mvn test` (H2, no database), and with `cd backend && mvn -B verify` to also run the
-fifteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
+sixteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. Current totals (2026-11-29, see
+skips. **Latest run (2026-11-29, [*tanda B*](#importador-csv-resultado-incierto-y-textos-tanda-b--2026-11-29)):
+Surefire 118 classes / 1947 executions, failsafe 16 classes / 172 executions, frontend 735 tests in 68 files, all
+0 failures, errors and skips.** Earlier totals (2026-11-29, see
 [*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29) and
 [*Valores de operación fuera de rango*](#valores-de-operación-fuera-de-rango--2026-11-29)): Surefire
 **116 classes / 1925 executions** (`mvn -B clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
@@ -625,6 +627,66 @@ brings a bar on screen before the keyboard steps.
 | the retired APP_URL is refused, so a script is never pointed at a server it did not start | The message says what to use instead. |
 | a port with a server listening is reported as busy, and as free once it closes | With a throwaway server on a port the system picks. |
 
+## Importador CSV: resultado incierto y textos, tanda B — 2026-11-29
+
+Backend: `mvn -o -B test` **118 classes / 1947 executions**, 0 failures, errors and skips (one new class, one case).
+`mvn -o -B verify` against a throwaway `postgres:16-alpine` on port 55432 (removed afterwards): failsafe **16 classes / 172
+executions** (one new IT, one case), 0 failures, errors and skips, `BUILD SUCCESS`; the budget IT measured 30 statements.
+The PostgreSQL table below sums to 163: some earlier ITs gained cases without their row being updated (not audited
+here). Frontend **735 tests in 68 files**, 0 failures and skips; `tsc -b`,
+`eslint .` and `npm run build` clean. Browser scripts: `csvImportDuplicates-browser.mjs` **PASS** (cases 3, 4 and 6
+changed, below).
+
+### `version.service.VersionNodeCsvImportQueryBudgetTest` — real services on H2, test transaction (1); `VersionNodeCsvImportQueryBudgetPostgreSqlIT` runs it on PostgreSQL
+
+Same context as `VersionNodeCsvImportTemplatesTest` (reused). The reference file is built from
+`plantilla-nodos-con-economia.csv`: 15 treatment plants and 15 pipelines (30 NODE rows), plant *i* → pipeline *i* and
+pipeline *i* → pipeline *i+1* (29 CONNECTION rows), and the template's SCENARIO row. Hibernate `Statistics` are turned
+on only around the import plus a flush, so the writes count; the test transaction rolls everything back.
+
+| Case | Verifies |
+| --- | --- |
+| `importingTheReferenceFileStaysWithinTheStatementBudget` | 30 nodes, 29 connections, 30 node changes, 29 connection changes and the base scenario's configuration are saved, in **≤ 50 prepared statements** (29 on H2 and 30 on PostgreSQL with JDBC batching; 371/372 without it, which fails). Logs the statement, load, insert, collection and flush counts and the elapsed time. |
+
+### `versionCsvImport.test.mjs` (7 added, 6 changed)
+
+| Case | What it verifies |
+| --- | --- |
+| the import counts as landed only with a baseline, the new nodes and every row of the file found | `importLanded`: true from an empty baseline to both nodes; false without baseline, with an unreadable one or read, when the version already had both (needs two more), and when two other nodes appeared. |
+| after no answer the version is read every 3 s, and the nodes showing up at 9 s make it a late success | Mocked `setTimeout`: reads at 0, 3, 6 and 9 s, none before each 3 s; `onUncertain` once; `{ ok: true, importedCount: 2, finishedLate: true }` → step `result` with `finishedLate`; `FINISHED_LATE_MESSAGE` text. |
+| when the nodes never show up it reads for 60 s (21 reads) and stays uncertain, saying how long it waited | Mocked timers: 21 reads, a failed read does not stop it; `waitedMs` 60 000; step `uncertain` with «Volvimos a leer la versión durante 60 segundos…». |
+| without a baseline the version is read once, and closing the window stops the reads | `waitForImport` with `baseline: null` reads once and never lands; an aborted signal stops after the first read. |
+| a rejected file is never re-read for a while and goes back to the review | No read, no `onUncertain`; step `review`. |
+| the templates help is gone: it repeated what «Antes de importar» says about adding only | `TEMPLATES_HELP` is no longer exported (replaces the case about its text). |
+| changed: the warnings say in one line that the import only adds and cannot be undone… | Ids `['adds-only']` / `['adds-only', 'replaces-base-economics']` (no `no-undo`), exact texts; the SCENARIO warning unchanged. |
+| changed: a file with a SCENARIO row over a version with nodes… | With repeats the confirmation has one paragraph (the repeats one). |
+| changed: after an import, a success maps to the result, an uncertain one to its own step… | Uncertain → stage `uncertain`; rejected → `review` with no note. |
+| changed: a retry after a canceled import that did finish… | The canceled attempt maps to `uncertain`. |
+
+### `importVersionCsvModal.test.mjs` (6 added, 3 changed)
+
+| Case | What it verifies |
+| --- | --- |
+| the introduction is one short paragraph and the templates help that repeated «solo agrega» is gone | Exact intro text; no «ejemplos alternativos»; the type/identity `<details>` stays folded (replaces the templates help case). |
+| while importing the window only says not to close it | «Importando… no cierres esta ventana.»; the old sentence about the server validating is gone. |
+| an uncertain result offers only «Cerrar» and «Comprobar de nuevo», never the import button, and keeps the warning | Stage `uncertain`: «Resultado incierto.», the reload note after the failure text, «subirlo otra vez los duplica», «cerrá esta ventana y abrila de nuevo»; footer `Cerrar`, `Comprobar de nuevo` (enabled); no import button, no acknowledgement, file input disabled, no templates. |
+| while the version is read again the window says so and «Comprobar de nuevo» spins | Stage `verifying`: its text; the same two buttons, `aria-busy`. |
+| the window wires «Comprobar de nuevo» and «Cerrar», and the flow reads the version before each send | Static: `flow.recheck`; `baselineRef` from the read before sending; `onUncertain` → `verifying`; the reads abort on unmount; `canSubmit` false in `verifying`/`uncertain`. |
+| an import found by reading again shows the usual result and says it finished after the wait | «Se importaron 30 nodos.» plus «terminó después de la espera»; never «El archivo traía». |
+| changed: the window asks for a single file… | Matches the new intro. |
+| changed: the flow reads the version right before sending… | `await send(false, check)`. |
+| changed: the names of the default scenario (`assertNames`) | Intro «la economía va al …», result «La economía quedó en el …: revisala antes de simular.». |
+
+### `csvImportDuplicates-browser.mjs` (3 cases changed)
+
+- **3** (economics): the new intro and result texts.
+- **4** (cancel in flight, Playwright fake clock): «No llegó la respuesta del servidor…» with no import button; 1 read
+  before sending + 21 reads over 60 s; «Resultado incierto.», the duplicate warning and «cerrá esta ventana y abrila de
+  nuevo»; no import button, file input disabled; «Comprobar de nuevo» reads once more and sends nothing; «Cerrar»
+  closes the window; no page errors.
+- **6** (was: retry after a cancel that landed): the import answers **504** but is saved; the second read after it
+  shows the nodes; «Se importaron 2 nodos.» with «terminó después de la espera», sent once, «Ver en el editor» enabled.
+
 ## Editor short fixes, tanda E — 2026-11-29
 
 Frontend and docs only. **643 tests in 61 files** (was 627 in 59), 0 failures and skips.
@@ -972,8 +1034,9 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
 | `version.service.VersionNodeCsvImportIdentityPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportIdentityTest` | 7 |
 | `version.service.VersionNodeCsvImportTemplatesPostgreSqlIT` | 3 inherited from `VersionNodeCsvImportTemplatesTest` | 3 |
+| `version.service.VersionNodeCsvImportQueryBudgetPostgreSqlIT` | 1 inherited from `VersionNodeCsvImportQueryBudgetTest` | 1 |
 | `version.repository.VersionMemberRepositoryPostgreSqlIT` | 16 | 16 |
-| **Total (15 classes)** | | **162** |
+| **Total (16 classes)** | | **163** |
 
 `ProjectRepositoryPostgreSqlIT` and `ProjectVersionCreationPostgreSqlIT` are new
 in the 2026-11-15 section; the two new `VersionMemberRepositoryPostgreSqlIT`

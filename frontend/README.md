@@ -348,8 +348,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   2. Permisos del archivo contra `/access` de esa versión: las verticales de sus nodos
      (`editableVerticals`), las conexiones (`canEditConnections`) y la economía
      (`canEditEconomicConfiguration`). Si falta algo, se explica y no se puede importar.
-  3. Avisos con una casilla de confirmación obligatoria: solo agrega (puede duplicar), reemplaza la
-     economía del escenario por defecto (si hay fila `SCENARIO`) y no hay deshacer.
+  3. Avisos con una casilla de confirmación obligatoria: en una línea, solo agrega (puede duplicar) y
+     no hay deshacer; si hay fila `SCENARIO`, que reemplaza toda la economía del escenario por defecto
+     (y que los demás escenarios pueden quedar desactualizados).
   4. Al pulsar **Importar**, el modal vuelve a leer el diagrama de la versión (`diagramApi.get`) y
      compara las filas `NODE` con sus nodos visibles (los `REMOVED` no cuentan) por nombre y tipo,
      sin distinguir mayúsculas ni espacios de más (`utils/nodeMatch.ts`). Si alguno ya está, si el
@@ -362,19 +363,26 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
      paso con sus datos (`getDuplicateNodesConflict` en `api/errors.ts`, nunca un error genérico) y
      *Importar igual* reenvía con `allowDuplicates=true`.
   5. Importar, con **Cancelar importación** mientras se envía. Cancelar, perder la conexión, el
-     tiempo de espera o un `5xx` **no prueban que no se importó**: el modal vuelve a leer la versión,
-     dice si los nodos del archivo ya aparecen y manda a revisarla en el editor antes de reintentar.
-     También refresca la lista de versiones detrás.
-  6. Resultado con la cantidad de nodos y los botones **Ver en el editor** y **Ver escenarios**.
+     tiempo de espera o un `5xx` (por ejemplo el `504` de un proxy) **no prueban que no se importó**:
+     el modal lee la versión enseguida y después cada 3 s durante 60 s (`waitForImport`), comparando
+     con la lectura hecha justo antes de enviar. Si aparecen los nodos del archivo (la versión tiene
+     al menos tantos nodos más como filas `NODE` y todas las filas coinciden por nombre y tipo),
+     muestra el resultado habitual aclarando que terminó después de la espera. Si no, queda en
+     **Resultado incierto** con el aviso de que reimportar duplica y solo **Comprobar de nuevo**
+     (una lectura más) y **Cerrar**: el botón de importar desaparece y para volver a importar hay que
+     cerrar y reabrir el modal. Sin lectura previa de la versión lee una sola vez. También refresca la
+     lista de versiones detrás.
+  6. Resultado con la cantidad de nodos, las advertencias del servidor, el aviso corto de revisar la
+     economía antes de simular y los botones **Ver en el editor** y **Ver escenarios**.
   Se sube **un solo archivo** (nodos y, opcionalmente, conexiones y economía). El selector es
   `components/ui/FilePicker`: el input nativo queda oculto solo a la vista (conserva foco, etiqueta,
   Enter y Espacio) y los textos son propios, en español. Tres plantillas alternativas: la principal,
   `plantilla-nodos-y-conexiones.csv` (sin economía), y los ejemplos secundarios `plantilla-nodos.csv`
   y `plantilla-nodos-con-economia.csv` (este deshabilitado sin `canEditEconomicConfiguration`). Las
   conexiones de ejemplo (`TREATMENT_PLANT → PIPELINE`) cumplen `canConnect`. Van **sin columna
-  `identity`** para que un ejemplo no choque. Bajo los enlaces, `TEMPLATES_HELP` aclara que las
-  plantillas no se combinan en una misma versión y que importar el mismo archivo dos veces duplica
-  (las dos plantillas con conexiones traen los mismos dos nodos). La ayuda sobre `type` e `identity` está en un
+  `identity`** para que un ejemplo no choque. Las plantillas no se combinan en una misma versión e
+  importar el mismo archivo dos veces duplica (las dos plantillas con conexiones traen los mismos dos
+  nodos); la pantalla ya no lo repite bajo los enlaces (lo dice «Antes de importar»). La ayuda sobre `type` e `identity` está en un
   desplegable cerrado; aclara que `identity` es opcional y, si viene, no puede existir ya en la
   versión ni repetirse en el archivo. Con un archivo listo para confirmar, las plantillas y la ayuda
   se ocultan (así la ventana entra en 1280×720) y el botón dice qué se importa («Importar 2 nodos y

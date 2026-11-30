@@ -14,8 +14,8 @@ const { renderToStaticMarkup } = nodeRequire('react-dom/server');
 let flow;
 const idle = {
   stage: 'pick', fileName: null, readError: null, analysis: null, blockers: [], warnings: [], confirmed: false,
-  failure: null, reloadNote: null, scenarioName: null, existingWarning: null, importedCount: null, serverWarnings: [], canSubmit: false,
-  setConfirmed() {}, selectFile() {}, submit() {}, confirmImport() {}, dismissConfirm() {}, cancel() {}, downloadTemplate() {},
+  failure: null, reloadNote: null, scenarioName: null, existingWarning: null, importedCount: null, finishedLate: false, serverWarnings: [], canSubmit: false,
+  setConfirmed() {}, selectFile() {}, submit() {}, confirmImport() {}, dismissConfirm() {}, cancel() {}, recheck() {}, downloadTemplate() {},
 };
 const stubs = {
   'react-router-dom': { useNavigate: () => () => {} },
@@ -72,7 +72,7 @@ test('a chosen file shows its name in the picker', () => {
 
 test('the window asks for a single file and offers one main template plus two other examples', () => {
   const html = render();
-  assert.match(html, /Subí un solo archivo/);
+  assert.match(html, /Un archivo <code[^>]*>\.csv<\/code>/);
   assert.equal(html.match(/type="file"/g).length, 1);
   assert.doesNotMatch(html, /multiple/);
   const order = ['Descargar plantilla (nodos y conexiones)', 'Otros ejemplos:', 'solo nodos', 'con economía</button>'];
@@ -141,11 +141,20 @@ const warning = {
   paragraphs: ['2 nodos del archivo ya existen en «V1» con el mismo nombre y tipo: «Planta de tratamiento 1» y «Gasoducto 1».'],
 };
 
-test('the templates help says they are alternatives and that importing twice duplicates, next to the examples', () => {
-  const { TEMPLATES_HELP } = load(resolve(root, 'utils/versionCsvImport.ts'));
+test('the introduction is one short paragraph and the templates help that repeated «solo agrega» is gone', () => {
   const html = render();
-  assert.ok(html.includes(TEMPLATES_HELP));
-  assert.ok(html.indexOf(TEMPLATES_HELP) > html.indexOf('con economía</button>'), 'under the example links');
+  const text = html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '');
+  assert.ok(
+    text.includes('Un archivo .csv (hasta 10 MB y 10.000 filas). Se agrega a esta versión. Si trae una fila SCENARIO, la economía va al escenario por defecto de esta versión.'),
+  );
+  assert.doesNotMatch(text, /ejemplos alternativos|no se combinan/);
+  assert.match(html, /<details class="text-sm">(?![^]*<details[^>]*open)/, 'the type and identity help stays folded');
+});
+
+test('while importing the window only says not to close it', () => {
+  const html = render({ state: { stage: 'sending', fileName: 'a.csv', analysis: cleanAnalysis, confirmed: true } });
+  assert.match(html, /Importando… no cierres esta ventana\./);
+  assert.doesNotMatch(html, /El servidor valida el archivo completo/);
 });
 
 test('repeated nodes stop the import on a warning with «Cancelar» first and «Importar igual»', () => {
@@ -175,12 +184,51 @@ test('while the version is being checked the confirm button spins and nothing ca
   assert.match(html, /<input type="checkbox"[^>]*disabled=""/);
 });
 
-test('after a canceled import the window shows the uncertain result and what reading the version again found', () => {
-  const failure = { kind: 'uncertain', text: 'Cancelaste la importación.', line: null, detail: null };
-  const reloadNote = 'Volvimos a leer la versión y ya tiene 2 nodos con el mismo nombre y tipo que el archivo.';
-  const html = render({ state: { stage: 'review', fileName: 'a.csv', analysis: cleanAnalysis, failure, reloadNote } });
+const uncertainFailure = {
+  kind: 'uncertain', line: null, detail: null,
+  text: 'El servidor no pudo completar la importación. No sabemos si el servidor llegó a importar el archivo. Revisá los nodos de la versión en el editor antes de volver a subirlo: si ya están, subirlo otra vez los duplica.',
+};
+const footerButtons = (html) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map((m) => m[1].replace(/<[^>]+>/g, '')).slice(-2);
+
+test('an uncertain result offers only «Cerrar» and «Comprobar de nuevo», never the import button, and keeps the warning', () => {
+  const reloadNote = 'Volvimos a leer la versión durante 60 segundos y todavía no aparecen los nodos del archivo.';
+  const html = render({ state: { stage: 'uncertain', fileName: 'a.csv', analysis: cleanAnalysis, failure: uncertainFailure, reloadNote, confirmed: false } });
   assert.match(html, /Resultado incierto\./);
-  assert.ok(html.indexOf(reloadNote) > html.indexOf('Cancelaste la importación.'));
+  assert.ok(html.indexOf(reloadNote) > html.indexOf('El servidor no pudo completar la importación.'));
+  assert.match(html, /si ya están, subirlo otra vez los duplica\./, 'the warning that importing again duplicates stays');
+  assert.match(html, /Para volver a importar, cerrá esta ventana y abrila de nuevo\./);
+  assert.deepEqual(footerButtons(html), ['Cerrar', 'Comprobar de nuevo']);
+  assert.equal(isDisabled(buttonTag(html, 'Comprobar de nuevo')), false);
+  assert.doesNotMatch(html, /Importar 2 nodos|Entiendo lo anterior/, 'no import button and no acknowledgement to tick');
+  assert.match(html, /<input[^>]*type="file"[^>]*disabled=""/, 'no other file either');
+  assert.doesNotMatch(html, /Descargar plantilla/);
+});
+
+test('while the version is read again the window says so and «Comprobar de nuevo» spins', () => {
+  const html = render({ state: { stage: 'verifying', fileName: 'a.csv', analysis: cleanAnalysis, confirmed: true } });
+  assert.match(html, /No llegó la respuesta del servidor\. Comprobando si la importación terminó…/);
+  assert.deepEqual(footerButtons(html), ['Cerrar', 'Comprobar de nuevo']);
+  assert.match(buttonTag(html, 'Comprobar de nuevo'), /aria-busy="true"/);
+  assert.doesNotMatch(html, /Importar 2 nodos/);
+});
+
+test('the window wires «Comprobar de nuevo» and «Cerrar», and the flow reads the version before each send', () => {
+  const modal = readFileSync(resolve(root, 'components/versions/ImportVersionCsvModal.tsx'), 'utf8');
+  assert.match(modal, /onClick=\{\(\) => void flow\.recheck\(\)\} disabled=\{verifying\} loading=\{verifying\}>\s+Comprobar de nuevo/);
+  const hook = readFileSync(resolve(root, 'hooks/useVersionCsvImport.ts'), 'utf8');
+  assert.match(hook, /baselineRef\.current = baseline \?\? \(await readCheck\(analysis\)\);/);
+  assert.match(hook, /await send\(false, check\);/, 'the read just made by «Importar» is the baseline');
+  assert.match(hook, /onUncertain: \(\) => \{\s+controllerRef\.current = null;\s+setStage\('verifying'\);/);
+  assert.match(hook, /useEffect\(\(\) => \(\) => waitControllerRef\.current\?\.abort\(\), \[\]\);/, 'closing the window stops the reads');
+  assert.match(hook, /stage === 'verifying' \|\| stage === 'uncertain',/, 'canSubmit stays false meanwhile');
+});
+
+test('an import found by reading again shows the usual result and says it finished after the wait', () => {
+  const html = render({ state: { stage: 'result', importedCount: 30, finishedLate: true, analysis: cleanAnalysis } });
+  assert.match(html, /Se importaron 30 nodos\./);
+  assert.match(html, /La importación terminó después de la espera\./);
+  assert.doesNotMatch(html, /El archivo traía/);
+  assert.doesNotMatch(render({ state: { stage: 'result', importedCount: 2, analysis: cleanAnalysis } }), /después de la espera|El archivo traía/);
 });
 
 test('the flow reads the version right before sending, asks when needed, and re-reads it after an uncertain result', () => {
@@ -188,7 +236,7 @@ test('the flow reads the version right before sending, asks when needed, and re-
   assert.match(hook, /diagramApi\.get\(versionId\)/, 'the existing diagram call, no new endpoint');
   assert.match(
     hook,
-    /setStage\('checking'\);[\s\S]*?diagram = await loadDiagram\(\);[\s\S]*?existingNodesWarning\(check, versionName, scenarioName\);[\s\S]*?allowOnConfirmRef\.current = confirmAllowsDuplicates\(check\);[\s\S]*?setStage\('confirm'\);\s+return;\s+\}[\s\S]*?await send\(false\);/,
+    /setStage\('checking'\);[\s\S]*?diagram = await loadDiagram\(\);[\s\S]*?existingNodesWarning\(check, versionName, scenarioName\);[\s\S]*?allowOnConfirmRef\.current = confirmAllowsDuplicates\(check\);[\s\S]*?setStage\('confirm'\);\s+return;\s+\}[\s\S]*?await send\(false, check\);/,
   );
   assert.match(hook, /const confirmImport = useCallback\(async \(\) => \{\s+if \(stage !== 'confirm'\) \{\s+return;\s+\}\s+await send\(allowOnConfirmRef\.current\);/);
   assert.match(hook, /attemptImport\(\{\s+analysis,[\s\S]*?loadDiagram,/);
@@ -248,9 +296,9 @@ function economicsTexts(scenarioName) {
 }
 
 function assertNames({ review, done }, label) {
-  assert.ok(review.includes(`y la economía del ${label}.`), 'the introduction');
+  assert.ok(review.includes(`la economía va al ${label}.`), 'the introduction');
   assert.ok(review.includes(`La fila SCENARIO reemplaza toda la configuración económica del ${label}.`), 'the warning');
-  assert.ok(done.includes(`La configuración económica quedó en el ${label}.`), 'the success message');
+  assert.ok(done.includes(`La economía quedó en el ${label}: revisala antes de simular.`), 'the success message');
 }
 
 test('the window names the real default scenario in every text, not «Escenario base»', () => {

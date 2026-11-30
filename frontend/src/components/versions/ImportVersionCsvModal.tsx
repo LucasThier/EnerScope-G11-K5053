@@ -9,10 +9,10 @@ import { FilePicker } from '../ui/FilePicker';
 import { DownloadIcon } from '../ui/icons';
 import { useVersionCsvImport } from '../../hooks/useVersionCsvImport';
 import {
+  FINISHED_LATE_MESSAGE,
   IDENTITY_HELP,
   MAX_DATA_ROWS,
   NODE_TYPE_HELP,
-  TEMPLATES_HELP,
   defaultScenarioLabel,
   formatProblem,
   hiddenProblemsMessage,
@@ -46,6 +46,9 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
   const { fieldId, hintId, errorId, controlProps } = useField(undefined, {});
   const sending = flow.stage === 'sending';
   const checking = flow.stage === 'checking';
+  const verifying = flow.stage === 'verifying';
+  // After no answer from the server: only «Comprobar de nuevo» and «Cerrar», never the import button.
+  const unresolved = verifying || flow.stage === 'uncertain';
   const confirming = flow.stage === 'confirm' && flow.existingWarning !== null;
   // The confirm step opens on «Cancelar»: going on adds copies, so it must be a deliberate second choice.
   const confirmRef = useRef<HTMLDivElement>(null);
@@ -62,6 +65,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
   const economicsHintId = `${fieldId}-economics-template`;
   // Once a file is ready to confirm, the examples and the column help give their room to the warnings.
   const readyToConfirm = clean && flow.blockers.length === 0;
+  const showTemplates = !readyToConfirm && !unresolved;
   const resultWarnings = listedServerWarnings(flow.serverWarnings);
 
   function go(path: string) {
@@ -85,7 +89,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
         <div className="flex flex-col gap-4">
           <Alert tone="success">
             <span className="font-medium">{importedNodesMessage(flow.importedCount ?? 0)}</span>
-            {analysis && <span className="mt-1 block">El archivo traía: {importSummary(analysis)}.</span>}
+            {flow.finishedLate && <span className="mt-1 block">{FINISHED_LATE_MESSAGE}</span>}
           </Alert>
           {resultWarnings.shown.length > 0 && (
             // Polite, not an alert: the import is done and nothing here blocks going on.
@@ -102,9 +106,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
             </div>
           )}
           {analysis && analysis.scenarioCount > 0 && (
-            <p className="text-sm text-ink-700">
-              La configuración económica quedó en el {scenarioLabel}. Revisala en Escenarios antes de simular.
-            </p>
+            <p className="text-sm text-ink-700">La economía quedó en el {scenarioLabel}: revisala antes de simular.</p>
           )}
           <ModalFooter>
             <Button variant="ghost" onClick={onClose}>
@@ -123,10 +125,9 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
           ) : null}
 
           <p className="text-sm text-ink-700">
-            Subí un solo archivo <code className="font-mono text-ink-800">.csv</code>. En el mismo archivo van los nodos
-            y, si querés, sus conexiones y la economía del {scenarioLabel}. Se{' '}
-            <span className="font-medium text-ink-800">agregan</span> a esta versión. Hasta 10 MB y{' '}
-            {MAX_DATA_ROWS.toLocaleString('es-AR')} filas.
+            Un archivo <code className="font-mono text-ink-800">.csv</code> (hasta 10 MB y{' '}
+            {MAX_DATA_ROWS.toLocaleString('es-AR')} filas). Se <span className="font-medium text-ink-800">agrega</span> a
+            esta versión. Si trae una fila SCENARIO, la economía va al {scenarioLabel}.
           </p>
 
           <Field label="Archivo CSV" fieldId={fieldId} hintId={hintId} errorId={errorId}>
@@ -134,11 +135,11 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
               controlProps={controlProps}
               accept=".csv,text/csv"
               fileName={flow.fileName}
-              disabled={sending || checking || confirming || access === null || !access.canEdit}
+              disabled={sending || checking || confirming || unresolved || access === null || !access.canEdit}
               onSelect={flow.selectFile}
             />
           </Field>
-          {!readyToConfirm && (
+          {showTemplates && (
             <>
               <div className="-mt-2 flex flex-col items-start gap-1">
                 <Button variant="link" className="min-h-6" onClick={() => flow.downloadTemplate('connections')}>
@@ -166,7 +167,6 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-ink-600">{TEMPLATES_HELP}</p>
               </div>
               <details className="text-sm">
                 <summary className="min-h-6 cursor-pointer rounded-control py-0.5 font-medium text-ink-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
@@ -228,7 +228,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
             </Alert>
           )}
 
-          {clean && flow.blockers.length === 0 && (
+          {clean && flow.blockers.length === 0 && !unresolved && (
             <div className="flex flex-col gap-2">
               <Alert tone="warning">
                 <p className="font-medium">Antes de importar</p>
@@ -253,8 +253,18 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
 
           {sending && (
             <p className="text-sm text-ink-700" aria-live="polite">
-              Importando… El servidor valida el archivo completo antes de guardar. No cierres esta ventana.
+              Importando… no cierres esta ventana.
             </p>
+          )}
+
+          {verifying && (
+            <p className="text-sm text-ink-700" aria-live="polite">
+              No llegó la respuesta del servidor. Comprobando si la importación terminó…
+            </p>
+          )}
+
+          {flow.stage === 'uncertain' && (
+            <p className="text-sm text-ink-700">Para volver a importar, cerrá esta ventana y abrila de nuevo.</p>
           )}
 
           {checking && (
@@ -284,6 +294,15 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                 </Button>
               </ModalFooter>
             </div>
+          ) : unresolved ? (
+            <ModalFooter>
+              <Button variant="ghost" onClick={onClose}>
+                Cerrar
+              </Button>
+              <Button onClick={() => void flow.recheck()} disabled={verifying} loading={verifying}>
+                Comprobar de nuevo
+              </Button>
+            </ModalFooter>
           ) : (
             <ModalFooter>
               <Button variant="ghost" onClick={sending ? flow.cancel : onClose}>
