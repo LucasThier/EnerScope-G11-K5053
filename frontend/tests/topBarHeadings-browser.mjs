@@ -1,9 +1,11 @@
-// Top bar and page headings, with an organization and a project whose names are very long and have no spaces. At 320px
-// and 640px (what a 1280px window is at 200% zoom): the bar does not overflow and keeps the menu button and the user
-// menu whole, in every state of the project switcher; every screen has exactly one h1 inside the screen; and a nested
-// screen has its «volver» as the page's first line. At 768px and 1280px the bar links to the levels above a nested
-// screen instead, and the «volver» is gone; 767px is still the narrow side. Like every *-browser.mjs it is NOT part of `npm test`; it starts its own Vite
-// (browserHarness.mjs) and mocks the API here:
+// Top bar and page headings. The bar's trail is the project switcher and the levels above a nested screen; no name is ever
+// cut. With very long names without spaces, at 320px and 640px (what a 1280px window is at 200% zoom): the bar does not
+// overflow sideways, keeps its height and the menu and user buttons whole, in every state of the project switcher; every
+// screen has exactly one h1 inside the screen; and a nested screen has its «volver» as the page's first line. At 768px
+// and 1280px the bar links to the levels above, and the «volver» is gone; 767px is still the narrow side. From 320px to
+// 1920px, with everyday names and with long ones: the organization gives way first, then the trail takes a second line.
+// Like every *-browser.mjs it is NOT part of `npm test`; it starts its own Vite (browserHarness.mjs) and mocks the API
+// here:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- topBarHeadings
 // SHOT_DIR=/some/dir also saves screenshots.
 import assert from 'node:assert/strict';
@@ -25,6 +27,11 @@ const comparison = { id: 'c1', name: NAME, description: null, relevanceThreshold
 
 const never = Symbol('never answers');
 const broken = Symbol('answers 500');
+
+/** The organization and project of an everyday trail: whole, on one line, where there is room. */
+const DEMO_ORG = 'DemoA - Consorcio GNL Neuquina';
+const DEMO_NAME = 'Demo - Ampliación máxima';
+const named = (organizationName, name) => [{ ...project('p1', name), organizationName }, { ...project('p2', 'Otro proyecto'), organizationName }];
 
 /** `overrides` maps an API path to its data, to `never` (the screen stays loading) or to `broken`. */
 async function open(width, { projects = TWO, overrides = {}, colorScheme = 'light' } = {}) {
@@ -61,18 +68,33 @@ async function open(width, { projects = TWO, overrides = {}, colorScheme = 'ligh
 
 const shot = (page, name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null);
 
+const barHeight = (width) => (width < 1024 ? 56 : 64);
+const trailNav = (page) => page.getByRole('banner').getByRole('navigation', { name: 'Ruta de navegación', exact: true });
+
 /** The bar's own width, the document's, and the boxes of what must stay on screen. */
 const measureBar = (page) => page.evaluate(() => {
   const header = document.querySelector('header');
   const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; };
-  const right = header.lastElementChild;
+  const nav = header.querySelector('nav');
+  const list = nav.querySelector('ol');
+  // Everything that writes a name in the trail: the switcher's (or its plain label) and each level.
+  const names = [...list.querySelectorAll(':scope > li')].flatMap((li) => [...li.querySelectorAll('span, a')])
+    .filter((el) => !el.closest('[role="menu"]') && el.getClientRects().length && getComputedStyle(el).position !== 'absolute');
   return {
     viewport: document.documentElement.clientWidth,
     document: document.documentElement.scrollWidth,
     header: { scroll: header.scrollWidth, client: header.clientWidth, height: Math.round(header.getBoundingClientRect().height) },
     menu: box(header.querySelector('button[aria-label$="menú"]')),
-    switcher: box(right.firstElementChild),
+    trail: box(nav),
+    switcher: box(list.firstElementChild.firstElementChild),
     user: box(header.querySelector('button[aria-label$="Menú de usuario"]')),
+    fit: nav.dataset.fit,
+    list: { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight },
+    // An inline box reports 0 for both widths, so its own box is also held against the nav's.
+    cut: names.filter((el) => el.scrollWidth > el.clientWidth + (el.clientWidth ? 1 : Infinity) || el.getBoundingClientRect().right > nav.getBoundingClientRect().right + 0.5)
+      .map((el) => el.textContent),
+    ellipsis: [...header.querySelectorAll('nav ol > li *')].filter((el) => !el.closest('[role="menu"]') && getComputedStyle(el).textOverflow === 'ellipsis').length,
+    titled: header.querySelectorAll('nav [title]').length,
   };
 });
 
@@ -81,14 +103,18 @@ async function checkBar(page, width, at) {
   assert.equal(bar.viewport, width, at);
   assert.ok(bar.document <= width, `${at}: the document is ${bar.document}px wide`);
   assert.ok(bar.header.scroll <= bar.header.client, `${at}: the bar overflows (${bar.header.scroll} > ${bar.header.client})`);
-  assert.equal(bar.header.height, 56, `${at}: bar height`);
-  for (const part of ['menu', 'switcher', 'user']) {
+  assert.equal(bar.header.height, barHeight(width), `${at}: bar height`);
+  for (const part of [...(width < 1280 ? ['menu'] : []), 'trail', 'switcher', 'user']) {
     assert.ok(bar[part] && bar[part].left >= 0 && bar[part].right <= width, `${at}: «${part}» is off screen ${JSON.stringify(bar[part])}`);
   }
-  assert.deepEqual([bar.menu.width, bar.menu.height, bar.user.height], [44, 44, 44], `${at}: menu button and user menu keep their size`);
+  if (width < 1280) assert.deepEqual([bar.menu.width, bar.menu.height], [44, 44], `${at}: the menu button keeps its size`);
+  assert.equal(bar.user.height, 44, `${at}: user menu height`);
   assert.ok(bar.user.width >= 44, `${at}: the avatar is not squeezed (${bar.user.width}px)`);
-  assert.ok(bar.switcher.right <= bar.user.left, `${at}: the switcher does not cover the user menu`);
-  console.log(`  ${at}: barra ${bar.header.scroll}/${bar.header.client}px, documento ${bar.document}px; menú ${bar.menu.left}–${bar.menu.right}, selector ${bar.switcher.left}–${bar.switcher.right} (${bar.switcher.width}px), usuario ${bar.user.left}–${bar.user.right} (${bar.user.width}px)`);
+  assert.ok(bar.switcher.right <= bar.user.left && bar.trail.right <= bar.user.left, `${at}: the trail covers the user menu`);
+  assert.deepEqual([bar.cut, bar.ellipsis, bar.titled], [[], 0, 0], `${at}: a name of the trail is cut ${JSON.stringify(bar)}`);
+  assert.ok(bar.list.scrollWidth <= bar.list.clientWidth, `${at}: the trail scrolls sideways ${JSON.stringify(bar.list)}`);
+  console.log(`  ${at}: barra ${bar.header.scroll}/${bar.header.client}px, documento ${bar.document}px, ajuste ${bar.fit}; selector ${bar.switcher.left}–${bar.switcher.right} (${bar.switcher.width}px), usuario ${bar.user.left}–${bar.user.right} (${bar.user.width}px)`);
+  return bar;
 }
 
 /** Exactly one h1 with that text, whole inside the screen, and nothing making the page scroll sideways. */
@@ -110,10 +136,10 @@ const configurationPath = `${scenarioPath}/configuration`;
 const TEAM = 'Equipo del proyecto';
 const ORGANIZATION = { '/organizations/owned': [{ id: 'o1', name: ORG }], '/organizations/o1/members': [] };
 
-const PROJECTS_UP = [['Proyectos', '/projects']];
 const CONFIGURATION_UP = [['Escenarios', `${base1}/scenario-configurations`]];
 const SIMULATION_UP = [['Simulaciones', `${base1}/simulations`]];
-const EVALUATION_UP = [...SIMULATION_UP, ['Escenarios de la versión', `${base1}/versions/v1/simulations`]];
+// The version's name comes from the project's access, which the screen asks for (`projectAccess` names it as its id).
+const EVALUATION_UP = [...SIMULATION_UP, ['Escenarios de la versión: v1', `${base1}/versions/v1/simulations`]];
 const COMPARISON_UP = [['Comparaciones', `${base1}/comparisons`]];
 const ORGANIZATION_UP = [['Mis organizaciones', '/organizations']];
 
@@ -122,7 +148,8 @@ const backTo = (label, levels) => [label, levels.at(-1)[1]];
 const BACK_CONFIGURATION = backTo('← Escenarios', CONFIGURATION_UP);
 const BACK_EVALUATION = backTo('← Escenarios de la versión', EVALUATION_UP);
 const BACK_COMPARISON = backTo('← Comparar otros escenarios', COMPARISON_UP);
-const BACK_PROJECTS = backTo('← Proyectos', PROJECTS_UP);
+// Versionado and the team have no level in the bar (the switcher is there); narrow screens keep their «volver».
+const BACK_PROJECTS = ['← Proyectos', '/projects'];
 
 /** Nested screens. `back: null` is a state whose way back is the link under its message, at every width. */
 const NESTED = [
@@ -136,24 +163,25 @@ const NESTED = [
   { name: 'comparación, carga', path: `${base1}/comparisons/c1`, overrides: { '/projects/p1/comparisons/c1': never }, title: 'Resultado de la comparación', status: 'Cargando la comparación…', levels: COMPARISON_UP, back: BACK_COMPARISON },
   { name: 'comparación, error', path: `${base1}/comparisons/c1`, overrides: { '/projects/p1/comparisons/c1': broken }, title: 'Resultado de la comparación', levels: COMPARISON_UP, back: null },
   { name: 'comparación, cargada', path: `${base1}/comparisons/c1`, title: NAME, levels: COMPARISON_UP, back: BACK_COMPARISON },
-  { name: 'versionado, carga', path: `${base1}/versions`, overrides: { '/projects/p1/versions': never }, title: 'Versionado', levels: PROJECTS_UP, back: BACK_PROJECTS },
-  { name: 'versionado, error', path: `${base1}/versions`, overrides: { '/projects/p1/versions': broken }, title: 'Versionado', levels: PROJECTS_UP, back: BACK_PROJECTS },
-  { name: 'versionado, cargado', path: `${base1}/versions`, title: 'Versionado', levels: PROJECTS_UP, back: BACK_PROJECTS },
+  { name: 'versionado, carga', path: `${base1}/versions`, overrides: { '/projects/p1/versions': never }, title: 'Versionado', levels: [], back: BACK_PROJECTS },
+  { name: 'versionado, error', path: `${base1}/versions`, overrides: { '/projects/p1/versions': broken }, title: 'Versionado', levels: [], back: BACK_PROJECTS },
+  { name: 'versionado, cargado', path: `${base1}/versions`, title: 'Versionado', levels: [], back: BACK_PROJECTS },
   // The title is the screen's; the project's name, known from the switcher's list, is under it from the start.
-  { name: 'equipo, carga', path: `${base1}/team`, overrides: { '/projects/p1/members': never }, title: TEAM, subtitle: NAME, levels: PROJECTS_UP, back: BACK_PROJECTS },
-  { name: 'equipo, error', path: `${base1}/team`, overrides: { '/projects/p1/members': broken }, title: TEAM, subtitle: NAME, levels: PROJECTS_UP, back: BACK_PROJECTS },
-  { name: 'equipo, cargado', path: `${base1}/team`, title: TEAM, subtitle: NAME, levels: PROJECTS_UP, back: BACK_PROJECTS },
+  { name: 'equipo, carga', path: `${base1}/team`, overrides: { '/projects/p1/members': never }, title: TEAM, subtitle: NAME, levels: [], back: BACK_PROJECTS },
+  { name: 'equipo, error', path: `${base1}/team`, overrides: { '/projects/p1/members': broken }, title: TEAM, subtitle: NAME, levels: [], back: BACK_PROJECTS },
+  { name: 'equipo, cargado', path: `${base1}/team`, title: TEAM, subtitle: NAME, levels: [], back: BACK_PROJECTS },
   { name: 'equipo de la organización', path: '/organizations/o1', overrides: ORGANIZATION, title: ORG, levels: ORGANIZATION_UP, back: backTo('← Mis organizaciones', ORGANIZATION_UP) },
 ];
 
-/** First-level screens: nothing in the middle of the bar. */
+/** First-level screens: the trail is the project switcher alone. */
 const FIRST_LEVEL = [
   ['/app', null], ['/projects', 'Proyectos'], ['/versions', 'Versionado'], ['/profile', 'Mi perfil'],
   ['/organizations', 'Mis organizaciones'], [`${base1}/scenario-configurations`, 'Configuración de escenarios'],
   [`${base1}/simulations`, null], [`${base1}/comparisons`, 'Comparar escenarios'],
 ];
 
-const levelsNav = (page) => page.locator('header nav[aria-label="Ubicación"]');
+/** The links of the trail that are drawn: the levels (the switcher's menu is closed). */
+const levelLinks = (page) => trailNav(page).locator('ol > li > a');
 
 /** Keyboard focus shows the app's ring, not the browser's outline. */
 async function checkFocusRing(page, link, at) {
@@ -166,7 +194,7 @@ async function checkFocusRing(page, link, at) {
 
 /** Under 768px: no levels in the bar, and the «volver» is the first line of the page. */
 async function checkNarrow(page, screen, at) {
-  assert.equal(await levelsNav(page).isVisible(), false, `${at}: levels in the bar`);
+  assert.equal(await levelLinks(page).filter({ visible: true }).count(), 0, `${at}: levels in the bar`);
   if (!screen.back) {
     const way = page.locator('main').getByRole('link', { name: '← Volver a elegir escenarios', exact: true });
     assert.equal(await way.getAttribute('href'), screen.levels.at(-1)[1], `${at}: way back under the message`);
@@ -186,33 +214,23 @@ async function checkNarrow(page, screen, at) {
   await checkFocusRing(page, back, at);
 }
 
-/** From 768px: the bar links to the levels, whole and clear of the switcher, and the page has no «volver». */
+/** From 768px: the bar links to the levels, whole and clear of the user menu, and the page has no «volver». */
 async function checkWide(page, width, screen, at) {
-  const nav = levelsNav(page);
+  const nav = trailNav(page);
   await nav.waitFor();
-  const links = await nav.getByRole('link').evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute('href')]));
+  // The levels arrive with the route; the version's name, with the project's access.
+  if (screen.levels.length) await nav.getByRole('link', { name: screen.levels.at(-1)[0], exact: true }).waitFor();
+  const links = await levelLinks(page).evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute('href')]));
   assert.deepEqual(links, screen.levels, `${at}: levels`);
-  // Only the levels and their separators: not the page, not the project.
-  assert.equal(await nav.innerText().then((text) => text.replace(/\s+/g, '')), screen.levels.map(([label]) => `${label}/`.replace(/\s+/g, '')).join(''), `${at}: text of the levels`);
+  // Separators only between items: a chevron leads each level, nothing follows the last one, and there is no «/» after any.
+  const items = await nav.locator('ol > li').evaluateAll((all) => all.map((li) => [li.firstElementChild.tagName.toLowerCase(), li.lastElementChild.tagName.toLowerCase()]));
+  assert.deepEqual(items.slice(1), screen.levels.map(() => ['svg', 'a']), `${at}: separators ${JSON.stringify(items)}`);
   assert.equal(await page.getByRole('banner').locator('[aria-current], h1').count(), 0, `${at}: no current page in the bar`);
+  assert.equal(await nav.getByRole('link', { name: 'Proyectos', exact: true }).count(), 0, `${at}: no «Proyectos» level`);
   if (screen.back) assert.equal(await page.locator('main').getByRole('link', { name: screen.back[0], exact: true }).count(), 0, `${at}: the «volver» is hidden`);
-  const bar = await page.evaluate(() => {
-    const header = document.querySelector('header');
-    const nav = header.querySelector('nav');
-    const right = header.lastElementChild.getBoundingClientRect();
-    const last = nav.querySelector('ol').getBoundingClientRect();
-    const user = header.querySelector('button[aria-label$="Menú de usuario"]').getBoundingClientRect();
-    return {
-      overflow: header.scrollWidth - header.clientWidth, document: document.documentElement.scrollWidth,
-      height: Math.round(header.getBoundingClientRect().height), levelsEnd: last.right, rightStart: right.left, userEnd: user.right,
-      cut: [...nav.querySelectorAll('a')].some((a) => a.scrollWidth > a.clientWidth + 1 || a.getBoundingClientRect().height > 24),
-    };
-  });
-  assert.ok(bar.overflow <= 0 && bar.document <= width, `${at}: the bar overflows ${JSON.stringify(bar)}`);
-  assert.equal(bar.height, width < 1024 ? 56 : 64, `${at}: bar height`);
-  assert.ok(bar.levelsEnd <= bar.rightStart && bar.userEnd <= width, `${at}: levels and right block collide ${JSON.stringify(bar)}`);
-  assert.ok(!bar.cut, `${at}: a level is cut or wraps`);
-  await checkFocusRing(page, nav.getByRole('link').first(), at);
+  const bar = await checkBar(page, width, at);
+  assert.ok(bar.switcher.left >= (width >= 1280 ? 240 : 0), `${at}: the switcher is over the sidebar`);
+  if (screen.levels.length) await checkFocusRing(page, levelLinks(page).first(), at);
 }
 
 /**
@@ -250,8 +268,8 @@ try {
       await page.goto(`${base}/app`);
       const header = page.getByRole('banner');
       if (state === 'selector con menú') await header.getByRole('button', { name: wait, exact: true }).waitFor();
-      else if (wait) await header.getByTitle(wait).waitFor();
-      else await header.getByTitle(`${ORG} / ${NAME}`, { exact: true }).waitFor();
+      else if (wait) await header.getByText(wait, { exact: true }).waitFor();
+      else await trailNav(page).getByText(NAME, { exact: true }).waitFor();
       await checkBar(page, width, at);
       await shot(page, `barra-${width}-${state.replaceAll(' ', '-')}`);
       if (state === 'un solo proyecto') {
@@ -260,8 +278,8 @@ try {
       }
       if (state === 'selector con menú') {
         const trigger = header.getByRole('button', { name: wait, exact: true });
-        assert.equal(await trigger.getAttribute('title'), `${ORG} / ${NAME}`, `${at}: whole name as tooltip`);
-        assert.ok(await trigger.locator('.truncate').evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'), `${at}: ellipsis`);
+        assert.equal(await trigger.getAttribute('title'), null, `${at}: no tooltip standing in for the name`);
+        assert.ok((await trigger.innerText()).includes(NAME), `${at}: the whole project name`);
         for (const [opener, menu] of [[trigger, 'Cambiar de proyecto'], [header.getByRole('button', { name: /Menú de usuario$/ }), 'Menú de usuario']]) {
           await opener.click();
           const box = await page.getByRole('menu', { name: menu }).boundingBox();
@@ -329,6 +347,104 @@ try {
   }
   // The system asking for a dark scheme does not break the layout. Drawn in light: see `visit`.
   await visit(1280, longest, (page, at) => checkWide(page, 1280, longest, at), 'dark');
+
+  // The trail's geometry. Everyday names, on the longest route, from a phone to a wide screen.
+  const demo = { projects: named(DEMO_ORG, DEMO_NAME), overrides: { '/organizations': [{ id: 'o1', name: DEMO_ORG }] } };
+  for (const width of [320, 375, 768, 1280, 1440, 1680, 1920]) {
+    for (const path of ['/app', `${scenarioPath}/results`]) {
+      const { context, page, errors } = await open(width, demo);
+      const at = `${width}px, nombres de la demo, ${path}`;
+      await page.goto(base + path);
+      await trailNav(page).getByRole('button', { name: `Proyecto activo: ${DEMO_NAME}, de ${DEMO_ORG}`, exact: true }).waitFor();
+      if (path !== '/app' && width >= 768) await trailNav(page).getByRole('link', { name: EVALUATION_UP[1][0], exact: true }).waitFor();
+      const bar = await checkBar(page, width, at);
+      // Whole inside the bar: nothing has to be scrolled to.
+      assert.ok(bar.list.scrollHeight <= bar.list.clientHeight, `${at}: the trail is taller than the bar ${JSON.stringify(bar.list)}`);
+      if (width === 1920) {
+        assert.equal(bar.fit, 'full', `${at}: one line with the organization`);
+        assert.ok(bar.switcher.height === 40, `${at}: one line ${bar.switcher.height}`);
+        const organization = trailNav(page).getByText(`${DEMO_ORG} /`);
+        assert.ok((await organization.boundingBox()).width > 100, `${at}: the organization is drawn`);
+      }
+      assert.deepEqual(errors, [], at);
+      await context.close();
+    }
+  }
+
+  // Long names with spaces, on one screen that is made narrower: full, then without the organization, then two lines.
+  const longOrg = 'Consorcio Internacional de Gas Natural Licuado de la Cuenca Neuquina';
+  const longName = 'Ampliación máxima de la planta de licuefacción con dos trenes adicionales';
+  {
+    const { context, page, errors } = await open(1920, { projects: named(longOrg, longName), overrides: { '/organizations': [{ id: 'o1', name: longOrg }] } });
+    await page.goto(`${base}${scenarioPath}/results`);
+    await trailNav(page).getByRole('link', { name: EVALUATION_UP[1][0], exact: true }).waitFor();
+    const seen = [];
+    for (let width = 1920; width >= 768; width -= 16) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const bar = await measureBar(page);
+      const at = `${width}px, nombres largos`;
+      assert.ok(bar.document <= width && bar.header.scroll <= bar.header.client, `${at}: overflow`);
+      assert.equal(bar.header.height, barHeight(width), `${at}: bar height`);
+      assert.deepEqual([bar.cut, bar.ellipsis], [[], 0], `${at}: cut`);
+      assert.ok(bar.trail.right <= bar.user.left, `${at}: the trail covers the user menu`);
+      assert.ok(bar.list.scrollHeight <= bar.list.clientHeight, `${at}: taller than the bar ${JSON.stringify(bar.list)}`);
+      const drawn = await trailNav(page).evaluate((nav) => {
+        const button = nav.querySelector('button');
+        const [organization, name] = button.querySelectorAll(':scope > span > span');
+        const tops = [...nav.querySelectorAll('ol > li')].filter((li) => li.getClientRects().length).map((li) => li.getBoundingClientRect().top);
+        return { organization: organization.getBoundingClientRect().width, name: name.textContent, rows: new Set(tops.map(Math.round)).size, lines: name.getClientRects().length, label: button.getAttribute('aria-label'), text: button.textContent };
+      });
+      assert.equal(drawn.name, longName, `${at}: the project's name is there`);
+      assert.ok(drawn.label.includes(longOrg) && drawn.text.includes(longOrg), `${at}: the organization stays in the accessible name`);
+      assert.equal(drawn.organization > 1, bar.fit === 'full', `${at}: the organization is drawn only in full (${drawn.organization}px, ${bar.fit})`);
+      seen.push([width, bar.fit]);
+    }
+    // 1280 is where the sidebar becomes fixed and takes 240px from the bar, so the order is held on each side of it.
+    for (const side of [seen.filter(([width]) => width >= 1280), seen.filter(([width]) => width < 1280)]) {
+      const order = side.map(([, fit]) => ['full', 'compact', 'wrap'].indexOf(fit));
+      assert.ok(order.every((value, i) => i === 0 || value >= order[i - 1]), `the trail gives way out of order: ${JSON.stringify(side)}`);
+    }
+    for (const fit of ['full', 'compact', 'wrap']) assert.ok(seen.some(([, other]) => other === fit), `never «${fit}»: ${JSON.stringify(seen)}`);
+    console.log(`  nombres largos: ${['full', 'compact', 'wrap'].map((fit) => `${fit} ${seen.filter(([, other]) => other === fit).map(([width]) => width).join(',')}`).join(' | ')}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // The extreme case, two names of ~100 characters without a space: no overflow and the bar's height, at every width.
+  for (const width of [320, 375, 768, 1280, 1440, 1920]) {
+    const { context, page, errors } = await open(width);
+    await page.goto(`${base}${scenarioPath}/results`);
+    await trailNav(page).getByRole('button', { name: `Proyecto activo: ${NAME}, de ${ORG}`, exact: true }).waitFor();
+    await checkBar(page, width, `${width}px, nombres sin espacios`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // The switcher's menu hangs under the bar, whole, also when the list under it is the one that scrolls.
+  for (const width of [320, 768, 1280, 1920]) {
+    for (const options of [demo, {}]) {
+      const { context, page, errors } = await open(width, options);
+      const at = `${width}px, menú del selector`;
+      await page.goto(`${base}${scenarioPath}/results`);
+      const trigger = trailNav(page).getByRole('button', { name: /^Proyecto activo:/ });
+      await trigger.click();
+      const menu = page.getByRole('menu', { name: 'Cambiar de proyecto' });
+      const box = await menu.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= barHeight(width) - 1, `${at}: ${JSON.stringify(box)}`);
+      const item = menu.getByRole('menuitemradio').first();
+      assert.ok(await item.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), `${at}: the menu is clipped`);
+      assert.equal(await menu.evaluate((el) => [...el.querySelectorAll('span, p')].filter((s) => getComputedStyle(s).textOverflow === 'ellipsis').length), 0, `${at}: ellipsis in the menu`);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+      assert.ok(await trigger.evaluate((el) => el === document.activeElement), `${at}: focus back on the switcher`);
+      await page.keyboard.press('Tab');
+      const next = await page.evaluate(() => document.activeElement.textContent || document.activeElement.getAttribute('aria-label'));
+      assert.equal(next, width >= 768 ? 'Simulaciones' : await page.getByRole('button', { name: /Menú de usuario$/ }).evaluate((el) => el.textContent || el.getAttribute('aria-label')), `${at}: tab order`);
+      assert.deepEqual(errors, [], at);
+      await context.close();
+    }
+  }
 
   // The editor's top bar is Inicio's: no title in it, at any width. Its h1 is in the page, 24px and visible, in the
   // same place as Inicio's (the canvas under it: canvasLayout-browser.mjs).
@@ -404,14 +520,14 @@ try {
       if (title) await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
       else await page.locator('h1').first().waitFor();
       assert.equal(await page.locator('h1').count(), 1, `${at}: one h1`);
-      assert.equal(await levelsNav(page).count(), 0, `${at}: nothing links up from a first-level screen`);
+      assert.equal(await levelLinks(page).count(), 0, `${at}: nothing links up from a first-level screen`);
       assert.equal(await page.getByRole('banner').locator('h1').count(), 0, `${at}: no screen has its title in the bar`);
       assert.ok(await page.evaluate(() => { const header = document.querySelector('header'); return header.scrollWidth <= header.clientWidth; }), `${at}: the bar overflows`);
       assert.deepEqual(errors, [], at);
       await context.close();
     }
   }
-  console.log('PASS: the top bar does not overflow (320 and 640px, with the menu and user buttons whole); one h1 per screen; levels in the bar from 768px, «volver» as the first line under it, both with their targets and focus ring; nothing in the middle of the bar on first-level screens.');
+  console.log('PASS: the top bar does not overflow nor cut a name (320 to 1920px), keeps its height, and gives way organization first, then a second line; one h1 per screen; levels in the bar from 768px, «volver» as the first line under it, both with their targets and focus ring; the switcher alone on first-level screens.');
 } finally {
   await browser.close();
 }

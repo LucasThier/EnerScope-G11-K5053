@@ -10,8 +10,8 @@ components and role-gated routes. The single create-user form assigns the new
 user to an organization via an **optional picker** (choose an existing org or
 create one inline); with no org chosen it creates a platform account.
 
-It also ships the **application shell**: a full-width top bar (brand, active
-project switcher, user menu) above a sidebar that is fixed on wide screens and
+It also ships the **application shell**: a full-width top bar (brand, a trail
+that starts with the active project switcher, user menu) above a sidebar that is fixed on wide screens and
 an overlay on narrow ones. User-facing copy in the shell is in **Spanish**;
 identifiers, file names and route paths stay in English.
 
@@ -464,7 +464,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   visible at every width. That column is the page's `<main>`, named by the h1
   (`aria-labelledby`); the node panel is beside it, as tall as the editor. The
   canvas fills the rest; there is no control row and no fixed palette. The
-  project is picked only in the top bar's `ProjectSwitcher`. Over the canvas
+  project is picked only in the top bar's `ProjectSwitcher`. From `md` the
+  version card starts under the h1, 24px in. Over the canvas
   float, in `ToolCard`s (`components/editor/CanvasTools.tsx`), each in the slot
   `CANVAS_CONTROL_SLOTS` (`canvasLayout.ts`) gives it and marked `data-slot`:
   **top left** the version select and its **+** (`NewVersionModal`, only with
@@ -599,34 +600,49 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   not shift the rest. Display only: nothing is saved until a node is moved.
   `tests/nodeCard-browser.mjs` measures it; `tests/csvImportDuplicates-browser.mjs`
   checks the grid and the import window's duplicate warning.
-- **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
-  The menu groups the projects by organization, alphabetically
+- **Project switcher (top bar).** It starts the bar's trail, at the left; the
+  trigger reads *Organización / Proyecto*, has no fill or border and uses the
+  app's focus ring. The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from
   `useMyOrganizations` that have no project with *Esta organización no tiene
   proyectos* and, where the person may create one, an *Ir a Proyectos* link
   (`/projects`). With one project and no empty organization it is a plain label.
   The switcher only picks: projects are not created in the top bar (use
   *Proyectos*, or *Nuevo proyecto* on Inicio), and organizations are created in
-  *Administración › Organizaciones*.
-- **Where am I: the h1 in the page, the levels above in the top bar.** Every
-  screen's title is its `PageHeader` (24px, like *Inicio*). From `md` (768px)
-  the top bar links to the levels **above** a nested screen
-  (`upperLevelsFor(pathname)` in `navItems.tsx`), each followed by «/»; it
-  never shows the current page nor the project (the switcher names it), and on
-  a first-level screen its middle is empty. Under `md` it shows none, and
-  `PageHeader`'s `back` link is the page's first line instead (it is
-  `md:hidden`, so **`back.to` must be the route's last upper level**). The
-  bar never carries a screen's title; the editor, a first-level screen, has
-  its `PageHeader` over the canvas and no «volver».
+  *Administración › Organizaciones*. It is on every signed-in route, those
+  without a project in their address included, where it shows the stored one.
+- **Where am I: the h1 in the page, the trail in the top bar.** Every screen's
+  title is its `PageHeader` (24px, like *Inicio*); the bar never repeats it. The
+  trail is a `<nav aria-label="Ruta de navegación">` with a list: the switcher,
+  then, from `md` (768px), links to the levels **above** a nested screen
+  (`upperLevelsFor(pathname)` in `navItems.tsx`). A chevron goes **between**
+  items, none after the last; organization and project are joined by «/». On a
+  first-level screen the trail is the switcher alone. Under `md` it shows no
+  level, and `PageHeader`'s `back` link is the page's first line instead (it is
+  `md:hidden`, so **`back.to` must be the route's last upper level**; the
+  exception is *← Proyectos*). There is no *Proyectos* level: the switcher
+  stands for the project, and *Todos los proyectos* is in the sidebar.
 
-  | Screen | Bar (≥ 768px) | «Volver» (< 768px) |
+  | Screen | Levels after the switcher (≥ 768px) | «Volver» (< 768px) |
   | --- | --- | --- |
   | A version's scenarios (configuration) and a scenario's configuration | *Escenarios* | *← Escenarios* |
   | A version's simulations | *Simulaciones* | *← Simulaciones* |
-  | A scenario's *Historial* and *Resultados* | *Simulaciones / Escenarios de la versión* | *← Escenarios de la versión* |
+  | A scenario's *Historial* and *Resultados* | *Simulaciones › Escenarios de la versión: {name}* | *← Escenarios de la versión* |
   | A comparison's result | *Comparaciones* | *← Comparar otros escenarios* |
-  | A project's *Versionado* and *Equipo del proyecto* | *Proyectos* | *← Proyectos* |
+  | A project's *Versionado* and *Equipo del proyecto* | none | *← Proyectos* |
   | An organization's team | *Mis organizaciones* | *← Mis organizaciones* |
+
+  The version's name comes from the project's access already cached by the
+  screen (`ProjectAccessProvider`): the bar asks for nothing, and until it is
+  there the level reads *Escenarios de la versión*.
+- **Names in the top bar are never cut** (no ellipsis, width cap or tooltip).
+  `useTrailFit` (`hooks/useTrailFit.ts`) measures the line and sets `data-fit`
+  on the nav: `full`; `compact`, where the organization is only visually hidden
+  (it stays in the accessible name and in the menu); then `wrap`, more than one
+  line inside the same bar height (56px, 64px from `lg`), breaking inside a word
+  only if a name alone does not fit. If even that is taller than the bar (names
+  of about 100 characters without spaces on a phone), the list scrolls
+  vertically.
 
   **One name per module.** The bar, a «volver» to a module, the browser tab and
   the sidebar row's accessible name say the sidebar's visible name; the `h1` is
@@ -647,12 +663,18 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   (*← Volver a elegir escenarios*, *Volver a las versiones*) is the way out of
   that error and shows at every width. The tab title still comes from
   `breadcrumbsFor`, which keeps the current page and the project name.
-- **Top bar on narrow screens** (320px, or 200% zoom). The right block is the
-  only one that gives way: the switcher shrinks and truncates the name, which
-  stays whole in its tooltip and for screen readers; the menu button, the brand
-  and the user menu keep their size. Below `sm` the switcher's menu hangs from
-  the header's right edge, so it does not start off screen. Measured by
-  `tests/topBarHeadings-browser.mjs`.
+- **Top bar on narrow screens** (320px, or 200% zoom). The menu button, the
+  brand and the user menu keep their size; the switcher takes the rest and wraps
+  its project name (the folder icon is dropped under `sm`). The bar does not
+  scroll sideways. Below `sm` the switcher's menu hangs from the header's left
+  edge. Measured by `tests/topBarHeadings-browser.mjs`.
+- **One left edge for every module.** A page's title, subtitle and content
+  start 24px from the fixed sidebar (x=264) or from the window, at every width.
+  `PaddedMain` has 24px of padding on both sides and caps its content at
+  1600px, aligned left and **never centred** (no `mx-auto`): do not add a
+  centred container in a page. The editor's canvas keeps the full width; its
+  header and its version card follow the same edge.
+  `tests/pageAlignment-browser.mjs` measures it.
 - **Cadena de valor: deleting and keyboard.**
   - **Deleting always asks first** (`DeleteElementsDialog`, a `Modal` with the
     focus on *Cancelar*): `Backspace` or `Delete` on a selected node or

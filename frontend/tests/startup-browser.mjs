@@ -53,7 +53,8 @@ assert.equal(await current('Simulaciones'),'page');
 assert.equal(await current(/^Versionado/),null);
 assert.equal(await page.locator('h1').count(),1,'the evaluations screen has one h1');
 // Wide, the way back is the level in the top bar and the page's «volver» is hidden; narrow, the other way round.
-const level=page.getByRole('banner').getByRole('link',{name:'Escenarios de la versión',exact:true});
+// With the version's name, from the access the screen already asked for (the mock names a version by its id).
+const level=page.getByRole('banner').getByRole('link',{name:'Escenarios de la versión: v2',exact:true});
 const back=page.getByRole('link',{name:'← Escenarios de la versión',exact:true});
 assert.equal(await back.count(),0);
 await level.click();

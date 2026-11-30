@@ -5670,3 +5670,37 @@ Components run on a minimal hook runtime with a stubbed API; layout is not measu
 useful life 0), `formInputs` (no section to unfold), `consumption` (fills the useful life) and `canvasLayout` (the
 useful life is in view when the form opens). This run used a wrapper outside the repository that turns
 `page.screenshot` into a no-op.
+
+## Barra superior y borde izquierdo de los módulos (tanda H5) — 2026-11-30
+
+### Unit / component / static (`npm test`)
+
+| Test | Checks |
+| --- | --- |
+| `topBarLevels.test.mjs`, *the trail is a labelled nav with a list…* | Rendered `TopBar`: *Ruta de navegación*, the switcher first, then each level with a chevron before it, nothing after the last one, text in tab order, no `aria-current` or `h1`. |
+| `topBarLevels.test.mjs`, *under md only the switcher is drawn…* | The level items are `hidden md:flex`. |
+| `topBarLevels.test.mjs`, *with no upper level the trail is the switcher alone…* | First-level routes, Versionado and the team included: one item, no link to `/projects`. |
+| `topBarLevels.test.mjs`, *only the level of a version carries its id…* | `upperLevelsFor` marks that level alone. |
+| `topBarLevels.test.mjs`, *the level of a version takes its name from the access already cached…* | The name only with a loaded access of the same project; the bar never calls `ensure` or `reload`. |
+| `topBarLevels.test.mjs`, *no part of the trail is cut…* | Static: no `truncate`, `text-ellipsis`, `line-clamp` or fixed `max-w-[…]` in the bar, the switcher or the hook; no `title` in the switcher. |
+| `topBarLevels.test.mjs`, *the trail gives way in order…* | `fitTrail`: `full`, `compact`, `wrap`, at the exact widths. |
+| `topBarLevels.test.mjs`, *regular pages share one left edge…* | Static: `PaddedMain`'s classes; no `mx-auto` or `max-w-7xl`. |
+
+Changed on purpose, because the *Proyectos* level is gone: the level tables of `topBarLevels`, the «volver» case of
+`headingStates` (Versionado and the team keep *← Proyectos* with no level) and the *Proyectos* family of `moduleNames`.
+`nodeTypeMenu` (version cell gains `md:ml-3`) and `editorHeadings` mock the access cache the bar reads.
+
+### Browser (`npm run test:browser`, mocked API)
+
+- `pageAlignment-browser.mjs` (new): 14 screens at 320, 375, 768, 1280, 1440, 1512, 1680 and 1920px. Title, subtitle
+  and first block on one edge (24px, or 264px with the fixed sidebar, ±1px), 24px of padding and the 1600px cap, the
+  editor's canvas at full width, Inicio's h1 at (264, 96) at 1280×720, and no sideways scroll. Known and listed in
+  `KNOWN_OVERFLOW`: *Configuración de escenarios* at 320 and 375px, from the fixed-width action of a scenario row
+  (it did so before; the script fails once it is fixed, to drop the entry). *Reportes* has no screen.
+- `topBarHeadings-browser.mjs`: the trail at 320–1920px with everyday names (whole inside the bar; at 1920px one line
+  with the organization), a sweep from 1920 to 768px with long names (`full` → `compact` → `wrap` on each side of the
+  fixed sidebar's breakpoint, bar height unchanged, nothing cut), names without spaces (no sideways overflow, same
+  height; the list may scroll), and the switcher's menu (under the bar, not clipped, focus and tab order).
+- `canvasLayout-browser.mjs`: the version card is now 24px from the canvas's left edge.
+
+Not covered: the dark theme, and how the bar looks (hover, spacing, contrast of the chevron).

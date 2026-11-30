@@ -11,7 +11,9 @@ interface PageHeaderProps {
   description?: ReactNode;
   /**
    * The "← volver" link to the level above, the page's first line. Only under `md`: from there on the top bar links to
-   * that level (`upperLevelsFor` in navItems), so `to` must be the last one of the route. `label` keeps its own arrow.
+   * that level (`upperLevelsFor` in navItems), so `to` must be the last one of the route. The exception is
+   * «← Proyectos» (Versionado and the project's team): from `md` the bar starts with the project switcher instead of a
+   * «Proyectos» level. `label` keeps its own arrow.
    */
   back?: { to: string; label: ReactNode };
   /** A short line above the title, like "Paso 1 de 2". */

@@ -22,6 +22,7 @@ const load = createLoader((name) => {
   if (name.endsWith('/Logo')) return { Logo: () => null };
   if (name.endsWith('/ProjectSwitcher')) return { ProjectSwitcher: () => null };
   if (name.endsWith('/UserMenu')) return { UserMenu: () => null };
+  if (name.endsWith('/useProjectAccessCache')) return { useProjectAccessCache: () => ({ state: { projectId: null, loaded: false, access: null, error: null, forbidden: false } }) };
   return undefined;
 });
 const { PageHeader } = load(resolve(root, 'components/ui/PageHeader.tsx'));

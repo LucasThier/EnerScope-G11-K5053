@@ -787,7 +787,7 @@ function EditorWorkspace() {
             {/* Alerts and hints, under the top tool row, clear of the open help and of a node panel floating
                 over the canvas */}
             <div
-              className="pointer-events-none absolute left-3 z-30 flex flex-col items-start gap-2"
+              className="pointer-events-none absolute left-3 z-30 flex flex-col items-start gap-2 md:left-6"
               style={{ top: toolsClearance, right: rightInset + (helpOpen ? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET) }}
             >
               {showFirstVersionMessage && (

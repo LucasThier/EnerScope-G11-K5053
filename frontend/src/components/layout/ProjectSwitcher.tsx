@@ -6,8 +6,33 @@ import { useMyOrganizations } from '../../hooks/useMyOrganizations';
 import { projectSwitcherGroups, switcherHasMenu } from '../../utils/projectSwitcherGroups';
 import { CheckIcon, ChevronDownIcon, FolderIcon } from '../ui/icons';
 
-/** The plain labels (loading, failed, nothing to show): one line that gives way, with the whole text as tooltip. */
-const statusClass = 'min-w-0 truncate text-sm text-ink-500';
+/*
+ * No name is ever cut. The bar decides how the trail fits (`data-fit` on its nav, see `useTrailFit`): `full`, one line
+ * with the organization; `compact`, one line without drawing it (it stays in the accessible name and in the menu);
+ * `wrap`, more than one line, breaking inside a word only if a name alone does not fit.
+ */
+const nameClass =
+  'min-w-0 whitespace-nowrap text-sm group-data-[fit=wrap]/trail:whitespace-normal ' +
+  'group-data-[fit=wrap]/trail:leading-4 group-data-[fit=wrap]/trail:[overflow-wrap:anywhere]';
+
+/** The plain labels (loading, failed, nothing to show). */
+const statusClass = `${nameClass} text-ink-500`;
+
+/** The organization and the project, as the trigger and the single-project label write them. */
+function ProjectName({ organization, name }: { organization: string; name: string }) {
+  return (
+    <span className={nameClass}>
+      {/* Not drawn when there is no room, but a screen reader still reads it. */}
+      <span className="text-ink-500 group-data-[fit=compact]/trail:sr-only group-data-[fit=wrap]/trail:sr-only">
+        {organization} /{' '}
+      </span>
+      <span className="font-medium text-ink-800">{name}</span>
+    </span>
+  );
+}
+
+/** Under `sm` the folder gives its room to the names. */
+const folderClass = 'hidden h-4 w-4 shrink-0 text-ink-500 sm:block';
 
 const itemClass =
   'flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ' +
@@ -20,7 +45,7 @@ function menuItems(menu: HTMLUListElement | null): HTMLElement[] {
 
 /**
  * Picks the project the app is working on, the one place the whole app shows
- * it. The trigger names the organization and the project; the menu groups the
+ * it, and the start of the top bar's trail. The trigger names the organization and the project; the menu groups the
  * projects by organization and lists the organizations without projects, with a
  * link to Proyectos for who may create one there. It only picks: neither
  * projects nor organizations are created here.
@@ -29,8 +54,12 @@ function menuItems(menu: HTMLUListElement | null): HTMLElement[] {
  * — while the list loads, when it failed, or with a single project and no empty
  * organization — so the chevron only ever appears next to a menu that opens.
  *
- * The trigger is set in ink, not brand green: it names the current context
- * rather than offering an action. Green marks the selected row inside the menu.
+ * The trigger is set in ink, with no fill or border of its own: it names the
+ * current context rather than offering an action. Green marks the selected row
+ * inside the menu.
+ *
+ * Neither wrapper is positioned: the menu hangs from the bar's trail (from the
+ * header under `sm`), outside the list that may scroll.
  */
 export function ProjectSwitcher() {
   const { projects, activeProject, isLoading, error, selectProject } = useActiveProject();
@@ -51,23 +80,18 @@ export function ProjectSwitcher() {
   }, [isOpen, activeId]);
 
   if (isLoading) {
-    return <span className={statusClass} title="Cargando proyectos…">Cargando proyectos…</span>;
+    return <span className={statusClass}>Cargando proyectos…</span>;
   }
   if (error) {
-    return <span className={statusClass} title="Proyectos no disponibles">Proyectos no disponibles</span>;
+    return <span className={statusClass}>Proyectos no disponibles</span>;
   }
 
   if (!switcherHasMenu(groups, activeId)) {
-    if (!activeProject) return <span className={statusClass} title="Sin proyectos">Sin proyectos</span>;
+    if (!activeProject) return <span className={statusClass}>Sin proyectos</span>;
     return (
-      <span className="flex h-10 min-w-0 max-w-[7.5rem] items-center gap-2 px-1 sm:max-w-[12rem] lg:max-w-[22rem]">
-        <FolderIcon className="h-4 w-4 shrink-0 text-ink-500" />
-        <span className="truncate text-sm" title={`${activeProject.organizationName} / ${activeProject.name}`}>
-          {/* Below sm the organization is not drawn, but a screen reader still hears it. */}
-          <span className="sr-only sm:hidden">{activeProject.organizationName} / </span>
-          <span className="hidden text-ink-500 sm:inline">{activeProject.organizationName} / </span>
-          <span className="font-medium text-ink-800">{activeProject.name}</span>
-        </span>
+      <span className="flex min-h-10 min-w-0 items-center gap-2 group-data-[fit=wrap]/trail:min-h-0">
+        <FolderIcon className={folderClass} />
+        <ProjectName organization={activeProject.organizationName} name={activeProject.name} />
       </span>
     );
   }
@@ -122,9 +146,7 @@ export function ProjectSwitcher() {
     : 'Elegí un proyecto';
 
   return (
-    // Below sm the wrapper is not positioned, so the menu hangs from the header's right edge: anchored to this narrow
-    // button it would start off screen.
-    <div ref={ref} className="flex min-w-0 sm:relative">
+    <div ref={ref} className="flex min-w-0">
       <button
         ref={triggerRef}
         type="button"
@@ -133,24 +155,20 @@ export function ProjectSwitcher() {
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
         aria-label={triggerLabel}
-        title={activeProject ? `${activeProject.organizationName} / ${activeProject.name}` : undefined}
         className={
-          'flex h-control-compact min-w-0 max-w-[7.5rem] items-center gap-2 rounded-control border border-control-border bg-nav px-2.5 ' +
-          'transition-colors hover:bg-nav-hover focus:outline-none focus-visible:ring-2 ' +
-          'focus-visible:ring-focus sm:max-w-[12rem] lg:max-w-[22rem]'
+          /* The negative margin keeps the contents, not the hover area, on the page's left edge. */
+          '-ml-1.5 flex min-h-10 min-w-0 items-center gap-1 rounded-control px-1.5 text-left sm:-ml-2 sm:gap-2 sm:px-2 ' +
+          'transition-colors hover:bg-nav-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
+          'group-data-[fit=wrap]/trail:min-h-0 ' +
+          (isOpen ? 'bg-nav-hover' : '')
         }
       >
-        <FolderIcon className="h-4 w-4 shrink-0 text-ink-500" />
-        <span className="truncate text-sm">
-          {activeProject ? (
-            <>
-              <span className="hidden text-ink-500 sm:inline">{activeProject.organizationName} / </span>
-              <span className="font-medium text-ink-800">{activeProject.name}</span>
-            </>
-          ) : (
-            <span className="text-ink-500">Elegí un proyecto</span>
-          )}
-        </span>
+        <FolderIcon className={folderClass} />
+        {activeProject ? (
+          <ProjectName organization={activeProject.organizationName} name={activeProject.name} />
+        ) : (
+          <span className={statusClass}>Elegí un proyecto</span>
+        )}
         <ChevronDownIcon
           className={`h-4 w-4 shrink-0 text-ink-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
         />
@@ -164,7 +182,7 @@ export function ProjectSwitcher() {
           aria-label="Cambiar de proyecto"
           onKeyDown={handleMenuKeyDown}
           className={
-            'absolute right-4 top-full z-20 mt-2 max-h-96 sm:right-0 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto ' +
+            'absolute left-4 top-full z-20 mt-2 max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto sm:left-0 ' +
             'rounded-xl border border-ink-100 bg-raised py-1 shadow-float'
           }
         >
@@ -194,7 +212,7 @@ export function ProjectSwitcher() {
                         >
                           <span
                             className={
-                              'min-w-0 flex-1 truncate text-sm ' +
+                              'min-w-0 flex-1 text-sm [overflow-wrap:anywhere] ' +
                               (isActive ? 'font-semibold text-brand-900' : 'text-ink-700')
                             }
                           >

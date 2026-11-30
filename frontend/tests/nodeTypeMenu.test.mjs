@@ -37,6 +37,7 @@ const load = createLoader((name) => {
   if (name.endsWith('/Logo')) return { Logo: () => null };
   if (name.endsWith('/ProjectSwitcher')) return { ProjectSwitcher: () => null };
   if (name.endsWith('/UserMenu')) return { UserMenu: () => null };
+  if (name.endsWith('/useProjectAccessCache')) return { useProjectAccessCache: () => ({ state: { projectId: null, loaded: false, access: null, error: null, forbidden: false } }) };
   return undefined;
 });
 const { NODE_TYPE_SPECS, NODE_TYPE_GROUPS, VERTICAL_LABELS } = load(resolve(root, 'components/editor/nodeCatalog.ts'));
@@ -264,7 +265,7 @@ test('the top bar has no title on this screen: it is the same bar as on Inicio',
     route.pathname = pathname;
     return renderToStaticMarkup(React.createElement(TopBar));
   };
-  assert.doesNotMatch(bar('/editor'), /<h1\b|Cadena de valor|aria-label="Ubicación"/);
+  assert.doesNotMatch(bar('/editor'), /<h1\b|Cadena de valor|<a href="\/projects/);
   assert.equal(bar('/editor'), bar('/app'));
 });
 
@@ -276,7 +277,7 @@ test('under 600px of canvas the top row takes two lines, and what keeps clear of
   assert.ok(source('components/editor/CanvasHelp.tsx').includes(`@max-[${layout.TOOL_ROW_STACK_BELOW - 1}px]:`));
   // The version takes the whole first line and may shrink; Diagrama/Mapa and the «?» share the second.
   assert.deepEqual(layout.TOOL_ROW_CELLS, {
-    version: 'col-span-2 flex min-w-0 justify-start @min-[600px]:col-span-1',
+    version: 'col-span-2 flex min-w-0 justify-start md:ml-3 @min-[600px]:col-span-1',
     view: 'flex justify-start @min-[600px]:justify-center',
     help: 'flex justify-end',
   });

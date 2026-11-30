@@ -1,6 +1,8 @@
-// The top bar links to the levels above a nested screen and never to the screen itself: the page's h1 names where one
-// is (option C of the top bar mock-up). Real widths, overflow and keyboard: topBarHeadings-browser.mjs.
+// The top bar's trail: the project switcher, then links to the levels above a nested screen and never to the screen
+// itself (the page's h1 names where one is). Names are never cut. Real widths, wrapping, overflow and keyboard:
+// topBarHeadings-browser.mjs.
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +12,9 @@ import { createLoader } from './loadModule.mjs';
 
 const root = fileURLToPath(new URL('../src/', import.meta.url));
 const route = { pathname: '/app' };
+/** The access cache as the screen under the bar leaves it: nothing asked for, unless a test fills it. */
+const emptyAccess = { projectId: null, loaded: false, access: null, error: null, forbidden: false };
+const cache = { state: emptyAccess };
 const load = createLoader((name) => {
   if (name === 'react-router-dom') {
     return {
@@ -18,18 +23,22 @@ const load = createLoader((name) => {
     };
   }
   if (name.endsWith('/useTheme')) return { useTheme: () => ({ resolved: 'light' }) };
-  // The bar no longer reads the projects: only the switcher names the active one.
+  // The bar only reads what is already cached: asking for it is the screens' job.
+  if (name.endsWith('/useProjectAccessCache')) {
+    return { useProjectAccessCache: () => ({ state: cache.state, ensure: () => assert.fail('the bar asks for the access'), reload: () => assert.fail('the bar asks for the access') }) };
+  }
+  // The bar does not read the projects: only the switcher names the active one.
   if (name.endsWith('/useActiveProject')) return { useActiveProject: () => assert.fail('the top bar reads the projects') };
   if (name.endsWith('/useSidebar')) return { useSidebar: () => ({ isFixed: true, isVisible: true, menuId: 'm', menuButtonRef: null, toggle() {} }) };
   if (name.endsWith('/Logo')) return { Logo: () => null };
-  if (name.endsWith('/ProjectSwitcher')) return { ProjectSwitcher: () => null };
-  if (name.endsWith('/UserMenu')) return { UserMenu: () => null };
+  if (name.endsWith('/ProjectSwitcher')) return { ProjectSwitcher: () => React.createElement('button', null, 'SELECTOR') };
+  if (name.endsWith('/UserMenu')) return { UserMenu: () => React.createElement('button', null, 'USUARIO') };
   return undefined;
 });
 const { upperLevelsFor, breadcrumbsFor, moduleTitleFor, NAV_GROUPS, MY_ORGANIZATIONS } = load(resolve(root, 'components/layout/navItems.tsx'));
 const { TopBar } = load(resolve(root, 'components/layout/TopBar.tsx'));
+const { fitTrail } = load(resolve(root, 'hooks/useTrailFit.ts'));
 
-const PROJECTS = ['Proyectos', '/projects'];
 const CONFIGURATION = ['Escenarios', '/projects/p1/scenario-configurations'];
 const SIMULATION = ['Simulaciones', '/projects/p1/simulations'];
 const COMPARISON = ['Comparaciones', '/projects/p1/comparisons'];
@@ -46,11 +55,11 @@ const NESTED = [
   [`${scenario}/results/e1`, [SIMULATION, OF_VERSION]],
   ['/projects/p1/comparisons/c1', [COMPARISON]],
   ['/projects/p1/comparisons/sin-guardar', [COMPARISON]],
-  ['/projects/p1/versions', [PROJECTS]],
-  ['/projects/p1/team', [PROJECTS]],
   ['/organizations/o1', [ORGANIZATIONS]],
 ];
 const FIRST_LEVEL = [
+  // The switcher stands for the project: no «Proyectos» level over its versions or its team.
+  '/projects/p1/versions', '/projects/p1/team',
   '/app', '/projects', '/versions', '/editor', '/profile', '/organizations', '/admin/users', '/admin/organizations',
   '/projects/p1/scenario-configurations', '/projects/p1/simulations', '/projects/p1/comparisons',
 ];
@@ -72,11 +81,6 @@ test('the levels never include the current page', () => {
       assert.deepEqual(upperLevelsFor(path).filter((other) => other.to === level.to).length, 1, path);
     }
   }
-  // The team and the version list are screens of their own in the sidebar: not their own upper level, by name either.
-  // (A screen nested in a module is named after it, so its tab and its level do share the name.)
-  for (const path of ['/projects/p1/versions', '/projects/p1/team']) {
-    assert.ok(!upperLevelsFor(path).some((level) => level.label === moduleTitleFor(path)), path);
-  }
 });
 
 test('first-level and unknown routes have no upper level', () => {
@@ -93,12 +97,20 @@ test('the module levels are named as the sidebar writes them', () => {
   assert.equal(CONFIGURATION[0], byRequirement('scenarioConfiguration'));
   assert.equal(SIMULATION[0], byRequirement('scenarioSimulation'));
   assert.equal(COMPARISON[0], byRequirement('scenarioComparison'));
-  assert.equal(PROJECTS[0], items.find((item) => item.id === 'projects').label);
   assert.equal(ORGANIZATIONS[0], MY_ORGANIZATIONS.label);
+});
+
+test('only the level of a version carries its id, for the bar to name it', () => {
+  for (const [path] of NESTED) {
+    for (const level of upperLevelsFor(path)) {
+      assert.equal(level.versionId, level.label === OF_VERSION[0] ? 'v1' : undefined, `${path}: ${level.label}`);
+    }
+  }
 });
 
 test('the tab title keeps coming from breadcrumbsFor, with the current page and the project', () => {
   assert.deepEqual(breadcrumbsFor('/projects/p1/team', 'Cuenca').map((crumb) => crumb.label), ['Proyectos', 'Cuenca', 'Equipo del proyecto']);
+  assert.equal(moduleTitleFor('/projects/p1/versions'), 'Versionado');
 });
 
 const render = (pathname) => {
@@ -106,31 +118,91 @@ const render = (pathname) => {
   return renderToStaticMarkup(React.createElement(TopBar));
 };
 
-test('on a nested screen the bar links to the upper levels, each followed by a separator, with no current page and no h1', () => {
+/** The trail's items as drawn: the switcher first, then each level after its separator. */
+const trail = (bar) => {
+  const nav = bar.match(/<nav aria-label="Ruta de navegación" class="([^"]*)"><ol class="([^"]*)">(.*?)<\/ol><\/nav>/);
+  assert.ok(nav, bar);
+  return { navClasses: nav[1].split(' '), listClasses: nav[2].split(' '), items: [...nav[3].matchAll(/<li class="([^"]*)">(.*?)<\/li>/g)].map(([, classes, html]) => ({ classes: classes.split(' '), html })) };
+};
+const SEPARATOR = /^<svg [^>]*aria-hidden="true"[^>]*><path d="m9 6 6 6-6 6"><\/path><\/svg>/;
+
+test('the trail is a labelled nav with a list: the switcher first, then a link per upper level, separators only between', () => {
   for (const [path, levels] of NESTED) {
     const bar = render(path);
-    const nav = bar.match(/<nav aria-label="Ubicación" class="([^"]*)">(.*?)<\/nav>/);
-    assert.ok(nav, path);
-    const links = [...nav[2].matchAll(/<a href="([^"]*)" class="([^"]*)">([^<]*)<\/a><span aria-hidden="true" class="[^"]*">\/<\/span>/g)];
-    assert.deepEqual(links.map((link) => [link[3], link[1]]), levels, path);
-    for (const [, , classes] of links) {
+    const [first, ...rest] = trail(bar).items;
+    assert.equal(first.html, '<button>SELECTOR</button>', `${path}: no separator before or after the switcher's own item`);
+    assert.equal(rest.length, levels.length, path);
+    rest.forEach((item, i) => {
+      assert.match(item.html, SEPARATOR, `${path}: the chevron leads the level`);
+      const [, to, classes, label] = item.html.replace(SEPARATOR, '').match(/^<a href="([^"]*)" class="([^"]*)">([^<]*)<\/a>$/);
+      assert.deepEqual([label, to], levels[i], path);
       for (const wanted of ['text-sm', 'text-ink-500', 'hover:text-ink-700', 'focus-visible:ring-2', 'focus-visible:ring-focus']) {
         assert.ok(classes.split(' ').includes(wanted), `${path}: ${wanted}`);
       }
-    }
-    assert.equal(nav[2].replace(/<[^>]*>/g, ''), levels.map(([label]) => `${label}/`).join(''), `${path}: nothing but the levels`);
-    assert.doesNotMatch(bar, /aria-current|<h1\b/, path);
+    });
+    assert.equal(bar.replace(/<[^>]*>/g, ''), ['SELECTOR', ...levels.map(([label]) => label), 'USUARIO'].join(''), `${path}: nothing but the trail and the user, in tab order`);
+    assert.doesNotMatch(bar, /aria-current|<h1\b|>\/</, path);
   }
 });
 
-test('the levels are drawn only from md, and the block does not shrink away', () => {
-  const [, classes] = render('/projects/p1/team').match(/<nav aria-label="Ubicación" class="([^"]*)"/);
-  const list = classes.split(' ');
-  assert.ok(list.includes('hidden') && list.includes('md:flex') && list.includes('shrink-0'), classes);
-  assert.ok(!list.includes('flex') && !list.includes('sm:flex'), classes);
+test('under md only the switcher is drawn: the levels give way to the «volver»', () => {
+  const [first, ...rest] = trail(render(`${scenario}/history`)).items;
+  assert.ok(!first.classes.includes('hidden'));
+  for (const item of rest) assert.ok(item.classes.includes('hidden') && item.classes.includes('md:flex'), item.classes.join(' '));
 });
 
-test('the middle of the bar is empty on a first-level screen, the editor included: the bar never carries a title', () => {
-  for (const path of FIRST_LEVEL) assert.doesNotMatch(render(path), /<nav|<h1\b/, path);
+test('with no upper level the trail is the switcher alone, and the bar never carries a title', () => {
+  for (const path of FIRST_LEVEL) {
+    const bar = render(path);
+    assert.equal(trail(bar).items.length, 1, path);
+    assert.doesNotMatch(bar, /<h1\b|<a href="\/projects"/, path);
+  }
   assert.equal(render('/editor'), render('/app'));
+});
+
+test('no part of the trail is cut: no ellipsis, no width cap, no tooltip in its place', () => {
+  for (const file of ['components/layout/TopBar.tsx', 'components/layout/ProjectSwitcher.tsx', 'hooks/useTrailFit.ts']) {
+    const code = readFileSync(resolve(root, file), 'utf8');
+    assert.doesNotMatch(code, /truncate|text-ellipsis|line-clamp|max-w-\[(?!calc)/, file);
+  }
+  assert.doesNotMatch(readFileSync(resolve(root, 'components/layout/ProjectSwitcher.tsx'), 'utf8'), /\btitle=/);
+  const { items, listClasses } = trail(render(`${scenario}/results`));
+  assert.ok(listClasses.includes('group-data-[fit=wrap]/trail:flex-wrap'));
+  for (const item of items.slice(1)) assert.match(item.html, /group-data-\[fit=wrap\]\/trail:\[overflow-wrap:anywhere\]/);
+});
+
+test('the level of a version takes its name from the access already cached, for that project only', () => {
+  const access = { versions: [{ versionId: 'v0', versionName: 'Otra' }, { versionId: 'v1', versionName: 'Ampliación 2027' }] };
+  const label = () => trail(render(`${scenario}/history`)).items.at(-1).html.replace(/<[^>]*>/g, '');
+  try {
+    cache.state = { projectId: 'p1', loaded: true, access, error: null, forbidden: false };
+    assert.equal(label(), 'Escenarios de la versión: Ampliación 2027');
+    for (const state of [{ ...cache.state, projectId: 'p2' }, { ...cache.state, loaded: false }, { ...cache.state, access: null }, { ...cache.state, access: { versions: [] } }]) {
+      cache.state = state;
+      assert.equal(label(), 'Escenarios de la versión');
+    }
+  } finally {
+    cache.state = emptyAccess;
+  }
+});
+
+test('the trail gives way in order: the organization first, then a second line', () => {
+  const widths = { full: 500, compact: 300 };
+  for (const [room, expected, tried] of [
+    [500, 'full', ['full']],
+    [499, 'compact', ['full', 'compact']],
+    [300, 'compact', ['full', 'compact']],
+    [299, 'wrap', ['full', 'compact']],
+    [0, 'wrap', ['full', 'compact']],
+  ]) {
+    const drawn = [];
+    assert.equal(fitTrail(room, (fit) => { drawn.push(fit); return widths[fit]; }), expected, String(room));
+    assert.deepEqual(drawn, tried, String(room));
+  }
+});
+
+test('regular pages share one left edge: 24px of padding, capped at 1600px and never centred', () => {
+  const main = readFileSync(resolve(root, 'components/layout/PaddedMain.tsx'), 'utf8');
+  assert.match(main, /<main className="min-w-0 flex-1 overflow-y-auto px-6 py-8">\s+<div className="w-full max-w-\[1600px\]">/);
+  assert.doesNotMatch(main, /mx-auto|max-w-7xl/);
 });

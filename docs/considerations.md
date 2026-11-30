@@ -4102,3 +4102,24 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   - **Noticed, not changed:** `ScenarioStatusService` compares numbers by their written form, so a configuration stored
     again with `1000.0` where the snapshot has `1000` reads `OUTDATED`. Seen with a Java test helper; a browser sends
     `1000`, so it was not reproduced from the screen.
+
+- 2026-11-30 — **Frontend: la barra superior es un trayecto que empieza en el selector, y los módulos comparten el borde
+  izquierdo.** (1) El selector de proyecto pasa de la derecha a la izquierda: *Organización / Proyecto ▾ › niveles
+  superiores*. A la derecha queda solo el menú de usuario. La barra sigue sin repetir el título (el `h1` está en la
+  página). **Deja sin efecto la regla anterior «el selector nombra el proyecto, la barra no»**: ahora el proyecto es el
+  inicio del trayecto, y por eso se quita el nivel *Proyectos* de *Versionado* y *Equipo del proyecto* (*Todos los
+  proyectos* está en el sidebar; en pantallas angostas queda el «volver» *← Proyectos*). (2) **Los nombres no se
+  acortan.** Orden de ajuste: se oculta visualmente la organización (queda en el nombre accesible y en el menú),
+  después el trayecto pasa a dos líneas y por último se corta dentro de la palabra. CSS no puede expresar ese orden:
+  lo decide `useTrailFit` midiendo la línea. **La altura de la barra no cambia: 56px, 64px desde `lg`** (el pedido
+  hablaba de 72px, que no es la altura actual y habría movido el `h1` de Inicio de y=96). Caso extremo: con nombres
+  de unos 100 caracteres sin espacios en un teléfono no hay líneas que alcancen; la lista se desplaza en vertical en
+  vez de recortar o agrandar la barra. A 320px el nombre de la demo ocupa tres líneas. (3) El nivel *Escenarios de la
+  versión* agrega el nombre cuando el acceso del proyecto ya está en caché; no hay pedidos nuevos. (4) **Los títulos
+  de los módulos comparten el borde izquierdo**: 24px a ambos lados, contenido alineado a la izquierda con tope de
+  1600px y sin `mx-auto`. La causa era `PaddedMain` (`max-w-7xl` centrado), que afectaba a **todas** las páginas,
+  Inicio incluida, no solo a *Escenarios* y *Versionado*; el editor iba a ancho completo. **Reemplaza** lo dicho el
+  2026-11-29 («Inicio centra su contenido y el editor no»). En el editor, desde `md`, la tarjeta de la versión y los
+  avisos bajo ella entran 12px más; el lienzo y su ajuste no cambian. Bajo `md` el padding ya era de 24px en todas.
+  **Pendiente:** *Configuración de escenarios* se desplaza 23px a 375px (la acción de ancho fijo de cada fila; ya
+  pasaba). Tema oscuro: no revisado.

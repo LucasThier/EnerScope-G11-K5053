@@ -211,7 +211,7 @@ test('a loaded project team keeps the explanation under the project name, and ha
   }
 });
 
-test('every «volver» of a PageHeader goes to the last level the top bar links to, so hiding it from md loses nothing', () => {
+test('every «volver» of a PageHeader goes to the last level the top bar links to, except «← Proyectos», which has no level', () => {
   const { upperLevelsFor } = load(resolve(root, 'components/layout/navItems.tsx'));
   const ids = { projectId: 'p1', versionId: 'v1', scenarioId: 's1' };
   const scenario = '/projects/p1/versions/v1/scenarios/s1';
@@ -221,13 +221,17 @@ test('every «volver» of a PageHeader goes to the last level the top bar links 
     ['ScenarioConfigurationPage', `${scenario}/configuration`, {}, ids],
     ['EconomicsPage', `${scenario}/history`, {}, ids],
     ['ComparisonResultPage', '/projects/p1/comparisons/c1', {}, { projectId: 'p1', comparisonId: 'c1' }],
-    ['VersionsPage', '/projects/p1/versions', {}, ids],
-    ['ProjectTeamPage', '/projects/p1/team', {}, ids],
     ['OrganizationTeamPage', '/organizations/o1', {}, { organizationId: 'o1' }],
   ]) {
     const { back } = header(mount(page(name), props, { params }).render());
     assert.equal(back?.to, upperLevelsFor(path).at(-1).to, `${name} ${path}`);
     assert.match(back.label, /^← /, name);
+  }
+  // Versionado and the project's team: from md the bar starts with the switcher, so there is no «Proyectos» level.
+  for (const [name, path] of [['VersionsPage', '/projects/p1/versions'], ['ProjectTeamPage', '/projects/p1/team']]) {
+    const { back } = header(mount(page(name), {}, { params: ids }).render());
+    assert.deepEqual(back, { to: '/projects', label: '← Proyectos' }, name);
+    assert.deepEqual(upperLevelsFor(path), [], name);
   }
 });
 

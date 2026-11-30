@@ -100,7 +100,9 @@ function assertSlots(label, t, canvas) {
   const bottom = canvas.y + canvas.height;
   for (const name of ['version', 'view', 'help']) assert.ok(t[name].y - canvas.y <= 13, `${label}: ${name} is not at the top`);
   for (const name of ['add node', 'zoom', 'minimap button']) assert.ok(bottom - (t[name].y + t[name].height) <= 16, `${label}: ${name} is not at the bottom`);
-  for (const name of ['version', 'zoom']) assert.ok(t[name].x - canvas.x <= 16, `${label}: ${name} is not at the left`);
+  assert.ok(t.zoom.x - canvas.x <= 16, `${label}: zoom is not at the left`);
+  // The version card starts on the page's left edge, 24px in (12px more than the other cards' inset).
+  assert.ok(Math.abs(t.version.x - canvas.x - 24) <= 1, `${label}: the version is not under the title`);
   for (const name of ['help', 'minimap button']) assert.ok(right - (t[name].x + t[name].width) <= 13, `${label}: ${name} is not at the right`);
   assert.ok(t.view.x > t.version.x + t.version.width && t.view.x + t.view.width < t.help.x, `${label}: the view is not between`);
   assert.ok(t['add node'].x > t.zoom.x + t.zoom.width && t['add node'].x + t['add node'].width < t['minimap button'].x, `${label}: «Agregar nodo» is not between`);

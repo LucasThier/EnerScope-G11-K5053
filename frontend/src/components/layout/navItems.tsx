@@ -244,17 +244,14 @@ export function breadcrumbsFor(pathname: string, projectName: string | null): Cr
 export interface UpperLevel {
   label: string;
   to: string;
+  /** Set on the level that is one version's own list: the bar adds the version's name when it already has it. */
+  versionId?: string;
 }
 
 /** A module's name as the sidebar writes it (the row's visible `label`, not its longer `fullLabel`). */
 const moduleLabel = (requires: NavRequirement) => leavesOf(NAV_GROUPS).find((item) => item.requires === requires)!.label;
-const PROJECTS_LABEL = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === 'projects')!.label;
 
 const UPPER_LEVELS: { pattern: RegExp; levels: (match: RegExpExecArray) => UpperLevel[] }[] = [
-  {
-    pattern: /^\/projects\/([^/]+)\/(?:versions|team)\/?$/,
-    levels: () => [{ label: PROJECTS_LABEL, to: '/projects' }],
-  },
   {
     pattern: /^\/projects\/([^/]+)\/versions\/[^/]+\/scenarios(?:\/[^/]+\/configuration)?\/?$/,
     levels: ([, project]) => [
@@ -269,7 +266,7 @@ const UPPER_LEVELS: { pattern: RegExp; levels: (match: RegExpExecArray) => Upper
     pattern: /^\/projects\/([^/]+)\/versions\/([^/]+)\/scenarios\/[^/]+\/(?:history|results)(?:\/[^/]+)?\/?$/,
     levels: ([, project, version]) => [
       { label: moduleLabel('scenarioSimulation'), to: `/projects/${project}/simulations` },
-      { label: 'Escenarios de la versión', to: `/projects/${project}/versions/${version}/simulations` },
+      { label: 'Escenarios de la versión', to: `/projects/${project}/versions/${version}/simulations`, versionId: version },
     ],
   },
   {
@@ -283,9 +280,10 @@ const UPPER_LEVELS: { pattern: RegExp; levels: (match: RegExpExecArray) => Upper
 ];
 
 /**
- * The levels above a nested screen, outermost first and without the screen itself: what the top bar links to. Empty on
- * a first-level screen and on a route it does not know. The page names where one is (its h1), the bar where one comes
- * from; under `md`, where the bar shows none, `PageHeader`'s «volver» goes to the last of them.
+ * The levels above a nested screen, outermost first and without the screen itself: what the top bar links to after the
+ * project switcher. Empty on a first-level screen (Versionado and the project's team included: the switcher already
+ * stands for the project) and on a route it does not know. The page names where one is (its h1), the bar where one
+ * comes from; under `md`, where the bar shows none, `PageHeader`'s «volver» goes to the last of them.
  */
 export function upperLevelsFor(pathname: string): UpperLevel[] {
   for (const { pattern, levels } of UPPER_LEVELS) {

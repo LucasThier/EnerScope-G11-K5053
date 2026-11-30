@@ -1,28 +1,47 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useProjectAccessCache } from '../../hooks/useProjectAccessCache';
 import { useSidebar } from '../../hooks/useSidebar';
 import { useTheme } from '../../hooks/useTheme';
+import { useTrailFit } from '../../hooks/useTrailFit';
+import { projectAccessView } from '../../utils/projectAccessState';
 import { linkFocus } from '../ui/focusClasses';
-import { CloseIcon, MenuIcon } from '../ui/icons';
+import { ChevronRightIcon, CloseIcon, MenuIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
-import { upperLevelsFor } from './navItems';
+import { upperLevelsFor, type UpperLevel } from './navItems';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { UserMenu } from './UserMenu';
 
 /**
- * The application header: the menu button and brand on the left, links to the
- * levels above a nested screen next to them, and the active project and
- * signed-in user on the right. It never carries a screen's title: every
- * screen, the editor included, has its h1 in the page. It spans the full width and sits above the sidebar, so the
- * project shown here reads as scoping the whole app rather than one section.
+ * The levels of the route, with the version's name on its own level when the project's access, which the screen under
+ * the bar already asks for, is at hand. The bar asks for nothing itself.
+ */
+function useTrailLevels(pathname: string): UpperLevel[] {
+  const { state } = useProjectAccessCache();
+  const { access } = projectAccessView(state, /^\/projects\/([^/]+)/.exec(pathname)?.[1]);
+  return upperLevelsFor(pathname).map((level) => {
+    const name = access?.versions.find((version) => version.versionId === level.versionId)?.versionName;
+    return name ? { ...level, label: `Escenarios de la versión: ${name}` } : level;
+  });
+}
+
+/**
+ * The application header: the menu button and brand, then the trail (the project switcher and the levels above a nested
+ * screen) and, at the right, the signed-in user. It never carries a screen's title: every screen, the editor included,
+ * has its h1 in the page. It spans the full width and sits above the sidebar, so the project the trail starts with
+ * reads as scoping the whole app rather than one section.
  *
- * The horizontal padding is 24px, and the menu button pulls 8px back into it so
- * its 44px hit area is optically flush with the edge rather than indented.
+ * The horizontal padding is 24px, and the menu button pulls 8px back into it so its 44px hit area is optically flush
+ * with the edge rather than indented. With the sidebar fixed, the trail's text starts on the pages' left edge.
+ *
+ * Names are never cut: see `useTrailFit` for the order in which the trail gives way. The bar keeps its height; only a
+ * name too long even for the wrapped lines makes the list scroll.
  */
 export function TopBar() {
   const { isFixed, isVisible, menuId, menuButtonRef, toggle } = useSidebar();
   const { resolved } = useTheme();
   const { pathname } = useLocation();
-  const levels = upperLevelsFor(pathname);
+  const levels = useTrailLevels(pathname);
+  const trailRef = useTrailFit();
   const action = isVisible ? 'Cerrar menú' : 'Abrir menú';
 
   return (
@@ -34,7 +53,8 @@ export function TopBar() {
     >
       <div
         className={
-          'flex h-full shrink-0 items-center gap-2 px-4 sm:gap-3 lg:px-6 ' + (isFixed ? 'w-60' : '')
+          'flex h-full shrink-0 items-center gap-2 sm:gap-3 ' +
+          (isFixed ? 'w-60' : 'pl-4 pr-1 sm:pr-2 lg:pl-6')
         }
       >
         {!isFixed && (
@@ -56,8 +76,8 @@ export function TopBar() {
           </button>
         )}
         {/* Fixed, the green sidebar runs the full height and carries the logo
-            over this cell, which stays as an empty 240px spacer so the levels
-            still start to the rail's right. */}
+            over this cell, which stays as an empty 240px spacer so the trail
+            starts to the rail's right. */}
         {!isFixed && (
           <Link
             to="/app"
@@ -69,37 +89,43 @@ export function TopBar() {
         )}
       </div>
 
-      {/* Where one comes from: the levels above a nested screen, never the screen itself (its h1 is in the page) nor
-          the project (the switcher names it). Under md the page's «volver» takes their place. It does not shrink, so a
-          long project name cannot squeeze it out: the switcher gives way. */}
-      {levels.length > 0 && (
-        <nav aria-label="Ubicación" className="hidden shrink-0 grow items-center md:flex lg:pl-6">
-          <ol className="flex items-center gap-1.5">
-            {levels.map((level) => (
-              <li key={level.to} className="flex items-center gap-1.5">
-                <Link
-                  to={level.to}
-                  className={`whitespace-nowrap text-sm text-ink-500 transition-colors hover:text-ink-700 ${linkFocus}`}
-                >
-                  {level.label}
-                </Link>
-                <span aria-hidden="true" className="text-sm text-ink-400">
-                  /
-                </span>
-              </li>
-            ))}
-          </ol>
-        </nav>
-      )}
+      {/* Where one is working and where one comes from: the project, then the levels above a nested screen, never the
+          screen itself. Separators go only between them. Under md the levels give way to the page's «volver». From sm
+          the switcher's menu hangs from this nav; the list inside it is what scrolls in the extreme case. */}
+      <nav
+        ref={trailRef}
+        aria-label="Ruta de navegación"
+        className={'group/trail flex h-full min-w-0 flex-1 items-center sm:relative ' + (isFixed ? 'ml-5' : 'ml-1')}
+      >
+        <ol
+          className={
+            'flex w-max items-center gap-x-1.5 px-1 py-0.5 group-data-[fit=wrap]/trail:max-h-full ' +
+            'group-data-[fit=wrap]/trail:w-full group-data-[fit=wrap]/trail:flex-wrap ' +
+            'group-data-[fit=wrap]/trail:overflow-y-auto'
+          }
+        >
+          <li className="flex shrink-0 items-center group-data-[fit=wrap]/trail:min-w-0 group-data-[fit=wrap]/trail:max-w-full group-data-[fit=wrap]/trail:shrink">
+            <ProjectSwitcher />
+          </li>
+          {levels.map((level) => (
+            <li
+              key={level.to}
+              className="hidden shrink-0 items-center gap-1.5 group-data-[fit=wrap]/trail:min-w-0 group-data-[fit=wrap]/trail:max-w-full group-data-[fit=wrap]/trail:shrink md:flex"
+            >
+              <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-ink-400" />
+              <Link
+                to={level.to}
+                className={`min-w-0 whitespace-nowrap text-sm text-ink-500 transition-colors hover:text-ink-700 group-data-[fit=wrap]/trail:whitespace-normal group-data-[fit=wrap]/trail:leading-4 group-data-[fit=wrap]/trail:[overflow-wrap:anywhere] ${linkFocus}`}
+              >
+                {level.label}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-      {/* The one block that gives way on a narrow screen: the project's name truncates, while the menu button, the
-          brand and the user menu keep their size. Below sm it has no left padding (the left block's is enough). */}
-      <div className="ml-auto flex min-w-0 items-center gap-1 pr-4 sm:gap-2 sm:pl-4 lg:px-6">
-        <ProjectSwitcher />
-        <div className="hidden h-8 w-px shrink-0 bg-ink-100 sm:block" aria-hidden="true" />
-        <div className="shrink-0">
-          <UserMenu />
-        </div>
+      <div className="shrink-0 pl-1 pr-4 sm:pl-4 lg:pr-6">
+        <UserMenu />
       </div>
     </header>
   );
