@@ -38,33 +38,33 @@ public class ScenarioReferenceService {
    version.getConnectionChanges().add(new ConnectionChange(ChangeTypeEnum.EDIT,old,next));
   }
   // Every scenario of the version keeps pointing at the node it referenced: all their configurations are remapped.
+  var ids=Map.of(oldId.toString(),newId.toString());
   configurations.findAllByVersionId(version.getId()).forEach(config->{
-   try {
-    var tree=mapper.readTree(config.getConfigurationJson());
-    ScenarioConfigurationService.remapReferences(tree,Map.of(oldId.toString(),newId.toString()));
-    config.replace(mapper.writeValueAsString(tree));
-   }catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("Invalid stored economic configuration",e);}
+   String next=remapped(config.getConfigurationJson(),ids,"Invalid stored economic configuration");
+   if(next!=null) config.replace(next);
   });
   // Pending drafts point at nodes too: the same rewrite, for the draft of every scenario of the version.
-  var ids=Map.of(oldId.toString(),newId.toString());
   scenarioDrafts.findAllByVersionId(version.getId()).forEach(draft->{
-   String next=remapped(draft.getDraftJson(),ids);
+   String next=remapped(draft.getDraftJson(),ids,"Invalid stored scenario draft");
    if(next!=null) draft.replace(next);
   });
   economicDrafts.findAllByVersionId(version.getId()).forEach(draft->{
-   String next=remapped(draft.getDraftJson(),ids);
+   String next=remapped(draft.getDraftJson(),ids,"Invalid stored scenario draft");
    if(next!=null) draft.replace(next);
   });
  }
 
- /** The draft JSON with its node references rewritten, or null when there is nothing to change (blank or no reference). */
- private String remapped(String json,Map<String,String> ids) {
-  if(json==null || json.isBlank()) return null;
+ /**
+  * The stored JSON with its node references rewritten, or null when there is nothing to change (blank or no reference).
+  * A document that does not even contain one of the old ids is not parsed: the ids are plain text in the stored JSON.
+  */
+ private String remapped(String json,Map<String,String> ids,String invalid) {
+  if(json==null || ids.keySet().stream().noneMatch(json::contains)) return null;
   try {
    var tree=mapper.readTree(json);
    var before=tree.deepCopy();
    ScenarioConfigurationService.remapReferences(tree,ids);
    return tree.equals(before) ? null : mapper.writeValueAsString(tree);
-  }catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("Invalid stored scenario draft",e);}
+  }catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException(invalid,e);}
  }
 }

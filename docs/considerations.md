@@ -4044,3 +4044,38 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
     the per-version scenario list already does. It also loads every evaluation and job of each scenario, snapshots
     included. If long histories make it slow: read only the latest evaluation and job per scenario in two batch queries,
     batch configurations and drafts, and freeze each configuration once for both readiness and freshness. Not done here.
+- **2026-11-29 — Cost of editing and deleting nodes (tanda E).** Measured with `VersionEditCostTest` (30 nodes, 29
+  connections, 3 configured scenarios; statements are JDBC statements, a batch counts as one).
+  - **Corrections to the earlier analysis (H8).** (1) `getDiagram` has **no N+1**: 3 statements, the eager `@OneToOne`
+    come by join. No `@EntityGraph` or batch-fetch property was added. (2) The editor never made k `DELETE` of
+    connections plus a `DELETE` of the node: that was `useDiagram.deleteNode`, which nothing called (removed now, with
+    `diagramApi.deleteNode`). «Eliminar» is one soft-delete `PATCH`. So `?withConnections` was **not** added; the
+    `DELETE` endpoint already accepts a node with connections and leaves them. (3) The reload after a write never
+    covered the canvas: the canvas spinner shows only while there is no diagram.
+  - **Statements, H2 / PostgreSQL, unchanged by this batch:** diagram 3 / 3; edit own node 8 / 9; edit inherited node
+    29 / 89; soft delete 7 / 8; `DELETE` node 10 / 11.
+  - **Front, requests before → after:** edit node 3 → 3 (the third reads the edited node, whose data did change;
+    `PATCH` answers with the entity, not the detail shape); delete 5 nodes 10 → 6, or 15 → 6 with another node
+    selected; delete a connection with a node selected 3 → 2.
+  - **`remap`** no longer parses or rewrites a configuration or draft that does not contain the old id.
+  - **Node and connection snapshots stay `List`.** An inherited edit deletes and reinserts both join tables (30 + 29
+    rows, 4 batched statements) and takes about 45 ms in all on PostgreSQL without JIT. Moving to `Set` changes
+    `VersionService`, `VersionConflictService`, `ScenarioReferenceService.remap` (which replaces by index), the order
+    of the arrays in the JSON and their tests, for little gain. Reconsider with versions of hundreds of nodes.
+  - **PostgreSQL JIT.** In a database without planner statistics every operation took about 920–1000 ms; with
+    `jit=off`, `getDiagram` 924 → 8 ms, inherited edit 1002 → 47 ms, the rest about 10 ms. After `ANALYZE`, with JIT on,
+    `getDiagram` took 9.6 ms (one sample). The node query joins every `JOINED` subclass. No configuration was changed;
+    it is for the team to decide (`ALTER DATABASE … SET jit = off`, `ALTER ROLE …`, or the JDBC URL parameter
+    `options=-c%20jit=off`).
+  - **89 vs 29 statements** (inherited edit): `lockScenario` refreshes the version with `PESSIMISTIC_WRITE`; the
+    refresh joins connection changes and their connections, and on the PostgreSQL dialect Hibernate uses follow-on
+    locking (`HHH000444`): one `SELECT … FOR UPDATE` per loaded row (2 + 29 + 29). It grows with the history. Pending:
+    lock only the version row. It touches concurrency, so it needs its own change and concurrency tests.
+  - **Fixed: orphan `EDIT` after deleting an edited node.** The filter matched `changedNode`; the snapshot holds the
+    `resultNode`. Now the history keeps one `DELETE` of the replaced row. The edited row is **not** deleted:
+    connections have a foreign key to it and, after a merge, another version may hold it.
+  - **Pending, seen by reading the code, not reproduced:** (a) the `ADD` filter of `deleteNodeFromVersion` also
+    matches `changedNode`, which an `ADD` leaves null, so `ADD` + `DELETE` both stay; (b)
+    `deleteConnectionFromVersion` has the same two filters; (c) the editor's soft delete (`updateNodeBasics`) records
+    no change and edits the row in place, so a merge would not carry that delete, and a row shared after a merge
+    changes for both versions.

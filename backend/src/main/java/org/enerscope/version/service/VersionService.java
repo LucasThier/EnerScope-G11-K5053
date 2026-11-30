@@ -1085,9 +1085,10 @@ public class VersionService {
                         && nodeToDelete.equals(change.getChangedNode()))
                 .collect(Collectors.toList());
 
+        // An EDIT is found by the row it produced: that is the one in the snapshot, not the row it replaced.
         List<NodeChange> nodeEditChanges = version.getNodeChanges().stream()
                 .filter(change -> ChangeTypeEnum.EDIT.equals(change.getChangeType())
-                        && nodeToDelete.equals(change.getChangedNode()))
+                        && nodeToDelete.equals(change.getResultNode()))
                 .collect(Collectors.toList());
 
         if (!nodeAddChanges.isEmpty()) {
@@ -1096,14 +1097,15 @@ public class VersionService {
             version.getNodeSnapshot().remove(nodeToDelete);
             nodeRepository.delete(nodeToDelete);
         } else if (!nodeEditChanges.isEmpty()) {
-            // Node was edited in this version
+            // Node was edited in this version: the history nets to a delete of the row the first edit replaced.
+            // The edited row is kept: connections of the version (and, after a merge, other versions) point at it.
+            BaseNode replaced = nodeEditChanges.get(0).getChangedNode();
             version.getNodeChanges().removeAll(nodeEditChanges);
             version.getNodeSnapshot().remove(nodeToDelete);
-            nodeRepository.delete(nodeToDelete);
 
             NodeChange deleteChange = new NodeChange();
             deleteChange.setChangeType(ChangeTypeEnum.DELETE);
-            deleteChange.setChangedNode(nodeToDelete);
+            deleteChange.setChangedNode(replaced != null ? replaced : nodeToDelete);
             version.getNodeChanges().add(deleteChange);
         } else {
             // No prior changes - node came from parent, create DELETE change

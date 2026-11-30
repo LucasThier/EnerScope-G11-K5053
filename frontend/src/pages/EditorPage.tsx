@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { projectsApi } from '../api/projects';
 import { getErrorMessage } from '../api/errors';
 import { useDiagram } from '../hooks/useDiagram';
+import { useSelectedNodeDetail } from '../hooks/useSelectedNodeDetail';
 import { DiagramCanvas, type NewNodePlacer } from '../components/editor/DiagramCanvas';
 import { useAuth } from '../hooks/useAuth';
 import { useLocalPreference } from '../hooks/useLocalPreference';
@@ -185,7 +186,6 @@ function EditorWorkspace() {
   const [isNewVersionModalOpen, setIsNewVersionModalOpen] = useState(false);
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
-  const [selectedDetail, setSelectedDetail] = useState<NodeDetail | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<DeletionRequest | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const bottomRowRef = useRef<HTMLDivElement | null>(null);
@@ -193,7 +193,6 @@ function EditorWorkspace() {
   const { user } = useAuth();
   const [minimapOpen, setMinimapOpen] = useLocalPreference<boolean>(minimapOpenKey(user?.id), false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const selectedIdentityRef = useRef<string | null>(null);
 
   // The editor body's width decides whether the node panel docks beside the canvas or floats over it.
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -256,16 +255,23 @@ function EditorWorkspace() {
     busy,
     reportError,
     addNode: addNodeRaw,
-    removeNode: removeNodeRaw,
+    removeElements: removeElementsRaw,
     restoreNode: restoreNodeRaw,
     updateNodeBasics: updateNodeBasicsRaw,
     getNodeDetail,
     editNodeData: editNodeDataRaw,
+    detailRevision,
     addConnection: addConnectionRaw,
-    deleteConnection: deleteConnectionRaw,
     moveNodeGraph: moveNodeGraphRaw,
     moveNodeGeo: moveNodeGeoRaw,
   } = useDiagram(versionId || null);
+  const { selectedDetail, clearSelectedDetail } = useSelectedNodeDetail(
+    diagram,
+    selectedNodeId,
+    setSelectedNodeId,
+    detailRevision,
+    getNodeDetail,
+  );
   const diagramRef = useRef(diagram);
   diagramRef.current = diagram;
   // The create request in flight: its node is selected once the reloaded diagram shows it.
@@ -298,12 +304,11 @@ function EditorWorkspace() {
     },
     [canEdit, editNodeDataRaw],
   );
-  const removeNode = useCallback<typeof removeNodeRaw>(
-    async (...args) => {
-      if (!canEdit) return;
-      await removeNodeRaw(...args);
+  const removeElements = useCallback<typeof removeElementsRaw>(
+    async (nodeIds, connectionIds) => {
+      await removeElementsRaw(canEdit ? nodeIds : [], canEditConnections ? connectionIds : []);
     },
-    [canEdit, removeNodeRaw],
+    [canEdit, canEditConnections, removeElementsRaw],
   );
   const restoreNode = useCallback<typeof restoreNodeRaw>(
     async (...args) => {
@@ -339,13 +344,6 @@ function EditorWorkspace() {
       await addConnectionRaw(...args);
     },
     [canEditConnections, addConnectionRaw],
-  );
-  const deleteConnection = useCallback<typeof deleteConnectionRaw>(
-    async (...args) => {
-      if (!canEditConnections) return;
-      await deleteConnectionRaw(...args);
-    },
-    [canEditConnections, deleteConnectionRaw],
   );
 
   // Guards a new connection against the value-chain rules before creating it,
@@ -391,11 +389,11 @@ function EditorWorkspace() {
     pendingCreatedRef.current = null;
     closePanel();
     setSelectedNodeId(null);
-    setSelectedDetail(null);
+    clearSelectedDetail();
     setConnectingFrom(null);
     setConnectError(null);
     setPendingDeletion(null);
-  }, [closePanel]);
+  }, [closePanel, clearSelectedDetail]);
 
   // Selecting a node shows its data panel — or completes a pending connection.
   const selectNodeNow = useCallback(
@@ -436,8 +434,7 @@ function EditorWorkspace() {
       closePanel();
     }
     try {
-      for (const id of deletion.nodeIds) await removeNode(id);
-      for (const id of deletion.connectionIds) await deleteConnection(id);
+      await removeElements(deletion.nodeIds, deletion.connectionIds);
     } catch {
       // useDiagram already put the reason in `error`, which the page shows.
     }
@@ -524,33 +521,6 @@ function EditorWorkspace() {
   useEffect(() => {
     clearNodeSelection();
   }, [versionId, clearNodeSelection]);
-
-  // Load full detail of the selected node so its data shows immediately.
-  useEffect(() => {
-    let cancelled = false;
-    if (!selectedNodeId) {
-      setSelectedDetail(null);
-      selectedIdentityRef.current = null;
-      return;
-    }
-    const nodes = diagram?.nodes ?? [];
-    const current = nodes.find((n) => n.id === selectedNodeId);
-    if (current) {
-      selectedIdentityRef.current = current.identity;
-    } else if (diagram && selectedIdentityRef.current) {
-      const replacement = nodes.find((n) => n.identity === selectedIdentityRef.current);
-      if (replacement) {
-        setSelectedNodeId(replacement.id);
-        return;
-      }
-    }
-    void getNodeDetail(selectedNodeId).then((d) => {
-      if (!cancelled) setSelectedDetail(d);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedNodeId, diagram, getNodeDetail]);
 
   // Escape cancels a pending connection.
   useEffect(() => {

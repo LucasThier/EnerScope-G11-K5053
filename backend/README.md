@@ -139,6 +139,14 @@ The seeded `admin@enerscope.org` is the bootstrap `ADMIN`.
 | `PATCH` | `/users/me/password` | bearer | Change your own password (requires the current one) |
 | `GET` | `/health` | public | Liveness probe |
 
+### Deleting a node (`DELETE /version/{versionId}/node/{nodeId}`)
+
+The contract did not change on 2026-11-29. The node leaves the version's snapshot **even if it has connections**: they
+are not refused and not removed, so they stay in the version pointing at a node that is no longer in it. The value chain
+editor does not call this endpoint: its «Eliminar» is a soft delete (`PATCH …/node/{nodeId}/basics` with
+`{"state":"REMOVED"}`) that keeps the node and its connections. Deleting a node the version had **edited** now leaves
+one `DELETE` change of the row the edit replaced (before, the `EDIT` change stayed next to it).
+
 ### Node CSV import (`POST /version/{versionId}/nodes/import`)
 
 Upload `multipart/form-data` with the CSV in the **`file`** field. The caller
@@ -550,7 +558,7 @@ and Hibernate validation and rolls back its example records.
 Two levels of tests (counts in [`docs/testing.md`](../docs/testing.md)):
 
 - `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 117 classes, 1946 executions).
-- `mvn -B verify` — also runs the fifteen `*IT` classes with failsafe (last reported run: 15 classes, 171 executions)
+- `mvn -B verify` — also runs the nineteen `*IT` classes with failsafe (last reported run: 19 classes, 182 executions)
   against a **disposable** PostgreSQL named `enerscope_economic_test`, pointed to by `ECONOMIC_TEST_DATABASE_URL`
   (`ECONOMIC_TEST_DATABASE_USER` / `ECONOMIC_TEST_DATABASE_PASSWORD` if needed). The classes are listed in
   [`docs/testing.md`](../docs/testing.md#postgresql-classes-it-by-hand).

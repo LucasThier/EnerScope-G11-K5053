@@ -795,6 +795,19 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `/access`*). The `tests/*-browser.mjs` Playwright scripts are separate:
   see *Browser tests* below.
 
+## Value chain editor: requests per action
+
+`tests/diagramRequests.test.mjs` fixes how many requests each action makes.
+
+- A write reloads the diagram **once** and silently (`reload({ silent: true })` leaves `loading` alone; `busy` is what
+  shows the spinner of the tool row).
+- Deleting a selection goes through `useDiagram.removeElements`: one write per node (soft delete) and per loose
+  connection, in order, and one reload at the end. It stops at the first failure and reloads if anything was written.
+- The selected node's detail (`hooks/useSelectedNodeDetail.ts`) is read again only when another node is selected, when
+  the diagram shows it differently (name, state or position) or when a node's data was edited (`detailRevision`). A new
+  kind of write that changes the selected node's data **without** changing any of that must bump `detailRevision`, or
+  the edit form would send old values back.
+
 ## Browser tests
 
 ```bash

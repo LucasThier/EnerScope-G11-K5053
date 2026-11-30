@@ -6,11 +6,14 @@ change a test, update the matching entry here (see `AGENTS.md` → Definition of
 done).
 
 Run the backend with `cd backend && mvn test` (H2, no database), and with `cd backend && mvn -B verify` to also run the
-sixteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
+nineteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. **Latest run (2026-11-29, [*tanda B*](#importador-csv-resultado-incierto-y-textos-tanda-b--2026-11-29)):
+skips. **Latest run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
+Surefire 122 classes / 1973 executions (`mvn -B clean test`), failsafe 19 classes / 182 executions (`mvn -B verify`),
+frontend 781 tests in 71 files, browser scripts 17 of 17; 0 failures, errors and skips. The per-class summary tables
+below are older snapshots plus the rows added since.** Earlier run (2026-11-29, [*tanda B*](#importador-csv-resultado-incierto-y-textos-tanda-b--2026-11-29)):
 Surefire 118 classes / 1947 executions, failsafe 16 classes / 172 executions, frontend 735 tests in 68 files, all
 0 failures, errors and skips.** The frontend count is now **750 in 69 files**
 ([*tanda C*](#simulaciones-pantallas-2-y-3-tanda-c--2026-11-29)). Earlier totals (2026-11-29, see
@@ -887,6 +890,7 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionConflictServiceTest` | Unit | 30 | 30 |
 | `version.service.VersionConnectionIdentityTest` | Integration | 9 | 10 |
 | `version.service.VersionDeletionTest` | Unit | 9 | 9 |
+| `version.service.VersionEditCostTest` | Integration | 4 | 4 |
 | `version.service.VersionLineageTest` | Unit | 10 | 10 |
 | `version.service.VersionMemberServiceTest` | Unit | 39 | 39 |
 | `version.service.VersionNodeCsvImportAllKindsTest` | Integration | 2 | 2 |
@@ -894,9 +898,10 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionNodeCsvImportIdentityTest` | Integration | 7 | 7 |
 | `version.service.VersionNodeCsvImportServiceTest` | Unit | 41 | 53 |
 | `version.service.VersionNodeCsvImportTemplatesTest` | Integration | 3 | 3 |
+| `version.service.VersionNodeEditAndDeleteTest` | Integration | 4 | 4 |
 | `version.service.VersionQueryServiceTest` | Unit | 10 | 10 |
 | `version.service.VersionServiceTest` | Unit | 70 | 70 |
-| **Total (108 classes)** | | **1525** | **1822** |
+| **Total (110 classes)** | | **1533** | **1830** |
 
 > **`mvn test` on 2026-11-15 (13:35, run for this update): 1362 executions,
 > 0 failures, 0 errors, 0 skipped**, in 80 classes (`1238` methods). Executions
@@ -1031,13 +1036,15 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
+| `version.service.VersionEditCostPostgreSqlIT` | 4 inherited from `VersionEditCostTest` | 4 |
+| `version.service.VersionNodeEditAndDeletePostgreSqlIT` | 4 inherited from `VersionNodeEditAndDeleteTest` | 4 |
 | `version.service.VersionNodeCsvImportAllKindsPostgreSqlIT` | 2 inherited from `VersionNodeCsvImportAllKindsTest` | 2 |
 | `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
 | `version.service.VersionNodeCsvImportIdentityPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportIdentityTest` | 7 |
 | `version.service.VersionNodeCsvImportTemplatesPostgreSqlIT` | 3 inherited from `VersionNodeCsvImportTemplatesTest` | 3 |
 | `version.service.VersionNodeCsvImportQueryBudgetPostgreSqlIT` | 1 inherited from `VersionNodeCsvImportQueryBudgetTest` | 1 |
 | `version.repository.VersionMemberRepositoryPostgreSqlIT` | 16 | 16 |
-| **Total (16 classes)** | | **163** |
+| **Total (18 classes)** | | **171** |
 
 `ProjectRepositoryPostgreSqlIT` and `ProjectVersionCreationPostgreSqlIT` are new
 in the 2026-11-15 section; the two new `VersionMemberRepositoryPostgreSqlIT`
@@ -5546,3 +5553,56 @@ Frontend only. Full run: `npm test` **750 tests in 69 files**, 0 failures and sk
 scroll at 320px, saved evaluations refreshed without «Actualizar», «Ocultar»/«Mostrar», new action names), `startup`
 (new h1, version line, tab title), `topBarHeadings` (new h1 and version line on *historial* and *resultados*),
 `results` («Ver evaluación»).
+
+## Costo de editar y borrar nodos (tanda E) — 2026-11-29
+
+### `version.service.VersionEditCostTest` — Integration, H2 (4); `VersionEditCostPostgreSqlIT` runs them on PostgreSQL
+
+Statement budgets with Hibernate `Statistics` on 30 nodes, 29 connections and 3 configured scenarios (2 with a draft).
+Each case runs 7 times, rolling back, and logs statements and the median time of the last 5 (`EDIT COST`). The two
+PostgreSQL classes of this section add `options=-c jit=off` to their datasource URL: their data is never analyzed, and
+with JIT on each node query took about 1 s (the two classes, about 9 minutes). No deployment setting changed.
+
+| Case | What it verifies |
+| --- | --- |
+| `readingTheDiagramStaysWithinTheStatementBudget` | `getDiagram` returns 30 + 29 in at most 8 statements (3 measured). |
+| `editingAnOwnNodeStaysWithinTheStatementBudget` | At most 20 (8 H2, 9 PostgreSQL). |
+| `editingAnInheritedNodeStaysWithinTheStatementBudget` | At most 40 on H2 (29) and 105 on PostgreSQL (89). |
+| `deletingANodeWithThreeConnectionsStaysWithinTheStatementBudget` | Soft delete and `DELETE` of a node with 3 connections, at most 18 each (7 / 10 H2, 8 / 11 PostgreSQL). |
+
+### `version.service.VersionNodeEditAndDeleteTest` — Integration, H2 (4); `VersionNodeEditAndDeletePostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `deletingAnEditedNodeLeavesOnlyADeleteOfTheInheritedRow` | One `DELETE` of the replaced row, no `EDIT` left; the edited row is kept. |
+| `mergingAfterEditingAndDeletingANodeRemovesItFromTheParent` | After the merge the parent no longer has the node. |
+| `deletingANodeWithConnectionsIsAcceptedAndLeavesTheConnections` | Current contract of `DELETE`: 29 nodes, the 29 connections stay. |
+| `editingAnInheritedNodeRewritesOnlyTheScenarioDocumentsThatPointAtIt` | Configurations, drafts and legacy drafts: the ones pointing at the node are remapped, the others stay byte for byte. |
+
+### `diagramRequests.test.mjs` — hooks with a mocked API (15)
+
+Runs `useDiagram` and `useSelectedNodeDetail` on `tests/hookRuntime.mjs` (state, ref, callback and effect without a
+DOM; not a test file).
+
+| Case | What it verifies |
+| --- | --- |
+| editing the data of an own node… | `PATCH`, one diagram, one detail. |
+| editing an inherited node… | The new row is read once and becomes the selection. |
+| a write reloads without turning the loading flag on | `loading` stays false after an edit and a delete. |
+| a reload asked for by itself… | It does turn `loading` on and off. |
+| a silent reload that overtakes a loud one… | `loading` does not stay on. |
+| deleting five nodes… | 5 writes and 1 diagram. |
+| deleting other nodes… | The selected node is not read again. |
+| deleting nodes and loose connections together… | One reload, after the last write. |
+| a failed delete stops there… | No later writes; reload, message kept, `busy` off. |
+| a delete that fails on its first write… | No reload; message kept. |
+| deleting nothing… | No requests. |
+| connecting two nodes… | No detail read. |
+| renaming or moving the selected node… | It is read again. |
+| selecting another node… | One read. |
+| the page deletes the whole selection in one call | Static: `EditorPage` calls `removeElements` once, with the permission of each kind. |
+
+Browser scripts affected by the editor and run for this change: `canvasLayout`, `consumption`, `csvImportDuplicates`,
+`formInputs`, `nodeCard`, `valueChainEditor` (6 of 6 pass; none changed). In the first full `test:browser` run
+`homeLayout` (page context destroyed), `nodeCard` (`page.goto` timeout) and `valueChainEditor` (edge count read right
+after the cycle notice, 0 instead of 3) failed; the three passed on their own and the next full run passed 17 of 17.

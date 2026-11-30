@@ -288,7 +288,7 @@ export const CONNECTION_COLORS: Record<ResolvedTheme, string> = {
 /**
  * States a user may pick manually. `REMOVED` is intentionally absent: a node
  * only becomes `REMOVED` as the result of deleting it, never as a manual choice
- * (see {@link ../../hooks/useDiagram removeNode}).
+ * (see {@link ../../hooks/useDiagram removeElements}).
  */
 export const NODE_STATES: NodeState[] = ['PROPOSED', 'PENDING', 'RUNNING'];
 
