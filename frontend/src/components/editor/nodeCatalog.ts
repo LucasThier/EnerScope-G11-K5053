@@ -40,6 +40,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     fields: [
       { key: 'maxCollectionCapacity', required: true, label: 'Capacidad máxima de recolección', wide: true },
       { key: 'declineCurve', label: 'Curva de declinación' },
+      { key: 'maintenanceDeclinePercent', label: 'Caída de producción por mantenimiento (%)', wide: true },
       { key: 'gasRichness', label: 'Riqueza del gas (0–1)' },
       { key: 'dtmTime', label: 'Tiempo DTM', integer: true },
       { key: 'dtmCost', label: 'Costo DTM', economic: true },
@@ -67,6 +68,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
       { key: 'maxTreatmentCapacity', required: true, label: 'Capacidad de tratamiento', wide: true },
       { key: 'contaminantWaste', label: 'Residuos contaminantes', wide: true },
       { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
+      { key: 'treatedGasStorage', label: 'Almacenamiento de gas tratado', wide: true },
       { key: 'treatmentCost', label: 'Costo de tratamiento', economic: true },
     ],
   },
@@ -321,8 +323,8 @@ export const ALLOWED_CONNECTIONS: Partial<Record<NodeType, NodeType[]>> = {
   // regla confirmada por el equipo: va siempre después de un PIPELINE y sale igual que un PIPELINE
   PIPELINE_CONECTION: [...PIPELINE_TARGETS],
   COMPRESSING_PLANT: ['PIPELINE', 'GROUND_LIQUEFACTION_PLANT', 'FLNG_UNIT', 'INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'],
-  GROUND_LIQUEFACTION_PLANT: ['SEAPORT_TERMINAL'],
-  FLNG_UNIT: ['LNG_CAMER'],
+  GROUND_LIQUEFACTION_PLANT: ['SEAPORT_TERMINAL', 'INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'],
+  FLNG_UNIT: ['LNG_CAMER', 'INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'],
   SEAPORT_TERMINAL: ['LNG_CAMER'],
   LNG_CAMER: [],
   INTERNAL_CONSUMPTION: [],
@@ -417,7 +419,7 @@ export function buildNodePayload(
     type: { vertical: spec.vertical, role: spec.role, nodeType: spec.type },
     ...(identity ? { identity } : {}),
     ...spec.fields.reduce<Record<string, number>>((acc, f) => {
-      acc[f.key] = typeFields[f.key] ?? 0;
+      acc[f.key] = typeFields[f.key] ?? (f.key === 'maintenanceDeclinePercent' ? 0.2 : 0);
       return acc;
     }, {}),
     ...(spec.type === 'WELL' ? { declineCurve: base.declineCurve ?? { type: 'CONSTANT', val_a: typeFields.declineCurve ?? 0, val_b: null } } : {}),

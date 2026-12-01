@@ -98,7 +98,7 @@ test('the row paints hover and focus, stretches its one link and keeps «⋯» a
   const menu = readFileSync(resolve(root, 'components/scenarios/ScenarioRowMenu.tsx'), 'utf8');
   const row = block.slice(block.indexOf('export function ScenarioRow('));
   assert.match(row, /<li className="relative [^"]*hover:bg-ink-50 has-\[\[aria-expanded=true\]\]:bg-ink-50 has-\[>a:focus-visible\]:ring-2/);
-  const link = row.match(/<Link to=\{to\}[\s\S]*?>\n/)[0];
+  const link = row.match(/<Link to=\{to\}[\s\S]*?>\r?\n/)[0];
   assert.match(link, /after:absolute after:inset-0 focus:outline-none/);
   assert.doesNotMatch(row, /underline/);
   assert.doesNotMatch(link, /hover:bg|ring-|relative/);

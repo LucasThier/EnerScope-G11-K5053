@@ -226,3 +226,18 @@ test('the default commercial unit of a new volume rule is Mt', () => {
   assert.equal(changeRuleDriver(r, 'OUTPUT_VOLUME', nodes).unit, 'Mt');
 });
 
+
+test('distributed tariffs and plant quotas round trip with inherited and explicitly free deliveries', () => {
+  const d = draft();
+  const nodes = [{ id: 'node-1', name: 'Home', type: 'INTERNAL_CONSUMPTION' }];
+  d.surplusRoutes = [{ plantId: 'plant', consumptionId: 'node-1', normalQuota: 50 }];
+  d.rules[0] = { ...d.rules[0], driver: 'DISTRIBUTED_VOLUME', value: '2', unit: 'gas', factor: '1',
+    tariffs: ['1', '', '0', '1'].map(surplus => ({ normal: '2', surplus })) };
+  assert.deepEqual(validateDraft(d, nodes).Ingresos, []);
+  const c = toConfiguration(d);
+  assert.deepEqual(c.nodeProfiles[0].rules[0].distributionTariffs.map(t => t.surplus), [1,null,0,1]);
+  assert.deepEqual(toConfiguration(fromConfiguration(c)), c);
+  assert.deepEqual(nodesForDriver([...nodes, {id:'p',type:'WELL'}], 'DISTRIBUTED_VOLUME'), nodes);
+  d.rules[0].tariffs[1].normal = '';
+  assert.ok(validateDraft(d,nodes).Ingresos.length);
+});

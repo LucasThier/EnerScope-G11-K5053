@@ -109,6 +109,11 @@ public class EconomicService {
     public void validateConfiguration(EconomicConfiguration configuration, Version version) {
         validator.validate(configuration, nodeIds(version));
         validateExportNodes(configuration, version);
+        if (!configuration.surplusRoutes().isEmpty()) {
+            // Use the same endpoint and quota checks for direct saves, imports and queued simulations.
+            org.enerscope.simulator.Simulator.validateSurplusRoutes(configuration.surplusRoutes(),
+                    CurrentScenarioNodes.nodes(version), CurrentScenarioNodes.connections(version));
+        }
         // Validate fiscal coverage/classification before accepting a configuration, with zero observed quantities.
         List<OperationalMetric> validationMetrics = new ArrayList<>();
         for (var m : configuration.conversions()) for (int t = 0; t <= configuration.years(); t++)
@@ -296,7 +301,19 @@ public class EconomicService {
         if (version.getNodeSnapshot() != null) CurrentScenarioNodes.nodes(version).stream()
                 .filter(n -> n instanceof org.enerscope.node.model.export.LNGCarrier)
                 .forEach(n -> carriers.add(n.getId()));
+        var consumers = new HashMap<UUID, Integer>();
+        CurrentScenarioNodes.nodes(version).forEach(n -> {
+            if (n instanceof org.enerscope.node.model.export.InternalConsumption) consumers.put(n.getId(), 4);
+            if (n instanceof org.enerscope.node.model.export.IndustrialConsumption) consumers.put(n.getId(), 1);
+        });
+        for (var profile : configuration.nodeProfiles()) {
+            for (var rule : profile.rules()) if (rule.driver() == org.enerscope.economic.model.enums.Driver.DISTRIBUTED_VOLUME)
+                EconomicValidator.require(Objects.equals(consumers.get(profile.nodeId()), rule.distributionTariffs().size()),
+                        "Las tarifas deben corresponder al tipo de consumo del escenario.");
+        }
         for (var conversion : configuration.conversions()) {
+            if (conversion.metric() == org.enerscope.economic.model.enums.Driver.DISTRIBUTED_VOLUME)
+                EconomicValidator.require(consumers.containsKey(conversion.nodeId()), "Seleccioná un consumo del escenario.");
             EconomicValidator.require(conversion.metric() != org.enerscope.economic.model.enums.Driver.EXPORTED_VOLUME
                     || carriers.contains(conversion.nodeId()),
                     "El volumen exportado requiere un buque del escenario.");

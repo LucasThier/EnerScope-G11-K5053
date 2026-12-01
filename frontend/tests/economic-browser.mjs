@@ -187,6 +187,33 @@ try {
  await page.waitForTimeout(350);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await screenshot('configuration-mobile');
+ // Reopen a fresh configuration, enable billing and routing independently, and inspect the saved payload.
+ state.configuration=structuredClone(initial);
+ state.nodes=[{...node,id:'plant',name:'Planta',type:'TREATMENT_PLANT'}, {...node,id:'home',name:'Consumo interno',type:'INTERNAL_CONSUMPTION'},
+   {...node,id:'industry',name:'Consumo industrial',type:'INDUSTRIAL_CONSUMPTION'}];
+ state.connections=[{plantId:'plant',consumptionId:'home'}];bump();
+ await page.goto(base);
+ await page.getByRole('button',{name:'Ingresos',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar ingreso',exact:true}).click();
+ await page.getByLabel('Modalidad',{exact:true}).selectOption('DISTRIBUTED_VOLUME');
+ const home=page.getByRole('group',{name:'Consumo interno',exact:true});
+ await home.getByLabel('Facturar volumen distribuido').check();
+ await home.getByLabel('Recibir excedentes de Planta').check();
+ await home.getByLabel(/Cupo normal/).fill('50');
+ for(const season of ['Verano','Otoño','Invierno','Primavera']) {
+   const rates=home.getByRole('group',{name:season,exact:true});
+   await rates.getByLabel(/Tarifa normal/).fill('2');
+ }
+ await home.getByRole('group',{name:'Verano'}).getByLabel('Tarifa de excedente').fill('1');
+ await home.getByRole('group',{name:'Invierno'}).getByLabel('Tarifa de excedente').fill('0');
+ const persisted=page.waitForResponse(r=>r.url().endsWith('/s1/configuration') && r.request().method()==='PUT');
+ await save().click();await persisted;
+ assert.deepEqual(lastSave.configuration.surplusRoutes,[{plantId:'plant',consumptionId:'home',normalQuota:50}]);
+ assert.deepEqual(lastSave.configuration.nodeProfiles.map(p=>p.nodeId),['home']);
+ assert.deepEqual(lastSave.configuration.nodeProfiles[0].rules[0].distributionTariffs.map(r=>r.surplus),[1,null,0,null]);
+ await page.reload();
+ await page.getByRole('button',{name:'Ingresos',exact:true}).click();
+ assert.equal(await home.getByLabel(/Cupo normal/).inputValue(),'50');
  readOnly=true;
  await page.reload();await save().waitFor();
  await page.getByText('Necesitás permiso para editar esta versión.',{exact:true}).waitFor();

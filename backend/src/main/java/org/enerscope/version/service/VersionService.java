@@ -425,6 +425,7 @@ public class VersionService {
         Map<String, Double> a = new LinkedHashMap<>();
         if (node instanceof Well w) {
             a.put("maxCollectionCapacity", (double) w.getMaxCollectionCapacity());
+            a.put("maintenanceDeclinePercent", Double.parseDouble(Float.toString(w.getMaintenanceDeclinePercent())));
             a.put("gasRichness", (double) w.getGasRichness());
             a.put("dtmTime", (double) w.getDTMTime());
             a.put("dtmCost", money(w.getDTMCost()));
@@ -437,6 +438,7 @@ public class VersionService {
         } else if (node instanceof TreatmentPlant t) {
             a.put("maxTreatmentCapacity", (double) t.getMaxTreatmentCapacity());
             a.put("contaminantWaste", 0.0); // not persisted on the entity
+            a.put("treatedGasStorage", (double) t.getTreatedGasStorage());
             a.put("intermediateStorage", (double) t.getIntermediateStorage());
             a.put("treatmentCost", money(t.getTreatmentCost()));
         } else if (node instanceof Pipeline p) {

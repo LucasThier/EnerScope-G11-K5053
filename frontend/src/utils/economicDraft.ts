@@ -3,6 +3,7 @@ import type { ReadinessIssue } from '../types/scenarioConfiguration';
 
 export interface RuleDraft {
   id: string; concept: string; direction: 'INCOME' | 'EXPENSE'; driver: Driver;
+  tariffs?: { normal: string; surplus: string }[];
   nodeId: string; value: string; unit: string; factor: string; from: string; to: string;
 }
 export interface AssetDraft {
@@ -13,6 +14,7 @@ export interface EconomicDraft {
   startYear: string; years: string; currency: string; wacc: string;
   entityId: string; entityName: string; taxRate: string;
   rules: RuleDraft[]; assets: AssetDraft[];
+  surplusRoutes?: EconomicConfiguration["surplusRoutes"];
 }
 export const sections = ['General', 'Inversion', 'Ingresos', 'Costos', 'Impuestos'] as const;
 export type Section = typeof sections[number];
@@ -22,6 +24,7 @@ export const sectionLabels: Record<Section, string> = {
 };
 // LNG_CAMER is the existing backend enum name for LNG carriers.
 export function nodesForDriver(nodes: Scenario['nodes'], driver: Driver) {
+  if (driver === 'DISTRIBUTED_VOLUME') return nodes.filter(n => ['INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'].includes(n.type));
   return driver === 'EXPORTED_VOLUME' ? nodes.filter(n => n.type === 'LNG_CAMER') : nodes;
 }
 export function changeRuleDriver(rule: RuleDraft, driver: Driver, nodes: Scenario['nodes']): RuleDraft {
@@ -87,6 +90,12 @@ export function draftFieldIssues(d: EconomicDraft, nodes: Scenario['nodes']): Re
     const section = r.direction === 'INCOME' ? 'Ingresos' : 'Costos';
     const p = 'rules.' + r.id + '.';
     register(r.concept, section, p + 'concept');
+    if (r.driver === 'DISTRIBUTED_VOLUME') {
+      const node = nodesForDriver(nodes, r.driver).find(n => n.id === r.nodeId);
+      if (!node || r.tariffs?.length !== (node.type === 'INTERNAL_CONSUMPTION' ? 4 : 1) ||
+          r.tariffs.some(t => !validNumber(t.normal) || (t.surplus !== '' && !validNumber(t.surplus))))
+        push(section, p + 'tariffs', 'Revisá las tarifas del consumo.');
+    }
     if (!validNumber(r.value)) push(section, p + 'value', 'Ingresá un importe o tarifa válido para ' + r.concept + '.');
     if (!integer(r.from, start + 1, end) || !integer(r.to, number(r.from), end)) push(section, p + 'from', 'Los años de aplicación deben estar dentro del horizonte operativo.');
     if (r.driver !== 'FIXED') {
@@ -253,6 +262,7 @@ export function toConfiguration(d: EconomicDraft): EconomicConfiguration {
     startYear: start, years, currency: d.currency, wacc: Number((number(d.wacc) / 100).toPrecision(15)),
     taxEntities: [{ id: entity, name: d.entityName, jurisdiction: 'Hypothetical', taxRate: Number((number(d.taxRate) / 100).toPrecision(15)),
       carryLosses: false, openingLoss: 0, lossExpiryYears: null, lossOffsetLimit: 1, taxPaymentLagYears: 0 }],
+    ...(d.surplusRoutes?.length ? { surplusRoutes: d.surplusRoutes } : {}),
     boundary: [entity], nodeProfiles: [], adjustments: [], contracts: [], assets: [], taxTreatments: [], conversions: [],
   };
   const profile = (nodeId: string) => {
@@ -266,6 +276,7 @@ export function toConfiguration(d: EconomicDraft): EconomicConfiguration {
   });
   for (const r of d.rules) {
     const rule: EconomicRule = { id: r.id, concept: r.concept, taxEntityId: entity, counterpartyId: null,
+      ...(r.driver === 'DISTRIBUTED_VOLUME' ? { distributionTariffs: r.tariffs!.map(t => ({ normal: number(t.normal), surplus: t.surplus === '' ? null : number(t.surplus) })) } : {}),
       direction: r.direction, cashClassification: 'CASH', driver: r.driver, unitValue: number(r.value),
       unit: r.driver === 'FIXED' ? d.currency : r.unit, currency: d.currency,
       validFrom: startDate(number(r.from)), validTo: endDate(number(r.to)),
@@ -307,11 +318,13 @@ export function fromConfiguration(c: EconomicConfiguration): EconomicDraft | nul
       wacc: String(Number((c.wacc * 100).toPrecision(15))), entityId: entity.id, entityName: entity.name, taxRate: String(Number((entity.taxRate * 100).toPrecision(15))),
       assets: c.assets.map(a => ({ id: a.id, concept: a.concept, nodeId: a.nodeId ?? '', cost: String(a.cost),
         residual: String(a.residualValue), purchase: a.purchaseDate, service: a.serviceDate, life: String(a.usefulLifeMonths) })), rules: [] };
+    if (c.surplusRoutes?.length) d.surplusRoutes = c.surplusRoutes;
     const add = (r: EconomicRule, nodeId: string) => {
-      if (!['FIXED', 'OUTPUT_VOLUME', 'EXPORTED_VOLUME'].includes(r.driver) ||
+      if (!['FIXED', 'OUTPUT_VOLUME', 'EXPORTED_VOLUME', 'DISTRIBUTED_VOLUME'].includes(r.driver) ||
           (r.direction === 'EXPENSE' && r.driver === 'EXPORTED_VOLUME')) throw new Error('Unsupported driver');
       const conversion = c.conversions.find(m => m.nodeId === nodeId && m.metric === r.driver);
       d.rules.push({ id: r.id, concept: r.concept, direction: r.direction, driver: r.driver as Driver,
+        ...(r.distributionTariffs ? { tariffs: r.distributionTariffs.map(t => ({ normal: String(t.normal), surplus: t.surplus == null ? '' : String(t.surplus) })) } : {}),
         nodeId, value: String(r.unitValue), unit: conversion?.unit ?? '', factor: String(conversion?.factor ?? ''),
         from: r.validFrom.slice(0, 4), to: r.validTo.slice(0, 4) });
     };
@@ -328,6 +341,7 @@ export function createSimpleCopyDraft(c: EconomicConfiguration, nodeIds: Readonl
   const draft = emptyDraft();
   draft.startYear = String(c.startYear); draft.years = String(c.years); draft.currency = c.currency;
   draft.wacc = String(Number((c.wacc * 100).toPrecision(15)));
+  if (c.surplusRoutes?.length) draft.surplusRoutes = c.surplusRoutes.map(r => ({ ...r, plantId: nodeIds[r.plantId] ?? r.plantId, consumptionId: nodeIds[r.consumptionId] ?? r.consumptionId }));
   draft.entityName = 'Operadora de la copia simple';
   const rates = new Set(c.taxEntities.map(e => e.taxRate));
   draft.taxRate = rates.size === 1 ? String(Number((c.taxEntities[0].taxRate * 100).toPrecision(15))) : '';
@@ -340,7 +354,7 @@ export function createSimpleCopyDraft(c: EconomicConfiguration, nodeIds: Readonl
   draft.assets = c.assets.map(a => ({id: crypto.randomUUID(), concept: concept(a.concept, true), nodeId: a.nodeId ? nodeIds[a.nodeId] ?? a.nodeId : '',
     cost: String(a.cost), residual: String(a.residualValue), purchase: a.purchaseDate, service: a.serviceDate, life: String(a.usefulLifeMonths)}));
   function add(r: EconomicRule, nodeId: string) {
-    if (r.counterpartyId || r.cashClassification !== 'CASH' || !['FIXED','OUTPUT_VOLUME','EXPORTED_VOLUME'].includes(r.driver) ||
+    if (r.counterpartyId || r.cashClassification !== 'CASH' || !['FIXED','OUTPUT_VOLUME','EXPORTED_VOLUME','DISTRIBUTED_VOLUME'].includes(r.driver) ||
         (r.direction === 'EXPENSE' && r.driver === 'EXPORTED_VOLUME')) return;
     const counts = new Map<number, number>();
     for (const occurrence of r.occurrences) {
@@ -356,6 +370,7 @@ export function createSimpleCopyDraft(c: EconomicConfiguration, nodeIds: Readonl
     }
     const conversion = c.conversions.find(m => m.nodeId === nodeId && m.metric === r.driver);
     for (const span of spans) draft.rules.push({id: crypto.randomUUID(), concept: concept(r.concept), direction: r.direction, driver: r.driver as Driver,
+      ...(r.distributionTariffs ? { tariffs: r.distributionTariffs.map(t => ({ normal: String(t.normal * span.count), surplus: t.surplus == null ? '' : String(t.surplus * span.count) })) } : {}),
       nodeId: nodeIds[nodeId] ?? nodeId, value: String(r.unitValue * span.count), unit: conversion?.unit ?? '', factor: String(conversion?.factor ?? ''), from: String(span.from), to: String(span.to)});
   }
   c.adjustments.forEach(r => add(r,''));

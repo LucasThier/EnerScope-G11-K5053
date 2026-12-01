@@ -12,6 +12,7 @@ export interface ScenarioSave {
  operations: Record<string, Record<string, OperationalValue>>;
 }
 export interface ScenarioConfiguration {
+ connections?: { plantId: string; consumptionId: string }[];
  token: string; sourceToken: string; configuration: EconomicConfiguration | null;
  nodes: OperationalNode[]; draft: ScenarioSave | null;
  legacyDraft: { schemaVersion: number; draft: EconomicDraft } | null;

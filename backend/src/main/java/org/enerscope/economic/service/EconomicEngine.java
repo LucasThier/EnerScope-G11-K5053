@@ -103,6 +103,22 @@ public class EconomicEngine {
             if (r.driver() != Driver.FIXED) {
                 OperationalMetric m = metrics.get(key(nodeId, o.recognitionDate().getYear(), r.driver()));
                 require(m != null && r.unit().equals(m.unit()), "Missing metric or incompatible unit for " + r.id());
+                if (r.driver() == Driver.DISTRIBUTED_VOLUME) {
+                    for (int season = 0; season < 4; season++) {
+                        var tariff = r.distributionTariffs().get(r.distributionTariffs().size() == 1 ? 0 : season);
+                        for (String kind : List.of("normalGas", "surplusGas")) {
+                            String key = kind + season;
+                            BigDecimal rate = kind.equals("surplusGas") && tariff.surplus() != null ? tariff.surplus() : tariff.normal();
+                            if (m.distribution() == null) require(m.quantity().signum() == 0, "Missing seasonal distribution");
+                            BigDecimal volume = m.distribution() == null ? ZERO : m.distribution().get(key);
+                            require(volume != null && volume.signum() >= 0, "Invalid distributed volume " + key);
+                            allocate(c, nodeId, r.taxEntityId(), r.counterpartyId(), r.id() + ":" + key, contract,
+                                    r.concept(), r.direction(), r.cashClassification(), o.recognitionDate(), o.cashDate(),
+                                    money(volume.multiply(rate, MC)), out, null);
+                        }
+                    }
+                    continue;
+                }
                 quantity = m.quantity();
             }
             allocate(c, nodeId, r.taxEntityId(), r.counterpartyId(), r.id(), contract, r.concept(), r.direction(),

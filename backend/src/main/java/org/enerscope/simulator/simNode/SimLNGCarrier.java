@@ -34,13 +34,6 @@ public class SimLNGCarrier extends SimBaseNode{
         toDeliver = new ToDeliver(0,0);
         int timeOfInactivity = time - timeStartOfInactivity;
         switch (flagOfInactivity){
-            case Maintenance: {
-                if(timeOfInactivity >= maintenanceDuration){
-                    active = true;
-                    timeSinceLastMaintenance = 0;
-                }
-                break;
-            }
             case OverLifeSpan:{
                 if(lifespanInMonths >= time / (24*30)){
                     if(timeOfInactivity >=  timeToDestination + exportFrequency){
@@ -72,7 +65,7 @@ public class SimLNGCarrier extends SimBaseNode{
                 timeStartOfInactivity = time;
             } else {
                 maxPossibleProduced += amountToTake;
-                float amountAvailable = simSeaportTerminal.getToDeliver().getAmount();
+                float amountAvailable = simSeaportTerminal.availableForLoading(time);
                 float capacity = Math.min(shipCapacity - amountInTank , amountToTake);
                 if (amountAvailable > capacity ){
                     receive(simSeaportTerminal, capacity);

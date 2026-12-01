@@ -170,6 +170,7 @@ public class NodeService {
             data.getGasRichness(), data.getDTMTime(), MoneyAmount.of(data.getDTMCost()), data.getSurface());
 
       applyMaintenanceDuration(well, data);
+      if (data.getMaintenanceDeclinePercent() != null) well.setMaintenanceDeclinePercent(data.getMaintenanceDeclinePercent());
 
       Well saved = wellRepository.save(well);
 
@@ -203,6 +204,7 @@ public class NodeService {
             data.getIntermediateStorage(), MoneyAmount.of(data.getTreatmentCost()));
 
       applyMaintenanceDuration(treatmentPlant, data);
+      if (data.getTreatedGasStorage() != null) treatmentPlant.setTreatedGasStorage(data.getTreatedGasStorage());
 
       TreatmentPlant saved = treatmentPlantRepository.save(treatmentPlant);
 
@@ -407,6 +409,7 @@ public class NodeService {
       }
 
       well.setGasRichness(dto.getGasRichness());
+      if (dto.getMaintenanceDeclinePercent() != null) well.setMaintenanceDeclinePercent(dto.getMaintenanceDeclinePercent());
       well.setDTMTime(dto.getDTMTime());
       well.setDTMCost(dto.getDTMCost() != null ? MoneyAmount.of(dto.getDTMCost()) : null);
 
@@ -469,6 +472,7 @@ public class NodeService {
       // Update TreatmentPlant-specific fields
       plant.setMaxTreatmentCapacity(dto.getMaxTreatmentCapacity());
       plant.setIntermediateStorage(dto.getIntermediateStorage());
+      if (dto.getTreatedGasStorage() != null) plant.setTreatedGasStorage(dto.getTreatedGasStorage());
       plant.setTreatmentCost(MoneyAmount.of(dto.getTreatmentCost()));
 
       return plant;

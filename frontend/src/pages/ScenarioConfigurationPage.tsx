@@ -183,7 +183,7 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
   description="Los cambios de la configuración del escenario todavía no se guardaron. Si seguís, se pierden."/>
  {blocker.state==='blocked'&&<Alert>Hay cambios sin guardar.<Button variant="ghost" onClick={()=>blocker.reset()}>Seguir editando</Button><Button variant="ghost" disabled={busy} onClick={()=>blocker.proceed()}>Salir sin guardar</Button></Alert>}
  {form.editor.mode==='simple' ?
- <EconomicEditor saveOnly highlight={!!snapshot.draft||!!snapshot.legacyDraft} draft={form.editor.value} nodes={nodes} disabled={disabled} busy={busy} dirty={dirty||!!snapshot.draft||!!snapshot.legacyDraft} onChange={value=>setForm({...form,editor:{mode:'simple',value}})} save={()=>void save()} discard={()=>void discard()}/> :
+ <EconomicEditor connections={snapshot.connections} saveOnly highlight={!!snapshot.draft||!!snapshot.legacyDraft} draft={form.editor.value} nodes={nodes} disabled={disabled} busy={busy} dirty={dirty||!!snapshot.draft||!!snapshot.legacyDraft} onChange={value=>setForm({...form,editor:{mode:'simple',value}})} save={()=>void save()} discard={()=>void discard()}/> :
  <Card padded={false} className="space-y-4 p-5">
   <h2 className={blockHeading}>Configuración original conservada</h2>
   <p>Este escenario contiene reglas que el formulario simple no representa. Sus datos y resultados se conservan intactos. Podés crear un escenario nuevo, copia de este, para editarlo con el formulario simple.</p>

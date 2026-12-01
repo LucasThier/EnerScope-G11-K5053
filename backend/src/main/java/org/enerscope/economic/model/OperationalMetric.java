@@ -8,4 +8,13 @@ public record OperationalMetric(UUID nodeId,
                                 int year,
                                 Driver metric,
                                 String unit,
-                                BigDecimal quantity) {}
+                                BigDecimal quantity,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) java.util.Map<String, BigDecimal> distribution) {
+    public OperationalMetric(UUID nodeId,
+                                int year,
+                                Driver metric,
+                                String unit,
+                                BigDecimal quantity) {
+        this(nodeId, year, metric, unit, quantity, null);
+    }
+}

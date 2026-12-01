@@ -4269,3 +4269,5 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   clic siga seleccionando, como cuando estaba dentro del primero. (4) El enlace del aviso mide 44 px solo bajo 768 px;
   desde ahí queda en la línea del texto. (5) **Pendiente:** *Comparaciones anteriores* sigue cortando con «…» la línea de
   escenarios; quitarlo pide reacomodar la fila en móvil (la columna de texto queda angosta junto a los botones).
+
+- 2026-12-01 — Simulation calculation version 2 closes each hour after normal dispatch and before annual capture. Close terminals after loading, allocate plant surplus simultaneously against residual demand, then close plant inventories. Treatment overflow is clean gas. Liquefaction bypass is feed gas and overflow is LNG. Persisted version 1 evaluations retain their original measurements. New scenarios start with surplus routes and distributed-volume billing disabled.

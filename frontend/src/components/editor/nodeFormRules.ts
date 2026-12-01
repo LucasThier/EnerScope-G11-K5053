@@ -46,12 +46,12 @@ export const PLANT_LOSS_RANGE = 'Pérdidas del proceso más consumo de gas no pu
 /** Capacities, storage, lengths, losses and consumptions: zero or more. */
 const NON_NEGATIVE_KEYS = new Set([
   'maxCollectionCapacity', 'maxTransportCapacity', 'maxTreatmentCapacity', 'maxFlowCapacity', 'transferCapacity',
-  'maxCompressionCapacity', 'maxProcessingCapacity', 'mtpaRatio', 'intermediateStorage', 'shipCapacity', 'length',
+  'maxCompressionCapacity', 'maxProcessingCapacity', 'mtpaRatio', 'treatedGasStorage', 'intermediateStorage', 'shipCapacity', 'length',
   'lossPerMeter', 'lossPerKm', 'consumption', 'consumptionSummer', 'consumptionAutumn', 'consumptionWinter',
   'consumptionSpring',
 ]);
 /** Percentages of the gas that passes. */
-const PERCENT_KEYS = new Set(['processWaste', 'gasConsumption']);
+const PERCENT_KEYS = new Set(['processWaste', 'gasConsumption', 'maintenanceDeclinePercent']);
 
 /** Whether an empty input is accepted; anything typed has to be a finite number. */
 export function isNotANumber({ text, badInput }: NumberText): boolean {

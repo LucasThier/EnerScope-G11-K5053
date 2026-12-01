@@ -79,7 +79,8 @@ test('new node numeric fields start blank except the maintenance default',()=>{
  for(const spec of NODE_TYPE_SPECS){
   const markup=renderToStaticMarkup(React.createElement(NodeFormPanel,{mode:'create',busy:false,initialType:spec.type,onSubmit:noop,onClose:noop}));
   const inputs=[...markup.matchAll(/<input[^>]*type="number"[^>]*>/g)].map(m=>m[0]);
-  assert.ok(inputs.length>=2);assert.ok(inputs.every(input=>/value="(?:|30)"/.test(input)));
+  assert.ok(inputs.length>=2);assert.ok(inputs.every(input=>/value="(?:|30|0\.2)"/.test(input)));
+  assert.equal(inputs.filter(input=>/value="0\.2"/.test(input)).length, spec.type === 'WELL' ? 1 : 0);
  }
 });
 test('editing a node preserves saved zero and nonzero numeric values',()=>{
@@ -100,7 +101,7 @@ test('distribution edits preserve parameters and hidden fields in the well paylo
 });
 
 
-test('consumers accept treated gas only and remain terminal nodes', () => {
+test('consumers accept normal gas and surplus routes and remain terminal nodes', () => {
   const { canConnect } = load(path.join(directory, 'nodeCatalog.ts'));
   for (const type of ['INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION']) {
     const spec = NODE_TYPE_SPECS.find(s => s.type === type);
@@ -110,7 +111,7 @@ test('consumers accept treated gas only and remain terminal nodes', () => {
     const payload = buildNodePayload(spec, defaultBaseValues(), values, {});
     for (const [key, value] of Object.entries(values)) assert.equal(payload[key], value);
     for (const candidate of NODE_TYPE_SPECS) {
-      assert.equal(canConnect(candidate.type, type), ['TREATMENT_PLANT', 'PIPELINE', 'PIPELINE_CONECTION', 'COMPRESSING_PLANT'].includes(candidate.type));
+      assert.equal(canConnect(candidate.type, type), ['TREATMENT_PLANT', 'PIPELINE', 'PIPELINE_CONECTION', 'COMPRESSING_PLANT', 'GROUND_LIQUEFACTION_PLANT', 'FLNG_UNIT'].includes(candidate.type));
       assert.equal(canConnect(type, candidate.type), false);
     }
   }

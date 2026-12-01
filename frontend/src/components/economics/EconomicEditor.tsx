@@ -1,3 +1,4 @@
+import { DistributionEditor } from './DistributionEditor';
 import { useState } from 'react';
 import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, changeRuleDriver, COMMERCIAL_UNIT_HINT } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section, ReadinessNode, SectionState } from '../../utils/economicDraft';
@@ -22,13 +23,16 @@ function stateTone(s: SectionState): string {
   return s.blocking ? 'text-danger-700' : 'text-warn-800';
 }
 
-export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy, dirty, discard, saveOnly = false, highlight = false }: {
+export function EconomicEditor({ draft: d, onChange, nodes, connections = [], disabled, save, busy, dirty, discard, saveOnly = false, highlight = false }: {
   draft: EconomicDraft; onChange: (d: EconomicDraft) => void; nodes: ReadinessNode[];
+  connections?: { plantId: string; consumptionId: string }[];
   saveOnly?: boolean;
   /** Mark the missing fields from the start (a draft was recovered or just saved with missing items). */
   highlight?: boolean;
   disabled: boolean; save: (simulate: boolean) => void; busy: boolean; dirty: boolean; discard: () => void;
 }) {
+  const [replacingRule, setReplacingRule] = useState<string>();
+  const [distributionOpen, setDistributionOpen] = useState(!!d.surplusRoutes?.length || d.rules.some(r => r.driver === 'DISTRIBUTED_VOLUME'));
   const [section, setSection] = useState<Section>('General');
   const [assetNodeFilter, setAssetNodeFilter] = useState('*');
   const visibleAssets = d.assets.map((asset, index) => ({ asset, index })).filter(({ asset }) => assetNodeFilter === '*' || asset.nodeId === assetNodeFilter);
@@ -102,7 +106,9 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
             <Button variant="secondary" onClick={addAsset}>Agregar activo</Button>
           </>}
           {(section === 'Ingresos' || section === 'Costos') && <>
-            {d.rules.filter(r => r.direction === (section === 'Ingresos' ? 'INCOME' : 'EXPENSE')).map((r, i) => {
+            {section === 'Ingresos' && <><Button variant="secondary" onClick={() => { setReplacingRule(undefined); setDistributionOpen(!distributionOpen); }} aria-expanded={distributionOpen}>Por volumen distribuido</Button>
+              {distributionOpen && <DistributionEditor replacingRule={replacingRule} onReplaced={() => setReplacingRule(undefined)} draft={d} nodes={nodes} connections={connections} onChange={onChange}/>}</>}
+            {d.rules.filter(r => r.driver !== 'DISTRIBUTED_VOLUME' && r.direction === (section === 'Ingresos' ? 'INCOME' : 'EXPENSE')).map((r, i) => {
               const update = (patch: Partial<RuleDraft>) => updateRule({ ...r, ...patch });
               const eligibleNodes = nodesForDriver(nodes, r.driver);
               const selectedNodeIsEligible = eligibleNodes.some(n => n.id === r.nodeId);
@@ -113,9 +119,14 @@ export function EconomicEditor({ draft: d, onChange, nodes, disabled, save, busy
               };
               return <div key={r.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className={subHeading}>{section === 'Ingresos' ? 'Ingreso' : 'Costo'} {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button></div>
                 <TextField label="Concepto" maxLength={120} value={r.concept} error={mark('rules.' + r.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
-                <SelectField label="Modalidad" value={r.driver} onChange={e => changeSource(changeRuleDriver(r, e.target.value as RuleDraft['driver'], nodes))}>
+                <SelectField label="Modalidad" value={r.driver} onChange={e => {
+                    if (e.target.value === 'DISTRIBUTED_VOLUME') {
+                      setDistributionOpen(true);
+                      setReplacingRule(r.id);
+                    } else changeSource(changeRuleDriver(r, e.target.value as RuleDraft['driver'], nodes));
+                  }}>
                   <option value="FIXED">Monto anual fijo</option><option value="OUTPUT_VOLUME">Por volumen producido</option>
-                  {section === 'Ingresos' && <option value="EXPORTED_VOLUME">Por volumen exportado</option>}
+                  {section === 'Ingresos' && <><option value="EXPORTED_VOLUME">Por volumen exportado</option><option value="DISTRIBUTED_VOLUME">Por volumen distribuido</option></>}
                 </SelectField>
                 {r.driver !== 'FIXED' && <><SelectField label="Nodo" value={selectedNodeIsEligible ? r.nodeId : ''} error={mark('rules.' + r.id + '.nodeId')} onChange={e => changeSource({ nodeId: e.target.value })}><option value="">Seleccioná un nodo</option>{eligibleNodes.map(n => <option key={n.id} value={n.id}>{n.name} · {n.type === 'LNG_CAMER' ? 'Buque' : n.type}</option>)}</SelectField>
                   {r.driver === 'EXPORTED_VOLUME' && !eligibleNodes.length && <p role="status" className="text-sm text-ink-600">Este escenario no tiene buques para calcular ingresos por exportación.</p>}

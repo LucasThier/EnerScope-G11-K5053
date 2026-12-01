@@ -1,5 +1,7 @@
 # Test catalog
 
+The simulation v2 cases appear in [Hourly flows and distributed income](#hourly-flows-and-distributed-income).
+
 A registry of the automated tests: what each test class covers and what every
 case verifies. **Keep this in sync with the code** — whenever you add, remove or
 change a test, update the matching entry here (see `AGENTS.md` → Definition of
@@ -5960,3 +5962,21 @@ Frontend only. Backend not run.
 
 Run once at the end: `npm test` **847**, `tsc -b`, `eslint` and `build` clean; `npm run test:browser` **22 of 22**
 (`routes-live` excluded; `page.screenshot` replaced by a no-op through `PLAYWRIGHT_MODULE`). 0 failures and skips.
+
+## Hourly flows and distributed income
+
+The acceptance run on 2026-12-01 passed 2,013 backend tests across 124 Surefire classes and 848 frontend tests. The production frontend build and the economic configuration browser script also passed. The browser case selects distribution mode, activates one consumer, enters four seasonal rates and a route quota, and checks the saved values after reload.
+
+The backend unit class FlowAccountingTest adds seven scenarios.
+
+| Case | What it verifies |
+|---|---|
+| maintenanceRestartsOnTimeAndCompoundsAcrossFiveYears | Five annual operating-hour totals, downstream deliveries, two 24-hour stops, compounded capacity and reset. |
+| collectionChargesOnlyFreshGas | A 50-unit opening inventory and 100 new units at 10 percent loss leave 140, including after an idle receiving hour. |
+| treatmentAccountsForAnnualSurplusAndStorage | Quality loss, normal deliveries and the split of 175,200 surplus units between stock and overflow. |
+| suppliersShareResidualDemandAfterNormalQuota | Two plants share one consumer, respect its normal quota and never exceed residual demand. |
+| zeroTankAllowsDirectDispatchAndOnlyBypassAvoidsConversion | Of 100 possible LNG units, 60 ship directly. Full, partial and absent bypass reconcile feed, fuel and spilled LNG. |
+| loadingFromGroundOrFloatingPlantWithNoStorageUsesTheShipsHourlyLimit | A docked ship loads 60 from either plant type, with zero storage, before a departure is recorded. |
+| seasonalDeliveriesReachTheLedgerAndNpvInFrozenRounds | Normal sales, explicit zero and inherited surplus rates flow into separate ledger entries, cash flow and NPV for two frozen rounds. |
+
+economicDraft.test.mjs adds one round-trip case for destination eligibility, seasonal tariffs, validation, conversion and hourly quotas. Existing node form, connection parity, migration catalog, version JSON and result tests cover the new public fields and delivery semantics.

@@ -4,6 +4,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.enerscope.node.model.extraction.GatheringNetwork;
 import org.enerscope.simulator.results.ResultPerNode;
+import org.enerscope.simulator.auxiliary.ToDeliver;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,23 +27,24 @@ public class SimGatheringNetwork extends SimBaseNode{
 
     @Override
     protected void activeAction(int time){
-        double inputBefore = measuredInput;
+        ToDeliver received;
         float capacity = maxTransportCapacity - toDeliver.getAmount();
         float toGather = (float) simWells.stream().mapToDouble(simWell -> simWell.getToDeliver().getAmount()).sum();
 
         maxPossibleProduced += maxTransportCapacity;
 
         if (toGather >= capacity){
-            toDeliver.mix(takeEqualAmounts(simWells,capacity));
+            received = takeEqualAmounts(simWells,capacity);
         } else {
-            toDeliver.mix(calculateAndTakeAll(simWells));
+            received = calculateAndTakeAll(simWells);
         }
 
-        float lost = toDeliver.getAmount() * loss /100;
-        totalLoss += lost;
+        float lost = received.getAmount() * loss /100;
         measuredLosses += lost;
-        stepOutput = Math.max(0, (float)(measuredInput - inputBefore) * (1 - loss / 100));
-        toDeliver.setAmount(toDeliver.getAmount() - lost);
+        totalLoss = (float) measuredLosses;
+        stepOutput = received.getAmount() - lost;
+        received.setAmount(stepOutput);
+        toDeliver.mix(received);
 
     }
 

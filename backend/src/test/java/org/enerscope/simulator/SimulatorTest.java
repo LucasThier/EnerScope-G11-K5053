@@ -60,7 +60,7 @@ public class SimulatorTest {
         mockWell = createMockNode(Well.class, idWell, 365, 24, 240, w -> {
             when(w.getMaxCollectionCapacity()).thenReturn(1000f);
             when(w.getDeclineCurve()).thenReturn(new ConstantValue(5f));
-            when(w.getGasRichness()).thenReturn(50f);
+            when(w.getGasRichness()).thenReturn(0.5f);
         });
 
         mockGatheringNetwork = createMockNode(GatheringNetwork.class, idGn, 365, 24, 240, gn -> {
@@ -302,7 +302,7 @@ public class SimulatorTest {
         return createMockNode(Well.class, id, 365, 24, 240, w -> {
             when(w.getMaxCollectionCapacity()).thenReturn(1000f);
             when(w.getDeclineCurve()).thenReturn(new ConstantValue(5f));
-            when(w.getGasRichness()).thenReturn(5f);
+            when(w.getGasRichness()).thenReturn(0.95f);
             when(w.getDTMTime()).thenReturn(24);
         });
     }
@@ -597,7 +597,7 @@ public class SimulatorTest {
         Well mockWell = createMockNode(Well.class, wellId, 9999, 24, 240, w -> {
             when(w.getMaxCollectionCapacity()).thenReturn(100f);
             when(w.getDeclineCurve()).thenReturn(new ConstantValue(10f));
-            when(w.getGasRichness()).thenReturn(100f);
+            when(w.getGasRichness()).thenReturn(0f);
             when(w.getDTMTime()).thenReturn(24);
         });
 

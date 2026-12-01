@@ -46,8 +46,9 @@ public final class ConnectionRules {
             case PIPELINE_CONECTION -> EnumSet.copyOf(PIPELINE_TARGETS);
             case COMPRESSING_PLANT -> EnumSet.of(PIPELINE, GROUND_LIQUEFACTION_PLANT, FLNG_UNIT, INTERNAL_CONSUMPTION,
                     INDUSTRIAL_CONSUMPTION);
-            case GROUND_LIQUEFACTION_PLANT -> EnumSet.of(SEAPORT_TERMINAL);
-            case FLNG_UNIT, SEAPORT_TERMINAL -> EnumSet.of(LNG_CAMER);
+            case GROUND_LIQUEFACTION_PLANT -> EnumSet.of(SEAPORT_TERMINAL, INTERNAL_CONSUMPTION, INDUSTRIAL_CONSUMPTION);
+            case FLNG_UNIT -> EnumSet.of(LNG_CAMER, INTERNAL_CONSUMPTION, INDUSTRIAL_CONSUMPTION);
+            case SEAPORT_TERMINAL -> EnumSet.of(LNG_CAMER);
             case LNG_CAMER, INTERNAL_CONSUMPTION, INDUSTRIAL_CONSUMPTION -> EnumSet.noneOf(NodeTypeEnum.class);
         };
     }

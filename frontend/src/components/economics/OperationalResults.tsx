@@ -11,6 +11,17 @@ import { Alert } from '../ui/Alert';
 import { blockHeading } from '../ui/headingClasses';
 import { disclosureClasses } from '../ui/disclosureClasses';
 
+const flowLabels: Record<string, string> = {
+  deliveredLng: 'GNL entregado', deliveredTreatedGas: 'Gas tratado entregado por vía normal',
+  closingLng: 'Inventario final de GNL', closingTreatedGas: 'Inventario final de gas tratado', closingRawGas: 'Inventario final de gas crudo',
+  divertedGas: 'Gas derivado a consumo', overflowLng: 'Desborde de GNL', overflowTreatedGas: 'Desborde de gas tratado',
+  qualityLossGas: 'Descarte por calidad del gas', processLossGas: 'Gas consumido o perdido en el proceso', liquefactionFeedGas: 'Gas enviado a licuar',
+};
+for (const [i, season] of ['verano','otoño','invierno','primavera'].entries()) {
+  flowLabels['normalGas' + i] = 'Gas normal · ' + season;
+  flowLabels['surplusGas' + i] = 'Gas excedente · ' + season;
+}
+
 export function OperationalResults({ evaluation, active = true, round }: { evaluation: Evaluation; active?: boolean; round?: number }) {
   const { detail, barProps, dismiss } = useChartTooltip<string>();
   const chart = useRef<SVGSVGElement>(null);
@@ -62,6 +73,12 @@ export function OperationalResults({ evaluation, active = true, round }: { evalu
         })}<text x={x} y="215" textAnchor="middle" className="fill-ink-600 text-xs">{evaluation.snapshot.configuration ? operationalYear(evaluation, r.period) : 'P' + r.period}</text></g>; })}
       </svg></div><p className="mt-2 text-xs text-ink-500">{!sameUnit && 'Las series usan escalas independientes porque sus unidades son distintas. '}Las exportaciones son una métrica independiente: no se suman a la producción. Los datos ausentes no se dibujan como cero.</p>
     </Card>
+    {rows.some(r => r.detail) && <Card><h2 className={blockHeading}>Balance físico por año</h2>
+      <div className="mt-3 overflow-x-auto"><table className="w-full text-sm"><thead><tr><th>Volumen en unidades del simulador</th>
+        {rows.map(r => <th key={r.period}>{operationalYear(evaluation, r.period)}</th>)}</tr></thead><tbody>
+        {Object.keys(flowLabels).filter(k => rows.some(r => r.detail?.[k] != null)).map(k =>
+          <tr key={k}><th className="text-left">{flowLabels[k]}</th>{rows.map(r => <td className="text-right" key={r.period}>{operationalNumber(r.detail?.[k])}</td>)}</tr>)}
+      </tbody></table></div></Card>}
     {rows.some(r => operationalColumns.some(([f]) => r[f] == null)) && <Alert>Hay valores no disponibles en esta evaluación. Se conservan como datos ausentes.</Alert>}
     <Card className="relative"><div className="absolute right-6 top-6"><Button variant="secondary" disabled={!rows.length} onClick={() => downloadCsv('resultados-operativos-' + evaluation.id + (round ? '-ronda-' + round : '') + '-nodo-' + nodeId, operationalCsv(evaluation, nodeId, round))}>Descargar CSV</Button></div><details><summary className={`pr-36 ${disclosureClasses}`}>Detalle anual del nodo</summary><div className="mt-5 overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th scope="col" className={`${tableHeaderCellCompact} whitespace-nowrap`}>Año / período</th>{columns.map(([key, label, unit]) => <th scope="col" key={key} className={`${tableHeaderCellCompact} text-right`}>{label}<span className="block whitespace-nowrap text-xs font-normal normal-case tracking-normal text-ink-500">{unit}</span></th>)}</tr></thead><tbody>{rows.map(r => <tr key={r.period} className="border-t border-ink-100"><th scope="row" className={`${tableBodyCellCompact} whitespace-nowrap text-left`}>{operationalYear(evaluation, r.period)} / {r.period}</th>{columns.map(([field]) => <td key={field} className={`${tableBodyCellCompact} whitespace-nowrap tabular-nums`}>{operationalNumber(r[field])}</td>)}</tr>)}</tbody></table></div><p className="mt-3 text-xs text-ink-500">Horas y eventos corresponden al nodo seleccionado. El período 1 es el primer año de operación, posterior a la inversión.</p></details></Card>
   </div>;
