@@ -1,74 +1,82 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { comparisonsApi } from '../api/comparisons';
 import { economicsApi } from '../api/economics';
 import { getErrorMessage, getErrorStatus } from '../api/errors';
-import { linkFocus } from '../components/ui/focusClasses';
+import { SimulationDialog } from '../components/economics/SimulationDialog';
+import { SimulationVersionBlock } from '../components/scenarios/SimulationVersionBlock';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
-import { tableBodyCell, tableHeaderCell } from '../components/ui/tableClasses';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { TextField } from '../components/ui/TextField';
+import { SearchField } from '../components/ui/SearchField';
 import { AccessFailureAlert } from '../components/versionRoles/AccessFailureAlert';
 import { useActiveProject } from '../hooks/useActiveProject';
 import { useGuardedProjectAccess } from '../hooks/useGuardedProjectAccess';
+import type { ComparableScenario } from '../types/comparison';
 import type { Scenario } from '../types/economics';
 import { isProjectAccessLoss } from '../utils/activeProject';
-import { formatDate } from '../utils/date';
-import { scenarioPermissions } from '../utils/scenarioRules';
-import { versionSimulationsPath } from '../utils/scenarioRoutes';
+import { emptyIndexReason } from '../utils/configurationIndex';
+import { filterVersions } from '../utils/simulationIndex';
 
 /**
- * Step 1 of the simulation flow: choose the version (the physical base). Its scenarios are listed in the next screen,
- * where they are simulated. (Configuration has its own index, `ConfigurationPage`.)
+ * The entry to simulation: every version of the project with its scenarios, each simulated or opened from here.
+ * (Configuration has its own index, `ConfigurationPage`; a version's own list, `VersionScenariosPage`, is its detail.)
  */
 export function ScenariosPage() {
   const { projectId = '' } = useParams();
   return <VersionsWorkspace key={projectId} projectId={projectId} />;
 }
 
+interface Index { versions: Scenario[]; scenarios: ComparableScenario[] }
+
 function VersionsWorkspace({ projectId }: { projectId: string }) {
   const { reload: reloadProjects } = useActiveProject();
-  const { access, failure: accessFailure, retry: retryAccess } = useGuardedProjectAccess(projectId);
-  const [state, setState] = useState<{ project: string; versions: Scenario[]; error: string; loading: boolean }>({ project: '', versions: [], error: '', loading: true });
+  const { access, loading: accessLoading, failure: accessFailure, retry: retryAccess } = useGuardedProjectAccess(projectId);
+  const [state, setState] = useState<{ index: Index | null; error: string }>({ index: null, error: '' });
   const [search, setSearch] = useState('');
   const [retry, setRetry] = useState(0);
+  const [simulating, setSimulating] = useState<ComparableScenario | null>(null);
+
+  // Read once per visit: this index does not poll (a running simulation is followed in the scenario's history).
   useEffect(() => {
     let cancelled = false;
-    economicsApi.scenarios(projectId).then(versions => {
-      if (!cancelled) setState({ project: projectId, versions, error: '', loading: false });
+    Promise.all([economicsApi.scenarios(projectId), comparisonsApi.scenarios(projectId)]).then(([versions, scenarios]) => {
+      if (!cancelled) setState({ index: { versions, scenarios }, error: '' });
     }).catch(error => {
       if (cancelled) return;
       if (isProjectAccessLoss(getErrorStatus(error))) void reloadProjects();
-      setState({ project: projectId, versions: [], error: getErrorMessage(error, 'No se pudieron cargar las versiones.'), loading: false });
+      setState({ index: null, error: getErrorMessage(error, 'No se pudieron cargar los escenarios.') });
     });
     return () => { cancelled = true; };
   }, [projectId, retry, reloadProjects]);
-  const loading = state.loading || state.project !== projectId;
-  const filtered = state.versions.filter(version => version.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  const opensTo = (versionId: string) => versionSimulationsPath(projectId, versionId);
+
+  const { index, error } = state;
+  const emptyReason = index ? emptyIndexReason(index.versions, access) : null;
+  const filtered = index ? filterVersions(index.versions, search) : [];
+
   return <div className="space-y-6">
     <PageHeader
       spaced={false}
       title="Simulación de escenarios"
-      description="Cada versión es la base física de la red. Elegí una para simular sus escenarios y ver sus resultados."
+      description="Simulá un escenario o abrí sus resultados. Cada versión es la base física de la red de sus escenarios."
     />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
-    {loading ? <LoadingState>Cargando versiones…</LoadingState> : state.error ? <Alert tone="error">{state.error} <Button variant="ghost" onClick={() => { setState(s => ({ ...s, loading: true })); setRetry(n => n + 1); }}>Reintentar</Button></Alert> :
-      <Card><TextField label="Buscar versión" value={search} onChange={e => setSearch(e.target.value)} />
-        {!state.versions.length ? <EmptyState>Este proyecto todavía no tiene versiones disponibles.</EmptyState> :
-          <div className="mt-6 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-ink-100"><th className={tableHeaderCell}>Versión (base física)</th><th className={tableHeaderCell}>Actualizado</th><th className={tableHeaderCell}>Acción</th></tr></thead><tbody>
-            {filtered.map(version => {
-              const rights = scenarioPermissions(access, version.id);
-              return <tr key={version.id} className="border-b border-ink-100"><td className={`${tableBodyCell} font-medium`}>
-                <Link className={`text-brand-800 underline ${linkFocus}`} to={opensTo(version.id)}>{version.name}</Link>
-              </td><td className={tableBodyCell}>{formatDate(version.lastModified)}</td><td className={tableBodyCell}>
-                {rights.canView ? <Link className={`text-brand-800 underline ${linkFocus}`} to={opensTo(version.id)}>Ver escenarios</Link> : <span className="text-ink-500">Sin acceso a esta versión</span>}
-              </td></tr>;
-            })}
-          </tbody></table>{!filtered.length && <EmptyState>No hay versiones que coincidan con la búsqueda.</EmptyState>}</div>}
-      </Card>}
+    {error ? (
+      <Alert tone="error">{error}{' '}
+        <Button variant="secondary" size="compact" onClick={() => { setState({ index: null, error: '' }); setRetry(n => n + 1); }}>Reintentar</Button>
+      </Alert>
+    ) : !index || accessLoading ? <LoadingState>Cargando versiones…</LoadingState>
+      : emptyReason ? <Card><EmptyState>{emptyReason}</EmptyState></Card>
+      : <>
+        <SearchField label="Buscar versión" placeholder="Buscar versión" value={search} onChange={e => setSearch(e.target.value)} />
+        {!filtered.length && <Card><EmptyState>No hay versiones que coincidan con la búsqueda.</EmptyState></Card>}
+        {filtered.map(version => <SimulationVersionBlock key={version.id} projectId={projectId} version={version} access={access}
+          scenarios={index.scenarios} onSimulate={setSimulating} />)}
+      </>}
+    {simulating && <SimulationDialog projectId={projectId} versionId={simulating.versionId} scenarioId={simulating.scenarioId}
+      name={simulating.scenarioName} onClose={() => setSimulating(null)} />}
   </div>;
 }

@@ -17,6 +17,8 @@ import org.springframework.stereotype.Repository;
 public interface VersionConflictRepository extends JpaRepository<VersionConflict, UUID> {
     List<VersionConflict> findByConflictingVersionId(UUID conflictingVersionId);
 
+    List<VersionConflict> findByConflictingVersionIdAndResolvedFalse(UUID conflictingVersionId);
+
     List<VersionConflict> findByMergedVersionId(UUID mergedVersionId);
 
     @Query("""

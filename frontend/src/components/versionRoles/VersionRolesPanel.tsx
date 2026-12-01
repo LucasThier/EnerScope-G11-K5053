@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert } from '../ui/Alert';
 import { tableBodyCellCompact, tableHeaderCellCompact } from '../ui/tableClasses';
 import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
 import { Card } from '../ui/Card';
 import { SearchField } from '../ui/SearchField';
 import { Spinner } from '../ui/Spinner';
@@ -142,7 +143,7 @@ export function VersionRolesPanel({
             <Alert tone="error" className="w-full">
               {error}
             </Alert>
-            <Button type="button" variant="ghost" size="compact" onClick={() => void reload()}>
+            <Button variant="secondary" size="compact" onClick={() => void reload()}>
               Reintentar
             </Button>
           </div>
@@ -213,15 +214,16 @@ export function VersionRolesPanel({
                                   className={`flex items-center gap-2 text-sm ${projectAdmin ? 'opacity-60' : ''}`}
                                 >
                                   <span className={chip}>{label}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setRemoving({ member, role })}
-                                    aria-label={`Quitar el rol ${label} de ${fullName(member)}`}
+                                  <IconButton
+                                    label={`Quitar el rol ${label} de ${fullName(member)}`}
                                     title="Quitar rol"
-                                    className="rounded-control p-1 text-ink-500 hover:bg-ink-50 hover:text-danger-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                    tone="danger"
+                                    onClick={() => setRemoving({ member, role })}
+                                    // 40px of layout and a 4px gap: two 44px areas touch without overlapping.
+                                    className="-my-0.5"
                                   >
                                     <TrashIcon className="h-4 w-4" />
-                                  </button>
+                                  </IconButton>
                                 </li>
                               );
                             })}

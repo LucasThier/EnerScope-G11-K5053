@@ -6,6 +6,11 @@ export const FIRST_VERSION_ADMIN_MESSAGE =
 
 export const NAME_REQUIRED_MESSAGE = 'El nombre es obligatorio.';
 
+/** The parent selector's value for «no parent»; never a version id. */
+export const NO_PARENT = 'none';
+export const NO_PARENT_LABEL = 'Sin versión padre (versión vacía)';
+export const NO_PARENT_HINT = 'Empieza sin nodos ni escenarios heredados.';
+
 export type NewVersionMode = 'loading' | 'blocked-first' | 'blocked-no-parent' | 'form';
 
 interface NewVersionModeInput {
@@ -27,7 +32,7 @@ export function newVersionMode({
   if (versionCount === 0 && !canCreateRoot) {
     return 'blocked-first';
   }
-  if (versionCount > 0 && parentCount === 0) {
+  if (versionCount > 0 && parentCount === 0 && !canCreateRoot) {
     return 'blocked-no-parent';
   }
   return 'form';
@@ -41,7 +46,7 @@ export function newVersionBlockMessage(mode: NewVersionMode): string | null {
 }
 
 export function pickDefaultParent(
-  parents: { id: string; parentVersionId: string | null }[],
+  parents: { id: string; parentVersionId: string | null; createdAt?: string }[],
   defaultParentId?: string,
 ): string | null {
   if (parents.length === 0) {
@@ -50,7 +55,36 @@ export function pickDefaultParent(
   if (defaultParentId && parents.some((version) => version.id === defaultParentId)) {
     return defaultParentId;
   }
-  return (parents.find((version) => version.parentVersionId === null) ?? parents[0]).id;
+  // The project's first root, even if the list (newest change first) puts a later, empty one before it.
+  const roots = parents
+    .filter((version) => version.parentVersionId === null)
+    .sort((a, b) => Date.parse(a.createdAt ?? '') - Date.parse(b.createdAt ?? '') || 0);
+  return (roots[0] ?? parents[0]).id;
+}
+
+export function parentOptions(
+  parents: { id: string; name: string }[],
+  canCreateRoot: boolean,
+): { value: string; label: string }[] {
+  const options = parents.map((version) => ({ value: version.id, label: version.name }));
+  return canCreateRoot ? [...options, { value: NO_PARENT, label: NO_PARENT_LABEL }] : options;
+}
+
+/**
+ * The selector's value once the list is known: what the person chose while it is still offered, otherwise the suggested
+ * parent. «No parent» is the suggestion only when there is no parent to offer.
+ */
+export function nextParentSelection(
+  current: string,
+  parents: Parameters<typeof pickDefaultParent>[0],
+  canCreateRoot: boolean,
+  defaultParentId?: string,
+): string {
+  const offered = (current === NO_PARENT && canCreateRoot) || parents.some((version) => version.id === current);
+  if (offered) {
+    return current;
+  }
+  return pickDefaultParent(parents, defaultParentId) ?? (canCreateRoot ? NO_PARENT : '');
 }
 
 export function validateVersionName(
@@ -61,5 +95,5 @@ export function validateVersionName(
 }
 
 export function parentForNewVersion(versionCount: number, parentVersionId: string): string | null {
-  return versionCount > 0 ? parentVersionId : null;
+  return versionCount > 0 && parentVersionId !== NO_PARENT ? parentVersionId : null;
 }

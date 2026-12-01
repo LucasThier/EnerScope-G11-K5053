@@ -3,6 +3,9 @@ import { useDismissable } from '../../hooks/useDismissable';
 import {
   menuFocusIndex, menuPosition, type ScenarioMenuAction, type ScenarioMenuItem,
 } from '../../utils/configurationIndex';
+import { IconButton } from '../ui/IconButton';
+import { MoreIcon } from '../ui/icons';
+import { menuItemClasses } from '../ui/menuItemClasses';
 
 interface Props {
   /** The accessible name of the «⋯» button and of its menu. */
@@ -73,23 +76,24 @@ export function ScenarioRowMenu({ label, items, onSelect }: Props) {
 
   return (
     <div ref={ref}>
-      <button ref={buttonRef} type="button" onClick={toggle}
+      <IconButton ref={buttonRef} label={label} surface="tinted" onClick={toggle}
         onKeyDown={event => {
           if (!isOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
             event.preventDefault();
             toggle();
           }
         }}
-        aria-label={label} aria-haspopup="menu" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined}
-        className="relative z-10 flex h-control-compact w-8 items-center justify-center rounded-control text-lg font-semibold leading-none text-ink-600 hover:bg-ink-100 hover:text-ink-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-        <span aria-hidden="true">⋯</span>
-      </button>
+        aria-haspopup="menu" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined}
+        className="relative z-10 -mx-1.5 -my-0.5">
+        <MoreIcon className="h-5 w-5" />
+      </IconButton>
       {isOpen && (
         <div ref={menuRef} id={id} role="menu" aria-label={label} onKeyDown={onKeyDown}
-          className="fixed z-20 w-64 rounded-xl border border-ink-100 bg-raised py-1 shadow-float">
+          className="fixed z-20 w-64 rounded-xl border border-ink-100 bg-raised p-1 shadow-float">
           {items.map((item, index) => {
             const reasonId = `${id}-${item.action}`;
             const disabled = item.disabledReason !== null;
+            const tone = item.action === 'delete' ? 'danger' : 'default';
             return (
               <button key={item.action} ref={element => { itemRefs.current[index] = element; }}
                 type="button" role="menuitem" tabIndex={-1} aria-disabled={disabled || undefined}
@@ -99,9 +103,11 @@ export function ScenarioRowMenu({ label, items, onSelect }: Props) {
                   close();
                   onSelect(item.action, buttonRef.current);
                 }}
-                className={`block w-full px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${disabled ? 'cursor-not-allowed' : 'hover:bg-nav-hover focus:bg-nav-hover'}`}>
-                <span className={`block font-medium ${disabled ? 'text-ink-500' : 'text-ink-800'}`}>{item.label}</span>
-                {disabled && <span id={reasonId} className="block text-xs text-ink-500">{item.disabledReason}</span>}
+                className={menuItemClasses({ tone, disabled })}>
+                <span className="min-w-0 flex-1">
+                  <span className="block">{item.label}</span>
+                  {disabled && <span id={reasonId} className="block text-xs font-normal text-ink-500">{item.disabledReason}</span>}
+                </span>
               </button>
             );
           })}

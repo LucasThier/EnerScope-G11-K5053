@@ -330,13 +330,20 @@ test('what the file needs is checked against the caller: verticals, connections 
 
 // ---- warnings, start and results -----------------------------------------------------------------------------------
 
-test('the warnings always say the import only adds and cannot be undone; the scenario row adds the economics one', () => {
+test('the warnings say in one line that the import only adds and cannot be undone; the scenario row adds the economics one', () => {
   const operational = csv.importWarnings(csv.analyzeNodesCsv(csv.buildTemplateCsv('operational')), 'V2');
-  assert.deepEqual(operational.map((w) => w.id), ['adds-only', 'no-undo']);
-  assert.match(operational[0].text, /«V2»/);
+  assert.deepEqual(operational.map((w) => w.id), ['adds-only']);
+  assert.equal(
+    operational[0].text,
+    'Solo agrega nodos a «V2» (los que ya están quedan duplicados) y no hay deshacer: los nodos importados se borran uno por uno desde el editor.',
+  );
   const full = csv.importWarnings(csv.analyzeNodesCsv(csv.buildTemplateCsv('full')), 'V2');
-  assert.deepEqual(full.map((w) => w.id), ['adds-only', 'replaces-base-economics', 'no-undo']);
-  assert.match(full[1].text, /del escenario por defecto de esta versión\./);
+  assert.deepEqual(full.map((w) => w.id), ['adds-only', 'replaces-base-economics']);
+  assert.equal(
+    full[1].text,
+    'La fila SCENARIO reemplaza toda la configuración económica del escenario por defecto de esta versión. ' +
+      'Los demás escenarios no se modifican, pero quedan desactualizados si usan los nodos nuevos.',
+  );
 });
 
 test('the import starts only with a clean file, no blockers and the warnings confirmed', () => {
@@ -694,10 +701,11 @@ test('a file with a SCENARIO row over a version with nodes also warns that the b
         'y los 2 nodos que la versión ya tiene pierden su perfil económico en ese escenario, si lo tenían. Los demás escenarios no cambian.',
     ],
   });
+  // With repeats, one paragraph: the economics replacement is already said in «Antes de importar».
   const both = csv.existingNodesWarning(csv.checkExistingNodes(fullTemplate(), diagramOf(['Gasoducto 1', 'PIPELINE'])), 'V1');
   assert.equal(both.title, 'Estos nodos ya están en la versión');
-  assert.equal(both.paragraphs.length, 2);
-  assert.match(both.paragraphs[1], /y el nodo que la versión ya tiene pierde su perfil económico/);
+  assert.equal(both.paragraphs.length, 1);
+  assert.match(both.paragraphs[0], /^1 nodo del archivo ya existe en «V1»/);
   // Without a SCENARIO row, or on an empty version, there is nothing about economics.
   assert.equal(csv.checkExistingNodes(connectionsTemplate(), other).replacesEconomics, false);
   assert.equal(csv.checkExistingNodes(fullTemplate(), diagramOf()).replacesEconomics, false);
@@ -764,10 +772,8 @@ test('cancel and network failures are the uncertain ones that trigger the reload
   assert.equal(kind({ status: 400, message: 'bad' }), 'rejected');
 });
 
-test('the templates help says they are alternatives, that importing twice duplicates and that the importer only adds', () => {
-  assert.match(csv.TEMPLATES_HELP, /alternativos: usá una sola por versión, no se combinan/);
-  assert.match(csv.TEMPLATES_HELP, /el mismo archivo dos veces, deja nodos duplicados/);
-  assert.match(csv.TEMPLATES_HELP, /El importador solo agrega/);
+test('the templates help is gone: it repeated what «Antes de importar» says about adding only', () => {
+  assert.equal(csv.TEMPLATES_HELP, undefined);
 });
 
 // ---- the server's refusal of repeated nodes (409 DUPLICATE_NODES_IN_VERSION) and allowDuplicates ------------------
@@ -842,12 +848,12 @@ test('«Importar igual» carries allowDuplicates only when the step was about re
   assert.equal(csv.confirmAllowsDuplicates(csv.checkExistingNodes(connectionsTemplate(), null)), true);
 });
 
-test('after an import, an uncertain one and a success map to their steps as before', () => {
+test('after an import, a success maps to the result, an uncertain one to its own step and a rejected one to the review', () => {
   assert.deepEqual(csv.importStepAfter({ ok: true, importedCount: 2 }, 'V1'), { stage: 'result', importedCount: 2 });
   const failure = { kind: 'uncertain', text: 't', line: null, detail: null };
   const check = csv.checkExistingNodes(connectionsTemplate(), diagramOf());
   assert.deepEqual(csv.importStepAfter({ ok: false, failure, reload: check }, 'V1'), {
-    stage: 'review', failure, reloadNote: csv.uncertainReloadMessage(check),
+    stage: 'uncertain', failure, reloadNote: csv.uncertainReloadMessage(check),
   });
   const rejected = { kind: 'rejected', text: 'r', line: 3, detail: null };
   assert.deepEqual(csv.importStepAfter({ ok: false, failure: rejected, reload: null }, 'V1'), { stage: 'review', failure: rejected, reloadNote: null });
@@ -877,7 +883,7 @@ test('a retry after a canceled import that did finish gets the 409 and the confi
     });
 
   const canceled = csv.importStepAfter(await attempt(false, { cancel: true }), 'V1');
-  assert.equal(canceled.stage, 'review');
+  assert.equal(canceled.stage, 'uncertain', 'no import button: a retry needs a new window');
   assert.equal(canceled.failure.kind, 'uncertain');
   assert.match(canceled.reloadNote, /todavía no aparecen/);
 
@@ -963,4 +969,125 @@ test('the flow hands the response warnings to the window', () => {
   const hook = readFileSync(resolve(root, 'hooks/useVersionCsvImport.ts'), 'utf8');
   assert.match(hook, /warnings: response\.data\.warnings \};/);
   assert.match(hook, /setServerWarnings\(step\.warnings \?\? \[\]\);/);
+});
+
+// ---- uncertain result: reading the version again for a while ------------------------------------------------------
+
+const twoNodes = () => diagramOf(['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE']);
+const emptyBaseline = () => csv.checkExistingNodes(connectionsTemplate(), diagramOf());
+const settle = () => new Promise((done) => setImmediate(done));
+
+test('the import counts as landed only with a baseline, the new nodes and every row of the file found', () => {
+  const analysis = connectionsTemplate();
+  const after = csv.checkExistingNodes(analysis, twoNodes());
+  assert.equal(csv.importLanded(analysis, emptyBaseline(), after), true);
+  assert.equal(csv.importLanded(analysis, null, after), false, 'no baseline: nothing to compare with');
+  assert.equal(csv.importLanded(analysis, csv.checkExistingNodes(analysis, null), after), false, 'unreadable baseline');
+  assert.equal(csv.importLanded(analysis, emptyBaseline(), csv.checkExistingNodes(analysis, null)), false, 'unreadable read');
+  // The version already had both nodes (an «Importar igual»): two more are needed, not only the names.
+  const had = csv.checkExistingNodes(analysis, twoNodes());
+  assert.equal(csv.importLanded(analysis, had, had), false);
+  const doubled = diagramOf(
+    ['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE'],
+    ['Planta de tratamiento 1', 'TREATMENT_PLANT'], ['Gasoducto 1', 'PIPELINE'],
+  );
+  assert.equal(csv.importLanded(analysis, had, csv.checkExistingNodes(analysis, doubled)), true);
+  // Two other nodes added meanwhile by someone else are not the file's.
+  const others = diagramOf(['Pozo', 'WELL'], ['Pozo 2', 'WELL']);
+  assert.equal(csv.importLanded(analysis, emptyBaseline(), csv.checkExistingNodes(analysis, others)), false);
+});
+
+test('after no answer the version is read every 3 s, and the nodes showing up at 9 s make it a late success', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let reads = 0;
+  let uncertain = 0;
+  const pending = csv.attemptImport({
+    analysis: connectionsTemplate(),
+    send: failing(new Error('504')),
+    loadDiagram: async () => { reads += 1; return reads >= 4 ? twoNodes() : diagramOf(); },
+    classify: classifyAs('uncertain'),
+    baseline: emptyBaseline(),
+    onUncertain: () => { uncertain += 1; },
+  });
+  for (let i = 0; i < 3; i += 1) {
+    await settle();
+    assert.equal(reads, i + 1, `read ${i + 1} happens before the timer at ${3 * (i + 1)} s`);
+    t.mock.timers.tick(csv.UNCERTAIN_POLL_INTERVAL_MS - 1);
+    await settle();
+    assert.equal(reads, i + 1, 'nothing is read before the 3 s are up');
+    t.mock.timers.tick(1);
+  }
+  const attempt = await pending;
+  assert.equal(reads, 4, 'right away, then at 3, 6 and 9 s');
+  assert.equal(uncertain, 1);
+  assert.deepEqual(attempt, { ok: true, importedCount: 2, finishedLate: true });
+  assert.deepEqual(csv.importStepAfter(attempt, 'V1'), { stage: 'result', importedCount: 2, finishedLate: true });
+  assert.equal(
+    csv.FINISHED_LATE_MESSAGE,
+    'La importación terminó después de la espera. No recibimos las advertencias del servidor: revisá las conexiones en el editor.',
+  );
+});
+
+test('when the nodes never show up it reads for 60 s (21 reads) and stays uncertain, saying how long it waited', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let reads = 0;
+  const pending = csv.attemptImport({
+    analysis: connectionsTemplate(),
+    send: failing(new Error('net')),
+    loadDiagram: async () => {
+      reads += 1;
+      if (reads === 5) throw new Error('down');
+      return diagramOf();
+    },
+    classify: classifyAs('uncertain'),
+    baseline: emptyBaseline(),
+  });
+  for (let i = 0; i < 20; i += 1) {
+    await settle();
+    t.mock.timers.tick(csv.UNCERTAIN_POLL_INTERVAL_MS);
+  }
+  const attempt = await pending;
+  assert.equal(reads, 1 + csv.UNCERTAIN_POLL_TIMEOUT_MS / csv.UNCERTAIN_POLL_INTERVAL_MS, 'a failed read does not stop the wait');
+  assert.equal(reads, 21);
+  assert.equal(attempt.ok, false);
+  assert.equal(attempt.waitedMs, 60_000);
+  const step = csv.importStepAfter(attempt, 'V1');
+  assert.equal(step.stage, 'uncertain');
+  assert.equal(
+    step.reloadNote,
+    'Volvimos a leer la versión durante 60 segundos y todavía no aparecen los nodos del archivo, pero el servidor puede ' +
+      'terminar después. Revisá la versión en el editor antes de volver a importar.',
+  );
+});
+
+test('without a baseline the version is read once, and closing the window stops the reads', async (t) => {
+  let reads = 0;
+  const once = await csv.waitForImport({
+    analysis: connectionsTemplate(), baseline: null, loadDiagram: async () => { reads += 1; return twoNodes(); },
+  });
+  assert.deepEqual({ landed: once.landed, waitedMs: once.waitedMs, reads }, { landed: false, waitedMs: 0, reads: 1 });
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const controller = new AbortController();
+  reads = 0;
+  const pending = csv.waitForImport({
+    analysis: connectionsTemplate(), baseline: emptyBaseline(), loadDiagram: async () => { reads += 1; return diagramOf(); },
+    signal: controller.signal,
+  });
+  await settle();
+  controller.abort();
+  t.mock.timers.tick(csv.UNCERTAIN_POLL_INTERVAL_MS);
+  const stopped = await pending;
+  assert.equal(stopped.landed, false);
+  assert.equal(reads, 1, 'no read after the window closed');
+});
+
+test('a rejected file is never re-read for a while and goes back to the review', async () => {
+  let reads = 0;
+  const attempt = await csv.attemptImport({
+    analysis: connectionsTemplate(), send: failing(new Error('400')), loadDiagram: async () => { reads += 1; return diagramOf(); },
+    classify: classifyAs('rejected'), baseline: emptyBaseline(), onUncertain: () => assert.fail('not uncertain'),
+  });
+  assert.deepEqual({ ok: attempt.ok, reload: attempt.reload, reads }, { ok: false, reload: null, reads: 0 });
+  assert.equal(csv.importStepAfter(attempt, 'V1').stage, 'review');
 });

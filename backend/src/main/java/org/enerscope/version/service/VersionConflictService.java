@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.enerscope.common.BaseEntity;
 import org.enerscope.common.EntityNotFoundException;
@@ -137,11 +138,9 @@ public class VersionConflictService {
             throw new VersionNotFoundException(versionId);
         }
         accessGuard.assertCanViewVersion(versionId);
-        Map<UUID, Boolean> sameProject = new HashMap<>();
         List<VersionConflict> conflicts = conflictRepository.findByConflictingVersionId(versionId);
         List<VersionConflictDTO> visible = conflicts.stream()
-                .filter(conflict -> sameProject.computeIfAbsent(conflict.getMergedVersion().getId(),
-                        merged -> lineage.isSameProject(versionId, merged)))
+                .filter(visibleFor(versionId))
                 .map(VersionConflictDTO::from)
                 .toList();
         if (visible.size() < conflicts.size()) {
@@ -149,6 +148,25 @@ public class VersionConflictService {
                     conflicts.size() - visible.size(), versionId);
         }
         return visible;
+    }
+
+    /**
+     * Whether the version has a conflict left to resolve, by the same rule the screens use for their pending-conflicts
+     * badge: an unresolved one among those {@link #getConflictsForVersion} lists. Unguarded: the merge calls it after
+     * its own authorization.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasPendingConflicts(UUID versionId) {
+        Objects.requireNonNull(versionId, "Version ID cannot be null");
+        return conflictRepository.findByConflictingVersionIdAndResolvedFalse(versionId).stream()
+                .anyMatch(visibleFor(versionId));
+    }
+
+    /** A conflict recorded against a version of another project is never shown, so it does not count either. */
+    private Predicate<VersionConflict> visibleFor(UUID versionId) {
+        Map<UUID, Boolean> sameProject = new HashMap<>();
+        return conflict -> sameProject.computeIfAbsent(conflict.getMergedVersion().getId(),
+                merged -> lineage.isSameProject(versionId, merged));
     }
 
     /** Every recorded conflict, regardless of version — for testing/debugging. */
@@ -163,7 +181,8 @@ public class VersionConflictService {
      * Resolves a single conflicting entity for the sibling version, either
      * adopting the merged parent's data ({@link ConflictResolutionType#ACCEPT})
      * or keeping the sibling's own data while recording its divergence from
-     * the (now-merged) parent ({@link ConflictResolutionType#REJECT}).
+     * the (now-merged) parent ({@link ConflictResolutionType#REJECT}). It marks
+     * the sibling as modified, unless neither version has the element anymore.
      */
     @Transactional
     public VersionConflictDTO resolveConflict(UUID conflictId, ConflictResolutionType decision) {
@@ -239,6 +258,9 @@ public class VersionConflictService {
             sibling.getNodeChanges().add(change);
         }
 
+        if (parentNode != null || siblingNode != null) {
+            sibling.markModified();
+        }
         versionRepository.save(sibling);
     }
 
@@ -327,6 +349,9 @@ public class VersionConflictService {
             sibling.getConnectionChanges().add(change);
         }
 
+        if (parentConnection != null || siblingConnection != null) {
+            sibling.markModified();
+        }
         versionRepository.save(sibling);
     }
 

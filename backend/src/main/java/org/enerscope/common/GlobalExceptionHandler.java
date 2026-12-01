@@ -2,9 +2,11 @@ package org.enerscope.common;
 
 import org.enerscope.logging.AppLogger;
 import org.enerscope.scenario.service.ScenarioConflictException;
+import org.enerscope.scenario.service.ScenarioIncompleteException;
 import org.enerscope.scenario.service.ScenarioRuleConflictException;
 import org.enerscope.version.service.DuplicateNodesInVersionException;
 import org.enerscope.version.service.InvalidConnectionException;
+import org.enerscope.version.service.VersionHasPendingConflictsException;
 import org.enerscope.version.service.VersionHasResultsException;
 import org.enerscope.util.ApiResponse;
 import org.enerscope.util.Responses;
@@ -164,6 +166,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage()));
     }
 
+    /** A merge of a version with pending conflicts: 409 with a stable code. */
+    @ExceptionHandler(VersionHasPendingConflictsException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handlePendingConflicts(
+            VersionHasPendingConflictsException ex) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("code", VersionHasPendingConflictsException.CODE);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage(), data));
+    }
+
     /** A connection a version cannot hold: 400 with a stable code, and the CSV record when an import raised it. */
     @ExceptionHandler(InvalidConnectionException.class)
     public ResponseEntity<ApiResponse<Map<String, Object>>> handleInvalidConnection(InvalidConnectionException ex) {
@@ -183,6 +194,15 @@ public class GlobalExceptionHandler {
         data.put("duplicateCount", ex.getDuplicateCount());
         data.put("duplicateNames", ex.getDuplicateNames());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ex.getMessage(), data));
+    }
+
+    /** A simulation of a scenario that is not ready: 400 with a stable code and every missing item. */
+    @ExceptionHandler(ScenarioIncompleteException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handleScenarioIncomplete(ScenarioIncompleteException ex) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("code", ScenarioIncompleteException.CODE);
+        data.put("missing", ex.getMissing());
+        return Responses.badRequest(ex.getMessage(), data);
     }
 
     @ExceptionHandler(ScenarioRuleConflictException.class)

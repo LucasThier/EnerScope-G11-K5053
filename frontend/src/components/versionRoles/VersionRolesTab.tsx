@@ -10,6 +10,7 @@ import { defaultVersionId, versionRows } from '../../utils/versionRoles';
 import type { VersionSummary } from '../../types/diagram';
 import type { ProjectMember } from '../../types/project';
 import type { ProjectAccess } from '../../types/versionAccess';
+import { textLinkClasses } from '../ui/linkClasses';
 
 interface VersionRolesTabProps {
   projectId: string;
@@ -49,7 +50,7 @@ export function VersionRolesTab({
         <Alert tone="error" className="w-full">
           {error ?? 'No se pudieron cargar los accesos'}
         </Alert>
-        <Button type="button" variant="ghost" size="compact" onClick={() => void reload()}>
+        <Button variant="secondary" size="compact" onClick={() => void reload()}>
           Reintentar
         </Button>
       </div>
@@ -61,7 +62,7 @@ export function VersionRolesTab({
     return (
       <Alert tone="info">
         Este proyecto todavía no tiene versiones.{' '}
-        <Link to={`/projects/${projectId}/versions`} className="font-semibold underline">
+        <Link to={`/projects/${projectId}/versions`} className={textLinkClasses('inherit')}>
           Ir a Versionado
         </Link>
       </Alert>

@@ -135,7 +135,7 @@ test('the data panel has a named close button and still offers the same actions'
   const props = { node, detail: null, busy: false, onUpdateBasics() {}, onEditData() {}, onStartConnect() {}, onRestore() {}, onDelete() {}, canEdit: true, canEditConnections: true };
   const markup = renderToStaticMarkup(React.createElement(NodeDataPanel, { ...props, onClose() {} }));
   assert.match(markup, /aria-label="Cerrar panel"/);
-  assert.match(markup, /h-control-compact[^"]*w-10/);
+  assert.match(markup, /<button[^>]*aria-label="Cerrar panel"[^>]*class="[^"]*\bh-11 w-11\b/);
   for (const text of ['Datos del nodo', 'Guardar', 'Editar', 'Conectar con otro nodo…', 'Eliminar nodo']) assert.ok(markup.includes(text), text);
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(NodeDataPanel, props)), /Cerrar panel/);
 });
@@ -178,11 +178,11 @@ test('the help only describes what the person may do', () => {
   assert.deepEqual(terms({ mode: 'map', canEdit: false, canEditConnections: false }), ['Ver datos', 'Navegar']);
 });
 
-test('the «?» button is a named 40px toggle whose popover closes with Escape (focus back) or a click outside', () => {
+test('the «?» button is a named 44px toggle whose popover closes with Escape (focus back) or a click outside', () => {
   const closed = renderToStaticMarkup(React.createElement(CanvasHelp, { open: false, onOpenChange() {}, mode: 'diagram', canEdit: true, canEditConnections: true }));
   assert.match(closed, /aria-label="Ayuda"/);
   assert.match(closed, /aria-expanded="false"/);
-  assert.match(closed, /h-control-compact[^"]*w-10/);
+  assert.match(closed, /<button[^>]*aria-label="Ayuda"[^>]*class="[^"]*\bh-11 w-11\b/);
   assert.match(closed, /<div id="[^"]+" hidden="">/);
   const id = closed.match(/aria-controls="([^"]+)"/)[1];
   assert.ok(closed.includes(`id="${id}"`), 'aria-controls points at the popover');

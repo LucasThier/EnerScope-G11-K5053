@@ -10,8 +10,8 @@ components and role-gated routes. The single create-user form assigns the new
 user to an organization via an **optional picker** (choose an existing org or
 create one inline); with no org chosen it creates a platform account.
 
-It also ships the **application shell**: a full-width top bar (brand, active
-project switcher, user menu) above a sidebar that is fixed on wide screens and
+It also ships the **application shell**: a full-width top bar (brand, a trail
+that starts with the active project switcher, user menu) above a sidebar that is fixed on wide screens and
 an overlay on narrow ones. User-facing copy in the shell is in **Spanish**;
 identifiers, file names and route paths stay in English.
 
@@ -231,6 +231,24 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   caller can edit, and **Mergear** appears only when the caller can manage the
   parent (both read from `/projects/:id/access`). Deleting a version deletes the
   whole subtree and needs permission on every version in it.
+  Who can create a root (`canCreateRootVersions`) also gets *Sin versión padre
+  (versión vacía)* as the last parent choice, with *Empieza sin nodos ni escenarios
+  heredados.* The suggestion does not change: the requested version, else the
+  project's oldest root (`utils/newVersion.ts`). The tree shows the roots oldest
+  first; the first one is labelled *Base* and any other *Sin versión padre*.
+  **Layout** (`components/versions/VersionTree`): one card per family (a root and
+  its descendants), the children as nested lists with connector lines, and a green
+  accent on the base's row. A row has the name and its labels (*Base* / *Sin
+  versión padre*, conflicts) and a secondary line: *Creada {fecha}*, the number of
+  nodes (`nodes` of the list answer) and, when there are any, of direct child
+  versions. **No** scenario count (it would take one request per version) and
+  **no** *Última modificación*: `lastModified` does not follow content changes
+  (`docs/considerations.md`, tanda M). The actions are **Mergear {versión}**,
+  **Importar CSV a {versión}** and **Eliminar {versión}**. Under `md` they go below
+  the text, names wrap (never cut), and the indent shrinks with depth: 20px for
+  the first two nested levels, 8px for the next three, none from the sixth (no
+  connectors there; the lists stay nested). The delete dialog only says that the project runs out of versions when no version
+  remains (`rootDeletionNote`).
 - **Roles del proyecto** are labelled *Administrador del proyecto*, *Editor del
   proyecto* and *Ejecutivo* (`PROJECT_MEMBER_TYPE_LABELS`). An **Ejecutivo**
   (`EXECUTIVE`) only reads the whole project; `EXECUTIVE_LIMITS` (in
@@ -250,13 +268,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   person can view; with none visible, the oldest visible version) — nothing was added to the backend. Up to 5 rows (4 on a
   viewport ≤ 760px tall): the default scenario first, then the most recently modified; each row has the name, the status chip
   (the same texts as the version lists, plus **Borrador** when `draftPending`), the relative date and one action — *Simular*
-  (opens the existing simulation dialog) when it needs a run and the person may start it, *Ver* otherwise, nothing while it
-  is simulating. Rows sit at the top at their natural height; the card has its own height (it does not stretch to the right
+  (opens the existing simulation dialog) when it needs a run and the person may start it, *Ver* otherwise (a scenario whose
+  configuration is not `ready` opens its configuration), nothing while it is simulating. Rows sit at the top at their natural height; the card has its own height (it does not stretch to the right
   column), at least about three rows. Under the rows, a **next-step footer** (`scenarioFooter`): no scenario → *Todavía no hay
   escenarios* + **Crear escenario**; one → *Agregá otro escenario para poder compararlos* + **Nuevo escenario** (both buttons
   only if `createBlockedReason` allows it, and they open the scenario list's own name dialog); two or three with something to
   simulate → *N escenarios por simular* + *Ver todos*; all up to date → the last saved comparison (`GET /projects/:p/comparisons`,
-  when the person can read it); four or more rows → no footer. **Comparar** (header, `outline` button variant) and the
+  when the person can read it); four or more rows → no footer. **Comparar** (header, `secondary` button variant) and the
   **Comparar escenarios** chip appear when the sidebar reaches Comparaciones; below 2 scenarios in the shown version Comparar
   carries the title *Se necesitan al menos 2 escenarios* (the comparison screen needs 2 in the whole project and never disables
   itself). Chips: administrators
@@ -266,8 +284,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   manual `tests/homeLayout-browser.mjs`.
 - **Escenarios** (flow: version → its scenarios → one scenario). A **version** is the physical base; a **scenario** is the
   economic and simulation configuration that rests on it. `Configuración de escenarios` (`/projects/:p/scenario-configurations`,
-  sidebar entry **Escenarios**, layers icon) is one index (`ConfigurationPage`): a block per version ("Actualizada <date> · N
-  escenarios", **Nuevo escenario**) with its scenarios as rows, the default one first; the whole row is the single link to
+  sidebar entry **Escenarios**, layers icon) is one index (`ConfigurationPage`): a block per version ("N
+  escenarios", no date; **Nuevo escenario** with a «+») with its scenarios as rows, each with its own date, the default one first; the whole row is the single link to
   the scenario's form, with *Configurar ›* (*Ver configuración ›* for who cannot edit) as its cue in `brand-800`, no
   underline and a decorative chevron; hover and the keyboard ring cover the whole row, «⋯» included. The form is titled
   *Configuración de escenario: <name>* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
@@ -291,6 +309,13 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   borrador*) and `/versions/:v/scenarios/:s/history|results/:evaluationId?`. The old `/versions/:v/economics/...` routes
   redirect to the version's default scenario. All scenario calls are in `api/scenarios.ts`
   (`/projects/{p}/scenarios/{s}/...`); their errors are translated in `api/errors.ts`. The comparison screens are unchanged.
+- **Simulation screens.** A scenario's *Historial* and *Resultados* are titled with the scenario's name, with
+  *Versión: <name> · escenario por defecto* under it (the suffix only for the default one; no line if the version's name
+  cannot be read) and no state line. *Ejecuciones de simulación* rows follow the *Escenarios* rows: rounds
+  (`roundsLabel`, `utils/rounds.ts`), the seed's last six digits (whole in the tooltip and through **Copiar**), a
+  progress bar with a visible track (`JobProgress`), and **Actualizar avance** / **Ocultar**-**Mostrar**. When the poll
+  sees a queued or running run end (`onJobSettled`), *Evaluaciones guardadas* and the scenario are read again; the
+  polling intervals are unchanged. Actions that open a screen use `components/ui/ActionLink` (*Ver resultados ›*).
 - **Configuración del escenario**: *Guardar* follows the version-edit permission (`utils/scenarioRules.ts`); *Crear copia simple*
   creates a **new scenario** (typed name) with the simple equivalent of an advanced configuration; a failure leaves the
   empty scenario in the list and says so.
@@ -348,8 +373,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   2. Permisos del archivo contra `/access` de esa versión: las verticales de sus nodos
      (`editableVerticals`), las conexiones (`canEditConnections`) y la economía
      (`canEditEconomicConfiguration`). Si falta algo, se explica y no se puede importar.
-  3. Avisos con una casilla de confirmación obligatoria: solo agrega (puede duplicar), reemplaza la
-     economía del escenario por defecto (si hay fila `SCENARIO`) y no hay deshacer.
+  3. Avisos con una casilla de confirmación obligatoria: en una línea, solo agrega (puede duplicar) y
+     no hay deshacer; si hay fila `SCENARIO`, que reemplaza toda la economía del escenario por defecto
+     (y que los demás escenarios pueden quedar desactualizados).
   4. Al pulsar **Importar**, el modal vuelve a leer el diagrama de la versión (`diagramApi.get`) y
      compara las filas `NODE` con sus nodos visibles (los `REMOVED` no cuentan) por nombre y tipo,
      sin distinguir mayúsculas ni espacios de más (`utils/nodeMatch.ts`). Si alguno ya está, si el
@@ -362,19 +388,26 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
      paso con sus datos (`getDuplicateNodesConflict` en `api/errors.ts`, nunca un error genérico) y
      *Importar igual* reenvía con `allowDuplicates=true`.
   5. Importar, con **Cancelar importación** mientras se envía. Cancelar, perder la conexión, el
-     tiempo de espera o un `5xx` **no prueban que no se importó**: el modal vuelve a leer la versión,
-     dice si los nodos del archivo ya aparecen y manda a revisarla en el editor antes de reintentar.
-     También refresca la lista de versiones detrás.
-  6. Resultado con la cantidad de nodos y los botones **Ver en el editor** y **Ver escenarios**.
+     tiempo de espera o un `5xx` (por ejemplo el `504` de un proxy) **no prueban que no se importó**:
+     el modal lee la versión enseguida y después cada 3 s durante 60 s (`waitForImport`), comparando
+     con la lectura hecha justo antes de enviar. Si aparecen los nodos del archivo (la versión tiene
+     al menos tantos nodos más como filas `NODE` y todas las filas coinciden por nombre y tipo),
+     muestra el resultado habitual aclarando que terminó después de la espera. Si no, queda en
+     **Resultado incierto** con el aviso de que reimportar duplica y solo **Comprobar de nuevo**
+     (una lectura más) y **Cerrar**: el botón de importar desaparece y para volver a importar hay que
+     cerrar y reabrir el modal. Sin lectura previa de la versión lee una sola vez. También refresca la
+     lista de versiones detrás.
+  6. Resultado con la cantidad de nodos, las advertencias del servidor, el aviso corto de revisar la
+     economía antes de simular y los botones **Ver en el editor** y **Ver escenarios**.
   Se sube **un solo archivo** (nodos y, opcionalmente, conexiones y economía). El selector es
   `components/ui/FilePicker`: el input nativo queda oculto solo a la vista (conserva foco, etiqueta,
   Enter y Espacio) y los textos son propios, en español. Tres plantillas alternativas: la principal,
   `plantilla-nodos-y-conexiones.csv` (sin economía), y los ejemplos secundarios `plantilla-nodos.csv`
   y `plantilla-nodos-con-economia.csv` (este deshabilitado sin `canEditEconomicConfiguration`). Las
   conexiones de ejemplo (`TREATMENT_PLANT → PIPELINE`) cumplen `canConnect`. Van **sin columna
-  `identity`** para que un ejemplo no choque. Bajo los enlaces, `TEMPLATES_HELP` aclara que las
-  plantillas no se combinan en una misma versión y que importar el mismo archivo dos veces duplica
-  (las dos plantillas con conexiones traen los mismos dos nodos). La ayuda sobre `type` e `identity` está en un
+  `identity`** para que un ejemplo no choque. Las plantillas no se combinan en una misma versión e
+  importar el mismo archivo dos veces duplica (las dos plantillas con conexiones traen los mismos dos
+  nodos); la pantalla ya no lo repite bajo los enlaces (lo dice «Antes de importar»). La ayuda sobre `type` e `identity` está en un
   desplegable cerrado; aclara que `identity` es opcional y, si viene, no puede existir ya en la
   versión ni repetirse en el archivo. Con un archivo listo para confirmar, las plantillas y la ayuda
   se ocultan (así la ventana entra en 1280×720) y el botón dice qué se importa («Importar 2 nodos y
@@ -442,7 +475,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   visible at every width. That column is the page's `<main>`, named by the h1
   (`aria-labelledby`); the node panel is beside it, as tall as the editor. The
   canvas fills the rest; there is no control row and no fixed palette. The
-  project is picked only in the top bar's `ProjectSwitcher`. Over the canvas
+  project is picked only in the top bar's `ProjectSwitcher`. From `md` the
+  version card starts under the h1, 24px in. Over the canvas
   float, in `ToolCard`s (`components/editor/CanvasTools.tsx`), each in the slot
   `CANVAS_CONTROL_SLOTS` (`canvasLayout.ts`) gives it and marked `data-slot`:
   **top left** the version select and its **+** (`NewVersionModal`, only with
@@ -483,8 +517,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   **Node form** (`NodeFormPanel.tsx`): a fixed header (type icon, title, on edit
   the type as subtitle, and a *Cerrar* ✕), the fields, which scroll, and a fixed
   footer (*Cancelar*, *Crear nodo* / *Guardar nodo*). Order: *Tipo* (create
-  only), *Nombre*, *Estado*, *Parámetros de <tipo>*, *Curva de declinación*
-  (wells), *Operación y mantenimiento*. Controls are 40px
+  only), *Nombre*, *Estado*, *Operación y mantenimiento*, *Parámetros de <tipo>*,
+  *Curva de declinación* (wells). Controls are 40px
   (`density="compact"` on `TextField`/`SelectField`; other screens keep 48px).
   Labels are complete and keep their units; a field of the type whose label
   does not fit half the panel has `wide` in `nodeCatalog.ts` — set it on a new
@@ -493,19 +527,31 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   so the accessible name is the label alone. Enter in a field sends the form;
   Escape inside the panel closes it, asking first if something was typed.
   Changing the type keeps what was typed; only the chosen type's fields are
-  sent. *Operación y mantenimiento* folds (`aria-expanded`/`aria-controls`;
-  fields stay mounted): folded on create and on an edit whose values are empty
-  or default, with a one-line summary of the filled fields or *Sin datos
-  cargados*; an error inside unfolds it and keeps it open. Not persisted.
+  sent. No section folds: the useful life is required, so it is in view.
   The economics note links *Escenarios* to the active project's
   `/scenario-configurations`.
+  **Required** (asterisk; empty blocks the save with *Completá este campo.*):
+  *Nombre*, *Vida útil (meses)* for every type, the well's curve and the fields
+  marked `required` in `nodeCatalog.ts`: well collection capacity; gathering
+  network transport capacity; treatment capacity; pipeline flow capacity;
+  pipeline-connection transfer capacity; compression capacity; ground and FLNG
+  processing capacity, MTPA ratio and intermediate storage (FLNG also ship
+  capacity); seaport intermediate storage and ship capacity; carrier ship
+  capacity; the four seasonal consumptions and the industrial consumption. An
+  explicit 0 is accepted in them. Every other number is optional and, because the
+  backend has no «no value» for it, **empty is saved as 0**; the form says so under
+  the parameters.
   **Validation** (`nodeFormRules.ts`) covers only rules the code already
-  defines: *Nombre* required and up to 320 characters (`BaseNode.name`),
-  *Duración del mantenimiento (horas)* not negative
-  (`NodeService.applyMaintenanceDuration`), *Riqueza del gas* 0–1 (backend
-  `Well`), the curve, and numeric inputs refusing text that is not a number
-  (`validity.badInput`; empty is still sent as `0`). Do not add ranges without
-  a backend or domain source. An error shows under its field (`aria-invalid`,
+  defines: *Nombre* up to 320 characters (`BaseNode.name`); useful life whole and
+  above 0 (with 0 the node never operates); capacities, storage, lengths, losses
+  and consumptions 0 or more; *Consumo de gas* and *Pérdidas del proceso* 0–100 and
+  their sum at most 100; length × loss per km or per metre at most 100, in single
+  precision (all as in `SimulationParameters`); *Duración del mantenimiento
+  (horas)* not negative (`NodeService.applyMaintenanceDuration`), *Riqueza del gas*
+  0–1 (backend `Well`), the curve, and numeric inputs refusing text that is not a
+  number (`validity.badInput`). *Pérdidas (%)* (`wastePercentage`) has no range:
+  neither the backend nor the simulator defines one. Do not add ranges without a
+  backend or domain source. An error shows under its field (`aria-invalid`,
   `aria-describedby`) after leaving it or trying to send; a blocked send shows
   *Revisá N campos* in the footer and focuses the first invalid field.
   **A failed save** keeps the form and is told only in its footer
@@ -565,34 +611,49 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   not shift the rest. Display only: nothing is saved until a node is moved.
   `tests/nodeCard-browser.mjs` measures it; `tests/csvImportDuplicates-browser.mjs`
   checks the grid and the import window's duplicate warning.
-- **Project switcher (top bar).** The trigger reads *Organización / Proyecto*.
-  The menu groups the projects by organization, alphabetically
+- **Project switcher (top bar).** It starts the bar's trail, at the left; the
+  trigger reads *Organización / Proyecto*, has no fill or border and uses the
+  app's focus ring. The menu groups the projects by organization, alphabetically
   (`utils/projectSwitcherGroups.ts`), and lists the organizations from
   `useMyOrganizations` that have no project with *Esta organización no tiene
   proyectos* and, where the person may create one, an *Ir a Proyectos* link
   (`/projects`). With one project and no empty organization it is a plain label.
   The switcher only picks: projects are not created in the top bar (use
   *Proyectos*, or *Nuevo proyecto* on Inicio), and organizations are created in
-  *Administración › Organizaciones*.
-- **Where am I: the h1 in the page, the levels above in the top bar.** Every
-  screen's title is its `PageHeader` (24px, like *Inicio*). From `md` (768px)
-  the top bar links to the levels **above** a nested screen
-  (`upperLevelsFor(pathname)` in `navItems.tsx`), each followed by «/»; it
-  never shows the current page nor the project (the switcher names it), and on
-  a first-level screen its middle is empty. Under `md` it shows none, and
-  `PageHeader`'s `back` link is the page's first line instead (it is
-  `md:hidden`, so **`back.to` must be the route's last upper level**). The
-  bar never carries a screen's title; the editor, a first-level screen, has
-  its `PageHeader` over the canvas and no «volver».
+  *Administración › Organizaciones*. It is on every signed-in route, those
+  without a project in their address included, where it shows the stored one.
+- **Where am I: the h1 in the page, the trail in the top bar.** Every screen's
+  title is its `PageHeader` (24px, like *Inicio*); the bar never repeats it. The
+  trail is a `<nav aria-label="Ruta de navegación">` with a list: the switcher,
+  then, from `md` (768px), links to the levels **above** a nested screen
+  (`upperLevelsFor(pathname)` in `navItems.tsx`). A chevron goes **between**
+  items, none after the last; organization and project are joined by «/». On a
+  first-level screen the trail is the switcher alone. Under `md` it shows no
+  level, and `PageHeader`'s `back` link is the page's first line instead (it is
+  `md:hidden`, so **`back.to` must be the route's last upper level**; the
+  exception is *← Proyectos*). There is no *Proyectos* level: the switcher
+  stands for the project, and *Todos los proyectos* is in the sidebar.
 
-  | Screen | Bar (≥ 768px) | «Volver» (< 768px) |
+  | Screen | Levels after the switcher (≥ 768px) | «Volver» (< 768px) |
   | --- | --- | --- |
   | A version's scenarios (configuration) and a scenario's configuration | *Escenarios* | *← Escenarios* |
   | A version's simulations | *Simulaciones* | *← Simulaciones* |
-  | A scenario's *Historial* and *Resultados* | *Simulaciones / Escenarios de la versión* | *← Escenarios de la versión* |
+  | A scenario's *Historial* and *Resultados* | *Simulaciones › Escenarios de la versión: {name}* | *← Escenarios de la versión* |
   | A comparison's result | *Comparaciones* | *← Comparar otros escenarios* |
-  | A project's *Versionado* and *Equipo del proyecto* | *Proyectos* | *← Proyectos* |
+  | A project's *Versionado* and *Equipo del proyecto* | none | *← Proyectos* |
   | An organization's team | *Mis organizaciones* | *← Mis organizaciones* |
+
+  The version's name comes from the project's access already cached by the
+  screen (`ProjectAccessProvider`): the bar asks for nothing, and until it is
+  there the level reads *Escenarios de la versión*.
+- **Names in the top bar are never cut** (no ellipsis, width cap or tooltip).
+  `useTrailFit` (`hooks/useTrailFit.ts`) measures the line and sets `data-fit`
+  on the nav: `full`; `compact`, where the organization is only visually hidden
+  (it stays in the accessible name and in the menu); then `wrap`, more than one
+  line inside the same bar height (56px, 64px from `lg`), breaking inside a word
+  only if a name alone does not fit. If even that is taller than the bar (names
+  of about 100 characters without spaces on a phone), the list scrolls
+  vertically.
 
   **One name per module.** The bar, a «volver» to a module, the browser tab and
   the sidebar row's accessible name say the sidebar's visible name; the `h1` is
@@ -613,12 +674,32 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   (*← Volver a elegir escenarios*, *Volver a las versiones*) is the way out of
   that error and shows at every width. The tab title still comes from
   `breadcrumbsFor`, which keeps the current page and the project name.
-- **Top bar on narrow screens** (320px, or 200% zoom). The right block is the
-  only one that gives way: the switcher shrinks and truncates the name, which
-  stays whole in its tooltip and for screen readers; the menu button, the brand
-  and the user menu keep their size. Below `sm` the switcher's menu hangs from
-  the header's right edge, so it does not start off screen. Measured by
-  `tests/topBarHeadings-browser.mjs`.
+- **Project switcher pill.** At rest `bg-nav` with 12px corners, the folder,
+  *organization / **project*** (grey and regular, ink and bold) and a chevron;
+  `bg-nav-hover` under the pointer and while open (chevron turned); the app's
+  focus ring. With no project picked it reads *Elegí un proyecto*. With a single
+  project and nothing else to offer it is the same pill without chevron or
+  hover; *Cargando proyectos…*, *Proyectos no disponibles* and *Sin proyectos*
+  stay plain text. With the sidebar fixed the pill's edge is at x=264. The order
+  in which names give way is `useTrailFit`'s; the pill's padding is part of the
+  width it measures.
+- **Three decorative icons** (`TopBarDecorations`): search, notifications and
+  help, left of the user menu, from `md` up. They **do nothing on purpose**: an
+  `aria-hidden` container, not focusable, no hover, cursor or click. When one
+  gains a function it must become a button with an `aria-label`, outside that
+  container. The container does not shrink, so the trail's nav is what is left.
+- **Top bar on narrow screens** (320px, or 200% zoom). The menu button, the
+  brand and the user menu keep their size; the switcher takes the rest and wraps
+  its project name. The folder is dropped only under 400px and only when the
+  names do not fit on one line. The bar does not scroll sideways. Below `sm` the switcher's menu hangs from the header's left
+  edge. Measured by `tests/topBarHeadings-browser.mjs`.
+- **One left edge for every module.** A page's title, subtitle and content
+  start 24px from the fixed sidebar (x=264) or from the window, at every width.
+  `PaddedMain` has 24px of padding on both sides and caps its content at
+  1600px, aligned left and **never centred** (no `mx-auto`): do not add a
+  centred container in a page. The editor's canvas keeps the full width; its
+  header and its version card follow the same edge.
+  `tests/pageAlignment-browser.mjs` measures it.
 - **Cadena de valor: deleting and keyboard.**
   - **Deleting always asks first** (`DeleteElementsDialog`, a `Modal` with the
     focus on *Cancelar*): `Backspace` or `Delete` on a selected node or
@@ -644,7 +725,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
     container that already spaces its children (`flex gap-6`, `space-y-*`) pass
     `spaced={false}`. Sign-in keeps its own; `titleId` names the h1 for a
     landmark it labels (the editor's `<main>`). `back` shows only under `md` (see *Where am I*, above); the `eyebrow`
-    (*Paso 1 de 2*) at every width. **Loading and error states carry it too**: until the entity's name is
+    at every width (no screen uses it: a line over the title moves it off the shared position). **Loading and error states carry it too**: until the entity's name is
     known the title is the screen's (*Configuración de escenario*, *Resultado de
     la comparación*, *Versionado*, *Equipo del proyecto*; the last one keeps
     that title once loaded, with the project's name as its subtitle). Long names break
@@ -713,24 +794,66 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   Half steps (`py-2.5`, `gap-1.5`) are off the grid.
 - **Tabs.** In-page panels are `Tabs` (`role="tablist"`); tabs that are routes are
   `RouteTabs` (a `nav` of links with `aria-current`). Both look the same
-  (`ui/tabClasses.ts`).
+  (`ui/tabClasses.ts`). The result types (`ScenarioResults`) take the same classes
+  and keep their own tab list, whose panels stay mounted.
+- **Links, segments, menus, chips and disclosures** have one look each, in `ui/`.
+  The classes are looks only: keyboard handling stays in each component. 40px
+  tall, 44px below 768px.
+
+  | What | Use |
+  |---|---|
+  | an action of its own, «Ver resultados ›» | `ActionLink`; `actionLinkClasses` without the «›» for a back link, a toggle or a title |
+  | a link in a text | `textLinkClasses()`; `textLinkClasses('inherit')` takes the text's colour. Pass `standalone` when it is not inside a sentence: only then is it 40/44px tall |
+  | a text action that is a button | `Button variant="link"` (the standalone text link) |
+  | a navigation that looks like a button | `ButtonLink` |
+  | one choice among a few | `segmentGroupClasses` + `segmentClasses(selected, fill)` (`SegmentedControl` on the canvas) |
+  | sections of one screen | `sectionNavClasses(active)` with `aria-current` |
+  | a menu item, a picker row, a suggestion | `menuItemClasses({ tone, selected, highlighted, disabled })` |
+  | a clickable chip | `chipClasses('danger' \| 'warn' \| 'brand')`: 24px drawn, an `::after` makes the area 40/44px |
+  | a `<summary>` | `disclosureClasses` (no `flex`: it removes the ▸) |
+  | a `<select>` | `controlField` (48px) or `selectCompact` (40/44px) |
+  | trying again | «Reintentar» is a `secondary` button |
+
+  Not on these: `ProjectSwitcher` (its menu keeps its own items) and the
+  sign-in's *¿Olvidaste tu contraseña?*. `tests/linkAndMenuSystem.test.mjs` holds
+  the rules and `tests/menus-browser.mjs` the menus' keyboard and the sizes.
 - **Shared components: use them, do not rebuild them.** `PageHeader` (a page's
   title), `tableClasses` (a table's cells), `EmptyState` and `LoadingState`
   (inside a card or a section), `ButtonLink` (a navigation that looks like a
   button), `Card` (a sheet), `Modal` + `ModalFooter` (a dialog), and, as before,
   `Button`, `TextField` / `TextArea` / `SelectField`, `SearchField` /
-  `FilterSelect`, `Alert`, `Tabs`, `RowButton`. A `className` on a `Button` may
-  lay it out (`mt-4`, `w-full`) but not recolour it: the variant already did.
-- **Touch targets.** Two of them have a hit area bigger than what is drawn, with an
-  `::after` and no change to the picture. The tabs are 44px tall (the 36px button
-  extended 4px above and below). A `RowButton` is a 24×24 button whose area is
-  **24×44**: 10px added above and below (`after:-inset-y-2.5`) and none sideways,
-  because the buttons of a row sit 4px apart. It stays inside its own row (a table
-  cell pads 12px around it, a project row is 56px, a members row is 56px because the
-  role select is 40px tall), so it overlaps neither its neighbour nor the rows above
-  and below. That meets WCAG 2.2 AA (2.5.8, target size minimum 24px) and **not** the
-  44px guideline (2.5.5, AAA), which would need the row to grow on a phone (see
-  `docs/considerations.md`). `tests/uiLegibility.test.mjs` holds the arithmetic.
+  `FilterSelect`, `Alert`, `Tabs`, `IconButton`, `RowButton`. A `className` on a
+  `Button` or `IconButton` may lay it out (`mt-4`, `w-full`) but not recolour it,
+  not even with `!`: a look that is missing is a new variant.
+- **Buttons** (`ui/buttonClasses.ts`, `ui/iconButtonClasses.ts`; the decision and
+  what is still to be unified: `docs/considerations.md`, 2026-11-30).
+
+  | Role | Use |
+  |---|---|
+  | the one main action | `Button` (`primary`) |
+  | any other action | `secondary`: a `control-border` edge, no fill. There is no `outline` and no dark filled button |
+  | the quietest one (Cancelar, Reintentar in a line) | `ghost` |
+  | confirming a destruction, in its dialog | `danger` |
+  | «Eliminar» beside ordinary actions | `danger-soft`: `danger-700` text, `danger-50` on hover |
+  | on the petrol plate of Inicio | `on-dark` |
+  | an icon alone | `IconButton`: `label` required, 44×44px, `tone="danger"` for a trash can, `surface="tinted"` on a row that fills on hover, `surface="bar"` for the top bar's menu button; with `aria-expanded` it is filled while open |
+
+  `size="compact"` is 40px, and 44px below 768px. Table rows use `RowButton`,
+  which is an `IconButton` that stays focusable when disabled (`aria-disabled`).
+  A text link, a notice action or a `<summary>` takes `linkFocus` (or `focusRing`
+  when it has its own shape) from `ui/focusClasses.ts`.
+  `tests/buttonSystem.test.mjs` holds these rules.
+- **Touch targets.** The tabs are 44px tall with a hit area bigger than what is
+  drawn (the 36px button extended 4px above and below with an `::after`). An
+  `IconButton` is a real **44×44** box around a 16–20px icon. In a table row
+  `RowButton` pulls it back with `-my-2.5`, so it takes 24px of the row's height
+  and uses the cell's own 12px of padding: rows keep their height, but a row of
+  actions is wider than before (44px per button in a table). The version tree uses
+  `IconButton` at its full 44px, 4px apart, and under 768px puts the actions on
+  their own line (the `tight` variant of `RowButton`, which only the tree used, is
+  gone). Compact buttons are 44px below
+  768px. `tests/uiLegibility.test.mjs` holds the arithmetic and
+  `tests/iconButtons-browser.mjs` measures it.
 - **Brand mark.** `<Logo variant="mark">` is the monogram for tight spots (the
   top bar); `<Logo variant="full">` adds the wordmark, for sign-in. Both are
   sized by height only (`size="sm" | "md" | "lg"`; `md` — 36px for the mark — is the green sidebar's logo cell), never by width. `tone` names the
@@ -779,6 +902,19 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   If the sidebar changes on purpose, regenerate the golden (see *Permissions and
   `/access`*). The `tests/*-browser.mjs` Playwright scripts are separate:
   see *Browser tests* below.
+
+## Value chain editor: requests per action
+
+`tests/diagramRequests.test.mjs` fixes how many requests each action makes.
+
+- A write reloads the diagram **once** and silently (`reload({ silent: true })` leaves `loading` alone; `busy` is what
+  shows the spinner of the tool row).
+- Deleting a selection goes through `useDiagram.removeElements`: one write per node (soft delete) and per loose
+  connection, in order, and one reload at the end. It stops at the first failure and reloads if anything was written.
+- The selected node's detail (`hooks/useSelectedNodeDetail.ts`) is read again only when another node is selected, when
+  the diagram shows it differently (name, state or position) or when a node's data was edited (`detailRevision`). A new
+  kind of write that changes the selected node's data **without** changing any of that must bump `detailRevision`, or
+  the edit form would send old values back.
 
 ## Browser tests
 
@@ -837,19 +973,39 @@ with the global header.
 
 ### Scenario configuration and simulation
 
-Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` and goes on to `/versions/:versionId/simulations`, with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: `economic`, `scenarioPresentation`, `results`, `probabilistic` and `summaryVisuals` (see *Browser tests*).
+Configuration starts at `/projects/:projectId/scenario-configurations` (versions with their scenarios) and goes on to `.../versions/:versionId/scenarios/:scenarioId/configuration`; simulation starts at `/projects/:projectId/simulations` (the index with every version's scenarios; a version's detail is `/versions/:versionId/simulations`), with a rounds/seed dialog. The old `/versions/:versionId/economics/*` routes redirect to the version's default scenario. The map is unchanged. Browser acceptance: `economic`, `scenarioPresentation`, `results`, `probabilistic` and `summaryVisuals` (see *Browser tests*).
 
 ## Scenario comparison
 
-**Análisis → Comparaciones** has two screens. Step 1, `/projects/:projectId/comparisons`:
+**Análisis → Comparaciones** has two screens, neither with a step label. Their titles sit where every module's does.
+**Layout of the picker:** the list is one grid of 1, 2 or 3 columns by its own width (container query: 2 from 612px,
+3 from 924px; a card is never under 300px there). A version spans as many columns as it has scenarios (`groupLayout` in
+`ComparisonsPage`), so versions with one or two sit side by side. A card is the checkbox and name, *Versión: …* under
+them and, at the foot, the state beside *Simular ahora* (a long state sends the button to a second line); the state is a
+second label of the checkbox, so clicking it still selects. A selected card has a green edge and a soft green fill.
+Under 768px: one column, 44px targets, and long names wrap here and in *Tu comparación*. *Tu comparación* is sticky
+from `lg`.
+
+The first screen, `/projects/:projectId/comparisons`:
 pick 2–8 scenarios of **the project in the URL** (no project selector; search over scenario
 tiles grouped by version). Each tile says whether its latest simulation is usable ("al día"), changed
 since ("cambió"), was never run or is running, and can be simulated right there
-(10 rounds) — the panel "Tu comparación" lists the choice, can simulate everything
-pending at once and enables **Comparar escenarios** only
-when every scenario is up to date. Earlier runs are listed below. Comparing saves
-the run and opens step 2, `/projects/:projectId/comparisons/:comparisonId`.
-Scenarios are compared with each other — there is no reference — : a conclusion
+(10 rounds); *Simular* is disabled, with the reason beside it, when the scenario is not ready or the person may not
+simulate it, and a `400 SCENARIO_INCOMPLETE` lists what is missing in the tile. A **selected** tile with a history also has
+*Simulación a comparar* (`SimulationChoice`, `GET …/evaluations`, read only for selected tiles): *Última* (default; sends no
+`evaluationId`) or a saved one («Simulación del 29/11, 5 rondas»; the time is added when two share a day). Choosing one with
+`upToDate: false` shows *Simulación anterior a un cambio del escenario.* and does not block. The panel "Tu comparación" lists
+the choice, can simulate everything pending at once and enables **Comparar escenarios** only when every scenario is up to
+date, or is outdated with a simulation chosen; a run in progress is always waited for. Removing a scenario forgets its
+choice. *Modificar la selección* keeps each scenario's simulation: the link carries `escenarios` and
+`simulaciones=scenario:evaluation,…`, taken from the result (so it also works on a saved run and after a reload). The
+latest simulation of an up-to-date scenario comes back as *Última*; any other comes back chosen, which for an old saved
+run includes what was the latest then. An evaluation that is no longer in the history goes back to *Última*
+(`reselectQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
+the run and opens the second screen, `/projects/:projectId/comparisons/:comparisonId`.
+The result starts with its warnings (*Para leer con cuidado*: `STALE_EVALUATION`, `DIFFERENT_ROUND_COUNT`,
+`MIXED_EVALUATION_MODES`, …) and *Simulaciones usadas* (date, time and rounds per scenario, with an *Anterior a un cambio*
+chip). Scenarios are compared with each other — there is no reference — : a conclusion
 (the scenario with the highest NPV, big, and its lead over the second) with every
 scenario ranked by value, the four key indicators as bars ordered best first with
 each one's distance to the best, the most important differences in plain words, the yearly chart
@@ -861,3 +1017,45 @@ Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 (keep in sync with the backend DTOs) and the pure helpers in
 `src/utils/comparison.ts` (covered by `tests/comparison.test.mjs`). Rules and API:
 [scenario comparison](../docs/scenario-comparison.md).
+
+## Simulaciones index and evaluation notice (2026-11-29)
+
+**Escenarios rows** show *Actualizado 29/11/2026* (the scenario's `lastModified`, which since 2026-11-30 includes its
+economic configuration). Both indexes share the card and the row (`VersionCard`, `VersionHeader`, `ScenarioRow`) and, in
+both, version and scenario names wrap and are never cut (no tooltips) and, under `md`, the header stacks (what goes
+beside the name moves below it) and each row stacks the link's content. The one difference in the header: Escenarios
+passes `dated={false}` (count only, each row has its date); Simulaciones keeps *Actualizada <date> · N escenarios*,
+because that is the **version's** date and its rows only show the last simulation. In Escenarios «⋯» stays at the right
+of the row and the link is named *Configurar <scenario>* (*Ver configuración <scenario>*) and described by the row's
+date; Simulaciones passes `asideBelow`, so under `md` **Simular** and **Ver resultados** go below the link.
+
+`/projects/:projectId/simulations` (`pages/ScenariosPage.tsx`) looks like the Escenarios index: a search by version name and
+one card per version (`VersionCard`, `VersionHeader` and `ScenarioRow`, shared with `VersionScenariosBlock`; the Simulaciones
+body is `SimulationVersionBlock`). Each row has the name, *Por defecto*, the simulation status plus *Configuración
+incompleta*, the last simulation (`29/11/2026 · 5 rondas`, *determinista* or *Sin simulaciones*), **Simular** (disabled with
+`simulateBlockedReason`'s text) and **Ver resultados**; the rest of the row opens the scenario's *Historial*. *Ver detalle de
+la versión* opens the version's own list (`VersionScenariosPage`, simulation mode), which stays. It reads
+`GET /comparisons/scenarios` once per visit and **does not poll**: reload to see a run that ended. A version the person
+cannot view says *Sin acceso a esta versión*. Rules: `utils/simulationIndex.ts` (`tests/simulationIndex.test.mjs`).
+
+The evaluation screen (`EconomicsPage`) shows *La base cambió: revisá este escenario.* as a warning of its own while the
+scenario is `OUTDATED`; it is re-read with the rest when a run ends (`onJobSettled`).
+
+## Scenario configuration readiness (2026-11-29)
+
+- `utils/economicDraft.ts` mirrors the backend's `ScenarioReadinessRules`: `draftIssues` (every missing field and rule as
+  `{ section, path, message, severity }`), `sectionState` (*Vacío* / *Incompleto* / *Completo* per section of the
+  summary; empty *Inversión* and *Costos* only warn, empty *Ingresos* blocks) and `fieldIssue` (marks a field). The node
+  rule (useful life 0, start-up after the horizon) reads `lifespanInMonths`/`startupDate` from the configuration's nodes.
+- Saving with missing items of the configuration shows a yellow *Guardado como borrador. Falta completar: …*; red is only
+  for real failures. **A2:** items corrected on a node (`fixIn: 'NODE'`: useful life 0, start-up after the horizon) do
+  not make it a draft: the save is published (*Configuración económica guardada. Para simular, falta corregir N dato(s)
+  en los nodos…*) and the page lists them apart, from the scenario's `readinessErrors`, under *Falta corregir en los
+  nodos de la versión* with a *Corregir en Cadena de valor* link (`versionOperationPath`). They disappear when the node
+  is corrected, with no new save (`configurationSaveNotice`, `nodeIssues`, `configurationReady` in `economicDraft.ts`).
+- `simulateBlockedReason` also uses the scenario's `ready`; *Simular* is disabled with the reason, and the simulation
+  dialog lists `data.missing` when the backend answers `400 SCENARIO_INCOMPLETE` (`getScenarioIncomplete`).
+- The configuration header says *Última simulación: Al día* and *Configuración: Completa/Incompleta* apart; the scenario
+  list adds a *Configuración incompleta* chip next to the simulation status (`configurationStatusView`).
+- New volume rules default the commercial unit to **Mt**, with the hint *Mt = millones de toneladas (cantidad anual)*.
+

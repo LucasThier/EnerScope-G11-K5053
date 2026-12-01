@@ -10,6 +10,7 @@ import org.enerscope.common.EntityNotFoundException;
 import org.enerscope.economic.service.EconomicInputCodec;
 import org.enerscope.economic.service.EconomicService;
 import org.enerscope.scenario.dto.EconomicDraftDTO;
+import org.enerscope.scenario.dto.ReadinessIssue;
 import org.enerscope.scenario.dto.ScenarioConfigurationDTO;
 import org.enerscope.scenario.dto.ScenarioConfigurationDTO.*;
 import org.enerscope.scenario.model.Scenario;
@@ -60,7 +61,7 @@ public class ScenarioConfigurationService {
  }
 
  /** {@code scenario} is null while the version has no scenario yet: nothing is stored, so nothing is shown. */
- private ScenarioConfigurationDTO view(Version version,Scenario scenario,List<String> errors) {
+ private ScenarioConfigurationDTO view(Version version,Scenario scenario,List<ReadinessIssue> missing) {
   var scenarioId=Optional.ofNullable(scenario).map(s->s.getId());
   var configuration=scenarioId.flatMap(configurations::findByScenarioId).map(e->read(e.getConfigurationJson(),EconomicConfiguration.class)).orElse(null);
   var storedDraft=scenarioId.flatMap(drafts::findByScenarioId);
@@ -73,7 +74,7 @@ public class ScenarioConfigurationService {
       && !changeScope.changedNodes(version,draft.operations(),null,null).isEmpty();
   return new ScenarioConfigurationDTO(token,source,configuration,
       CurrentScenarioNodes.nodes(version).stream().sorted(Comparator.comparing(n->n.getId().toString())).map(operations::describe).toList(),
-      draft,scenario==null ? null : economics.draftOf(scenario),errors,ignored);
+      draft,scenario==null ? null : economics.draftOf(scenario),ScenarioReadinessRules.errorMessages(missing),ignored,List.copyOf(missing));
  }
 
  public ScenarioConfigurationDTO save(UUID project,UUID id,SaveRequest request) {
@@ -86,6 +87,11 @@ public class ScenarioConfigurationService {
   * Publishes the economic configuration of {@code scenario}, or stores an incomplete one as its draft. Only the
   * economic and simulation part is saved here: node values ("Operación") belong to the version and are edited on the
   * node; a request that would change them is refused. Order: vertical scope (403), shape (400), stale token (409).
+  * Every missing item is reported ({@link ScenarioReadinessRules}): an {@code ERROR} of the configuration itself keeps the
+  * save as the draft (200); warnings, and errors that are corrected on a node ({@code fixIn: NODE}: useful life 0,
+  * start-up after the horizon), publish it and stay reported. Simulating is what refuses an incomplete scenario (400
+  * {@code SCENARIO_INCOMPLETE}); readiness is computed when reading or simulating, so correcting the node makes the
+  * scenario ready without saving it again.
   */
  public ScenarioConfigurationDTO saveIn(Version version,Scenario scenario,SaveRequest request) {
   economics.lock(version);
@@ -104,25 +110,41 @@ public class ScenarioConfigurationService {
   if(!Objects.equals(request.token(),before.token()) || !Objects.equals(request.sourceToken(),before.sourceToken()))
    throw new ScenarioConflictException();
   rejectNodeChanges(version,request.operations());
-  var errors=new ArrayList<String>();
+  var nodes=CurrentScenarioNodes.nodes(version);
+  boolean simple=request.editor().path("mode").asText().equals("simple");
+  JsonNode simpleDraft=simple ? request.editor().path("value") : null;
+  var missing=new ArrayList<ReadinessIssue>();
+  if(simple) missing.addAll(ScenarioReadinessRules.draftFields(simpleDraft,nodes));
   EconomicConfiguration configuration=null;
   try {
    if(request.configuration()==null || request.configuration().isNull()) throw new IllegalArgumentException("Completá las secciones económicas pendientes.");
    configuration=mapper.treeToValue(request.configuration(),EconomicConfiguration.class);
    economics.validateConfiguration(configuration,version);
    codec.freeze(version,configuration,1,0);
-  } catch(com.fasterxml.jackson.core.JsonProcessingException | IllegalArgumentException e) { errors.add(e.getMessage()); }
-  if(!errors.isEmpty()) {
+  } catch(com.fasterxml.jackson.core.JsonProcessingException | IllegalArgumentException e) {
+   configuration=null;
+   // The field checks already say what is missing; a structural rejection is reported when they found nothing.
+   if(ScenarioReadinessRules.configurationReady(missing)) missing.add(ReadinessIssue.error(ScenarioReadinessRules.GENERAL,"configuration",e.getMessage()));
+  }
+  if(configuration!=null) missing.addAll(ScenarioReadinessRules.configurationRules(configuration,nodes));
+  else if(simple) missing.addAll(ScenarioReadinessRules.draftRules(simpleDraft,nodes));
+  else missing.addAll(ScenarioReadinessRules.configurationRules(parsed(request.configuration()),nodes));
+  if(configuration==null || !ScenarioReadinessRules.configurationReady(missing)) {
    var entity=drafts.findByScenarioId(scenario.getId()).orElseGet(()->new ScenarioDraft(version,""));
    entity.replace(json(request));entity.assignScenario(scenario);drafts.saveAndFlush(entity);
-   logger.info("Scenario draft saved for scenario {} of version {}",scenario.getId(),version.getId());
-   return view(version,scenario,errors);
+   scenarioDefaults.touch(scenario);
+   logger.info("Scenario draft saved for scenario {} of version {} ({} blocking items missing)",scenario.getId(),version.getId(),
+       ScenarioReadinessRules.errors(missing).size());
+   return view(version,scenario,missing);
   }
   drafts.deleteByScenarioId(scenario.getId());
   economics.saveIn(version,scenario,configuration);
   em.flush();
-  logger.info("Scenario configuration published for scenario {} of version {}",scenario.getId(),version.getId());
-  return view(version,scenario,List.of());
+  long onNodes=ScenarioReadinessRules.errors(missing).size();
+  if(onNodes>0) logger.info("Scenario configuration published for scenario {} of version {}; {} item(s) to correct on the nodes before simulating",
+      scenario.getId(),version.getId(),onNodes);
+  else logger.info("Scenario configuration published for scenario {} of version {}",scenario.getId(),version.getId());
+  return view(version,scenario,missing);
  }
 
  /** Node values are edited on the node (version editor); a scenario save that would change them is refused, never silently dropped. */
@@ -161,21 +183,37 @@ public class ScenarioConfigurationService {
  public ScenarioConfigurationDTO discardIn(Version version,Scenario scenario,String token) {
   economics.lock(version);
   if(!Objects.equals(token,view(version,scenario,List.of()).token())) throw new ScenarioConflictException();
+  // Discarding is a change of the scenario only when there was something to drop.
+  boolean hadDraft=drafts.existsByScenarioId(scenario.getId()) || legacyDrafts.findByScenarioId(scenario.getId()).isPresent();
   drafts.deleteByScenarioId(scenario.getId());legacyDrafts.deleteByScenarioId(scenario.getId());
   em.flush();
+  if(hadDraft) scenarioDefaults.touch(scenario);
   return view(version,scenario,List.of());
  }
 
- /** Whether one scenario can be simulated now: no pending draft, and a configuration that validates against its version. */
+ /**
+  * Whether one scenario can be simulated now: no pending draft, a configuration that validates against its version, and
+  * the readiness rules ({@link ScenarioReadinessRules}) without blocking items.
+  */
  public Readiness readinessOf(Version version,Scenario scenario) {
-  var errors=new ArrayList<String>();
-  if(drafts.existsByScenarioId(scenario.getId()) || legacyDrafts.findByScenarioId(scenario.getId()).isPresent())
-   errors.add("Hay un borrador pendiente en Configuración del Escenario.");
+  boolean pending=drafts.existsByScenarioId(scenario.getId()) || legacyDrafts.findByScenarioId(scenario.getId()).isPresent();
+  return check(version,scenario,pending,()->economics.configuration(scenario));
+ }
+
+ /** The one readiness check: the draft, the structure, then the rules on whatever configuration could be read. */
+ private Readiness check(Version version,Scenario scenario,boolean pending,java.util.function.Supplier<EconomicConfiguration> loader) {
+  var issues=new ArrayList<ReadinessIssue>();
+  if(pending) issues.add(ReadinessIssue.error(ScenarioReadinessRules.GENERAL,"draft",ScenarioReadinessRules.DRAFT_PENDING));
+  EconomicConfiguration config=null;
   try {
-   var config=economics.configuration(scenario);economics.validateConfiguration(config,version);codec.freeze(version,config,1,0);
-  } catch(EntityNotFoundException | IllegalArgumentException e) { errors.add(reason(e,version,scenario)); }
-  catch(RuntimeException unexpected) { errors.add(notChecked(unexpected,version,scenario)); }
-  return new Readiness(version.getId(),errors.isEmpty(),errors);
+   config=loader.get();economics.validateConfiguration(config,version);codec.freeze(version,config,1,0);
+  } catch(EntityNotFoundException | IllegalArgumentException e) {
+   issues.add(ReadinessIssue.error(ScenarioReadinessRules.GENERAL,"configuration",reason(e,version,scenario)));
+  } catch(RuntimeException unexpected) {
+   issues.add(ReadinessIssue.error(ScenarioReadinessRules.GENERAL,"configuration",notChecked(unexpected,version,scenario)));
+  }
+  if(config!=null) issues.addAll(ScenarioReadinessRules.configurationRules(config,CurrentScenarioNodes.nodes(version)));
+  return new Readiness(version.getId(),ScenarioReadinessRules.ready(issues),ScenarioReadinessRules.errorMessages(issues),List.copyOf(issues));
  }
 
  /** Whether each active version's default scenario can be simulated; the scenarios, drafts and configurations are read in batches. */
@@ -195,16 +233,12 @@ public class ScenarioConfigurationService {
    configurations.findByScenarioIdIn(scenarioIds).forEach(c->stored.put(c.getScenario().getId(),c.getConfigurationJson()));
   }
   return active.stream().map(v->{
-   var errors=new ArrayList<String>();
    var scenario=defaults.get(v.getId());
-   if(scenario!=null && pending.contains(scenario.getId())) errors.add("Hay un borrador pendiente en Configuración del Escenario.");
-   try {
-    String json=scenario==null ? null : stored.get(scenario.getId());
+   String json=scenario==null ? null : stored.get(scenario.getId());
+   return check(v,scenario,scenario!=null && pending.contains(scenario.getId()),()->{
     if(json==null) throw new EntityNotFoundException("Economic configuration not found");
-    var config=read(json,EconomicConfiguration.class);economics.validateConfiguration(config,v);codec.freeze(v,config,1,0);
-   } catch(EntityNotFoundException | IllegalArgumentException e) { errors.add(reason(e,v,scenario)); }
-   catch(RuntimeException unexpected) { errors.add(notChecked(unexpected,v,scenario)); }
-   return new Readiness(v.getId(),errors.isEmpty(),errors);
+    return read(json,EconomicConfiguration.class);
+   });
   }).toList();
  }
 

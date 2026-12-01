@@ -117,7 +117,7 @@ class ScenarioComparisonControllerTest {
     @Test
     void scenarioStatusesAreListedForThePicker() throws Exception {
         when(statuses.list(project)).thenReturn(List.of(new ComparableScenarioDTO(project, "Proyecto", version, "Base",
-                UUID.randomUUID(), "Escenario base", true, ScenarioStatus.OUTDATED, evaluation, Instant.now(), null, null, true, List.of(), true, null)));
+                UUID.randomUUID(), "Escenario base", true, ScenarioStatus.OUTDATED, evaluation, Instant.now(), null, null, true, List.of(), true, null, true, false)));
 
         mvc.perform(get(path + "/scenarios").header("Authorization", "Bearer test"))
                 .andExpect(status().isOk())

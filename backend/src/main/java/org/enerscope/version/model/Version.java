@@ -89,6 +89,16 @@ public class Version extends BaseEntity {
         this.finalResults = orEmpty(results);
     }
 
+    /**
+     * Marks the version's content as changed now. Its nodes, connections and history live in collections and in other
+     * tables, so changing them does not make Hibernate run {@code @PreUpdate} (the entity has no {@code @Version}):
+     * every operation that changes the content calls this. Call it after any {@code refresh} of the entity, which would
+     * overwrite the value.
+     */
+    public void markModified() {
+        this.lastModified = java.time.Instant.now();
+    }
+
     private static <T> List<T> orEmpty(List<T> values) {
         return values == null ? new ArrayList<>() : values;
     }

@@ -99,7 +99,7 @@ public class VersionService {
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager scenarioEntityManager;
     @org.springframework.beans.factory.annotation.Autowired private ScenarioReferenceService scenarioReferences;
     private void lockScenario(Version version) {
-        if(scenarioEntityManager != null && scenarioEntityManager.getLockMode(version) != jakarta.persistence.LockModeType.PESSIMISTIC_WRITE) {
+        if(scenarioEntityManager != null && !VersionRowLock.isHeld(scenarioEntityManager, version)) {
             scenarioEntityManager.flush();
             scenarioEntityManager.refresh(version, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         }
@@ -301,7 +301,8 @@ public class VersionService {
      * Presentation-only update of a node's position (diagram x/y and/or
      * geographical lng/lat). Used when the user drags a node on the canvas or
      * the map. It does not record a {@code NodeChange}: a move is not a
-     * structural edit, and recording one per drag would be noise.
+     * structural edit, and recording one per drag would be noise. For the same
+     * reason it does not touch the version's {@code lastModified}.
      */
     @Transactional
     public BaseNode updateNodePosition(UUID versionId, UUID nodeId, NodeGraphDataDTO positionDTO) {
@@ -345,7 +346,8 @@ public class VersionService {
     /**
      * Partial update of a node's basic fields (name / state) without touching
      * its type-specific data. Presentation/labelling change, so it records no
-     * {@code NodeChange}.
+     * {@code NodeChange}. It does count as a modification of the version when
+     * the name or the state (which includes the soft delete) really changes.
      */
     @Transactional
     public BaseNode updateNodeBasics(UUID versionId, UUID nodeId, NodeBasicsDTO basics) {
@@ -367,11 +369,17 @@ public class VersionService {
                     "Node with id " + nodeId + " does not exist in version " + versionId);
         }
 
-        if (basics.getName() != null && !basics.getName().isBlank()) {
+        boolean renamed = basics.getName() != null && !basics.getName().isBlank()
+                && !basics.getName().equals(node.getName());
+        if (renamed) {
             node.setName(basics.getName());
         }
-        if (basics.getState() != null) {
+        boolean stateChanged = basics.getState() != null && basics.getState() != node.getState();
+        if (stateChanged) {
             node.setState(basics.getState());
+        }
+        if (renamed || stateChanged) {
+            version.markModified();
         }
 
         BaseNode saved = nodeRepository.save(node);
@@ -715,6 +723,7 @@ public class VersionService {
         nodeChange.setResultNode(savedNode);
         version.getNodeChanges().add(nodeChange);
 
+        version.markModified();
         versionRepository.save(version);
         logger.info("Added {} to version {}", savedNode.getType().getNodeType(), version.getName());
         logger.info("number {}", version.getNodeSnapshot().size());
@@ -755,6 +764,7 @@ public class VersionService {
         connectionChange.setResultConnection(savedConnection);
         version.getConnectionChanges().add(connectionChange);
 
+        version.markModified();
         versionRepository.save(version);
         logger.info("Added connection to version {}", version.getName());
 
@@ -828,6 +838,7 @@ public class VersionService {
             version.getNodeChanges().add(editChange);
         }
 
+        version.markModified();
         versionRepository.save(version);
         if (scenarioReferences != null) scenarioReferences.remap(version, currentNode.getId(), editedNode.getId());
         logger.info("Edited node {} in version {}", nodeId, version.getName());
@@ -1005,6 +1016,7 @@ public class VersionService {
             version.getConnectionChanges().add(editChange);
         }
 
+        version.markModified();
         versionRepository.save(version);
         logger.info("Edited connection {} in version {}", connectionId, version.getName());
         return editedConnection;
@@ -1085,9 +1097,10 @@ public class VersionService {
                         && nodeToDelete.equals(change.getChangedNode()))
                 .collect(Collectors.toList());
 
+        // An EDIT is found by the row it produced: that is the one in the snapshot, not the row it replaced.
         List<NodeChange> nodeEditChanges = version.getNodeChanges().stream()
                 .filter(change -> ChangeTypeEnum.EDIT.equals(change.getChangeType())
-                        && nodeToDelete.equals(change.getChangedNode()))
+                        && nodeToDelete.equals(change.getResultNode()))
                 .collect(Collectors.toList());
 
         if (!nodeAddChanges.isEmpty()) {
@@ -1096,14 +1109,15 @@ public class VersionService {
             version.getNodeSnapshot().remove(nodeToDelete);
             nodeRepository.delete(nodeToDelete);
         } else if (!nodeEditChanges.isEmpty()) {
-            // Node was edited in this version
+            // Node was edited in this version: the history nets to a delete of the row the first edit replaced.
+            // The edited row is kept: connections of the version (and, after a merge, other versions) point at it.
+            BaseNode replaced = nodeEditChanges.get(0).getChangedNode();
             version.getNodeChanges().removeAll(nodeEditChanges);
             version.getNodeSnapshot().remove(nodeToDelete);
-            nodeRepository.delete(nodeToDelete);
 
             NodeChange deleteChange = new NodeChange();
             deleteChange.setChangeType(ChangeTypeEnum.DELETE);
-            deleteChange.setChangedNode(nodeToDelete);
+            deleteChange.setChangedNode(replaced != null ? replaced : nodeToDelete);
             version.getNodeChanges().add(deleteChange);
         } else {
             // No prior changes - node came from parent, create DELETE change
@@ -1115,6 +1129,7 @@ public class VersionService {
             version.getNodeChanges().add(deleteChange);
         }
 
+        version.markModified();
         versionRepository.save(version);
         logger.info("Deleted node {} from version {}", nodeId, version.getName());
     }
@@ -1178,6 +1193,7 @@ public class VersionService {
             version.getConnectionChanges().add(deleteChange);
         }
 
+        version.markModified();
         versionRepository.save(version);
         logger.info("Deleted connection {} from version {}", connectionId, version.getName());
     }
@@ -1201,6 +1217,11 @@ public class VersionService {
         }
         assertCanMerge(parentVersion.getId(), subVersion);
         lineage.assertSameProject(subVersion.getId(), parentVersion.getId());
+        // After every authorization check, and before anything of the parent is touched.
+        if (versionConflictService.hasPendingConflicts(subVersion.getId())) {
+            logger.warn("Merge of version {} refused: it has pending conflicts", subVersion.getId());
+            throw new VersionHasPendingConflictsException();
+        }
 
         // Apply the subversion's own differential changes onto the parent's
         // CURRENT snapshot, instead of wholesale-replacing it - a wholesale
@@ -1222,6 +1243,8 @@ public class VersionService {
         parentVersion.getConnectionChanges().clear();
         parentVersion.getConnectionChanges().addAll(
                 mergeConnectionChanges(connectionchanges, subVersion.getConnectionChanges()));
+        // Only the parent: the merged subversion is read, not modified.
+        parentVersion.markModified();
         Version saved = versionRepository.save(parentVersion);
         logger.info("Merged subversion {} into parent version {}", subVersion.getName(), parentVersion.getName());
 

@@ -5,13 +5,14 @@ import { bandSegments, finite, noDispersion, plotScale } from '../../utils/summa
 import type { BandPoint } from '../../utils/summaryVisuals';
 import { Card } from '../ui/Card';
 import { subHeading } from '../ui/headingClasses';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 type Format = (value: number | null) => string;
 export function SummaryCard({ title, value, caption }: { title: string; value: string; caption: string }) {
   return <Card className="min-w-0"><h2 className="text-sm font-medium text-ink-600">{title}</h2><p className="my-3 break-words text-2xl font-semibold tabular-nums">{value}</p><p className="text-sm text-ink-500">{caption}</p></Card>;
 }
 export function StatisticalDetail({ children }: { children: ReactNode }) {
-  return <details className="mt-5 border-t border-ink-100 pt-3"><summary className="cursor-pointer rounded p-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-800">Ver detalle estadístico</summary>{children}</details>;
+  return <details className="mt-5 border-t border-ink-100 pt-3"><summary className={disclosureClasses}>Ver detalle estadístico</summary>{children}</details>;
 }
 export function PercentileRange({ title, values, format }: { title: string; values: NumericStatistics; format: Format }) {
   const valid = values.count > 0 && [values.p10, values.p50, values.p90].every(finite);

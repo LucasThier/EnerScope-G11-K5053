@@ -94,17 +94,17 @@ function importLabels(canImportInto) {
 
 test('the merge button appears only when the parent can be managed', () => {
   assert.deepEqual(mergeLabels((parentId) => rules.canMergeIntoParent(access, parentId)), [
-    'Mergear child con root',
+    'Mergear child',
   ]);
   assert.deepEqual(mergeLabels(() => false), []);
 });
 
 test('the import button appears only on the versions the caller can import into', () => {
   assert.deepEqual(importLabels(() => false), []);
-  assert.deepEqual(importLabels((versionId) => versionId === 'child'), ['Importar CSV en child']);
-  assert.deepEqual(importLabels(() => true), ['Importar CSV en root', 'Importar CSV en child']);
+  assert.deepEqual(importLabels((versionId) => versionId === 'child'), ['Importar CSV a child']);
+  assert.deepEqual(importLabels(() => true), ['Importar CSV a root', 'Importar CSV a child']);
   const noRoot = { ...access, versions: access.versions.map((v) => (v.versionId === 'root' ? { ...v, canEdit: false } : v)) };
-  assert.deepEqual(importLabels((versionId) => rules.findVersionAccess(noRoot, versionId)?.canEdit === true), ['Importar CSV en child']);
+  assert.deepEqual(importLabels((versionId) => rules.findVersionAccess(noRoot, versionId)?.canEdit === true), ['Importar CSV a child']);
 });
 
 const full = (overrides = {}) => ({

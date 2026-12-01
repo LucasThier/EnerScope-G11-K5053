@@ -9,6 +9,12 @@ export interface NodeFieldSpec {
   integer?: boolean;
   /** Layout only: the label does not fit one line in half the node form, so the field takes the whole row. */
   wide?: boolean;
+  /**
+   * The form does not save the node while it is empty: the capacities the simulator moves gas with (and the MTPA
+   * ratio, which multiplies a liquefaction's output). With 0 the node hands nothing on, so an empty one is never
+   * taken as 0.
+   */
+  required?: boolean;
   /** Legacy API field, retained in payloads but excluded from operational panels. */
   economic?: boolean;
 }
@@ -32,7 +38,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXTRACTION',
     role: 'GENERATOR',
     fields: [
-      { key: 'maxCollectionCapacity', label: 'Capacidad máxima de recolección', wide: true },
+      { key: 'maxCollectionCapacity', required: true, label: 'Capacidad máxima de recolección', wide: true },
       { key: 'declineCurve', label: 'Curva de declinación' },
       { key: 'gasRichness', label: 'Riqueza del gas (0–1)' },
       { key: 'dtmTime', label: 'Tiempo DTM', integer: true },
@@ -46,7 +52,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXTRACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxTransportCapacity', label: 'Capacidad máxima de transporte', wide: true },
+      { key: 'maxTransportCapacity', required: true, label: 'Capacidad máxima de transporte', wide: true },
       { key: 'length', label: 'Longitud' },
       { key: 'lossPerMeter', label: 'Pérdidas por metro' },
       { key: 'connectedWells', label: 'Pozos conectados', integer: true },
@@ -58,7 +64,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXTRACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxTreatmentCapacity', label: 'Capacidad de tratamiento', wide: true },
+      { key: 'maxTreatmentCapacity', required: true, label: 'Capacidad de tratamiento', wide: true },
       { key: 'contaminantWaste', label: 'Residuos contaminantes', wide: true },
       { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
       { key: 'treatmentCost', label: 'Costo de tratamiento', economic: true },
@@ -70,7 +76,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'TRANSPORTATION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxFlowCapacity', label: 'Capacidad máxima de flujo', wide: true },
+      { key: 'maxFlowCapacity', required: true, label: 'Capacidad máxima de flujo', wide: true },
       { key: 'length', label: 'Longitud' },
       { key: 'lossPerKm', label: 'Pérdidas por kilómetro', wide: true },
     ],
@@ -81,7 +87,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'TRANSPORTATION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'transferCapacity', label: 'Capacidad de transferencia', wide: true },
+      { key: 'transferCapacity', required: true, label: 'Capacidad de transferencia', wide: true },
       { key: 'outputPriority', label: 'Prioridad de salida' },
     ],
   },
@@ -91,7 +97,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'TRANSPORTATION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxCompressionCapacity', label: 'Capacidad de compresión', wide: true },
+      { key: 'maxCompressionCapacity', required: true, label: 'Capacidad de compresión', wide: true },
       { key: 'processWaste', label: 'Pérdidas del proceso' },
       { key: 'gasConsumption', label: 'Consumo de gas' },
     ],
@@ -102,9 +108,9 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'LIQUEFACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxProcessingCapacity', label: 'Capacidad de procesamiento', wide: true },
-      { key: 'mtpaRatio', label: 'Relación MTPA' },
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
+      { key: 'maxProcessingCapacity', required: true, label: 'Capacidad de procesamiento', wide: true },
+      { key: 'mtpaRatio', required: true, label: 'Relación MTPA' },
+      { key: 'intermediateStorage', required: true, label: 'Almacenamiento intermedio', wide: true },
       { key: 'gasConsumption', label: 'Consumo de gas' },
     ],
   },
@@ -114,11 +120,11 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'LIQUEFACTION',
     role: 'INTERMEDIATE',
     fields: [
-      { key: 'maxProcessingCapacity', label: 'Capacidad de procesamiento', wide: true },
-      { key: 'mtpaRatio', label: 'Relación MTPA' },
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
+      { key: 'maxProcessingCapacity', required: true, label: 'Capacidad de procesamiento', wide: true },
+      { key: 'mtpaRatio', required: true, label: 'Relación MTPA' },
+      { key: 'intermediateStorage', required: true, label: 'Almacenamiento intermedio', wide: true },
       { key: 'vesselDepth', label: 'Calado' },
-      { key: 'shipCapacity', label: 'Capacidad del buque', integer: true },
+      { key: 'shipCapacity', required: true, label: 'Capacidad del buque', integer: true },
       { key: 'gasConsumption', label: 'Consumo de gas' },
       { key: 'hiringCost', label: 'Costo de contratación', economic: true },
     ],
@@ -129,9 +135,9 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     vertical: 'EXPORT',
     role: 'SINK',
     fields: [
-      { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
+      { key: 'intermediateStorage', required: true, label: 'Almacenamiento intermedio', wide: true },
       { key: 'portDepth', label: 'Profundidad del puerto', wide: true },
-      { key: 'shipCapacity', label: 'Capacidad del buque', integer: true },
+      { key: 'shipCapacity', required: true, label: 'Capacidad del buque', integer: true },
     ],
   },
   {
@@ -141,7 +147,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     role: 'SINK',
     fields: [
       { key: 'exportFrequency', label: 'Frecuencia de exportación', wide: true, integer: true },
-      { key: 'shipCapacity', label: 'Capacidad del buque' },
+      { key: 'shipCapacity', required: true, label: 'Capacidad del buque' },
       { key: 'fullLoadTime', label: 'Tiempo de carga completa', wide: true },
       { key: 'hiringCost', label: 'Costo de contratación', economic: true },
       { key: 'timeToDestination', label: 'Tiempo al destino', integer: true },
@@ -149,14 +155,14 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
   },
   { type: 'INTERNAL_CONSUMPTION', label: 'Consumo interno', vertical: 'INTERNAL_CONSUMPTION', role: 'SINK',
     fields: [
-      { key: 'consumptionSummer', label: 'Consumo de verano', wide: true },
-      { key: 'consumptionAutumn', label: 'Consumo de otoño', wide: true },
-      { key: 'consumptionWinter', label: 'Consumo de invierno', wide: true },
-      { key: 'consumptionSpring', label: 'Consumo de primavera', wide: true },
+      { key: 'consumptionSummer', required: true, label: 'Consumo de verano', wide: true },
+      { key: 'consumptionAutumn', required: true, label: 'Consumo de otoño', wide: true },
+      { key: 'consumptionWinter', required: true, label: 'Consumo de invierno', wide: true },
+      { key: 'consumptionSpring', required: true, label: 'Consumo de primavera', wide: true },
     ],
   },
   { type: 'INDUSTRIAL_CONSUMPTION', label: 'Consumo industrial', vertical: 'INTERNAL_CONSUMPTION', role: 'SINK',
-    fields: [{ key: 'consumption', label: 'Consumo constante' }],
+    fields: [{ key: 'consumption', required: true, label: 'Consumo constante' }],
   },
 ];
 
@@ -288,7 +294,7 @@ export const CONNECTION_COLORS: Record<ResolvedTheme, string> = {
 /**
  * States a user may pick manually. `REMOVED` is intentionally absent: a node
  * only becomes `REMOVED` as the result of deleting it, never as a manual choice
- * (see {@link ../../hooks/useDiagram removeNode}).
+ * (see {@link ../../hooks/useDiagram removeElements}).
  */
 export const NODE_STATES: NodeState[] = ['PROPOSED', 'PENDING', 'RUNNING'];
 

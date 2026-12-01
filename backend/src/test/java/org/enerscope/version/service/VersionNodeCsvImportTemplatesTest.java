@@ -17,8 +17,11 @@ import org.enerscope.node.model.BaseNode;
 import org.enerscope.organization.model.Organization;
 import org.enerscope.project.model.Project;
 import org.enerscope.project.service.ProjectService;
+import org.enerscope.scenario.dto.ReadinessIssue;
 import org.enerscope.scenario.model.Scenario;
 import org.enerscope.scenario.repository.ScenarioRepository;
+import org.enerscope.scenario.service.ScenarioConfigurationService;
+import org.enerscope.scenario.service.ScenarioReadinessRules;
 import org.enerscope.session.model.Session;
 import org.enerscope.user.model.User;
 import org.enerscope.user.model.enums.PlatformRole;
@@ -54,6 +57,7 @@ class VersionNodeCsvImportTemplatesTest {
     @Autowired VersionNodeCsvImportService csvImport;
     @Autowired EconomicConfigurationRepository configurations;
     @Autowired ScenarioRepository scenarios;
+    @Autowired ScenarioConfigurationService configurationService;
 
     Project project;
 
@@ -165,5 +169,19 @@ class VersionNodeCsvImportTemplatesTest {
                 configuration.nodeProfiles().stream().map(profile -> profile.nodeId()).collect(Collectors.toSet()),
                 "every imported node got its economic profile, bound to the id the backend generated");
         assertEquals(1, configurations.findAllByVersionId(version.getId()).size());
+        // 2026-11-29 (A2): the SCENARIO row carries one example income (a contract delivered by the pipeline, priced per
+        // «Mt»), so the imported Escenario base is ready: it validates and has no blocking readiness item, only the
+        // warnings about costs and investment assets.
+        assertEquals(1, configuration.contracts().size());
+        var income = configuration.contracts().getFirst();
+        assertEquals(byName.get("Gasoducto 1"), income.deliveryNodeId(), "the file's node id was resolved to the saved one");
+        assertEquals("Mt", income.revenueRule().unit());
+        assertEquals("Mt", configuration.conversions().getFirst().unit());
+        var after = reload(version.getId());
+        var readiness = configurationService.readinessOf(after, baseScenario(version.getId()));
+        assertTrue(readiness.ready(), readiness.missing().toString());
+        assertEquals(List.of(), readiness.errors());
+        assertEquals(List.of(ScenarioReadinessRules.NO_EXPENSES, ScenarioReadinessRules.NO_ASSETS),
+                readiness.missing().stream().map(ReadinessIssue::message).toList(), "only warnings remain");
     }
 }

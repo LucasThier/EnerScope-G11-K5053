@@ -43,6 +43,12 @@ public class ScenarioComparisonCalculator {
 
     public ComparisonResultDTO compare(List<ScenarioMetrics> scenarios, BigDecimal relevanceThreshold,
                                        BigDecimal rateThreshold) {
+        return compare(scenarios, relevanceThreshold, rateThreshold, Set.of());
+    }
+
+    /** {@code stale}: the evaluations that were chosen although their scenario had changed since. */
+    public ComparisonResultDTO compare(List<ScenarioMetrics> scenarios, BigDecimal relevanceThreshold,
+                                       BigDecimal rateThreshold, Set<UUID> stale) {
         if (scenarios == null || scenarios.size() < 2) {
             throw new IllegalArgumentException("At least two scenarios are needed to compare");
         }
@@ -64,13 +70,13 @@ public class ScenarioComparisonCalculator {
         List<NodeRow> nodes = compareNodes(scenarios, relevance, names, findings);
         List<Series> annual = scenarios.stream().map(s -> new Series(s.evaluationId(), s.annual())).toList();
         List<Scenario> header = scenarios.stream().map(s -> new Scenario(s.evaluationId(), s.projectId(), s.projectName(),
-                s.versionId(), s.versionName(), s.scenarioId(), s.scenarioName(), s.deleted(), s.evaluatedAt(), s.mode(), s.rounds(), s.currency(), s.startYear(),
+                s.versionId(), s.versionName(), s.scenarioId(), s.scenarioName(), s.deleted(), s.evaluatedAt(), s.mode(), s.rounds(), s.seed(), s.currency(), s.startYear(),
                 s.years(), s.wacc(), List.copyOf(bestIn.get(s.evaluationId())))).toList();
 
         findings.sort(Comparator.comparingInt(Ranked::group)
                 .thenComparing(Ranked::magnitude, Comparator.reverseOrder())
                 .thenComparingInt(Ranked::order));
-        return new ComparisonResultDTO(relevance, rate, header, metrics, nodes, annual, warnings(scenarios),
+        return new ComparisonResultDTO(relevance, rate, header, metrics, nodes, annual, warnings(scenarios, stale),
                 findings.stream().map(Ranked::finding).toList());
     }
 
@@ -269,14 +275,19 @@ public class ScenarioComparisonCalculator {
 
     // ---------------------------------------------------------------- warnings
 
-    private static List<Warning> warnings(List<ScenarioMetrics> scenarios) {
+    private static List<Warning> warnings(List<ScenarioMetrics> scenarios, Set<UUID> stale) {
         List<Warning> warnings = new ArrayList<>();
+        // First, and one per item: it says a number on screen no longer describes its scenario.
+        scenarios.stream().map(ScenarioMetrics::evaluationId).filter(stale::contains)
+                .forEach(id -> warnings.add(new Warning(ComparabilityWarning.STALE_EVALUATION,
+                        ComparabilityWarning.STALE_EVALUATION.message(), List.of(id))));
         differs(warnings, scenarios, ComparabilityWarning.DIFFERENT_CURRENCY, s -> String.valueOf(s.currency()));
         differs(warnings, scenarios, ComparabilityWarning.DIFFERENT_START_YEAR, s -> String.valueOf(s.startYear()));
         differs(warnings, scenarios, ComparabilityWarning.DIFFERENT_HORIZON, s -> String.valueOf(s.years()));
         differs(warnings, scenarios, ComparabilityWarning.DIFFERENT_WACC,
                 s -> s.wacc() == null ? "null" : s.wacc().stripTrailingZeros().toPlainString());
         differs(warnings, scenarios, ComparabilityWarning.MIXED_EVALUATION_MODES, s -> String.valueOf(s.mode()));
+        differs(warnings, scenarios, ComparabilityWarning.DIFFERENT_ROUND_COUNT, s -> String.valueOf(s.rounds()));
         List<ScenarioMetrics> withVersion = scenarios.stream().filter(s -> s.simulationAlgorithm() != null).toList();
         if (withVersion.stream().map(s -> s.simulationAlgorithm() + "/" + s.simulationCalculationVersion()).distinct().count() > 1) {
             warnings.add(new Warning(ComparabilityWarning.DIFFERENT_SIMULATION_VERSION,

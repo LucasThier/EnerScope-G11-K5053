@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card } from '../ui/Card';
+import { segmentClasses, segmentGroupClasses } from '../ui/segmentClasses';
 
 /*
  * The controls that float over the value-chain canvas («Lienzo» layout): the
@@ -42,7 +43,8 @@ export function SegmentedControl<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex h-control-compact overflow-hidden rounded-control border border-control-border"
+      // Under 768px the segments are 44px; the negative margin keeps the tool card from growing with them.
+      className={`${segmentGroupClasses()} max-md:-my-[3px]`}
     >
       {options.map((option) => {
         const pressed = option.value === value;
@@ -52,13 +54,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             onClick={() => onChange(option.value)}
             aria-pressed={pressed}
-            className={
-              'min-w-12 px-3 text-sm font-medium transition-colors motion-reduce:transition-none ' +
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ' +
-              (pressed
-                ? 'bg-brand-800 text-on-accent focus-visible:ring-on-accent'
-                : 'bg-surface text-ink-600 hover:bg-ink-50 focus-visible:ring-focus')
-            }
+            className={segmentClasses(pressed)}
           >
             {option.label}
           </button>

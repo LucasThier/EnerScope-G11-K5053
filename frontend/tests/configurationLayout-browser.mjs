@@ -1,5 +1,5 @@
-// Configuración index: no vertical scroll or horizontal overflow at 1440x800, 1280x720 and 1024x768 (light and dark,
-// editable and read-only), the row's hover, focus, click area and cue width, the row link and its «⋯» menu (keyboard, last row, dialogs, errors, permissions) and Enter opens the form. Like every *-browser.mjs it is NOT part of `npm test`; it
+// Configuración index (and, at the end, the Simulaciones index, which shares its card and row): no horizontal overflow, and no vertical scroll beyond wrapped names, at 1440x800, 1280x720 and 1024x768 (light and dark,
+// editable and read-only), the visible text and accessible names, no sideways scroll at 375 and 320px, the row's hover, focus, click area and cue width, the row link and its «⋯» menu (keyboard, last row, dialogs, errors, permissions) and Enter opens the form. Like every *-browser.mjs it is NOT part of `npm test`; it
 // starts its own Vite (browserHarness.mjs) and mocks the API here:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/configurationLayout-browser.mjs
 // (see docs/testing.md, "Browser scripts"). SHOT_DIR works as in homeLayout-browser.mjs.
@@ -10,9 +10,9 @@ const { browser, APP: base } = await startBrowserApp();
 
 const user = { id: 'u1', mail: 'demo@enerscope.test', firstName: 'Demo', lastName: 'Admin', platformRole: 'ADMIN' };
 const when = '2026-11-28T12:00:00Z';
-const LONG = 'Demo - Escenario con un nombre larguísimo para comprobar que se corta con puntos suspensivos y no empuja la fecha ni la acción fuera de la fila';
+const LONG = 'Demo - Escenario con un nombre larguísimo para comprobar que se acomoda en varias líneas y no empuja la fecha ni la acción fuera de la fila';
 const project = { id: 'p1', name: 'Demo - Cuenca', description: '', organizationId: 'o1', organizationName: 'Demo', memberCount: 1, lastModified: when, myRole: 'ADMIN' };
-const versions = ['Demo - Base', 'Demo - Ampliación con un nombre de versión bastante largo para probar el truncado del bloque', 'Demo - Vacía']
+const versions = ['Demo - Base', 'Demo - Ampliación con un nombre de versión bastante largo para probar el ajuste del encabezado', 'Demo - Vacía']
   .map((name, i) => ({ id: `v${i + 1}`, name, lastModified: when, nodes: [] }));
 const scenario = (v, id, name, defaultScenario = false) => ({ id, versionId: v, name, defaultScenario, configured: true, draftPending: false, status: 'UP_TO_DATE', latestEvaluatedAt: null, createdAt: when, lastModified: when });
 const lists = {
@@ -47,7 +47,7 @@ async function rowLook(page, rows, at) {
   await more.hover();
   assert.equal((await paint(row)).background, hover, `${at}: the row stays filled under «⋯»`);
   assert.notEqual((await paint(more)).background, hover, `${at}: «⋯» has its own tint`);
-  // Every point of the row follows the link, except «⋯»; the name keeps its tooltip.
+  // Every point of the row follows the link, except «⋯», the name included: it wraps, so it has no tooltip.
   assert.deepEqual(await row.evaluate((li) => {
     const box = li.getBoundingClientRect();
     const at = (x, y) => document.elementFromPoint(x, y);
@@ -55,7 +55,7 @@ async function rowLook(page, rows, at) {
     const a = li.querySelector('a');
     return { edges: [[box.left + 2, box.top + 3], [box.right - 3, box.top + 3], [box.right - 3, box.bottom - 3]].every(([x, y]) => at(x, y) === a),
       button: li.querySelector('button').contains(centre(li.querySelector('button'))),
-      name: centre(a.querySelector('[title]')) === a.querySelector('[title]') };
+      name: centre(a.querySelector('span span')) === a && !a.querySelector('[title]') };
   }), { edges: true, button: true, name: true }, `${at}: click areas`);
   // The first row's menu opens over the later rows: none of their «⋯» or names may paint over it.
   await more.click();
@@ -126,7 +126,7 @@ async function readOnly() {
       await page.waitForTimeout(300);
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/solo-lectura-${theme}-${width}x${height}.png` });
       await cueFits(page, 'Ver configuración', at);
-      assert.deepEqual(await overflow(page), { vertical: false, horizontal: 0, document: 0 }, `${at}: no scroll or overflow`);
+      await fits(page, at);
       assert.equal(await page.getByRole('button', { name: /^Más acciones/ }).count(), 0);
       const row = page.locator('main ul > li').first();
       const box = await row.boundingBox();
@@ -142,6 +142,180 @@ const overflow = (page) => page.evaluate(() => {
   return { vertical: main.scrollHeight - main.clientHeight > 1, horizontal: main.scrollWidth - main.clientWidth,
     document: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 });
+
+/** What leaves its card, is cut or ends in «…». */
+const spilled = (page) => page.evaluate(() => [...document.querySelectorAll('main section')].flatMap((section) => {
+  const card = section.getBoundingClientRect();
+  return [...section.querySelectorAll('h2, p, a span:not(.contents):not(.sr-only), a, button')].filter((el) => {
+    const box = el.getBoundingClientRect();
+    return box.width > 1 && (box.left < card.left - 1 || box.right > card.right + 1
+      || (el.tagName !== 'A' && el.scrollWidth > el.clientWidth + 1) || getComputedStyle(el).textOverflow === 'ellipsis');
+  }).map((el) => el.textContent);
+}));
+
+/**
+ * The Simulaciones index, which shares the card and the row: the same wrapping and phone layout. Its header keeps the
+ * version's date, which no row shows (a row's date is its last simulation). The visible text is listed whole.
+ */
+async function simulations() {
+  const comparable = (versionId, scenarioId, scenarioName, extra = {}) => ({
+    projectId: 'p1', projectName: project.name, versionId, versionName: versions.find((v) => v.id === versionId).name, scenarioId, scenarioName,
+    defaultScenario: false, status: 'UP_TO_DATE', latestEvaluationId: 'e', latestEvaluatedAt: '2026-11-12T12:00:00Z', mode: 'PROBABILISTIC',
+    rounds: 5, ready: true, readinessErrors: [], canSimulate: true, job: null, configured: true, draftPending: false, ...extra });
+  const short = [comparable('v1', 's1', 'Escenario base', { defaultScenario: true }), comparable('v2', 's5', 'Escenario base', { defaultScenario: true }),
+    comparable('v2', 's6', 'Demo - Sexto', { status: 'NOT_SIMULATED', latestEvaluationId: null, latestEvaluatedAt: null, mode: null, rounds: null })];
+  const long = [comparable('v1', 's3', LONG, { defaultScenario: true, status: 'OUTDATED', ready: false, readinessErrors: ['Falta un ingreso.'] }),
+    comparable('v2', 's7', 'EscenarioSinEspacios'.repeat(5), { defaultScenario: true })];
+  for (const [width, data] of [1280, 768, 375, 320].flatMap((width) => [[width, short], [width, long]])) {
+    const context = await browser.newContext({ viewport: { width, height: 720 } });
+    await context.addInitScript((user) => {
+      localStorage.setItem('accessToken', 't'); localStorage.setItem('refreshToken', 't'); localStorage.setItem('authUser', JSON.stringify(user));
+    }, user);
+    const page = await context.newPage();
+    await page.route('**/api/v1/**', (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
+      const ok = (value) => route.fulfill({ json: { success: true, data: value, message: 'OK' } });
+      if (path === '/auth/refresh') return ok({ user, accessToken: 't', refreshToken: 't' });
+      if (path === '/projects') return ok([project]);
+      if (path === '/projects/p1/access') return ok(access);
+      if (path === '/projects/p1/versions') return ok(versions);
+      return ok(path.endsWith('/comparisons/scenarios') ? data : []);
+    });
+    const at = `simulaciones ${width}px, ${data === long ? 'long names' : 'short names'}`;
+    await page.goto(`${base}/projects/p1/simulations`);
+    await page.waitForFunction((n) => document.querySelectorAll('main ul > li').length === n, data.length);
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual(await overflow(page).then(({ horizontal, document }) => ({ horizontal, document })), { horizontal: 0, document: 0 }, `${at}: no sideways scroll`);
+    assert.deepEqual(await spilled(page), [], `${at}: everything fits in its card, nothing is cut`);
+    assert.equal(await page.locator('main section h2[title], main ul > li > a > span:first-child > span:first-child[title]').count(), 0, `${at}: no name tooltip`);
+    for (const { scenarioName } of data) {
+      for (const [role, name] of [['button', `Simular ${scenarioName}`], ['link', `Ver resultados de ${scenarioName}`]]) {
+        assert.ok(await page.getByRole(role, { name, exact: true }).count() >= 1, `${at}: ${name}`);
+      }
+      assert.ok(await page.locator('main ul > li > a:first-child').filter({ hasText: scenarioName }).count() >= 1, `${at}: row link of ${scenarioName}`);
+    }
+    // The row follows its link: to its left edge at every width, and under `md`, with the actions below, to its right one too.
+    assert.ok(await page.locator('main ul > li').first().evaluate((li, phone) => {
+      li.scrollIntoView({ block: 'center' });
+      const box = li.getBoundingClientRect();
+      return [[box.left + 2, box.top + 3], ...(phone ? [[box.right - 3, box.top + 3]] : [])]
+        .every(([x, y]) => document.elementFromPoint(x, y) === li.querySelector('a'));
+    }, width < 768), `${at}: click area`);
+    const rows = await page.locator('main ul > li').evaluateAll((items) => items.map((li) => {
+      const a = li.querySelector('a');
+      const [name, date, button, results] = [a.querySelector('span span'), a.lastElementChild, li.querySelector('button'), li.querySelectorAll(':scope > div a')[0]]
+        .map((el) => el.getBoundingClientRect());
+      return { dateBelow: date.top >= name.bottom - 1, buttonBelow: button.top >= date.bottom - 1 && results.top >= date.bottom - 1,
+        left: Math.round(button.left - name.left), beside: button.left >= date.right };
+    }));
+    if (width < 768) {
+      assert.ok(rows.every((r) => r.dateBelow && r.buttonBelow && Math.abs(r.left) <= 1), `${at}: rows stack ${JSON.stringify(rows)}`);
+      assert.ok(await page.locator('main section').first().evaluate((section) =>
+        section.querySelector('a').getBoundingClientRect().top >= section.querySelector('h2 + p').getBoundingClientRect().bottom - 1), `${at}: header stacks`);
+      const targets = await page.locator('main section a, main section button').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
+      assert.ok(targets.every((height) => height >= 44), `${at}: touch targets ${targets}`);
+    } else {
+      assert.ok(rows.every((r) => r.beside), `${at}: actions stay beside the link ${JSON.stringify(rows)}`);
+    }
+    if (data === short) {
+      // Without what only a screen reader gets (`sr-only`), which `innerText` would list too.
+      await page.locator('main .sr-only').evaluateAll((all) => all.forEach((el) => { el.style.display = 'none'; }));
+      const lines = (await page.locator('main').innerText()).split(/[\n\t]/).map((line) => line.replaceAll('›', '').trim()).filter(Boolean);
+      const header = (i, count) => [versions[i].name, `Actualizada 28/11/2026 · ${count}`, 'Ver detalle de la versión'];
+      const row = (name, status, simulated, byDefault = true) => [name, ...(byDefault ? ['Por defecto'] : []), status, simulated, 'Simular', 'Ver resultados'];
+      assert.deepEqual(lines, [
+        'Simulación de escenarios', 'Simulá un escenario o abrí sus resultados. Cada versión es la base física de la red de sus escenarios.',
+        ...header(0, '1 escenario'), ...row('Escenario base', 'Al día', '12/11/2026 · 5 rondas'),
+        ...header(1, '2 escenarios'), ...row('Escenario base', 'Al día', '12/11/2026 · 5 rondas'), ...row('Demo - Sexto', 'Sin simular', 'Sin simulaciones', false),
+        ...header(2, '0 escenarios'), 'Esta versión no tiene escenarios visibles.',
+      ], `${at}: the visible text, whole`);
+    }
+    await context.close();
+  }
+}
+
+/**
+ * What the page shows and how it is named, and the phone widths. The visible text is listed whole, so that any new
+ * text shows up; each date appears once, on its row.
+ */
+async function narrow() {
+  const dated = { v1: [scenario('v1', 's1', 'Escenario base', true)], v2: lists.v2.map((s, i) => ({ ...s, lastModified: `2026-11-${i + 10}T12:00:00Z` })), v3: [] };
+  const LONG_WORD = 'EscenarioSinEspacios'.repeat(5);
+  for (const { width, data, editable } of [1280, 375, 320].flatMap((width) => [
+    { width, data: dated, editable: true },
+    ...(width < 768 ? [{ width, data: { ...lists, v2: [scenario('v2', 's7', LONG_WORD, true)] }, editable: true },
+      { width, data: lists, editable: false }] : []),
+  ])) {
+    const context = await browser.newContext({ viewport: { width, height: 720 } });
+    await context.addInitScript((user) => {
+      localStorage.setItem('accessToken', 't'); localStorage.setItem('refreshToken', 't'); localStorage.setItem('authUser', JSON.stringify(user));
+    }, user);
+    const page = await context.newPage();
+    await page.route('**/api/v1/**', (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
+      const ok = (value) => route.fulfill({ json: { success: true, data: value, message: 'OK' } });
+      if (path === '/auth/refresh') return ok({ user, accessToken: 't', refreshToken: 't' });
+      if (path === '/projects') return ok([project]);
+      if (path === '/projects/p1/access') return ok(editable ? access
+        : { ...access, versions: access.versions.map((v) => ({ ...v, canEdit: false, canManage: false })) });
+      if (path === '/projects/p1/versions') return ok(versions);
+      const list = /^\/projects\/p1\/versions\/(v\d)\/scenarios$/.exec(path);
+      return ok(list ? data[list[1]] : []);
+    });
+    const rowCount = Object.values(data).flat().length;
+    const at = `${width}px, ${rowCount} rows${editable ? '' : ', read-only'}`;
+    await page.goto(`${base}/projects/p1/scenario-configurations`);
+    await page.waitForFunction((n) => document.querySelectorAll('main ul > li').length === n, rowCount);
+    await page.getByText('Esta versión no tiene escenarios visibles.').waitFor();
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual(await overflow(page).then(({ horizontal, document }) => ({ horizontal, document })), { horizontal: 0, document: 0 }, `${at}: no sideways scroll`);
+    // Nothing spills out of its card either, and no name is cut.
+    assert.deepEqual(await spilled(page), [], `${at}: everything fits in its card, nothing is cut`);
+    const verb = editable ? 'Configurar' : 'Ver configuración';
+    for (const item of Object.values(data).flat()) {
+      assert.ok(await page.getByRole('link', { name: `${verb} ${item.name}`, exact: true }).count() >= 1, `${at}: link named after ${item.name}`);
+      assert.equal(await page.getByRole('button', { name: `Más acciones de ${item.name}`, exact: true }).count() >= 1, editable, `${at}: menu of ${item.name}`);
+    }
+    assert.match(await page.getByRole('link').filter({ hasText: verb }).first()
+      .evaluate((a) => document.getElementById(a.getAttribute('aria-describedby')).textContent), /^Actualizado \d\d\/\d\d\/2026$/, `${at}: the date is still read`);
+    if (width < 768) {
+      const targets = await page.locator('main section a, main section button').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
+      assert.ok(targets.every((height) => height >= 44), `${at}: touch targets ${targets}`);
+      // The date goes under the name, and the cue under the date, against the right edge of the link.
+      assert.ok(await page.locator('main ul > li > a').evaluateAll((links) => links.every((a) => {
+        const [name, date, cue] = [a.querySelector('span span'), ...[...a.children].slice(1)].map((el) => el.getBoundingClientRect());
+        return date.top >= name.bottom - 1 && cue.top >= date.bottom - 1 && Math.abs(cue.right - (a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).paddingRight))) <= 1;
+      })), `${at}: rows stack`);
+    }
+    if (data === dated) {
+      const lines = (await page.locator('main').innerText()).split('\n').map((line) => line.trim()).filter(Boolean);
+      const row = (name, day) => [name, `Actualizado ${day}/11/2026`, 'Configurar'];
+      assert.deepEqual(lines, [
+        'Configuración de escenarios',
+        versions[0].name, '1 escenario', 'Nuevo escenario', ...row('Escenario base', '28'),
+        versions[1].name, '2 escenarios', 'Nuevo escenario', ...row('Escenario base', '10'), ...row('Demo - Sexto', '11'),
+        versions[2].name, '0 escenarios', 'Nuevo escenario', 'Esta versión no tiene escenarios visibles.',
+      ], `${at}: the visible text, whole`);
+    }
+    await context.close();
+  }
+}
+
+/**
+ * No sideways scroll, and no vertical one beyond what wrapped names add: a name is never cut, so a long one takes a
+ * second line. With every name in one line, the index fits.
+ */
+async function fits(page, at) {
+  const { extra, wrapped, horizontal, wide } = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    const added = (selector) => [...main.querySelectorAll(selector)]
+      .reduce((sum, el) => sum + Math.max(0, el.getBoundingClientRect().height - parseFloat(getComputedStyle(el).lineHeight)), 0);
+    return { extra: main.scrollHeight - main.clientHeight, wrapped: added('h2') + added('li > a span.min-w-0'),
+      horizontal: main.scrollWidth - main.clientWidth, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  assert.deepEqual([horizontal, wide], [0, 0], `${at}: no sideways scroll`);
+  assert.ok(extra <= Math.max(1, wrapped), `${at}: scrolls ${extra}px, wrapped names add ${wrapped}px`);
+}
 
 /** The three actions against a stateful mock, plus the 20-scenario limit and the roles. */
 async function actions() {
@@ -323,7 +497,7 @@ try {
       await page.waitForFunction(() => document.querySelectorAll('main ul > li').length === 6);
       await page.waitForTimeout(300);
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/configuracion-${theme}-${width}x${height}.png` });
-      assert.deepEqual(await overflow(page), { vertical: false, horizontal: 0, document: 0 }, `${at}: no scroll or overflow`);
+      await fits(page, at);
       await cueFits(page, 'Configurar', at);
       const rows = page.locator('main ul > li');
       assert.match(await rows.first().innerText(), /Escenario base/, `${at}: default scenario first`);
@@ -383,6 +557,8 @@ try {
     }
   }
   await readOnly();
+  await narrow();
+  await simulations();
   await actions();
   console.log('PASS: Configuración fits at 1440x800, 1280x720 and 1024x768 (light and dark, and read-only at the last two); rows paint, focus and click as one; the «⋯» menu works by keyboard, is not clipped, runs its three actions and follows permissions; Enter opens the form.');
 } finally {

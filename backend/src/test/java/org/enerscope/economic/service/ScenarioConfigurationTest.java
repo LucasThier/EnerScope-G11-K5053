@@ -15,6 +15,8 @@ import org.enerscope.organization.model.Organization;
 import org.enerscope.project.model.Project;
 import org.enerscope.scenario.service.ScenarioConfigurationService;
 import org.enerscope.scenario.service.ScenarioConflictException;
+import org.enerscope.scenario.service.ScenarioIncompleteException;
+import org.enerscope.scenario.service.ScenarioReadinessRules;
 import org.enerscope.version.model.Version;
 import org.enerscope.user.model.User;
 import org.enerscope.user.model.enums.PlatformRole;
@@ -273,5 +275,133 @@ class ScenarioConfigurationTest {
   assertEquals("EDITOR",version.effectiveRole());
   assertEquals(List.of(VerticalEnum.EXPORT,VerticalEnum.INTERNAL_CONSUMPTION),version.editableVerticals());
   assertTrue(version.canSimulate());assertFalse(version.canManage());
+ }
+
+ // ---- readiness rules (2026-11-29): every missing item on save, 400 SCENARIO_INCOMPLETE on simulate
+
+ /** The current configuration as JSON, without any income rule. */
+ private com.fasterxml.jackson.databind.node.ObjectNode withoutIncome(EconomicConfiguration configuration) {
+  var tree=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.valueToTree(configuration);
+  tree.putArray("adjustments");tree.putArray("contracts");
+  tree.withArray("nodeProfiles").forEach(p->{
+   var kept=mapper.createArrayNode();p.withArray("rules").forEach(r->{if(!"INCOME".equals(r.path("direction").asText()))kept.add(r);});
+   ((com.fasterxml.jackson.databind.node.ObjectNode)p).set("rules",kept);
+  });
+  return tree;
+ }
+
+ @Test
+ void anIncompleteSimpleDraftIsSavedAsADraftReportingEveryMissingItem() throws Exception {
+  var state=scenarios.get(projectId,versionId);var valid=request(state);
+  var draft=mapper.readTree("""
+    {"startYear":"2030","years":"5","currency":"USD","wacc":"","entityId":"e1","entityName":"","taxRate":"30","rules":[],"assets":[]}""");
+  var saved=scenarios.save(projectId,versionId,new SaveRequest(valid.token(),valid.sourceToken(),
+    mapper.valueToTree(Map.of("mode","simple","value",draft)),null,valid.operations()));
+  assertNotNull(saved.draft(),"an incomplete save is still stored as the draft (200)");
+  var missing=saved.missing();
+  assertEquals(List.of("wacc","entityName","rules","rules","assets"),missing.stream().map(i->i.path()).toList());
+  assertEquals(List.of("General","Impuestos","Ingresos","Costos","Inversion"),missing.stream().map(i->i.section()).toList());
+  assertEquals(List.of("ERROR","ERROR","ERROR","WARNING","WARNING"),missing.stream().map(i->i.severity().name()).toList());
+  assertEquals(List.of("Ingresá un WACC no negativo.","Ingresá el nombre de la entidad (hasta 120 caracteres).",
+    ScenarioReadinessRules.NO_INCOME),saved.errors(),"errors keeps every blocking message, in Spanish");
+ }
+
+ @Test
+ void aConfigurationWithoutIncomeIsKeptAsADraftWithTheReason() {
+  var state=scenarios.get(projectId,versionId);var valid=request(state);var published=economics.get(projectId,versionId);
+  var config=withoutIncome(state.configuration());
+  var saved=scenarios.save(projectId,versionId,new SaveRequest(valid.token(),valid.sourceToken(),
+    mapper.valueToTree(Map.of("mode","advanced","value",config)),config,valid.operations()));
+  assertNotNull(saved.draft());
+  assertEquals(List.of(ScenarioReadinessRules.NO_INCOME),saved.errors());
+  assertEquals(published,economics.get(projectId,versionId),"the published configuration is untouched");
+ }
+
+ @Test
+ void warningsAloneDoNotKeepTheSaveAsADraft() {
+  var state=scenarios.get(projectId,versionId);var valid=request(state);
+  var config=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.valueToTree(state.configuration());
+  var assets=config.withArray("assets");var concepts=new HashSet<String>();
+  assets.forEach(a->{concepts.add(a.path("concept").asText());concepts.add(a.path("concept").asText()+".depreciation");});
+  config.putArray("assets");
+  var treatments=mapper.createArrayNode();config.withArray("taxTreatments").forEach(t->{if(!concepts.contains(t.path("concept").asText()))treatments.add(t);});
+  config.set("taxTreatments",treatments);
+  var saved=scenarios.save(projectId,versionId,new SaveRequest(valid.token(),valid.sourceToken(),
+    mapper.valueToTree(Map.of("mode","advanced","value",config)),config,valid.operations()));
+  assertNull(saved.draft(),"published");assertTrue(saved.errors().isEmpty());
+  assertEquals(List.of(org.enerscope.scenario.dto.ReadinessIssue.warning("Inversion","assets",ScenarioReadinessRules.NO_ASSETS)),saved.missing());
+ }
+
+ @Test
+ void aPublishedConfigurationWithoutIncomeIsNotReadyAndItsSimulationIsRefused() throws Exception {
+  // The version-level save (also the CSV importer's path) does not apply the readiness rules: it stores it.
+  economics.save(projectId,versionId,mapper.treeToValue(withoutIncome(economics.get(projectId,versionId)),EconomicConfiguration.class));
+  var readiness=scenarios.readiness(projectId).getFirst();
+  assertFalse(readiness.ready());assertEquals(List.of(ScenarioReadinessRules.NO_INCOME),readiness.errors());
+  var refused=assertThrows(ScenarioIncompleteException.class,()->jobs.submit(projectId,versionId,new EconomicJobRequest(1,"42")));
+  assertEquals("SCENARIO_INCOMPLETE",ScenarioIncompleteException.CODE);
+  assertTrue(refused.getMissing().stream().anyMatch(i->i.blocking() && i.message().equals(ScenarioReadinessRules.NO_INCOME)));
+ }
+
+ @Test
+ void aRuleOnANodeWithZeroUsefulLifeBlocksTheSimulation() {
+  well.setLifespanInMonths(0);em.flush();
+  var readiness=scenarios.readiness(projectId).getFirst();
+  assertFalse(readiness.ready());
+  assertTrue(readiness.missing().stream().anyMatch(i->i.blocking() && i.path().endsWith(".nodeId") && i.message().contains("vida útil 0")),
+    readiness.missing().toString());
+  assertThrows(ScenarioIncompleteException.class,()->jobs.submit(projectId,versionId,new EconomicJobRequest(1,"42")));
+ }
+
+ /**
+  * A2 (2026-11-29): an item corrected on the node does not keep the save as a draft. The save is published and reports
+  * it (fixIn NODE, with section and path); simulating is refused; correcting the node makes the scenario ready without
+  * saving it again, because readiness is computed when reading or simulating.
+  */
+ @Test
+ void aNodeItemIsPublishedAndReportedAndCorrectingTheNodeMakesTheScenarioReadyWithoutSavingAgain() {
+  int life=well.getLifespanInMonths();
+  well.setLifespanInMonths(0);em.flush();
+  var state=scenarios.get(projectId,versionId);var input=request(state);
+  ((com.fasterxml.jackson.databind.node.ObjectNode)input.configuration()).put("wacc",0.2);
+  var saved=scenarios.save(projectId,versionId,input);
+  assertNull(saved.draft(),"published (200), not kept as a draft");
+  var onNode=saved.missing().stream().filter(org.enerscope.scenario.dto.ReadinessIssue::blocking).toList();
+  assertFalse(onNode.isEmpty(),saved.missing().toString());
+  assertTrue(onNode.stream().allMatch(i->i.fixIn()==org.enerscope.scenario.dto.ReadinessIssue.FixIn.NODE
+    && i.path().startsWith("rules.") && i.path().endsWith(".nodeId") && i.message().contains("vida útil 0")
+    && Set.of("Ingresos","Costos").contains(i.section())),onNode.toString());
+  assertEquals(onNode.stream().map(i->i.message()).distinct().toList(),saved.errors(),"errors (readinessErrors) still lists them");
+  assertEquals(0,new java.math.BigDecimal("0.2").compareTo(economics.get(projectId,versionId).wacc()),"the configuration that was sent is the published one");
+
+  var readiness=scenarios.readiness(projectId).getFirst();
+  assertFalse(readiness.ready());
+  assertTrue(readiness.missing().stream().noneMatch(i->i.message().equals(ScenarioReadinessRules.DRAFT_PENDING)),"no draft is pending");
+  var refused=assertThrows(ScenarioIncompleteException.class,()->jobs.submit(projectId,versionId,new EconomicJobRequest(1,"42")));
+  assertTrue(refused.getMissing().stream().anyMatch(org.enerscope.scenario.dto.ReadinessIssue::fixedOnNode));
+
+  well.setLifespanInMonths(life);em.flush();
+  var fixed=scenarios.readiness(projectId).getFirst();
+  assertTrue(fixed.ready(),"ready as soon as the node is corrected, without saving the scenario again: "+fixed.missing());
+  assertTrue(fixed.errors().isEmpty());
+ }
+
+ @Test
+ void aConfigurationItemStillKeepsTheSaveAsADraftWhenANodeItemIsAlsoMissing() {
+  well.setLifespanInMonths(0);em.flush();
+  var state=scenarios.get(projectId,versionId);var valid=request(state);var published=economics.get(projectId,versionId);
+  var config=withoutIncome(state.configuration());
+  var saved=scenarios.save(projectId,versionId,new SaveRequest(valid.token(),valid.sourceToken(),
+    mapper.valueToTree(Map.of("mode","advanced","value",config)),config,valid.operations()));
+  assertNotNull(saved.draft(),"the missing income is the configuration's own: draft");
+  assertTrue(saved.missing().stream().anyMatch(i->i.blocking() && !i.fixedOnNode() && i.message().equals(ScenarioReadinessRules.NO_INCOME)));
+  assertEquals(published,economics.get(projectId,versionId),"the published configuration is untouched");
+ }
+
+ @Test
+ void aRuleOnANodeThatStartsAfterTheHorizonBlocksTheSimulation() {
+  well.setStartupDate(Instant.parse("2040-01-01T00:00:00Z"));em.flush();
+  assertThrows(ScenarioIncompleteException.class,()->jobs.submit(projectId,versionId,new EconomicJobRequest(1,"42")));
+  assertFalse(scenarios.readiness(projectId).getFirst().ready());
  }
 }

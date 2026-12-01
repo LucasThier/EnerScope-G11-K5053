@@ -1,6 +1,6 @@
 import { Alert } from '../ui/Alert';
 import { tableBodyCellCompact, tableHeaderCellCompact } from '../ui/tableClasses';
-import { controlCompact } from '../ui/controlClasses';
+import { selectCompact } from '../ui/controlClasses';
 import { TrashIcon } from '../ui/icons';
 import { RowButton } from '../ui/RowButton';
 import type { RoleChangeError } from '../../hooks/useMemberRoleChange';
@@ -104,7 +104,7 @@ export function MembersTable<M extends MemberRow>({
                       aria-label={changeRoleLabel(fullName)}
                       aria-describedby={reason ? reasonId : undefined}
                       title={reason ?? changeRoleLabel(fullName)}
-                      className={controlCompact}
+                      className={selectCompact}
                     >
                       {roles.map((type) => (
                         <option key={type} value={type}>
@@ -124,6 +124,7 @@ export function MembersTable<M extends MemberRow>({
                 {onRemove && (
                   <td className={`${bodyCell} text-right`}>
                     <RowButton
+                      tone="danger"
                       label={reason ? `${removeLabel(fullName)} — ${reason}` : removeLabel(fullName)}
                       title={reason ?? removeLabel(fullName)}
                       disabled={reason !== null}

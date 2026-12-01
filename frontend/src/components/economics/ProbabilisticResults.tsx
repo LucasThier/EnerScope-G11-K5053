@@ -16,6 +16,8 @@ import { BandChart, PercentileRange, StatisticalDetail, SummaryCard } from './Su
 import { finite, recoveryView } from '../../utils/summaryVisuals';
 import type { OperationalField } from '../../utils/operationalResults';
 import { blockHeading, subHeading } from '../ui/headingClasses';
+import { roundsLabel } from '../../utils/rounds';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 const statusLabels: Record<string, string> = { CALCULATED: 'Calculable', NO_SIGN_CHANGE: 'Sin cambio de signo', NON_CONVENTIONAL: 'Flujos no convencionales', NUMERICAL_FAILURE: 'Fallo numérico', INSUFFICIENT_DATA: 'Datos insuficientes', RECOVERED: 'Recuperada', NOT_RECOVERED_WITHIN_HORIZON: 'Sin recuperar en el horizonte', NOT_APPLICABLE: 'No aplicable' };
 const statistics = ['mean','min','max','p10','p50','p90'] as const;
@@ -56,19 +58,19 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
   const discounted = recoveryView(summary.discountedPayback, evaluation.snapshot.configuration?.startYear);
   return <div className="space-y-6">
     <Card><div className="flex flex-wrap items-end justify-between gap-3"><div className="w-full sm:max-w-sm"><SelectField id="round-selection" label="Vista de resultados" value={selection} onChange={e => { setSelection(e.target.value); setError(''); setRound(null); }}>
-        <option value="summary">Resumen de {summary.rounds} rondas</option>
+        <option value="summary">Resumen de {roundsLabel(summary.rounds)}</option>
         {Array.from({ length: summary.rounds }, (_, i) => <option key={i + 1} value={i + 1}>Ronda {i + 1}</option>)}
-      </SelectField></div><Button variant="secondary" onClick={() => downloadCsv('resumen-rondas-' + evaluation.id, summaryCsv(evaluation))}>Descargar resumen CSV</Button></div><p className="mt-3 text-sm text-ink-600">{summary.rounds} rondas · {currency ?? 'Moneda no disponible'} · WACC anual: {percent(evaluation.snapshot.configuration?.wacc)}</p>
-      <details className="mt-3 text-sm"><summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-brand-800">Datos de la ejecución</summary><p className="mt-2 break-all">Semilla principal: {evaluation.snapshot.simulation?.seed ?? 'No disponible'}</p><p>Versión: {evaluation.snapshot.simulation?.calculationVersion ?? 'No disponible'}</p></details>
+      </SelectField></div><Button variant="secondary" onClick={() => downloadCsv('resumen-rondas-' + evaluation.id, summaryCsv(evaluation))}>Descargar resumen CSV</Button></div><p className="mt-3 text-sm text-ink-600">{roundsLabel(summary.rounds)} · {currency ?? 'Moneda no disponible'} · WACC anual: {percent(evaluation.snapshot.configuration?.wacc)}</p>
+      <details className="mt-3 text-sm"><summary className={disclosureClasses}>Datos de la ejecución</summary><p className="mt-2 break-all">Semilla principal: {evaluation.snapshot.simulation?.seed ?? 'No disponible'}</p><p>Versión: {evaluation.snapshot.simulation?.calculationVersion ?? 'No disponible'}</p></details>
     </Card>
     {error && <Alert tone="error">{error}</Alert>}
     {selection !== 'summary' ? round && round.round === Number(selection) ?
       <><p className="text-sm text-ink-600">Ronda {round.round} · Semilla {round.seed}</p><ScenarioResults evaluation={roundEvaluation(evaluation, round)} round={round.round} /></>
       : !error && <p role="status">Cargando ronda…</p> : <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard title="VAN medio" value={money(summary.npv.count > 0 ? summary.npv.mean : null, currency)} caption={`${summary.npv.count} de ${summary.rounds} rondas con VAN disponible`} />
-        <SummaryCard title="Rondas con VAN positivo" value={percent(summary.rounds > 0 ? summary.positiveNpvProbability : null)} caption={`Sobre ${summary.rounds} rondas simuladas`} />
-        <SummaryCard title="TIR mediana" value={percent(summary.irr.count > 0 ? summary.irr.p50 : null)} caption={`${summary.irr.count} de ${summary.rounds} rondas calculables`} />
+        <SummaryCard title="VAN medio" value={money(summary.npv.count > 0 ? summary.npv.mean : null, currency)} caption={`${summary.npv.count} de ${roundsLabel(summary.rounds)} con VAN disponible`} />
+        <SummaryCard title="Rondas con VAN positivo" value={percent(summary.rounds > 0 ? summary.positiveNpvProbability : null)} caption={`Sobre ${roundsLabel(summary.rounds)} ${summary.rounds === 1 ? 'simulada' : 'simuladas'}`} />
+        <SummaryCard title="TIR mediana" value={percent(summary.irr.count > 0 ? summary.irr.p50 : null)} caption={`${summary.irr.count} de ${roundsLabel(summary.rounds)} ${summary.rounds === 1 ? 'calculable' : 'calculables'}`} />
         <SummaryCard title="Recuperación descontada" value={percent(discounted.probability)} caption={`${summary.discountedPayback.recoveryPeriods.count} recuperadas / ${summary.discountedPayback.denominator} aplicables con resultado determinado`} />
       </div>
       <p className="text-sm text-ink-600">P10 es bajo, P50 es la mediana y P90 es alto. Las frecuencias describen las rondas simuladas. Las bandas anuales son estadísticas por año: no representan una trayectoria individual ni un intervalo de confianza.</p>
@@ -97,7 +99,7 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
 function Recovery({ label, value, startYear }: { label: string; value: PaybackStatistics; startYear?: number }) {
   const view = recoveryView(value, startYear);
   return <div className="space-y-3"><h3 className={subHeading}>{label}</h3><p className="text-xl font-semibold tabular-nums">{percent(view.probability)}</p>
-    <div role="img" aria-label={`${label}: ${percent(view.probability)} recuperada sobre ${value.denominator} rondas aplicables con resultado determinado`} className="h-4 overflow-hidden rounded-full border border-ink-300 bg-ink-100">{view.probability !== null && <div className="h-full bg-brand-800" style={{width:`${Math.max(0,Math.min(1,view.probability))*100}%`}} />}</div>
+    <div role="img" aria-label={`${label}: ${percent(view.probability)} recuperada sobre ${roundsLabel(value.denominator)} ${value.denominator === 1 ? 'aplicable' : 'aplicables'} con resultado determinado`} className="h-4 overflow-hidden rounded-full border border-ink-300 bg-ink-100">{view.probability !== null && <div className="h-full bg-brand-800" style={{width:`${Math.max(0,Math.min(1,view.probability))*100}%`}} />}</div>
     <p className="text-sm">{value.recoveryPeriods.count} recuperadas / {value.denominator} aplicables con resultado determinado.</p>
     <p className="text-sm">Mediana entre recuperadas: {view.period !== null ? `período ${view.period} · ${view.year !== null ? 'año ' + view.year : 'año no disponible'}` : 'No disponible'}.</p>
     <p className="text-sm text-ink-600">No aplicables: {view.notApplicable} · Indeterminadas: {view.undetermined} · Vuelven a saldo negativo: {value.becomesNegativeAgainCount}.</p>

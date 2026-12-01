@@ -20,9 +20,11 @@ import { Button } from '../ui/Button';
 import { ButtonLink } from '../ui/ButtonLink';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
-import { ArrowRightIcon } from '../ui/icons';
 import { LoadingState } from '../ui/LoadingState';
 import { blockHeading } from '../ui/headingClasses';
+import { ActionLink } from '../ui/ActionLink';
+import { ActionChevron } from '../ui/ActionChevron';
+import { linkFocus } from '../ui/focusClasses';
 
 interface ScenariosPanelProps {
   project: ProjectSummary;
@@ -30,10 +32,6 @@ interface ScenariosPanelProps {
   canCompare: boolean;
   className?: string;
 }
-
-const LINK_CLASSES =
-  'inline-flex shrink-0 items-center gap-1 rounded text-sm font-medium text-brand-800 underline ' +
-  'underline-offset-2 hover:text-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
 
 const FOOTER_CLASSES = 'flex items-center justify-between gap-4 border-t border-ink-100 px-6 py-3 text-sm text-ink-500';
 
@@ -73,7 +71,7 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
         <div className="flex shrink-0 items-center gap-3">
           {canCompare && (
             <ButtonLink
-              variant="outline"
+              variant="secondary"
               size="compact"
               to={`/projects/${encodeURIComponent(project.id)}/comparisons`}
               onClick={() => selectProject(project.id)}
@@ -84,10 +82,9 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
             </ButtonLink>
           )}
           {allPath && (
-            <Link to={allPath} onClick={() => selectProject(project.id)} className={LINK_CLASSES}>
+            <ActionLink to={allPath} onClick={() => selectProject(project.id)} className="shrink-0 -my-2.5 max-md:-my-3">
               Ver todos
-              <ArrowRightIcon className="h-3.5 w-3.5" />
-            </Link>
+            </ActionLink>
           )}
         </div>
       </div>
@@ -127,7 +124,7 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
             <div className={FOOTER_CLASSES}>
               <span>Agregá otro escenario para poder compararlos</span>
               {footer.canCreate && (
-                <Button variant="outline" size="compact" className="shrink-0" onClick={() => setCreating(true)}>
+                <Button variant="secondary" size="compact" className="shrink-0" onClick={() => setCreating(true)}>
                   Nuevo escenario
                 </Button>
               )}
@@ -136,10 +133,9 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
           {footer?.kind === 'pending' && allPath && (
             <div className={FOOTER_CLASSES}>
               <span>{pendingLabel(footer.count)}</span>
-              <Link to={allPath} onClick={() => selectProject(project.id)} className={LINK_CLASSES}>
+              <ActionLink to={allPath} onClick={() => selectProject(project.id)} className="shrink-0 -my-2.5 max-md:-my-3">
                 Ver todos
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </Link>
+              </ActionLink>
             </div>
           )}
           {footer?.kind === 'comparison' && lastComparison && (
@@ -148,9 +144,12 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
                 to={`/projects/${encodeURIComponent(project.id)}/comparisons/${encodeURIComponent(lastComparison.id)}`}
                 onClick={() => selectProject(project.id)}
                 title={lastComparison.name}
-                className="min-w-0 truncate rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className={`min-w-0 gap-1.5 -my-2.5 max-md:-my-3 flex min-h-control-compact max-md:min-h-11 items-center ${linkFocus}`}
               >
-                Última comparación: <span className="font-medium text-brand-800 underline underline-offset-2">{lastComparison.name}</span>
+                <span className="truncate">
+                  Última comparación: <span className="font-semibold text-brand-800">{lastComparison.name}</span>
+                </span>
+                <span className="shrink-0 text-brand-800"><ActionChevron /></span>
               </Link>
             </div>
           )}

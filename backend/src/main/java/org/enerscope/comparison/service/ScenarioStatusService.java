@@ -18,6 +18,7 @@ import org.enerscope.economic.model.EconomicEvaluation;
 import org.enerscope.economic.model.EconomicJob;
 import org.enerscope.economic.model.configuration.EconomicConfiguration;
 import org.enerscope.economic.model.enums.EconomicJobStatus;
+import org.enerscope.economic.repository.EconomicConfigurationRepository;
 import org.enerscope.economic.repository.EconomicEvaluationRepository;
 import org.enerscope.economic.repository.EconomicJobRepository;
 import org.enerscope.economic.service.EconomicInputCodec;
@@ -26,6 +27,8 @@ import org.enerscope.logging.AppLogger;
 import org.enerscope.project.model.Project;
 import org.enerscope.project.model.enums.ProjectMemberPermission;
 import org.enerscope.scenario.dto.ScenarioConfigurationDTO.Readiness;
+import org.enerscope.scenario.repository.EconomicDraftRepository;
+import org.enerscope.scenario.repository.ScenarioDraftRepository;
 import org.enerscope.scenario.service.ScenarioCheckFailures;
 import org.enerscope.scenario.service.ScenarioConfigurationService;
 import org.enerscope.simulator.InvalidSimulationGraphException;
@@ -62,20 +65,28 @@ public class ScenarioStatusService {
     private final EconomicJobRepository jobs;
     private final ScenarioDefaults scenarioDefaults;
     private final org.enerscope.scenario.repository.ScenarioRepository scenarioRepository;
+    private final EconomicConfigurationRepository configurations;
+    private final ScenarioDraftRepository scenarioDrafts;
+    private final EconomicDraftRepository legacyDrafts;
     private final ObjectMapper mapper;
     private final AppLogger logger;
 
     /**
      * Every active scenario of every active version of a project, grouped by version (versions oldest first, then their
-     * scenarios oldest first), each with the status of its own latest simulation. Needs {@code VIEW_PROJECT}.
+     * scenarios oldest first), each with the status of its own latest simulation. Needs {@code VIEW_PROJECT}; the versions
+     * the caller cannot view are left out.
      */
     public List<ComparableScenarioDTO> list(UUID projectId) {
         Project project = economics.authorizeProject(projectId, ProjectMemberPermission.VIEW_PROJECT);
         // The same per-version rule that authorizes submitting a simulation (version roles, then project).
         Map<UUID, Boolean> canSimulate = new HashMap<>();
-        access.resolveForProject(projectId).versions().forEach(v -> canSimulate.put(v.versionId(), v.canSimulate()));
+        Set<UUID> viewable = new HashSet<>();
+        access.resolveForProject(projectId).versions().forEach(v -> {
+            canSimulate.put(v.versionId(), v.canSimulate());
+            if (v.canView()) viewable.add(v.versionId());
+        });
         List<Version> versions = project.getVersions().stream()
-                .filter(Version::isActive)
+                .filter(version -> version.isActive() && viewable.contains(version.getId()))
                 .sorted(Comparator.comparing(BaseEntity::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         Map<UUID, List<Scenario>> byVersion = new HashMap<>();
@@ -83,15 +94,26 @@ public class ScenarioStatusService {
             scenarioRepository.findByVersionIdInAndActiveTrueOrderByCreatedAtAscIdAsc(versions.stream().map(Version::getId).toList())
                     .forEach(s -> byVersion.computeIfAbsent(s.getVersion().getId(), id -> new ArrayList<>()).add(s));
         }
+        // Two flags read in batches, whatever the number of scenarios.
+        List<UUID> ids = byVersion.values().stream().flatMap(List::stream).map(Scenario::getId).toList();
+        Set<UUID> configured = new HashSet<>();
+        Set<UUID> pending = new HashSet<>();
+        if (!ids.isEmpty()) {
+            configured.addAll(configurations.scenarioIdsWithConfiguration(ids));
+            pending.addAll(scenarioDrafts.scenarioIdsWithDraft(ids));
+            pending.addAll(legacyDrafts.scenarioIdsWithDraft(ids));
+        }
         List<ComparableScenarioDTO> result = new ArrayList<>();
         for (Version version : versions) {
             for (Scenario scenario : byVersion.getOrDefault(version.getId(), List.of())) {
                 try {
                     result.add(describe(project, version, scenario, scenarios.readinessOf(version, scenario),
-                            canSimulate.getOrDefault(version.getId(), false)));
+                            canSimulate.getOrDefault(version.getId(), false),
+                            configured.contains(scenario.getId()), pending.contains(scenario.getId())));
                 } catch (RuntimeException unexpected) {
                     logUnexpected(unexpected, version, scenario);
-                    result.add(unchecked(project, version, scenario));
+                    result.add(unchecked(project, version, scenario, configured.contains(scenario.getId()),
+                            pending.contains(scenario.getId())));
                 }
             }
         }
@@ -127,13 +149,14 @@ public class ScenarioStatusService {
     }
 
     /** The entry of a scenario that could not be checked: not ready, with no result offered and nothing to run. */
-    private ComparableScenarioDTO unchecked(Project project, Version version, Scenario scenario) {
+    private ComparableScenarioDTO unchecked(Project project, Version version, Scenario scenario, boolean configured,
+                                            boolean draftPending) {
         Optional<EconomicEvaluation> latest = latestOf(scenario);
         return new ComparableScenarioDTO(project.getId(), project.getName(), version.getId(), version.getName(),
                 scenario.getId(), scenario.getName(), scenario.isDefaultScenario(),
                 latest.isPresent() ? ScenarioStatus.OUTDATED : ScenarioStatus.NEVER_SIMULATED,
                 null, latest.map(BaseEntity::getCreatedAt).orElse(null), null, null,
-                false, List.of(ScenarioCheckFailures.NOT_CHECKED), false, null);
+                false, List.of(ScenarioCheckFailures.NOT_CHECKED), false, null, configured, draftPending);
     }
 
     private Standing checkedStandingOf(Version version, Scenario scenario) {
@@ -151,6 +174,24 @@ public class ScenarioStatusService {
             return new Standing(ScenarioStatus.OUTDATED, when);
         }
         return new Standing(matches(version, current, evaluation.snapshot()) ? ScenarioStatus.UP_TO_DATE : ScenarioStatus.OUTDATED, when);
+    }
+
+    /**
+     * The same evaluations, each saying whether it still matches the scenario, so one of them can be chosen knowing it.
+     * The scenario's current inputs are frozen once, however long the history is. {@code upToDate} stays {@code null} when
+     * the scenario cannot be checked for a reason that is not about its data: the history is listed either way.
+     */
+    public List<EvaluationDTO> withStanding(Version version, Scenario scenario, List<EvaluationDTO> list) {
+        if (list.isEmpty()) return list;
+        try {
+            Optional<Current> current = current(version, () -> economics.configuration(scenario));
+            return list.stream()
+                    .map(e -> e.withUpToDate(current.map(now -> matches(now, e.snapshot())).orElse(false)))
+                    .toList();
+        } catch (RuntimeException unexpected) {
+            logUnexpected(unexpected, version, scenario);
+            return list;
+        }
     }
 
     /** True when the snapshot was simulated on this scenario's current configuration and its version's physical model. */
@@ -179,25 +220,41 @@ public class ScenarioStatusService {
         }
     }
 
+    /** What a simulation made now would freeze, in the form the snapshots are compared in. */
+    private record Current(JsonNode configuration, JsonNode nodes, JsonNode connections) {}
+
     private boolean matches(Version version, EconomicConfiguration current, EvaluationDTO.Snapshot snapshot) {
         if (snapshot == null || snapshot.configuration() == null || snapshot.physicalNodes() == null) return false;
+        return current(version, () -> current).map(now -> matches(now, snapshot)).orElse(false);
+    }
+
+    private boolean matches(Current now, EvaluationDTO.Snapshot snapshot) {
+        if (snapshot == null || snapshot.configuration() == null || snapshot.physicalNodes() == null) return false;
+        return canonical(snapshot.configuration()).equals(now.configuration())
+                && canonical(snapshot.physicalNodes()).equals(now.nodes())
+                && canonical(snapshot.physicalConnections()).equals(now.connections());
+    }
+
+    /** Empty when the current inputs cannot be frozen: no old result can stand for the scenario. */
+    private Optional<Current> current(Version version, java.util.function.Supplier<EconomicConfiguration> loader) {
         try {
-            var input = codec.freeze(version, current, 1, 0);
-            return canonical(snapshot.configuration()).equals(canonical(current))
-                    && canonical(snapshot.physicalNodes()).equals(canonical(codec.displayNodes(input)))
-                    && canonical(snapshot.physicalConnections()).equals(canonical(input.connections()));
+            EconomicConfiguration configuration = loader.get();
+            var input = codec.freeze(version, configuration, 1, 0);
+            return Optional.of(new Current(canonical(configuration), canonical(codec.displayNodes(input)),
+                    canonical(input.connections())));
         } catch (InvalidSimulationGraphException broken) {
             logger.warn("Version {} cannot be checked against a simulation: {} (cause: {})", version.getId(),
                     broken.getMessage(), broken.getCause() == null ? "none" : broken.getCause().getClass().getSimpleName());
-            return false;
+            return Optional.empty();
         } catch (EntityNotFoundException | IllegalArgumentException invalid) {
             // No configuration, or one the simulator rejects: the old result cannot stand for the scenario.
             logger.debug("Version {} cannot be checked against a simulation: {}", version.getId(), invalid.getMessage());
-            return false;
+            return Optional.empty();
         }
     }
 
-    private ComparableScenarioDTO describe(Project project, Version version, Scenario scenario, Readiness readiness, boolean canSimulate) {
+    private ComparableScenarioDTO describe(Project project, Version version, Scenario scenario, Readiness readiness,
+                                           boolean canSimulate, boolean configured, boolean draftPending) {
         Optional<EconomicEvaluation> latest = evaluations.findByScenarioIdOrderByCreatedAtDesc(scenario.getId()).stream().findFirst();
         Optional<EconomicJob> lastJob = jobs.findByScenarioIdOrderByCreatedAtDesc(scenario.getId()).stream().findFirst();
         boolean running = lastJob.map(job -> job.getStatus() == EconomicJobStatus.QUEUED
@@ -222,7 +279,7 @@ public class ScenarioStatusService {
                 evaluation == null ? null : evaluation.id(), evaluation == null ? null : evaluation.createdAt(),
                 snapshot == null ? null : probabilistic ? EvaluationMode.PROBABILISTIC : EvaluationMode.DETERMINISTIC,
                 snapshot == null || snapshot.simulation() == null ? null : snapshot.simulation().rounds(),
-                readiness.ready(), readiness.errors(), canSimulate, job);
+                readiness.ready(), readiness.errors(), canSimulate, job, configured, draftPending);
     }
 
     /** JSON text round trip, then volatile keys dropped and arrays of entities sorted by id. */

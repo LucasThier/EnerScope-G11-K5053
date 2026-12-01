@@ -5,6 +5,7 @@ import { scenariosApi } from '../api/scenarios';
 import { Alert } from '../components/ui/Alert';
 import { defaultScenarioOf } from '../utils/scenarioRules';
 import { legacyEconomicsTarget, parseLegacyEconomicsPath, projectVersionsPath, versionScenariosPath } from '../utils/scenarioRoutes';
+import { textLinkClasses } from '../components/ui/linkClasses';
 
 /**
  * The version-level economics routes of earlier releases (`/versions/:v/economics/...`) now lead to the version's
@@ -33,7 +34,7 @@ export function LegacyEconomicsRedirect() {
   const current = resolved?.path === pathname ? resolved : null;
   if (current?.target) return <Navigate replace to={current.target} />;
   if (current?.error) {
-    return <Alert tone="error">{current.error} <Link className="underline" to={projectVersionsPath(route.projectId)}>Volver a las versiones</Link></Alert>;
+    return <Alert tone="error">{current.error} <Link className={textLinkClasses('inherit')} to={projectVersionsPath(route.projectId)}>Volver a las versiones</Link></Alert>;
   }
   return <p role="status">Abriendo el escenario…</p>;
 }

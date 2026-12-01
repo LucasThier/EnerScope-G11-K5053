@@ -45,14 +45,16 @@ await page.route('**/api/v1/**',async route=>{
   if(method==='PUT'){lastSave=route.request().postDataJSON();copyState.configuration=lastSave.configuration;copyState.draft=lastSave.configuration?null:lastSave;}
   return ok(copyState);
  }
- if(p==='/projects/p1/scenarios/s1/configuration/draft'&&method==='DELETE'){discardToken=route.request().headers()['if-match'];state.draft=null;state.errors=[];bump();return ok(state);}
+ if(p==='/projects/p1/scenarios/s1/configuration/draft'&&method==='DELETE'){discardToken=route.request().headers()['if-match'];state.draft=null;state.errors=[];state.missing=[];bump();return ok(state);}
  if(p==='/projects/p1/scenarios/s1/configuration'){
   if(method==='GET')return ok(state);
   saves++;lastSave=route.request().postDataJSON();publishedWrites.push(lastSave);
   if(rejectSave)return route.fulfill({status:500,json:{success:false,message:'Save failed'}});
   if(lastSave.token!==state.token)return route.fulfill({status:409,json:{success:false,message:'Concurrent change'}});
-  if(!lastSave.configuration){state.draft=lastSave;state.token=String(Number(state.token)+1);state.errors=['Completá los datos pendientes.'];}
-  else {state.configuration=lastSave.configuration;state.draft=null;state.errors=[];bump();}
+  // Like the backend (2026-11-29): an incomplete save is a 200 draft that lists every missing item in `missing`.
+  if(!lastSave.configuration){state.draft=lastSave;state.token=String(Number(state.token)+1);state.errors=['Ingresá un año de inversión entre 1900 y 9000.'];
+   state.missing=[{section:'General',path:'startYear',message:'Ingresá un año de inversión entre 1900 y 9000.',severity:'ERROR'}];}
+  else {state.configuration=lastSave.configuration;state.draft=null;state.errors=[];state.missing=[];bump();}
   return ok(state);
  }
  if(p==='/projects/p1/scenarios/s1/simulations'){
@@ -60,6 +62,10 @@ await page.route('**/api/v1/**',async route=>{
   return ok([]);
  }
  if(p==='/projects/p1/scenarios/s1/evaluations')return ok([]);
+ // The aggregated list the Simulaciones index reads.
+ if(p==='/projects/p1/comparisons/scenarios')return ok([{projectId:'p1',projectName:'Project',versionId:'v1',versionName:'Version A',scenarioId:'s1',
+  scenarioName:'Escenario base',defaultScenario:true,status:'NEVER_SIMULATED',latestEvaluationId:null,latestEvaluatedAt:null,mode:null,rounds:null,
+  ready:true,readinessErrors:[],canSimulate:true,job:null,configured:!!state.configuration,draftPending:!!state.draft}]);
  return ok(null);
 });
 const base=APP+'/projects/p1/versions/v1/scenarios/s1/configuration';
@@ -68,11 +74,16 @@ const year=()=>page.getByLabel('Año de inversión',{exact:true});
 const save=()=>page.getByRole('button',{name:'Guardar',exact:true}).first();
 const waccIs=value=>page.waitForFunction(v=>[...document.querySelectorAll('input')].some(i=>i.value===v),value);
 const focusWindow=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-/** Sidebar → versions → «Ver escenarios»: the table where a scenario is simulated. */
+/** Sidebar → the index (a card per version) → «Ver detalle de la versión»: the table where a scenario is simulated. */
 const openSimulations=async()=>{
  await page.locator('aside').getByRole('link',{name:'Simulaciones',exact:true}).click();
  await page.waitForURL('**/projects/p1/simulations');
- await page.getByRole('link',{name:'Ver escenarios',exact:true}).click();
+ await page.getByText('Sin simulaciones').waitFor();
+ await page.getByRole('button',{name:'Simular Escenario base',exact:true}).waitFor();
+ // The row is the link to the scenario's history; its two actions are not part of it.
+ assert.equal(await page.getByRole('link',{name:'Ver resultados de Escenario base',exact:true}).getAttribute('href'),'/projects/p1/versions/v1/scenarios/s1/results');
+ assert.equal(await page.getByRole('link',{name:/^Escenario base/}).getAttribute('href'),'/projects/p1/versions/v1/scenarios/s1/history');
+ await page.getByRole('link',{name:'Ver detalle de la versión Version A',exact:true}).click();
  await page.waitForURL('**/versions/v1/simulations');
 };
 const simulateButton=()=>page.getByRole('row',{name:/Escenario base/}).getByRole('button',{name:'Simular',exact:true});
@@ -101,7 +112,10 @@ try {
  await page.getByRole('button',{name:'Descartar y recargar',exact:true}).click();
  await waccIs('30');assert.equal(discardToken,tokenBeforeDiscard);
  await year().fill('');await save().click();
- await page.getByText('Borrador guardado.',{exact:false}).waitFor();
+ // Missing items are a yellow notice, not a red error; the field is marked.
+ await page.getByText('Guardado como borrador. Falta completar: General (1).',{exact:true}).waitFor();
+ assert.equal(await page.locator('.border-danger-200').count(),0,'no red alert for missing items');
+ assert.equal(await year().getAttribute('aria-invalid'),'true');
  await page.reload();await year().waitFor();
  assert.equal(await year().inputValue(),'');
  await openSimulations();

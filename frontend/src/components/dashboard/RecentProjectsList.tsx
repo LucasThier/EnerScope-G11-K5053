@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { ArrowRightIcon, ChevronRightIcon, FolderIcon } from '../ui/icons';
+import { ChevronRightIcon, FolderIcon } from '../ui/icons';
 import { useActiveProject } from '../../hooks/useActiveProject';
 import { formatDateShort } from '../../utils/date';
 import { hasReliableRecency, sortByRecency } from '../../utils/recentProjects';
 import { blockHeading } from '../ui/headingClasses';
+import { ActionLink } from '../ui/ActionLink';
 
 const RECENT_COUNT = 3;
 
@@ -26,17 +27,12 @@ export function RecentProjectsList() {
         <h2 className={blockHeading}>
           {reliable || isLoading ? 'Proyectos recientes' : 'Proyectos'}
         </h2>
-        <Link
+        <ActionLink
           to="/projects"
-          className={
-            'inline-flex shrink-0 items-center gap-1 rounded text-sm font-medium text-brand-800 ' +
-            'underline underline-offset-2 hover:text-brand-900 focus:outline-none ' +
-            'focus-visible:ring-2 focus-visible:ring-focus'
-          }
+          className="shrink-0 -my-2.5 max-md:-my-3"
         >
           Ver todos
-          <ArrowRightIcon className="h-3.5 w-3.5" />
-        </Link>
+        </ActionLink>
       </div>
 
       {isLoading ? (

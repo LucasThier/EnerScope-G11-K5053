@@ -106,6 +106,7 @@ public class ScenarioMetricsExtractor {
                 configuration == null ? null : configuration.wacc(),
                 simulation == null ? null : simulation.algorithm(),
                 simulation == null ? null : simulation.calculationVersion(),
+                simulation == null ? null : simulation.seed(),
                 metrics, nodeFlows(nodes, realizations), annual(realizations, configuration, sources));
     }
 

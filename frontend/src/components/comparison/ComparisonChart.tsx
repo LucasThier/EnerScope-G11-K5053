@@ -3,6 +3,8 @@ import type { ComparisonResult } from '../../types/comparison';
 import { SERIES_FIELDS, chartScale, compactMetric, formatMetric, lineSegments, seriesColor, type SeriesField } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 import { blockHeading } from '../ui/headingClasses';
+import { segmentClasses, segmentGroupClasses } from '../ui/segmentClasses';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 const WIDTH = 760;
 const HEIGHT = 300;
@@ -57,10 +59,9 @@ export function ComparisonChart({ result, names }: { result: ComparisonResult; n
         <h2 className={blockHeading}>{definition.question}</h2>
         <p className="mt-1 text-sm text-ink-500">{definition.label}, año por año. Pasá el mouse sobre el gráfico para ver los valores.</p>
       </div>
-      <div role="group" aria-label="Serie del gráfico" className="flex flex-wrap gap-1 rounded-control bg-ink-50 p-1">
+      <div role="group" aria-label="Serie del gráfico" className={`${segmentGroupClasses()} max-w-full flex-wrap`}>
         {SERIES_FIELDS.map(f => <button key={f.field} type="button" onClick={() => setField(f.field)} aria-pressed={field === f.field}
-          className={`rounded-control px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-            field === f.field ? 'bg-surface text-ink-800 shadow-raise' : 'text-ink-600 hover:text-ink-800'}`}>{f.label}</button>)}
+          className={segmentClasses(field === f.field)}>{f.label}</button>)}
       </div>
     </div>
 
@@ -111,7 +112,7 @@ export function ComparisonChart({ result, names }: { result: ComparisonResult; n
         </div>}
       </div>
       <details className="text-sm">
-        <summary className="cursor-pointer font-medium text-brand-800">Ver la tabla de valores</summary>
+        <summary className={disclosureClasses}>Ver la tabla de valores</summary>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left">
             <thead><tr className="border-b border-ink-200"><th scope="col" className="p-2 font-semibold text-ink-700">Año</th>

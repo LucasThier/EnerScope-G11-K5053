@@ -4,9 +4,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
+import org.enerscope.common.CsvUtil;
+import org.enerscope.common.ForbiddenException;
 import org.enerscope.comparison.model.enums.ScenarioStatus;
+import org.enerscope.node.dto.GraphPositionDTO;
+import org.enerscope.node.dto.InvestmentCostDTO;
+import org.enerscope.node.dto.NodeTypeDataDTO;
+import org.enerscope.node.dto.ProbabilisticDistributionDTO;
+import org.enerscope.node.dto.NodeGraphDataDTO;
+import org.enerscope.node.dto.WellDTO;
+import org.enerscope.node.model.enums.NodeStateEnum;
+import org.enerscope.node.model.enums.NodeTypeEnum;
+import org.enerscope.node.model.enums.StructuralRoleEnum;
+import org.enerscope.node.model.enums.VerticalEnum;
+import org.enerscope.project.model.ProjectMember;
+import org.enerscope.project.model.ProjectMemberRole;
+import org.enerscope.project.model.enums.ProjectMemberType;
 import org.enerscope.comparison.service.ScenarioStatusService;
 import org.enerscope.economic.model.EconomicConfigurationEntity;
 import org.enerscope.economic.repository.EconomicConfigurationRepository;
@@ -48,6 +64,10 @@ class VersionDefaultScenarioTest {
     @Autowired ScenarioStatusService statuses;
     @Autowired ScenarioRepository scenarios;
     @Autowired EconomicConfigurationRepository configurations;
+    @Autowired org.enerscope.version.service.VersionAccessService access;
+    @Autowired org.enerscope.version.service.VersionNodeCsvImportService csvImport;
+    @Autowired org.enerscope.version.service.VersionQueryService versionList;
+    @Autowired org.enerscope.version.repository.VersionMemberRepository versionMembers;
 
     Project project;
 
@@ -145,6 +165,108 @@ class VersionDefaultScenarioTest {
 
         assertTrue(scenarios.findByVersionIdAndActiveTrueOrderByCreatedAtAscIdAsc(gone.getId()).isEmpty());
         assertEquals(1, scenarios.findByVersionIdAndActiveTrueOrderByCreatedAtAscIdAsc(keep.getId()).size());
+    }
+
+    /** Signs in a person of the platform role USER who is a member of the project with {@code type}'s default permissions. */
+    void actAsProjectMember(ProjectMemberType type) {
+        var person = new User("member-" + UUID.randomUUID() + "@example.com", "Project", "Member", "hashed");
+        em.persist(person);
+        var member = new ProjectMember(person, project);
+        member.addRole(new ProjectMemberRole(type.name(), type, EnumSet.copyOf(ProjectMember.defaultPermissionsFor(type))));
+        project.addMember(member);
+        em.persist(member);
+        em.flush();
+        var caller = User.fromJwtClaims(person.getId(), person.getMail(), "Project", "Member", PlatformRole.USER);
+        var authentication = new UsernamePasswordAuthenticationToken(caller.getId(), null, List.of());
+        authentication.setDetails(new Session("test", caller, Instant.now().plusSeconds(3600)));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+    }
+
+    static WellDTO well(String name) {
+        var dto = new WellDTO();
+        dto.setName(name);
+        dto.setType(new NodeTypeDataDTO(VerticalEnum.EXTRACTION, StructuralRoleEnum.GENERATOR, NodeTypeEnum.WELL));
+        dto.setGraphData(new NodeGraphDataDTO(new GraphPositionDTO(0d, 0d), null));
+        dto.setState(NodeStateEnum.RUNNING);
+        dto.setStartupDate(Instant.parse("2026-01-01T00:00:00Z"));
+        dto.setLifespanInMonths(240);
+        dto.setUpkeepCosts(1f);
+        dto.setOperatingCosts(1f);
+        dto.setMaintenanceIntervalInDays(30);
+        dto.setWastePercentage(0f);
+        dto.setMaxCollectionCapacity(100f);
+        dto.setGasRichness(0.2f);
+        dto.setDeclineCurve(new ProbabilisticDistributionDTO("CONSTANT", 0f, null));
+        var investment = new InvestmentCostDTO();
+        investment.setComponents(List.of());
+        dto.setInvestmentCost(investment);
+        dto.setDTMCost(1f);
+        dto.setSurface(1f);
+        return dto;
+    }
+
+    static byte[] oneWellCsv() {
+        return CsvUtil.write(List.of(
+                List.of("nodeKind", "name", "state", "lifespanInMonths", "upkeepCosts", "maintenanceIntervalInDays",
+                        "operatingCosts", "wastePercentage", "type", "investmentCost", "identity", "maxCollectionCapacity",
+                        "declineCurve", "gasRichness", "dtmTime", "dtmCost", "surface"),
+                List.of("WELL", "Importado", "RUNNING", "240", "10", "30", "20", "0.1",
+                        "{\"vertical\":\"EXTRACTION\",\"role\":\"GENERATOR\",\"nodeType\":\"WELL\"}",
+                        "{\"components\":[]}", UUID.randomUUID().toString(), "100",
+                        "{\"type\":\"CONSTANT\",\"val_a\":0.25}", "0.2", "1", "50", "50")))
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void aProjectAdminWhoAddsARootToAProjectThatHasVersionsCanOperateOnIt() {
+        projects.saveVersion(project.getId(), new VersionDTO("Primera", null));
+        actAsProjectMember(ProjectMemberType.ADMIN);
+
+        Version empty = projects.saveVersion(project.getId(), new VersionDTO("Vacía", null));
+        em.flush();
+
+        assertNull(empty.getParentVersion());
+        assertTrue(empty.getNodeSnapshot().isEmpty());
+        assertTrue(empty.getConnectionSnapshot().isEmpty());
+        assertExactlyTheEmptyBaseScenario(empty.getId());
+        // No version role is stored, as for the first version of an empty project: MANAGE_PROJECT covers every version.
+        assertTrue(versionMembers.findByVersionIdWithUser(empty.getId()).isEmpty());
+        var entry = access.resolveForProject(project.getId()).versions().stream()
+                .filter(v -> v.versionId().equals(empty.getId())).findFirst().orElseThrow();
+        assertTrue(entry.canEdit());
+        assertTrue(entry.canEditConnections());
+        assertTrue(entry.canSimulate());
+        assertTrue(entry.canManage());
+
+        var node = versions.addNodeToVersion(empty.getId(), well("Pozo nuevo"));
+        assertNotNull(node.getId());
+        assertEquals(1, csvImport.importNodes(empty.getId(), oneWellCsv()));
+        var created = scenarioService.create(project.getId(), empty.getId(), new ScenarioNameRequest("Ampliación"));
+        assertEquals(empty.getId(), created.versionId());
+        assertEquals(2, scenariosOf(empty.getId()).size());
+    }
+
+    @Test
+    void aProjectEditorCannotAddARootVersion() {
+        projects.saveVersion(project.getId(), new VersionDTO("Primera", null));
+        actAsProjectMember(ProjectMemberType.EDITOR);
+
+        assertThrows(ForbiddenException.class, () -> projects.saveVersion(project.getId(), new VersionDTO("Vacía", null)));
+        assertFalse(access.resolveForProject(project.getId()).canCreateRootVersions());
+    }
+
+    @Test
+    void theVersionListReportsBothRootsWithoutAParent() {
+        Version first = projects.saveVersion(project.getId(), new VersionDTO("Primera", null));
+        Version second = projects.saveVersion(project.getId(), new VersionDTO("Vacía", null));
+        em.flush();
+        em.refresh(project);
+
+        var listed = versionList.list(project.getId());
+
+        assertEquals(java.util.Set.of(first.getId(), second.getId()),
+                listed.stream().map(v -> v.id()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(listed.stream().allMatch(v -> v.parentVersionId() == null));
     }
 
     @Test

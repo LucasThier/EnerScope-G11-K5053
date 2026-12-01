@@ -9,8 +9,8 @@ import { createRequire } from 'node:module';
 import { createLoader } from './loadModule.mjs';
 
 /*
- * The node form, paso 3b: errors by field and when they show, server errors inside the panel, the folding «Operación
- * y mantenimiento», the link to Escenarios and the protection of unsaved changes. Focus, typing that is not a number,
+ * The node form, paso 3b: errors by field and when they show, required fields and ranges, server errors inside the
+ * panel, «Operación y mantenimiento» in view, the link to Escenarios and the protection of unsaved changes. Focus, typing that is not a number,
  * the dialog and the browser's warning: valueChainEditor-browser.mjs.
  */
 const require = createRequire(import.meta.url);
@@ -54,12 +54,15 @@ test('gas richness accepts empty and 0 to 1, as the Well entity does', () => {
   assert.match(entity, /@DecimalMin\("0\.0"\)\s+@DecimalMax\("1\.0"\)\s+private float gasRichness;/);
 });
 
-test('no other numeric field gets a range', () => {
-  for (const key of ['maxCollectionCapacity', 'surface', 'dtmTime', 'length']) {
+test('a field without a rule gets no range, wastePercentage included', () => {
+  for (const key of ['surface', 'dtmTime', 'connectedWells', 'portDepth', 'contaminantWaste', 'outputPriority']) {
     for (const text of ['-5', '2', '100000', '1.5']) assert.equal(rules.typeFieldError(key, field(key, text)), null, `${key} ${text}`);
   }
-  const operations = ['lifespanInMonths', 'wastePercentage', 'maintenanceIntervalInDays'].map((key) => field(key, '-500'));
+  const operations = ['wastePercentage', 'maintenanceIntervalInDays'].map((key) => field(key, '-500'));
   assert.deepEqual(rules.nodeFormErrors(values({ operations })), {});
+  // Nor does the backend limit it: if it ever does, this form should follow.
+  assert.doesNotMatch(backend('java/org/enerscope/node/model/BaseNode.java'), /@(Min|Max|DecimalMin|DecimalMax|PositiveOrZero)[^;]*wastePercentage;/);
+  assert.doesNotMatch(backend('java/org/enerscope/simulator/SimulationParameters.java'), /wastePercentage|WastePercentage/);
 });
 
 const backend = (name) => readFileSync(resolve(root, '../../backend/src/main', name), 'utf8');
@@ -88,18 +91,16 @@ test('the maintenance duration cannot be negative, as NodeService requires', () 
   assert.match(service, /if \(duration < 0\) \{\s+throw new IllegalArgumentException\("La duración del mantenimiento no puede ser negativa"\);/);
 });
 
-test('a negative duration is an error of the folding section, which is what unfolds it', () => {
+test('a negative duration is an error of its field', () => {
   const errors = rules.nodeFormErrors(values({ operations: [field('maintenanceDuration', '-1')] }));
   assert.deepEqual(Object.keys(errors), ['base.maintenanceDuration']);
-  // Shown after leaving the field or trying to send; the form unfolds on any shown or blocking `base.` error.
   for (const interaction of [{ touched: { 'base.maintenanceDuration': true }, attempted: false }, { touched: {}, attempted: true }]) {
     assert.deepEqual(Object.keys(rules.visibleErrors(errors, interaction)), ['base.maintenanceDuration']);
   }
   assert.deepEqual(rules.visibleErrors(errors, { touched: {}, attempted: false }), {});
-  assert.match(formSource, /const operationsError = Object\.keys\(shown\)\.some\(\(key\) => key\.startsWith\('base\.'\)\);/);
 });
 
-test('text that is not a number is an error everywhere, while empty is still accepted (it is sent as 0)', () => {
+test('text that is not a number is an error everywhere, and an empty optional field is not one', () => {
   for (const value of [field('x', '', true), field('x', 'abc'), field('x', '1e999')]) assert.equal(rules.isNotANumber(value), true, value.text);
   for (const text of ['', '  ', '0', '-3.5', '1e3']) assert.equal(rules.isNotANumber(field('x', text)), false, text);
   const errors = rules.nodeFormErrors(values({
@@ -122,50 +123,124 @@ test('an error shows only for a touched field or after trying to send, and serve
   assert.deepEqual([rules.reviewSummary(1), rules.reviewSummary(3)], ['Revisá 1 campo', 'Revisá 3 campos']);
 });
 
-test('a blocked send shows the summary, unfolds the section and moves to the first invalid field', () => {
-  assert.match(formSource, /setAttempted\(true\);\s+setServerError\(null\);\s+if \(Object\.keys\(errors\)\.some\(\(key\) => key\.startsWith\('base\.'\)\)\) setOperationsOpen\(true\);\s+setFocusRequest/);
+test('a blocked send shows the summary and moves to the first invalid field', () => {
+  assert.match(formSource, /setAttempted\(true\);\s+setServerError\(null\);\s+setFocusRequest/);
   assert.match(formSource, /querySelector<HTMLElement>\('\[aria-invalid="true"\]'\);\s+field\?\.focus\(\);/);
-  assert.match(formSource, /if \(operationsError && !operationsOpen\) setOperationsOpen\(true\);/);
   assert.match(formSource, /reviewSummary\(clientErrorCount\)/);
 });
 
-const defaults = defaultBaseValues();
-const texts = (over = {}) => ({ lifespanInMonths: '', wastePercentage: '', maintenanceIntervalInDays: '30', maintenanceDuration: '', ...over });
+const specs = load(resolve(root, 'components/editor/nodeCatalog.ts')).NODE_TYPE_SPECS;
+const REQUIRED = {
+  WELL: ['maxCollectionCapacity'],
+  GATHERING_NETWORK: ['maxTransportCapacity'],
+  TREATMENT_PLANT: ['maxTreatmentCapacity'],
+  PIPELINE: ['maxFlowCapacity'],
+  PIPELINE_CONECTION: ['transferCapacity'],
+  COMPRESSING_PLANT: ['maxCompressionCapacity'],
+  GROUND_LIQUEFACTION_PLANT: ['maxProcessingCapacity', 'mtpaRatio', 'intermediateStorage'],
+  FLNG_UNIT: ['maxProcessingCapacity', 'mtpaRatio', 'intermediateStorage', 'shipCapacity'],
+  SEAPORT_TERMINAL: ['intermediateStorage', 'shipCapacity'],
+  LNG_CAMER: ['shipCapacity'],
+  INTERNAL_CONSUMPTION: ['consumptionSummer', 'consumptionAutumn', 'consumptionWinter', 'consumptionSpring'],
+  INDUSTRIAL_CONSUMPTION: ['consumption'],
+};
+/** The type fields of a form where `typed` is what was written; the rest are empty. */
+const fieldsOf = (type, typed = {}) => specs.find((s) => s.type === type).fields
+  .filter((f) => !f.economic && f.key !== 'declineCurve')
+  .map((f) => ({ key: f.key, required: f.required, text: typed[f.key] ?? '' }));
+const typeErrors = (type, typed) => rules.nodeFormErrors(values({ typeFields: fieldsOf(type, typed) }));
 
-test('the folded summary names every field with a value in full', () => {
-  assert.equal(rules.operationsSummary(texts({ lifespanInMonths: '240' }), '', defaults),
-    'Vida útil (meses): 240 · Intervalo de mantenimiento (días): 30');
-  assert.equal(rules.operationsSummary(texts({ wastePercentage: '1.5', maintenanceDuration: '12', maintenanceIntervalInDays: '' }), '2027-03-01', defaults),
-    'Pérdidas (%): 1.5 · Duración del mantenimiento (horas): 12 · Puesta en marcha: 01/03/2027');
-  assert.equal(rules.operationsSummary(texts({ maintenanceIntervalInDays: '', lifespanInMonths: '0' }), '', defaults), 'Sin datos cargados');
-});
-
-test('the section counts as holding data only beyond empty and default values', () => {
-  assert.equal(rules.operationsHaveData(texts(), '', defaults), false);
-  assert.equal(rules.operationsHaveData(texts({ lifespanInMonths: '0', wastePercentage: '0', maintenanceDuration: '0', maintenanceIntervalInDays: '' }), '', defaults), false);
-  assert.equal(rules.operationsHaveData(texts({ lifespanInMonths: '12' }), '', defaults), true);
-  assert.equal(rules.operationsHaveData(texts({ maintenanceIntervalInDays: '0' }), '', defaults), true);
-  assert.equal(rules.operationsHaveData(texts(), '2027-03-01', defaults), true);
-});
-
-const toggle = (markup) => markup.match(/<button type="button" aria-expanded="(true|false)" aria-controls="([^"]+)"/);
-
-test('«Operación y mantenimiento» is folded on create and on an edit without data, and open with data', () => {
-  for (const [markup, open] of [
-    [render(), false],
-    [editing({}), false],
-    [editing({ lifespanInMonths: 240 }), true],
-    [editing({ startupDate: '2027-03-01T00:00:00Z' }), true],
-  ]) {
-    const [, expanded, contentId] = toggle(markup);
-    assert.equal(expanded, String(open));
-    assert.ok(markup.includes(`<div id="${contentId}"${open ? '' : ' hidden=""'}>`));
-    // The fields stay mounted either way, and the other sections have no toggle.
-    assert.match(markup, />Vida útil \(meses\)<\/label>/);
-    assert.equal(markup.split('aria-expanded=').length, 2);
+test('each type requires its capacities, and nothing else of its parameters', () => {
+  assert.deepEqual(specs.map((s) => s.type).sort(), Object.keys(REQUIRED).sort());
+  for (const [type, keys] of Object.entries(REQUIRED)) {
+    const errors = typeErrors(type);
+    assert.deepEqual(Object.keys(errors), keys.map((key) => `type.${key}`), type);
+    assert.ok(Object.values(errors).every((message) => message === 'Completá este campo.'), type);
+    // An explicit 0 is a value, not a missing one.
+    assert.deepEqual(typeErrors(type, Object.fromEntries(keys.map((key) => [key, '0']))), {}, type);
+    for (const key of keys) {
+      assert.equal(typeErrors(type, { [key]: '   ' })[`type.${key}`], 'Completá este campo.', `${type} ${key}`);
+    }
   }
-  assert.match(render(), />Intervalo de mantenimiento \(días\): 30<\/span>/);
-  assert.doesNotMatch(editing({ lifespanInMonths: 240 }), /Intervalo de mantenimiento \(días\): 30</);
+});
+
+test('the useful life is required, whole and above 0 for every node', () => {
+  const life = (text, badInput) => rules.operationFieldError('lifespanInMonths', field('lifespanInMonths', text, badInput));
+  assert.equal(life(''), 'Completá este campo.');
+  for (const text of ['0', '-0', '-12']) assert.equal(life(text), 'Tiene que ser mayor que 0: con 0 el nodo nunca opera.', text);
+  for (const text of ['0.5', '12.5']) assert.equal(life(text), 'Ingresá un número entero de meses.', text);
+  for (const text of ['1', '240']) assert.equal(life(text), null, text);
+  assert.equal(life('', true), 'Ingresá un número válido.');
+  assert.deepEqual(rules.OPERATION_NUMBER_FIELDS.filter((f) => f.required).map((f) => f.key), ['lifespanInMonths']);
+});
+
+test('the capacities and the rest of the simulator quantities cannot be negative', () => {
+  const source = backend('java/org/enerscope/simulator/SimulationParameters.java');
+  const keys = [...source.matchAll(/nonNegative\((?:n|node), "([A-Za-z]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length > 10);
+  // The two percentages have their own message, which also rules out negatives.
+  for (const key of new Set([...keys, 'shipCapacity'])) {
+    const expected = ['processWaste', 'gasConsumption'].includes(key) ? 'Tiene que estar entre 0 y 100.' : 'Tiene que ser 0 o más.';
+    assert.equal(rules.typeFieldError(key, field(key, '-0.1')), expected, key);
+    assert.equal(rules.typeFieldError(key, field(key, '0')), null, key);
+  }
+});
+
+test('gas consumption and process waste are percentages that add up to 100 at most', () => {
+  for (const key of ['gasConsumption', 'processWaste']) {
+    assert.equal(rules.typeFieldError(key, field(key, '100')), null);
+    assert.equal(rules.typeFieldError(key, field(key, '100.5')), 'Tiene que estar entre 0 y 100.');
+  }
+  const plant = (processWaste, gasConsumption) =>
+    typeErrors('COMPRESSING_PLANT', { maxCompressionCapacity: '10', processWaste, gasConsumption });
+  assert.deepEqual(plant('60', '40'), {});
+  assert.deepEqual(plant('60', '40.5'), { 'type.gasConsumption': 'Pérdidas del proceso más consumo de gas no puede superar 100.' });
+  assert.deepEqual(plant('101', '1'), { 'type.processWaste': 'Tiene que estar entre 0 y 100.' });
+  assert.deepEqual(plant('', '100'), {});
+});
+
+test('the loss of a whole pipe or network is 100 at most, multiplied in single precision as the simulator does', () => {
+  const pipe = (length, lossPerKm) => typeErrors('PIPELINE', { maxFlowCapacity: '10', length, lossPerKm });
+  assert.deepEqual(pipe('1000', '0.1'), {});
+  assert.deepEqual(pipe('1000', '0.2'), { 'type.lossPerKm': 'Pérdidas por kilómetro × longitud no puede superar 100.' });
+  assert.deepEqual(pipe('5000', ''), {});
+  assert.deepEqual(pipe('-1', '500'), { 'type.length': 'Tiene que ser 0 o más.' });
+  const network = (length, lossPerMeter) => typeErrors('GATHERING_NETWORK', { maxTransportCapacity: '10', length, lossPerMeter });
+  assert.deepEqual(network('200', '0.5'), {});
+  assert.deepEqual(network('201', '0.5'), { 'type.lossPerMeter': 'Pérdidas por metro × longitud no puede superar 100.' });
+});
+
+test('an empty field is never turned into a number before it is validated', () => {
+  assert.deepEqual(rules.filledNumbers({ maxFlowCapacity: '12.5', length: '', lossPerKm: '  ', transferCapacity: '0' }),
+    { maxFlowCapacity: 12.5, transferCapacity: 0 });
+  assert.deepEqual(['', ' ', '0', '3'].map(rules.optionalNumber), [0, 0, 0, 3]);
+  assert.match(formSource, /lifespanInMonths: Number\(numericBase\.lifespanInMonths\),/);
+  assert.match(formSource, /\}, filledNumbers\(typeFields\)\);/);
+});
+
+test('the form marks the required fields, says what an empty optional one saves and starts without a useful life of 0', () => {
+  const markup = render({ initialType: 'FLNG_UNIT' });
+  const marked = [...markup.matchAll(/>([^<]*)<\/label><span aria-hidden="true"[^>]*>\*<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(marked, ['Nombre', 'Vida útil (meses)', 'Capacidad de procesamiento', 'Relación MTPA', 'Almacenamiento intermedio', 'Capacidad del buque']);
+  assert.match(markup, /Capacidades y almacenamiento van en unidades del simulador\. Un campo opcional vacío se guarda como 0\./);
+  const lifespan = markup.match(/>Vida útil \(meses\)<\/label>.*?<input[^>]*>/)[0].match(/<input[^>]*>/)[0];
+  assert.match(lifespan, /aria-required="true"/);
+  assert.match(lifespan, /value=""/);
+});
+
+test('«Operación y mantenimiento» is in view, above the parameters of the type', () => {
+  for (const markup of [render(), editing({}), editing({ lifespanInMonths: 240 })]) {
+    assert.doesNotMatch(markup, /aria-expanded|hidden=""/);
+    assert.ok(markup.indexOf('>Operación y mantenimiento</h3>') > 0);
+    assert.ok(markup.indexOf('>Operación y mantenimiento</h3>') < markup.indexOf('>Parámetros de Pozo</h3>'));
+  }
+});
+
+test('a value the node does not have leaves its input empty instead of reading «null»', () => {
+  const markup = render({ mode: 'edit', initial: { type: 'GROUND_LIQUEFACTION_PLANT',
+    base: { ...defaultBaseValues(), name: 'Planta' }, typeFields: { maxProcessingCapacity: null, mtpaRatio: 3 } } });
+  assert.doesNotMatch(markup, /value="null"/);
+  assert.match(markup, /value="3"/);
 });
 
 test('the note links to the Escenarios screen of the active project', () => {

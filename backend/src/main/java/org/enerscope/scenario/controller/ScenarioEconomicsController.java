@@ -39,7 +39,8 @@ public class ScenarioEconomicsController {
 
     @PutMapping("/configuration")
     @Operation(summary = "Save a scenario's economic configuration",
-            description = "Publishes a complete configuration or stores an incomplete one as the scenario's draft. Node values are NOT saved "
+            description = "Publishes a complete configuration or stores an incomplete one as the scenario's draft. Items corrected on a node "
+                    + "(fixIn NODE) do not keep it as a draft: they are reported and block the simulation until the node is corrected. Node values are NOT saved "
                     + "here (they belong to the version); a request that would change them is a 400. 409 when the tokens are stale.")
     public ResponseEntity<ApiResponse<ScenarioConfigurationDTO>> saveConfiguration(@PathVariable UUID projectId, @PathVariable UUID scenarioId,
                                                                                    @RequestBody SaveRequest request) {

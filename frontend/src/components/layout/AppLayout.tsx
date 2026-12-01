@@ -58,7 +58,7 @@ function AppShell() {
             (pushes ? 'w-60' : 'w-0')
           }
         />
-        {/* Pages control their own area: PaddedMain centres regular pages,
+        {/* Pages control their own area: PaddedMain pads regular pages,
             while full-bleed pages (the editor) fill the space themselves. */}
         <div
           id="contenido"

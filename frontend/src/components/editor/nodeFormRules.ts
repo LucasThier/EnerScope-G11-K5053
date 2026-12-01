@@ -2,7 +2,8 @@ import type { DeclineDistribution } from '../../types/diagram';
 
 /*
  * The rules of the node form, kept pure so they can be tested without a browser. Only what the code or the domain
- * already defines is validated here: no other ranges or units.
+ * already defines is validated here: the ranges of the simulator's `SimulationParameters`, the gas richness of the
+ * `Well` entity and what a node needs to operate at all. `wastePercentage` has no range anywhere, so it has none here.
  */
 
 /** What the person has typed in the curve, and which of its inputs they have already left. */
@@ -33,18 +34,60 @@ export const GAS_RICHNESS_RANGE = 'Tiene que estar entre 0 y 1.';
 export const NAME_MAX_LENGTH = 320;
 export const NAME_TOO_LONG = `El nombre admite hasta ${NAME_MAX_LENGTH} caracteres`;
 export const NEGATIVE_DURATION = 'La duración del mantenimiento no puede ser negativa';
+export const REQUIRED_FIELD = 'Completá este campo.';
+export const NEGATIVE_VALUE = 'Tiene que ser 0 o más.';
+export const PERCENT_RANGE = 'Tiene que estar entre 0 y 100.';
+export const LIFESPAN_NOT_POSITIVE = 'Tiene que ser mayor que 0: con 0 el nodo nunca opera.';
+export const LIFESPAN_NOT_WHOLE = 'Ingresá un número entero de meses.';
+export const PIPELINE_LOSS_RANGE = 'Pérdidas por kilómetro × longitud no puede superar 100.';
+export const NETWORK_LOSS_RANGE = 'Pérdidas por metro × longitud no puede superar 100.';
+export const PLANT_LOSS_RANGE = 'Pérdidas del proceso más consumo de gas no puede superar 100.';
 
-/** Empty is accepted (it is sent as 0); anything else has to be a finite number. */
+/** Capacities, storage, lengths, losses and consumptions: zero or more. */
+const NON_NEGATIVE_KEYS = new Set([
+  'maxCollectionCapacity', 'maxTransportCapacity', 'maxTreatmentCapacity', 'maxFlowCapacity', 'transferCapacity',
+  'maxCompressionCapacity', 'maxProcessingCapacity', 'mtpaRatio', 'intermediateStorage', 'shipCapacity', 'length',
+  'lossPerMeter', 'lossPerKm', 'consumption', 'consumptionSummer', 'consumptionAutumn', 'consumptionWinter',
+  'consumptionSpring',
+]);
+/** Percentages of the gas that passes. */
+const PERCENT_KEYS = new Set(['processWaste', 'gasConsumption']);
+
+/** Whether an empty input is accepted; anything typed has to be a finite number. */
 export function isNotANumber({ text, badInput }: NumberText): boolean {
   return Boolean(badInput) || (text.trim() !== '' && !Number.isFinite(Number(text)));
 }
 
-/** The error of a type parameter. Gas richness is the only one with a range: `@DecimalMin/@DecimalMax` of `Well`. */
-export function typeFieldError(key: string, value: NumberText): string | null {
+const isEmpty = ({ text, badInput }: NumberText) => !badInput && text.trim() === '';
+
+/** The error of one type parameter on its own; the limits two of them share are in `combinedErrors`. */
+export function typeFieldError(key: string, value: NumberText, required = false): string | null {
   if (isNotANumber(value)) return NOT_A_NUMBER;
-  if (key !== 'gasRichness' || value.text.trim() === '') return null;
-  const richness = Number(value.text);
-  return richness >= 0 && richness <= 1 ? null : GAS_RICHNESS_RANGE;
+  if (isEmpty(value)) return required ? REQUIRED_FIELD : null;
+  const number = Number(value.text);
+  // `@DecimalMin/@DecimalMax` of `Well`.
+  if (key === 'gasRichness') return number >= 0 && number <= 1 ? null : GAS_RICHNESS_RANGE;
+  if (PERCENT_KEYS.has(key)) return percentage(number) ? null : PERCENT_RANGE;
+  return NON_NEGATIVE_KEYS.has(key) && number < 0 ? NEGATIVE_VALUE : null;
+}
+
+/**
+ * The limits two parameters share, each on one of their inputs: the loss of a length of pipe or network and what a
+ * compressing plant loses and burns, none above 100. In single precision, as the simulator multiplies and adds them.
+ */
+function combinedErrors(fields: (NumberText & { key: string })[]): Record<string, string> {
+  const byKey = new Map(fields.map((field) => [field.key, field]));
+  const errors: Record<string, string> = {};
+  const check = (first: string, second: string, join: (a: number, b: number) => number, message: string) => {
+    const a = byKey.get(first);
+    const b = byKey.get(second);
+    if (!a || !b || isEmpty(a) || isEmpty(b) || typeFieldError(first, a) || typeFieldError(second, b)) return;
+    if (Math.fround(join(Math.fround(Number(a.text)), Math.fround(Number(b.text)))) > 100) errors[second] = message;
+  };
+  check('length', 'lossPerKm', (a, b) => a * b, PIPELINE_LOSS_RANGE);
+  check('length', 'lossPerMeter', (a, b) => a * b, NETWORK_LOSS_RANGE);
+  check('processWaste', 'gasConsumption', (a, b) => a + b, PLANT_LOSS_RANGE);
+  return errors;
 }
 
 /** The column counts characters, not UTF-16 units: an emoji is one. */
@@ -53,9 +96,17 @@ export function nameError(name: string): string | null {
   return [...name].length > NAME_MAX_LENGTH ? NAME_TOO_LONG : null;
 }
 
-/** «Operación y mantenimiento»: only the duration has a range, `NodeService.applyMaintenanceDuration`. */
+/**
+ * «Operación y mantenimiento». The useful life is required, whole (the backend keeps whole months) and above 0, or
+ * the node never operates; the duration cannot be negative (`NodeService.applyMaintenanceDuration`).
+ */
 export function operationFieldError(key: string, value: NumberText): string | null {
   if (isNotANumber(value)) return NOT_A_NUMBER;
+  if (key === 'lifespanInMonths') {
+    if (isEmpty(value)) return REQUIRED_FIELD;
+    if (!(Number(value.text) > 0)) return LIFESPAN_NOT_POSITIVE;
+    return Number.isInteger(Number(value.text)) ? null : LIFESPAN_NOT_WHOLE;
+  }
   return key === 'maintenanceDuration' && Number(value.text) < 0 ? NEGATIVE_DURATION : null;
 }
 
@@ -89,7 +140,7 @@ export function declineErrors(input: DeclineInput, bad: { first?: boolean; secon
 export interface NodeFormValues {
   name: string;
   /** The parameters of the chosen type, in the order the form shows them. */
-  typeFields: (NumberText & { key: string })[];
+  typeFields: (NumberText & { key: string; required?: boolean })[];
   /** Only for a well. */
   decline: (DeclineInput & { badFirst?: boolean; badSecond?: boolean }) | null;
   /** «Operación y mantenimiento», in the order the form shows them. */
@@ -104,9 +155,10 @@ export function nodeFormErrors({ name, typeFields, decline, operations }: NodeFo
   const invalidName = nameError(name);
   if (invalidName) errors.name = invalidName;
   for (const field of typeFields) {
-    const error = typeFieldError(field.key, field);
+    const error = typeFieldError(field.key, field, field.required);
     if (error) errors[`type.${field.key}`] = error;
   }
+  for (const [key, message] of Object.entries(combinedErrors(typeFields))) errors[`type.${key}`] = message;
   if (decline) {
     const curve = declineErrors(decline, { first: decline.badFirst, second: decline.badSecond });
     if (curve.first) errors['decline.first'] = curve.first;
@@ -140,10 +192,10 @@ export function reviewSummary(count: number): string {
 }
 
 export const OPERATION_NUMBER_FIELDS = [
-  { key: 'lifespanInMonths', label: 'Vida útil (meses)' },
-  { key: 'wastePercentage', label: 'Pérdidas (%)' },
-  { key: 'maintenanceIntervalInDays', label: 'Intervalo de mantenimiento (días)' },
-  { key: 'maintenanceDuration', label: 'Duración del mantenimiento (horas)' },
+  { key: 'lifespanInMonths', label: 'Vida útil (meses)', required: true },
+  { key: 'wastePercentage', label: 'Pérdidas (%)', required: false },
+  { key: 'maintenanceIntervalInDays', label: 'Intervalo de mantenimiento (días)', required: false },
+  { key: 'maintenanceDuration', label: 'Duración del mantenimiento (horas)', required: false },
 ] as const;
 
 export type OperationNumberKey = (typeof OPERATION_NUMBER_FIELDS)[number]['key'];
@@ -151,21 +203,21 @@ export type OperationTexts = Record<OperationNumberKey, string>;
 
 export const STARTUP_LABEL = 'Puesta en marcha';
 
-/** Whether «Operación y mantenimiento» holds anything besides empty and default values: then it opens unfolded. */
-export function operationsHaveData(texts: OperationTexts, startupDay: string, defaults: Record<OperationNumberKey, number>): boolean {
-  return startupDay !== '' || OPERATION_NUMBER_FIELDS.some(
-    ({ key }) => texts[key].trim() !== '' && Number(texts[key]) !== defaults[key],
+/** Said on the form: the backend has no «no value» for these numbers. */
+export const PARAMETERS_HINT =
+  'Capacidades y almacenamiento van en unidades del simulador. Un campo opcional vacío se guarda como 0.';
+
+/**
+ * The type parameters to send: an empty input is left out rather than turned into a number here. The required ones
+ * cannot be empty when the form is sent; for an optional one the payload writes 0, as the form says.
+ */
+export function filledNumbers(texts: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(texts).filter(([, text]) => text.trim() !== '').map(([key, text]) => [key, Number(text)]),
   );
 }
 
-/**
- * The line under the folded section: every field with a value, by its full name. A 0 where the default is 0 is what
- * an empty field sends, so it does not count as a value.
- */
-export function operationsSummary(texts: OperationTexts, startupDay: string, defaults: Record<OperationNumberKey, number>): string {
-  const parts: string[] = OPERATION_NUMBER_FIELDS.filter(
-    ({ key }) => texts[key].trim() !== '' && !(defaults[key] === 0 && Number(texts[key]) === 0),
-  ).map(({ key, label }) => `${label}: ${texts[key]}`);
-  if (startupDay) parts.push(`${STARTUP_LABEL}: ${startupDay.split('-').reverse().join('/')}`);
-  return parts.length > 0 ? parts.join(' · ') : 'Sin datos cargados';
+/** An optional number of «Operación y mantenimiento»: empty is sent as 0, as the form says. */
+export function optionalNumber(text: string): number {
+  return text.trim() === '' ? 0 : Number(text);
 }

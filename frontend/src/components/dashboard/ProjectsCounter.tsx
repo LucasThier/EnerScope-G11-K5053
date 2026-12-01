@@ -1,8 +1,8 @@
-import { Link } from 'react-router-dom';
 import { Alert } from '../ui/Alert';
 import { Card } from '../ui/Card';
-import { ArrowRightIcon, FolderIcon } from '../ui/icons';
+import { FolderIcon } from '../ui/icons';
 import { useActiveProject } from '../../hooks/useActiveProject';
+import { ActionLink } from '../ui/ActionLink';
 
 /** The one indicator Inicio keeps: how many projects the person can open, and the way to the full list. */
 export function ProjectsCounter() {
@@ -29,16 +29,12 @@ export function ProjectsCounter() {
         ) : (
           <p className="text-3xl font-bold leading-tight text-ink-800">{projects.length}</p>
         )}
-        <Link
+        <ActionLink
           to="/projects"
-          className={
-            'inline-flex items-center gap-1 rounded text-sm font-medium text-brand-800 underline ' +
-            'underline-offset-2 hover:text-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus'
-          }
+          className="shrink-0 self-start -my-2.5 max-md:-my-3"
         >
           Ver todos los proyectos
-          <ArrowRightIcon className="h-3.5 w-3.5" />
-        </Link>
+        </ActionLink>
       </div>
     </Card>
   );

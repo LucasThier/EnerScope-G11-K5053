@@ -88,6 +88,9 @@ const KNOWN_BACKEND_MESSAGES: Record<string, string> = {
     'Esa versión no tiene una versión padre con la que combinarse.',
   'Subversion does not have the specified parent version':
     'La subversión no deriva de la versión padre indicada.',
+  // PATCH /version/merge/{id} answers 409 while the version being merged has pending conflicts.
+  'La versión tiene conflictos pendientes y no se puede mergear.':
+    'No se puede mergear: la versión tiene conflictos pendientes. Resolvelos y volvé a intentar.',
   'Invalid job title (120 characters max)': 'El cargo puede tener hasta 120 caracteres.',
   'Pick at least 2 evaluations to compare': 'Elegí al menos dos escenarios para comparar.',
   'At most 8 evaluations can be compared at once': 'Se pueden comparar hasta 8 escenarios a la vez.',
@@ -556,4 +559,19 @@ export function describeNodeSaveError(
   }
   const message = getErrorMessage(error, fallback);
   return { message: unplaced.length > 0 ? `${message} (${unplaced.join('; ')})` : message, fieldErrors };
+}
+
+export const SCENARIO_INCOMPLETE_CODE = 'SCENARIO_INCOMPLETE';
+
+/**
+ * The missing items of a simulation refused with 400 `SCENARIO_INCOMPLETE` (data.missing), or null for any other
+ * error. Same shape as `ReadinessIssue` (types/scenarioConfiguration.ts).
+ */
+export function getScenarioIncomplete(error: unknown): { section: string; path: string; message: string; severity: 'ERROR' | 'WARNING' }[] | null {
+  if (!(error instanceof AxiosError) || error.response?.status !== 400) return null;
+  const data = (error.response.data as ApiResponse<unknown> | undefined)?.data as { code?: unknown; missing?: unknown } | null | undefined;
+  if (!data || data.code !== SCENARIO_INCOMPLETE_CODE || !Array.isArray(data.missing)) return null;
+  return data.missing.filter((item): item is { section: string; path: string; message: string; severity: 'ERROR' | 'WARNING' } =>
+    !!item && typeof item === 'object' && typeof (item as { message?: unknown }).message === 'string'
+    && ((item as { severity?: unknown }).severity === 'ERROR' || (item as { severity?: unknown }).severity === 'WARNING'));
 }

@@ -87,3 +87,18 @@ export function getDescendants(versions: VersionSummary[], versionId: string): V
 
   return descendants.sort(byCreatedAtAsc);
 }
+
+/**
+ * What deleting a root version means for the project, or null when there is nothing to add. With another root left
+ * (a version created without a parent), the project does not run out of versions.
+ */
+export function rootDeletionNote(descendantCount: number, remainingCount: number): string | null {
+  if (remainingCount === 0) {
+    return descendantCount > 0
+      ? 'Es la versión base del proyecto: se elimina junto con todas sus versiones derivadas.'
+      : 'Es la versión base del proyecto, así que el proyecto queda sin versiones.';
+  }
+  return descendantCount > 0
+    ? 'No tiene versión padre: se elimina junto con todas sus versiones derivadas. Las demás versiones del proyecto no se tocan.'
+    : null;
+}

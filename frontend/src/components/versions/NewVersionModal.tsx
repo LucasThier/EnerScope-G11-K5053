@@ -9,10 +9,13 @@ import { useVersions } from '../../hooks/useVersions';
 import {
   FIRST_VERSION_ADMIN_MESSAGE,
   NO_EDITABLE_PARENT_MESSAGE,
+  NO_PARENT,
+  NO_PARENT_HINT,
   newVersionBlockMessage,
   newVersionMode,
+  nextParentSelection,
   parentForNewVersion,
-  pickDefaultParent,
+  parentOptions,
   validateVersionName,
 } from '../../utils/newVersion';
 
@@ -53,6 +56,7 @@ export function NewVersionModal({
   useEffect(() => {
     if (!open) {
       setName('');
+      setParentVersionId('');
       setNameError(null);
       setSubmitError(null);
     }
@@ -62,11 +66,8 @@ export function NewVersionModal({
     if (!open || loadingVersions) {
       return;
     }
-    const picked = pickDefaultParent(parents, defaultParentId);
-    if (picked) {
-      setParentVersionId(picked);
-    }
-  }, [open, loadingVersions, parents, defaultParentId]);
+    setParentVersionId((current) => nextParentSelection(current, parents, canCreateRoot, defaultParentId));
+  }, [open, loadingVersions, parents, canCreateRoot, defaultParentId]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -132,9 +133,10 @@ export function NewVersionModal({
             <FilterSelect
               label="Versión padre"
               value={parentVersionId}
-              options={parents.map((version) => ({ value: version.id, label: version.name }))}
+              options={parentOptions(parents, canCreateRoot)}
               onChange={setParentVersionId}
             />
+            {parentVersionId === NO_PARENT && <p className="text-xs text-ink-500">{NO_PARENT_HINT}</p>}
           </div>
         )}
 

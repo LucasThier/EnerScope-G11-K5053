@@ -78,6 +78,15 @@ test('Simular for what needs a run and may be run; Ver (to the right screen) for
     { kind: 'view', to: '/projects/p1/versions/v1/scenarios/s9/history' });
 });
 
+test('a scenario that is not ready offers no Simular: it opens its configuration (an up-to-date one still opens its results)', () => {
+  const simulator = permsOf({ canSimulate: true });
+  const incomplete = { ready: false, readinessErrors: [{ section: 'Ingresos', path: 'rules', message: 'Agregá al menos un ingreso.', severity: 'ERROR' }] };
+  assert.deepEqual(home.scenarioRowAction(scenario({ id: 's9', status: 'OUTDATED', ...incomplete }), simulator, IDS),
+    { kind: 'view', to: '/projects/p1/versions/v1/scenarios/s9/configuration' });
+  assert.deepEqual(home.scenarioRowAction(scenario({ id: 's9', ...incomplete }), simulator, IDS),
+    { kind: 'view', to: '/projects/p1/versions/v1/scenarios/s9/results' });
+});
+
 test('a person who cannot simulate gets no Simular, and nothing while it is running or when the version is not visible', () => {
   const reader = permsOf({ canSimulate: false });
   assert.equal(home.scenarioRowAction(scenario({ status: 'OUTDATED' }), reader, IDS).kind, 'view');
@@ -235,12 +244,12 @@ test('four or more rows fill the block and take no footer', () => {
   assert.equal(footer({ total: 5, rows: 5, pending: 1 }), null);
 });
 
-test('Comparar warns about the two-scenario minimum below it, and the secondary action has an outline variant', () => {
+test('Comparar warns about the two-scenario minimum below it, and the secondary button is an edge with no fill', () => {
   assert.equal(home.compareHint(0), 'Se necesitan al menos 2 escenarios');
   assert.equal(home.compareHint(1), 'Se necesitan al menos 2 escenarios');
   assert.equal(home.compareHint(2), undefined);
   const { buttonClasses } = load(resolve(root, 'components/ui/buttonClasses.ts'));
-  const outline = buttonClasses('outline', 'compact').split(/\s+/);
+  const outline = buttonClasses('secondary', 'compact').split(/\s+/);
   assert.ok(outline.includes('border-control-border') && outline.includes('bg-transparent'), 'an edge and no fill');
-  assert.ok(!buttonClasses('outline', 'compact').includes('bg-fill-neutral'), 'lighter than the secondary button');
+  assert.ok(!buttonClasses('secondary', 'compact').includes('bg-fill-neutral'), 'it does not compete with the primary');
 });

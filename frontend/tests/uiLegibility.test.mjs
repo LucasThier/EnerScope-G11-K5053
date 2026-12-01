@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 /*
  * Static guards for what a reader can and cannot read or hit:
  *   - ink-300 and ink-400 are never a text colour (3.44:1 or less on white),
- *   - the tabs have a 44px touch target and the row buttons a 44px-tall one,
+ *   - the tabs have a 44px touch target and the row buttons a 44×44 one,
  *   - sections are 24px apart (space-y-6), never space-y-5 or space-y-10,
  *   - a section heading is text-lg, never text-xl,
- *   - nothing sets a colour on a <Button> that its variant already sets,
+ *   - nothing sets a colour on a <Button> that its variant already sets, not even to override it with `!`,
  *   - arbitrary pixel font sizes live only where the type scale documents them.
  * The ratios and the scale are in index.css and in frontend/README.md.
  */
@@ -74,17 +74,16 @@ test('the tabs are a 44px touch target without being wider or looking different'
   assert.equal(padding * 2 + textSmLineHeight + extension * 2, 44);
 });
 
-test('no <Button> carries a colour, border or radius its variant already sets (only `!` overrides)', () => {
+test('no <Button> carries a colour, border or radius its variant already sets, not even with `!`', () => {
   const offenders = files
     .filter((file) => file.name.endsWith('.tsx'))
     .flatMap((file) =>
-      [...file.source.matchAll(/<Button\b((?:=>|[^>])*?)>/g)].flatMap((tag) => {
+      [...file.source.matchAll(/<(?:Button|ButtonLink|IconButton)\b((?:=>|[^>])*?)>/g)].flatMap((tag) => {
         const className = tag[1].match(/className="([^"]*)"/);
         if (!className) return [];
         return className[1]
           .split(/\s+/)
-          .filter((token) => token && !token.endsWith('!'))
-          .filter((token) => /^(?:hover:|focus|bg-|text-(?:ink|brand|danger|warn|on|white)|border|ring|rounded)/.test(token))
+          .filter((token) => /^!?(?:hover:|focus|bg-|text-(?:ink|brand|danger|warn|on|white)|border|ring|rounded)/.test(token))
           .map((token) => `${file.name}: ${token}`);
       }),
     );
@@ -107,26 +106,19 @@ test('arbitrary pixel font sizes appear only where the scale documents them', ()
   assert.deepEqual(countByFile(/\btext-\[\d+(?:\.\d+)?px\]/g, (file) => file.name.endsWith('.tsx')), PIXEL_SIZES);
 });
 
-test('a row button is a 24px button with a 24x44 touch area that cannot meet its neighbours', () => {
-  const classes = source('components/ui/RowButton.tsx').match(/'inline-flex rounded-control p-1[\s\S]*?'relative after:[^']*'/);
-  assert.ok(classes, 'the RowButton classes were not found');
-  const tokens = classes[0].replace(/\/\/[^\n]*/g, '').match(/[\w:\-.\[\]]+/g);
-  const px = (token) => Number(token.match(/(-?[\d.]+)$/)[1].replace('-', '')) * 4;
-  const icon = 16; // every RowButton child is an h-4 w-4 icon
-  const button = px(tokens.find((token) => token === 'p-1')) * 2 + icon;
-  const extension = px(tokens.find((token) => /^after:-inset-y-[\d.]+$/.test(token)));
-  assert.ok(tokens.includes('relative') && tokens.includes('after:absolute'));
-  assert.ok(tokens.includes('after:inset-x-0'), 'the area must not widen past the button');
-  assert.equal(button, 24);
-  assert.equal(button + extension * 2, 44);
-  // Vertically it stays inside its own row: a standard table cell pads 12px (py-3) around a
-  // 24px button, a project row is h-14 (56px) and a version-tree row is py-3 as well; the
-  // compact members table only has a RowButton next to a 40px role select, so its rows are 56px.
-  const standardCellPadding = px('py-3');
-  assert.ok(extension <= standardCellPadding, `${extension}px of extension vs ${standardCellPadding}px of cell padding`);
+test('a row button is the 44px icon button, and its negative margin stays inside the row padding', () => {
+  const row = source('components/ui/RowButton.tsx');
+  assert.match(row, /<IconButton\b/);
+  const margin = Number(row.match(/className="-my-([\d.]+)"/)[1]) * 4;
+  assert.match(source('components/ui/iconButtonClasses.ts'), /\bh-11 w-11 shrink-0\b/);
+  // It takes 24px of a row's height. A standard table cell pads 12px (py-3) around it and a project row is h-14, so
+  // the 44px area never reaches the next row.
+  assert.equal(44 - margin * 2, 24);
+  assert.ok(margin <= 12, `${margin}px of overhang vs 12px of cell padding`);
   assert.match(source('components/ui/tableClasses.ts'), /tableBodyCell = 'px-4 py-3/);
   assert.match(source('components/projects/ProjectsTable.tsx'), /h-14/);
-  assert.match(source('components/versions/VersionTree.tsx'), /flex items-center gap-3 px-4 py-3/);
+  // The version tree draws its icon buttons at their own 44px, with no negative margin: they cannot reach another row.
+  assert.doesNotMatch(source('components/versions/VersionTree.tsx'), /(?<![\w-])-m[xytblr]?-/);
 });
 
 test('sections are 24px apart: no space-y-5 and no space-y-10 anywhere', () => {

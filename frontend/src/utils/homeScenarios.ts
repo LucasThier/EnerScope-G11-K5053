@@ -46,7 +46,7 @@ export type RowAction = { kind: 'simulate' } | { kind: 'view'; to: string } | { 
 
 /**
  * Simular when the scenario needs a run (never simulated or outdated) and the person may start it; Ver otherwise,
- * where the draft or an unconfigured scenario opens its configuration, one with results its results, and the rest its
+ * where the draft, an unconfigured scenario or an incomplete one that needs a run opens its configuration, one with results its results, and the rest its
  * history. Nothing while it is simulating, or when the person cannot even view the version.
  */
 export function scenarioRowAction(
@@ -58,7 +58,10 @@ export function scenarioRowAction(
   const needsRun = scenario.status === 'OUTDATED' || scenario.status === 'NEVER_SIMULATED';
   if (needsRun && simulateBlockedReason(permissions, scenario) === null) return { kind: 'simulate' };
   const { projectId, versionId } = ids;
-  if (scenario.draftPending || !scenario.configured) return { kind: 'view', to: scenarioConfigurationPath(projectId, versionId, scenario.id) };
+  // A draft, an unconfigured scenario, or one whose configuration needs a run but is incomplete opens its configuration.
+  if (scenario.draftPending || !scenario.configured || (needsRun && scenario.ready === false)) {
+    return { kind: 'view', to: scenarioConfigurationPath(projectId, versionId, scenario.id) };
+  }
   if (scenario.latestEvaluatedAt) return { kind: 'view', to: scenarioResultsPath(projectId, versionId, scenario.id) };
   return { kind: 'view', to: scenarioHistoryPath(projectId, versionId, scenario.id) };
 }

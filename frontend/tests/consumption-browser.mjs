@@ -37,6 +37,7 @@ try {
   await page.getByRole('menuitem',{name:label,exact:true}).click();
   assert.equal(await page.getByLabel('Tipo',{exact:true}).inputValue(),type);
   await page.getByLabel('Nombre',{exact:true}).fill(label);
+  await page.getByLabel('Vida útil (meses)',{exact:true}).fill('240');
   for(let i=0;i<fields.length;i++) await page.getByLabel(fields[i],{exact:true}).fill(String(10+i));
   await page.getByRole('button',{name:'Crear nodo',exact:true}).click();
   await page.getByRole('button',{name:'Crear nodo',exact:true}).waitFor({state:'hidden'});

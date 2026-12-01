@@ -1,24 +1,34 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import { scenariosApi } from '../../api/scenarios';
 import { getErrorMessage, translateBackendMessage } from '../../api/errors';
 import type { EconomicJob } from '../../types/economics';
-import { jobLabels, jobPending } from '../../utils/probabilisticResults';
+import { jobLabels, jobPending, jobsSettled } from '../../utils/probabilisticResults';
+import { roundsLabel } from '../../utils/rounds';
 import { dateTime } from '../../utils/economicFormat';
 import { scenarioResultsPath } from '../../utils/scenarioRoutes';
+import { ActionLink } from '../ui/ActionLink';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Alert } from '../ui/Alert';
 import { blockHeading } from '../ui/headingClasses';
+import { JobProgress } from './JobProgress';
+import { JobSeed } from './JobSeed';
 
-export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refreshToken }: {
+export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refreshToken, onJobSettled }: {
   projectId: string; versionId: string; scenarioId: string; canEdit: boolean; refreshToken: number;
+  /** A run that was queued or running has ended: what the page shows besides this card is stale. */
+  onJobSettled?: () => void;
 }) {
   const [jobs, setJobs] = useState<EconomicJob[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [retrying, setRetrying] = useState<string | null>(null);
+  /** The last list read, kept across the restarts of the polling effect, to see which runs ended. */
+  const lastJobs = useRef<EconomicJob[]>([]);
+  /** In a ref so a new callback does not restart the polling. */
+  const settledCallback = useRef(onJobSettled);
+  useEffect(() => { settledCallback.current = onJobSettled; });
   useEffect(() => {
     let cancelled = false, loading = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,7 +38,10 @@ export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refres
       try {
         const next = await scenariosApi.jobs(projectId, scenarioId);
         if (!cancelled) {
+          const settled = jobsSettled(lastJobs.current, next);
+          lastJobs.current = next;
           setJobs(next); setError('');
+          if (settled) settledCallback.current?.();
           if (next.some(jobPending)) timer = setTimeout(() => { void load(); }, 2000);
         }
       } catch (e) { if (!cancelled) setError(getErrorMessage(e, 'No se pudo consultar el avance.')); }
@@ -45,25 +58,32 @@ export function EconomicJobs({ projectId, versionId, scenarioId, canEdit, refres
     finally { setRetrying(null); }
   }
   if (!jobs.length && !error) return null;
-  return <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-    <h2 className={blockHeading}>Ejecuciones de simulación</h2>
-    <div className="flex items-center gap-2">
-      <Button variant="ghost" onClick={() => setRefresh(n => n + 1)}>Actualizar avance</Button>
-      <Button variant="ghost" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mostrar ejecuciones' : 'Minimizar'}</Button>
-    </div></div>
-    {collapsed && <p className="text-sm text-ink-600">{jobs.length} ejecuciones · {jobs.filter(jobPending).length} en curso</p>}
-    {error && <Alert tone="error">{error}</Alert>}
-    {!collapsed && <>
-    <p className="mb-4 text-sm text-ink-600">Podés navegar mientras se simula. Repetir conserva las entradas y la semilla originales.</p>
-    {error && <Alert tone="error">{error}</Alert>}
-    <ul className="space-y-4">{jobs.map(job => <li key={job.id} className="rounded-control border border-ink-100 p-4">
-      <div className="flex flex-wrap justify-between gap-2"><span>{dateTime(job.createdAt)}</span><strong>{jobLabels[job.status]}</strong></div>
-      <p className="mt-2 text-sm" role={jobPending(job) ? 'status' : undefined}>{job.completedRounds} de {job.rounds} rondas · Semilla: <span className="break-all">{job.seed}</span></p>
-      {jobPending(job) && <progress className="mt-2 w-full accent-brand-800" aria-label="Rondas terminadas" max={job.rounds} value={job.completedRounds} />}
-      {job.errorMessage && <p className="mt-2 text-sm text-danger-700">{translateBackendMessage(job.errorMessage)}</p>}
-      {job.evaluationId && <Link className="mt-2 inline-block text-brand-800 underline" to={scenarioResultsPath(projectId, versionId, scenarioId, job.evaluationId)}>Ver resultados →</Link>}
-      {canEdit && ['FAILED','INTERRUPTED'].includes(job.status) && <Button className="mt-2" variant="secondary" disabled={retrying !== null} onClick={() => { void repeat(job); }}>Repetir desde el inicio</Button>}
-    </li>)}</ul></>
-    }
+  const inProgress = jobs.filter(jobPending).length;
+  return <Card padded={false}>
+    <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
+      <h2 className={blockHeading}>Ejecuciones de simulación</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="compact" onClick={() => setRefresh(n => n + 1)}>Actualizar avance</Button>
+        <Button variant="secondary" size="compact" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mostrar' : 'Ocultar'}</Button>
+      </div>
+    </div>
+    {error && <div className="border-t border-ink-100 px-6 py-3"><Alert tone="error">{error}</Alert></div>}
+    {collapsed ? <p className="border-t border-ink-100 px-6 py-3 text-sm text-ink-600">{jobs.length} {jobs.length === 1 ? 'ejecución' : 'ejecuciones'} · {inProgress} en curso</p> : <>
+      <p className="border-t border-ink-100 px-6 py-3 text-sm text-ink-600">Podés navegar mientras se simula. Repetir conserva las entradas y la semilla originales.</p>
+      <ul className="divide-y divide-ink-100 border-t border-ink-100">{jobs.map(job => <li key={job.id} className="px-6 py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span className="tabular-nums text-ink-500">{dateTime(job.createdAt)}</span>
+          <strong className="font-medium text-ink-800">{jobLabels[job.status]}</strong>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-700">
+          <span role={jobPending(job) ? 'status' : undefined}>{job.completedRounds} de {roundsLabel(job.rounds)}</span>
+          <JobSeed seed={job.seed} runLabel={dateTime(job.createdAt)} />
+        </div>
+        {jobPending(job) && <JobProgress completed={job.completedRounds} total={job.rounds} />}
+        {job.errorMessage && <p className="mt-2 text-danger-700">{translateBackendMessage(job.errorMessage)}</p>}
+        {job.evaluationId && <ActionLink className="mt-1" to={scenarioResultsPath(projectId, versionId, scenarioId, job.evaluationId)}>Ver resultados</ActionLink>}
+        {canEdit && ['FAILED','INTERRUPTED'].includes(job.status) && <Button className="mt-2" variant="secondary" size="compact" disabled={retrying !== null} onClick={() => { void repeat(job); }}>Repetir desde el inicio</Button>}
+      </li>)}</ul>
+    </>}
   </Card>;
 }

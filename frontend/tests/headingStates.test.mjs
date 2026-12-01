@@ -71,7 +71,7 @@ const load = createLoader((name) => {
   if (name.endsWith('/api/errors')) return { getErrorMessage: (_, fallback) => fallback, getErrorStatus: () => null };
   if (name.includes('/api/')) return { [`${last}Api`]: api(last) };
   if (name.endsWith('/unsavedChanges')) return { sessionEndGuard: () => () => {} };
-  if (name.endsWith('/focusClasses')) return undefined;
+  if (name.endsWith('/focusClasses') || name.endsWith('/linkClasses')) return undefined;
   if (name.endsWith('/navItems')) return undefined;
   if (name.includes('/components/') || name.startsWith('../ui/')) return components;
   return undefined;
@@ -211,7 +211,7 @@ test('a loaded project team keeps the explanation under the project name, and ha
   }
 });
 
-test('every «volver» of a PageHeader goes to the last level the top bar links to, so hiding it from md loses nothing', () => {
+test('every «volver» of a PageHeader goes to the last level the top bar links to, except «← Proyectos», which has no level', () => {
   const { upperLevelsFor } = load(resolve(root, 'components/layout/navItems.tsx'));
   const ids = { projectId: 'p1', versionId: 'v1', scenarioId: 's1' };
   const scenario = '/projects/p1/versions/v1/scenarios/s1';
@@ -221,13 +221,17 @@ test('every «volver» of a PageHeader goes to the last level the top bar links 
     ['ScenarioConfigurationPage', `${scenario}/configuration`, {}, ids],
     ['EconomicsPage', `${scenario}/history`, {}, ids],
     ['ComparisonResultPage', '/projects/p1/comparisons/c1', {}, { projectId: 'p1', comparisonId: 'c1' }],
-    ['VersionsPage', '/projects/p1/versions', {}, ids],
-    ['ProjectTeamPage', '/projects/p1/team', {}, ids],
     ['OrganizationTeamPage', '/organizations/o1', {}, { organizationId: 'o1' }],
   ]) {
     const { back } = header(mount(page(name), props, { params }).render());
     assert.equal(back?.to, upperLevelsFor(path).at(-1).to, `${name} ${path}`);
     assert.match(back.label, /^← /, name);
+  }
+  // Versionado and the project's team: from md the bar starts with the switcher, so there is no «Proyectos» level.
+  for (const [name, path] of [['VersionsPage', '/projects/p1/versions'], ['ProjectTeamPage', '/projects/p1/team']]) {
+    const { back } = header(mount(page(name), {}, { params: ids }).render());
+    assert.deepEqual(back, { to: '/projects', label: '← Proyectos' }, name);
+    assert.deepEqual(upperLevelsFor(path), [], name);
   }
 });
 
@@ -243,8 +247,10 @@ test('the loaded screens write the same «volver» as their loading states, and 
   assert.equal(configuration.split("back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}").length - 1, 2);
   const comparison = await source('ComparisonResultPage');
   assert.equal(comparison.split("back={{ to: back, label: '← Comparar otros escenarios' }}").length - 1, 3);
-  // Step 1 is a first-level screen: its step line stays at every width, with nothing to go back to.
+  // The list of comparisons is a first-level screen, with nothing to go back to.
   assert.doesNotMatch(await source('ComparisonsPage'), /\bback=\{/);
+  // Neither comparison screen has a step line: their titles sit where every module's does.
+  for (const page of [await source('ComparisonsPage'), comparison]) assert.doesNotMatch(page, /eyebrow|Paso \d de \d/);
 });
 
 test('the «volver» of a version’s scenarios names the module list it goes to', () => {
@@ -266,12 +272,19 @@ test('the «volver» of a scenario’s evaluations goes to the scenarios of the 
 
 test('the links inside the scenario tables use the app focus ring', async () => {
   const { readFile } = await import('node:fs/promises');
-  for (const name of ['VersionScenariosPage', 'EconomicsPage', 'ScenariosPage']) {
+  // The Simulaciones index has no table: its rows are the shared `ScenarioRow` and its actions `ActionLink`.
+  assert.match(await readFile(resolve(root, 'components/scenarios/SimulationVersionBlock.tsx'), 'utf8'), /<ScenarioRow [\s\S]*<ActionLink /);
+  for (const name of ['VersionScenariosPage', 'EconomicsPage']) {
     const source = await readFile(resolve(root, `pages/${name}.tsx`), 'utf8');
     const table = source.slice(source.indexOf('<table'), source.lastIndexOf('</table>'));
-    const links = table.match(/<Link\s+className=(\{`[^`]*`\}|"[^"]*")/g) ?? [];
-    assert.ok(links.length > 0, `${name}: table links`);
-    assert.equal(links.length, table.match(/<Link\b/g).length, `${name}: every table link has a class`);
-    for (const link of links) assert.match(link, /\$\{linkFocus\}/, `${name}: ${link}`);
+    const links = table.match(/<Link\s+className=(\{textLinkClasses\([^)]*\)\}|\{`[^`]*`\}|"[^"]*")/g) ?? [];
+    // An `ActionLink` brings the ring with it.
+    const actions = table.match(/<ActionLink\b/g) ?? [];
+    assert.ok(links.length + actions.length > 0, `${name}: table links`);
+    assert.equal(links.length, (table.match(/<Link\b/g) ?? []).length, `${name}: every table link has a class`);
+    // `textLinkClasses` brings the ring too.
+    for (const link of links) assert.match(link, /\$\{linkFocus\}|textLinkClasses\(/, `${name}: ${link}`);
   }
+  assert.match(await readFile(resolve(root, 'components/ui/ActionLink.tsx'), 'utf8'), /<Link [^\n]*\$\{actionLinkClasses\}/);
+  assert.match(await readFile(resolve(root, 'components/ui/linkClasses.ts'), 'utf8'), /actionLinkClasses =[\s\S]*?\$\{linkFocus\}[\s\S]*textLinkClasses[\s\S]*\$\{linkFocus\}/);
 });

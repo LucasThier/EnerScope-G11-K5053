@@ -118,6 +118,7 @@ export function ProjectsTable({
                     <PencilIcon className="h-4 w-4" />
                   </RowButton>
                   <RowButton
+                    tone="danger"
                     label={`Eliminar ${project.name}`}
                     onClick={() => onDelete(project)}
                   >

@@ -72,7 +72,9 @@ export const TOOL_ROW_GRID =
 
 /** Where each card of the top row sits in `TOOL_ROW_GRID`, in DOM (and tab) order. */
 export const TOOL_ROW_CELLS = {
-  version: 'col-span-2 flex min-w-0 justify-start @min-[600px]:col-span-1',
+  /* From `md`, 12px more than the row's inset: the version card starts under the page's title, 24px in. A margin on
+     this cell only, so the two side columns stay equal and the middle one stays centred. */
+  version: 'col-span-2 flex min-w-0 justify-start md:ml-3 @min-[600px]:col-span-1',
   view: 'flex justify-start @min-[600px]:justify-center',
   help: 'flex justify-end',
 } as const;

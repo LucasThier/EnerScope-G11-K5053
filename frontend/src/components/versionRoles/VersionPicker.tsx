@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { SearchField } from '../ui/SearchField';
 import { versionBadge, type VersionRow } from '../../utils/versionRoles';
+import { menuItemClasses } from '../ui/menuItemClasses';
 
 interface VersionPickerProps {
   rows: VersionRow[];
@@ -65,24 +66,18 @@ export function VersionPicker({
           Ninguna versión coincide con el filtro.
         </p>
       ) : (
-        <ul className="max-h-96 overflow-y-auto rounded-control border border-ink-100">
+        <ul className="max-h-96 overflow-y-auto rounded-control border border-ink-100 p-1">
           {rows.map((row) => {
             const selected = row.id === selectedId;
             const badge = versionBadge(row.access);
             return (
-              <li key={row.id} className="border-b border-ink-100 last:border-b-0">
+              <li key={row.id}>
                 <button
                   type="button"
                   onClick={() => onSelect(row.id)}
                   aria-current={selected ? 'true' : undefined}
                   style={{ paddingLeft: `${12 + row.depth * INDENT_PX}px` }}
-                  className={
-                    'flex w-full items-center justify-between gap-2 py-2 pr-3 text-left text-sm ' +
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ' +
-                    (selected
-                      ? 'bg-brand-50 font-semibold text-brand-900'
-                      : 'text-ink-700 hover:bg-ink-50')
-                  }
+                  className={`justify-between ${menuItemClasses({ selected })}`}
                 >
                   <span className="min-w-0 truncate">{row.name}</span>
                   {badge && (

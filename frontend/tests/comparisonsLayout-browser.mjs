@@ -1,0 +1,214 @@
+// «Comparar escenarios» (docs/considerations.md, 2026-11-30, tanda O): no step line, the title where Inicio has it, a
+// grid of one to three columns where short versions sit side by side, wrapped names, 44px targets under 768px, the same
+// visible text and accessible names as before, and the selection's behaviour. Like every *-browser.mjs it is NOT part
+// of `npm test`; it starts its own Vite (browserHarness.mjs) and mocks the API here:
+//   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- comparisonsLayout
+import assert from 'node:assert/strict';
+import { projectAccess, startBrowserApp } from './browserHarness.mjs';
+
+const { browser, APP } = await startBrowserApp();
+
+const user = { id: 'u1', mail: 'demo@enerscope.test', firstName: 'Demo', lastName: 'Admin', platformRole: 'ADMIN' };
+const when = '2030-01-01T00:00:00Z';
+const DRAFT = 'Hay un borrador pendiente en Configuración del Escenario.';
+const scenario = (versionName, index, extra = {}) => ({
+  projectId: 'p1', projectName: 'Proyecto', versionId: `v-${versionName}`, versionName, scenarioId: `${versionName}-${index}`,
+  scenarioName: index ? `Escenario ${index}` : 'Escenario base', defaultScenario: !index, status: 'NEVER_SIMULATED',
+  latestEvaluationId: null, latestEvaluatedAt: null, mode: null, rounds: null, ready: true, readinessErrors: [],
+  canSimulate: true, job: null, configured: true, draftPending: false, ...extra,
+});
+const many = (...versions) => versions.flatMap(([name, count, extra]) => Array.from({ length: count }, (_, i) => scenario(name, i, extra)));
+/** One scenario per version: the case that used to be a single column with half the screen empty. */
+const ONE_EACH = many(['demo', 1], ['Cami', 1], ['cami', 1]);
+const SEVERAL = many(['demo', 4], ['Cami', 4], ['cami', 4]);
+const LONG = 'VersionConUnNombreLarguisimoSinEspacios'.repeat(2);
+const MIXED = [
+  scenario(LONG, 0, { scenarioName: 'EscenarioConUnNombreLarguisimoSinEspaciosParaCortar'.repeat(2), ready: false, readinessErrors: [DRAFT] }),
+  scenario(LONG, 1, { ready: false, readinessErrors: ['Simulation graph contains a cycle'], status: 'OUTDATED', latestEvaluatedAt: when }),
+  scenario('Cami', 0, { status: 'UP_TO_DATE', latestEvaluationId: 'e1', latestEvaluatedAt: when, mode: 'DETERMINISTIC' }),
+  scenario('Cami', 1, { status: 'SIMULATING', job: { status: 'RUNNING', completedRounds: 2, rounds: 10 } }),
+];
+
+/** The visible text of `main` for ONE_EACH before the change, without its «Paso 1 de 2». */
+const card = (version) => [`Versión (base física): ${version}`, 'Escenario base', `Versión: ${version} · escenario por defecto`, 'Sin simular', 'Simular ahora'];
+const TEXT_BEFORE = [
+  'Comparar escenarios',
+  'Elegí qué escenarios querés poner lado a lado, de la misma versión o de versiones distintas del proyecto. De cada uno se usa la última simulación, salvo que elijas otra de su historial; si un escenario cambió o nunca se simuló, lo podés simular acá mismo.',
+  'Buscar escenario', 'Escenarios de este proyecto', ...card('demo'), ...card('Cami'), ...card('cami'),
+  'Tu comparación', 'Elegí entre 2 y 8 escenarios de la lista.', 'Comparar escenarios', 'Elegí al menos 2 escenarios para comparar.',
+  'Comparaciones anteriores', 'Todavía no se hizo ninguna comparación en este proyecto.',
+];
+const NAMES_BEFORE = ['Buscar escenario', ...['demo', 'Cami', 'cami'].flatMap((v) => [`Comparar ${v} · Escenario base`, 'Simular ahora']), 'Comparar escenarios'];
+
+async function open(width, scenarios, { path = '/projects/p1/comparisons', scheme = 'light', extra = {} } = {}) {
+  const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion: 'reduce', colorScheme: scheme });
+  await context.addInitScript(([user, scheme]) => {
+    localStorage.setItem('accessToken', 't'); localStorage.setItem('refreshToken', 't'); localStorage.setItem('authUser', JSON.stringify(user));
+    document.documentElement?.setAttribute('data-theme', scheme);
+  }, [user, scheme]);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const answers = {
+    '/auth/refresh': { user, accessToken: 't', refreshToken: 't' },
+    '/projects': [{ id: 'p1', name: 'Proyecto', organizationId: 'o1', organizationName: 'Org', memberCount: 1, lastModified: when, myRole: 'ADMIN' }],
+    '/organizations': [{ id: 'o1', name: 'Org' }],
+    '/projects/p1/access': projectAccess('p1', ['v1']),
+    '/projects/p1/comparisons/scenarios': scenarios,
+    ...extra,
+  };
+  await page.route('**/api/v1/**', (route) => {
+    const api = new URL(route.request().url()).pathname.replace('/api/v1', '');
+    return route.fulfill({ json: { success: true, data: api in answers ? answers[api] : [], message: 'OK' } });
+  });
+  await page.goto(APP + path);
+  await page.locator('main h1').waitFor();
+  await page.waitForLoadState('networkidle');
+  return { context, page, errors };
+}
+
+const measure = (page) => page.evaluate(() => {
+  const main = document.querySelector('main');
+  const h1 = main.querySelector('h1').getBoundingClientRect();
+  const cards = [...main.querySelectorAll('section[aria-labelledby="scenario-catalog"] ul > li')].map((li) => li.getBoundingClientRect());
+  return {
+    h1: [Math.round(h1.x), Math.round(h1.y)],
+    columns: new Set(cards.map((r) => Math.round(r.x))).size,
+    narrowest: Math.min(...cards.map((r) => r.width)),
+    fully: cards.filter((r) => r.bottom <= innerHeight).length,
+    overflow: Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth),
+    // The catalog and «Tu comparación»; «Comparaciones anteriores» below them is not part of this layout.
+    spill: Math.max(0, ...[...main.querySelectorAll('section[aria-labelledby="scenario-catalog"] ul > li, section[aria-labelledby="scenario-catalog"] ul > li *')]
+      .filter((el) => el.clientWidth > 0).map((el) => el.scrollWidth - el.clientWidth)),
+    cut: [...main.querySelectorAll('section[aria-labelledby="scenario-catalog"] *, aside *')].filter((el) => getComputedStyle(el).textOverflow === 'ellipsis'
+      && el.scrollWidth > el.clientWidth && el.tagName !== 'INPUT' && el.tagName !== 'SELECT').length,
+  };
+});
+
+try {
+  // Title: no step line, and the same point as Inicio.
+  {
+    const { context, page, errors } = await open(1280, ONE_EACH);
+    await page.getByRole('checkbox').first().waitFor();
+    const here = await measure(page);
+    assert.deepEqual(here.h1, [264, 96]);
+    assert.equal(await page.getByText(/Paso \d de \d/).count(), 0);
+
+    // No new and no lost text, and the same accessible names in the same order.
+    const text = (await page.locator('main').innerText()).split('\n').map((line) => line.trim()).filter(Boolean);
+    assert.deepEqual([...text].sort(), [...TEXT_BEFORE].sort());
+    const names = await page.locator('main').locator('input, button, a, select').evaluateAll((all) =>
+      all.map((el) => el.getAttribute('aria-label') || (el.labels?.[0]?.innerText ?? '').trim() || el.innerText.trim()));
+    assert.deepEqual(names, NAMES_BEFORE);
+
+    await page.goto(`${APP}/app`);
+    await page.locator('main h1').waitFor();
+    await page.waitForLoadState('networkidle');
+    const home = await page.locator('main h1').boundingBox();
+    assert.deepEqual([Math.round(home.x), Math.round(home.y)], here.h1);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // Step 2 has no step line either.
+  {
+    const result = { scenarios: [], metrics: [], findings: [], warnings: [], yearly: [], distributions: [], executiveSummary: null };
+    const { context, page } = await open(1280, ONE_EACH, {
+      path: '/projects/p1/comparisons/c1',
+      extra: { '/projects/p1/comparisons/c1': { id: 'c1', name: 'Mi comparación', createdAt: when, result } },
+    });
+    assert.equal(await page.getByText(/Paso \d de \d/).count(), 0);
+    await context.close();
+  }
+
+  // The grid, with one scenario per version and with several.
+  for (const [width, columns] of [[320, 1], [375, 1], [1280, 2], [1920, 3]]) {
+    for (const [label, list, fits] of [['uno por versión', ONE_EACH, 3], ['varios', SEVERAL, 4]]) {
+      const { context, page, errors } = await open(width, list);
+      await page.getByRole('checkbox').first().waitFor();
+      const m = await measure(page);
+      const at = `${width}px, ${label}`;
+      assert.equal(m.columns, columns, `${at}: columns`);
+      assert.ok(m.overflow <= 0 && m.spill <= 0, `${at}: overflow ${m.overflow}, spill ${m.spill}`);
+      if (width >= 1280) assert.ok(m.narrowest >= 300, `${at}: a card is ${m.narrowest}px`);
+      if (width === 1280) assert.ok(m.fully >= fits, `${at}: ${m.fully} cards fit`);
+      console.log(`  ${at}: ${m.columns} columnas, ${m.fully} tarjetas enteras sin desplazarse`);
+      assert.deepEqual(errors, [], at);
+      await context.close();
+    }
+  }
+
+  // Long names, every state, and the touch targets.
+  for (const width of [320, 375, 1280]) {
+    const { context, page, errors } = await open(width, MIXED, {
+      extra: { '/projects/p1/comparisons': [{ id: 'c1', name: 'Guardada', createdAt: when, scenarios: [LONG, 'Otro'], hasDeletedScenarios: false }] },
+    });
+    await page.getByRole('checkbox').first().waitFor();
+    await page.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: /^Quitar / }).waitFor();
+    const m = await measure(page);
+    assert.ok(m.overflow <= 0 && m.spill <= 0, `${width}px, nombres largos: overflow ${m.overflow}, spill ${m.spill}`);
+    if (width < 768) {
+      assert.equal(m.cut, 0, `${width}px: a text is cut with «…»`);
+      const targets = [
+        ['casilla', page.locator('main section[aria-labelledby="scenario-catalog"] li > label').first()],
+        ['Simular ahora', page.getByRole('button', { name: 'Simular ahora' }).first()],
+        ['Volver a simular', page.getByRole('button', { name: 'Volver a simular' })],
+        ['Completar configuración', page.getByRole('link', { name: 'Completar configuración' })],
+        ['Revisar el diagrama', page.getByRole('link', { name: 'Revisar el diagrama' })],
+      ];
+      for (const [name, locator] of targets) {
+        const box = await locator.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44, `${width}px, ${name}: ${box.width}×${box.height}`);
+      }
+    }
+    assert.match(await page.locator('main section[aria-labelledby="scenario-catalog"] li').last().innerText(), /Simulando…\n2 de 10 rondas/);
+    assert.equal(await page.locator('main section[aria-labelledby="scenario-catalog"] li').last().getByRole('button').count(), 0, 'no button while it runs');
+    assert.deepEqual(errors, [], `${width}px`);
+    await context.close();
+  }
+
+  // The selection: visible, from the name or the state, by keyboard, from two to eight; the panel stays while scrolling.
+  for (const scheme of ['light', 'dark']) {
+    const ready = many(['demo', 5, { status: 'UP_TO_DATE', latestEvaluatedAt: when }], ['Cami', 5, { status: 'UP_TO_DATE', latestEvaluatedAt: when }]);
+    const { context, page, errors } = await open(1280, ready, { scheme });
+    const boxes = page.getByRole('checkbox');
+    await boxes.first().waitFor();
+    const cards = page.locator('main section[aria-labelledby="scenario-catalog"] ul > li');
+    const background = () => cards.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    const compare = page.getByRole('button', { name: 'Comparar escenarios' });
+    const rest = await background();
+    await cards.first().getByText('Simulación al día').click();
+    assert.ok(await boxes.first().isChecked(), 'a click on the state selects the card');
+    assert.notEqual(await background(), rest, 'the selected card has its own fill');
+    // The grey line keeps 4.5:1 on that fill.
+    const ratio = await cards.first().evaluate((el) => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const light = (colour) => {
+        canvas.fillStyle = colour; canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const line = [...el.querySelectorAll('span')].find((span) => span.textContent.startsWith('Versión: '));
+      const [a, b] = [light(getComputedStyle(line).color), light(getComputedStyle(el).backgroundColor)].sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05);
+    });
+    assert.ok(ratio >= 4.5, `${scheme}: ${ratio.toFixed(2)}:1`);
+    assert.ok(await compare.isDisabled(), 'one is not enough');
+    await boxes.nth(1).focus();
+    await page.keyboard.press('Space');
+    assert.ok(await compare.isEnabled(), 'two can be compared');
+    for (let i = 2; i < 8; i++) await boxes.nth(i).check();
+    assert.ok(await boxes.nth(8).isDisabled() && await boxes.nth(9).isDisabled(), 'eight is the limit');
+    await cards.nth(8).getByText('Simulación al día').click({ force: true });
+    assert.ok(!await boxes.nth(8).isChecked(), 'the state of a disabled card does not select it');
+    await page.getByText('8 de hasta 8 escenarios, comparados entre sí.').waitFor();
+    assert.equal(await page.locator('main aside').evaluate((el) => getComputedStyle(el).position), 'sticky');
+    assert.deepEqual(errors, [], scheme);
+    await context.close();
+  }
+
+  console.log('PASS: no step line; the title where Inicio has it; one column on a phone, two at 1280 and three at 1920; wrapped names and 44px targets; same text and names; selection from two to eight.');
+} finally {
+  await browser.close();
+}

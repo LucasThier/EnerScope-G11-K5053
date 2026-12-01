@@ -36,10 +36,13 @@ import org.springframework.transaction.annotation.Transactional;
  * different ones. Order of answers: {@code 403} for the whole request when the caller lacks {@code VIEW_PROJECT} there
  * (nothing is looked up, so there is never a partial result); then a generic {@code 404} "Scenario not found" for a scenario
  * that does not exist, is deleted, rests on an inactive version or belongs to another project; then {@code 400} (two to
- * eight scenarios, none twice, every one simulated and up to date). Saving also needs {@code EDIT_PROJECT}.</p>
+ * eight scenarios, none twice, and every one without a chosen simulation simulated and up to date). Saving also needs
+ * {@code EDIT_PROJECT}.</p>
  *
  * <p>A new comparison uses each scenario's <em>latest</em> simulation, only while it is up to date
- * ({@link ScenarioStatusService#isUpToDate(Version, Scenario, EvaluationDTO.Snapshot)}). The saved comparison stores, per item,
+ * ({@link ScenarioStatusService#isUpToDate(Version, Scenario, EvaluationDTO.Snapshot)}). An item may instead name one of
+ * the scenario's saved simulations ({@code evaluationId}; another scenario's or an unknown one is a generic 404): that one
+ * is used, and when it no longer matches the scenario it is not refused but reported as {@code STALE_EVALUATION}. The saved comparison stores, per item,
  * its evaluation (immutable), the scenario, and the names of the version and of the scenario as they were. Reopening it reads
  * each item through its <em>own</em> evaluation and does not need the scenario or the version to be active: an item whose
  * scenario or version was deleted is flagged {@code deleted} and still shows its saved data.</p>
@@ -67,8 +70,8 @@ public class ScenarioComparisonService {
     private final ObjectMapper mapper;
     private final AppLogger logger;
 
-    /** A scenario to compare, the version it rests on, and the simulation actually compared. */
-    private record Resolved(Project project, Version version, Scenario scenario, EvaluationDTO evaluation) {}
+    /** A scenario to compare, the version it rests on, and the simulation actually compared ({@code stale}: warned about). */
+    private record Resolved(Project project, Version version, Scenario scenario, EvaluationDTO evaluation, boolean stale) {}
 
     @Transactional(readOnly = true)
     public ComparisonResultDTO preview(UUID projectId, ComparisonRequestDTO request) {
@@ -94,6 +97,7 @@ public class ScenarioComparisonService {
                     .orElseThrow(() -> new EntityNotFoundException("Economic evaluation not found"));
             var comparisonItem = new ScenarioComparisonItem(comparison, item.version(), evaluation, i);
             comparisonItem.assignScenario(item.scenario());
+            if (item.stale()) comparisonItem.markStaleWhenSaved();
             comparison.addItem(comparisonItem);
         }
         ScenarioComparison stored = comparisons.saveAndFlush(comparison);
@@ -121,7 +125,7 @@ public class ScenarioComparisonService {
         ScenarioComparison comparison = find(projectId, comparisonId);
         List<Resolved> resolved = comparison.getItems().stream()
                 .map(item -> new Resolved(project, item.getVersion(), item.getScenario(),
-                        economics.evaluationById(item.getEvaluation().getId())))
+                        economics.evaluationById(item.getEvaluation().getId()), item.isStaleWhenSaved()))
                 .toList();
         List<ScenarioComparisonItem> items = comparison.getItems();
         return dto(comparison, calculate(resolved, items, comparison.getRelevanceThreshold(), comparison.getRateThreshold()));
@@ -137,14 +141,17 @@ public class ScenarioComparisonService {
 
     // ---------------------------------------------------------------- internals
 
-    /** The scenarios of the request, found (404), checked (400) and each paired with its latest up-to-date simulation. */
+    /**
+     * The scenarios of the request, found (404, a chosen simulation included), checked (400) and each paired with the
+     * simulation it names or with its latest up-to-date one.
+     */
     private List<Resolved> resolve(Project project, ComparisonRequestDTO request) {
         List<ComparisonRequestDTO.Item> items = shape(request);
         List<Resolved> resolved = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
         List<Located> located = new ArrayList<>();
         for (ComparisonRequestDTO.Item item : items) {
-            located.add(locate(project, item));
+            located.add(chosen(locate(project, item), item.evaluationId()));
         }
         if (located.size() < MIN_SCENARIOS) {
             throw new IllegalArgumentException("Pick at least " + MIN_SCENARIOS + " evaluations to compare");
@@ -160,22 +167,49 @@ public class ScenarioComparisonService {
             throw new IllegalArgumentException("Comparison name must be at most 120 characters");
         }
         for (Located each : located) {
-            Scenario scenario = each.scenario();
-            Version version = each.version();
-            EconomicEvaluation latest = evaluations.findByScenarioIdOrderByCreatedAtDesc(scenario.getId()).stream().findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Scenario has never been simulated: " + scenario.getName()));
-            // Reuses the economic module's read, which also enriches historical snapshots saved without indicators.
-            EvaluationDTO evaluation = economics.evaluationOf(scenario, latest.getId());
-            if (!status.isUpToDate(version, scenario, evaluation.snapshot())) {
-                logger.info("Scenario {} changed since its latest simulation {}; comparison refused", scenario.getId(), latest.getId());
-                throw new IllegalArgumentException("Scenario changed since its last simulation: " + scenario.getName());
-            }
-            resolved.add(new Resolved(project, version, scenario, evaluation));
+            resolved.add(each.chosen() == null ? latest(project, each) : explicit(project, each));
         }
         return resolved;
     }
 
-    private record Located(Scenario scenario, Version version) {}
+    /** Without a chosen simulation: the latest one, which must exist and be up to date (400 otherwise). */
+    private Resolved latest(Project project, Located located) {
+        Scenario scenario = located.scenario();
+        Version version = located.version();
+        EconomicEvaluation latest = evaluations.findByScenarioIdOrderByCreatedAtDesc(scenario.getId()).stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Scenario has never been simulated: " + scenario.getName()));
+        // Reuses the economic module's read, which also enriches historical snapshots saved without indicators.
+        EvaluationDTO evaluation = economics.evaluationOf(scenario, latest.getId());
+        if (!status.isUpToDate(version, scenario, evaluation.snapshot())) {
+            logger.info("Scenario {} changed since its latest simulation {}; comparison refused", scenario.getId(), latest.getId());
+            throw new IllegalArgumentException("Scenario changed since its last simulation: " + scenario.getName());
+        }
+        return new Resolved(project, version, scenario, evaluation, false);
+    }
+
+    /** The simulation the item names: compared whatever happened to the scenario since, and flagged when it did change. */
+    private Resolved explicit(Project project, Located located) {
+        Scenario scenario = located.scenario();
+        EvaluationDTO evaluation = economics.evaluationOf(scenario, located.chosen());
+        boolean stale = !status.isUpToDate(located.version(), scenario, evaluation.snapshot());
+        if (stale) logger.debug("Scenario {} is compared through simulation {}, made before it changed", scenario.getId(), located.chosen());
+        return new Resolved(project, located.version(), scenario, evaluation, stale);
+    }
+
+    /**
+     * Keeps the item's chosen simulation, checked with the other lookups so that it answers 404 before any 400: unknown and
+     * another scenario's are the same generic message. Seeing the scenario (project permission) is seeing its simulations.
+     */
+    private Located chosen(Located located, UUID evaluationId) {
+        if (evaluationId == null) return located;
+        if (evaluations.findByIdAndScenarioId(evaluationId, located.scenario().getId()).isEmpty()) {
+            logger.warn("A comparison named a simulation that is not one of scenario {}", located.scenario().getId());
+            throw new EntityNotFoundException("Economic evaluation not found");
+        }
+        return new Located(located.scenario(), located.version(), evaluationId);
+    }
+
+    private record Located(Scenario scenario, Version version, UUID chosen) {}
 
     /** The request's items, or 400 when the body, the items or an item is missing, or there are more than the maximum. */
     private List<ComparisonRequestDTO.Item> shape(ComparisonRequestDTO request) {
@@ -215,7 +249,7 @@ public class ScenarioComparisonService {
                             scenario.getId(), project.getId());
                     return new EntityNotFoundException("Scenario not found");
                 });
-        return new Located(scenario, version);
+        return new Located(scenario, version, null);
     }
 
     /** The given name, or the scenario names joined ("Base vs Ampliación"), cut to the column size. */
@@ -245,7 +279,9 @@ public class ScenarioComparisonService {
         for (int i = 0; i < resolved.size(); i++) {
             measured.add(extractor.extract(source(resolved.get(i), stored == null ? null : stored.get(i))));
         }
-        return calculator.compare(measured, relevance, rate);
+        Set<UUID> stale = new HashSet<>();
+        resolved.stream().filter(Resolved::stale).forEach(each -> stale.add(each.evaluation().id()));
+        return calculator.compare(measured, relevance, rate, stale);
     }
 
     private ScenarioSource source(Resolved resolved, ScenarioComparisonItem item) {

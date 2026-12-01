@@ -27,6 +27,7 @@ public class ScenarioEconomicsService {
     private final ScenarioConfigurationService configuration;
     private final EconomicService economics;
     private final EconomicJobService jobs;
+    private final org.enerscope.comparison.service.ScenarioStatusService statuses;
 
     @Transactional(readOnly = true)
     public ScenarioConfigurationDTO configuration(UUID projectId, UUID scenarioId) {
@@ -66,7 +67,8 @@ public class ScenarioEconomicsService {
 
     @Transactional(readOnly = true)
     public List<EvaluationDTO> evaluations(UUID projectId, UUID scenarioId) {
-        return economics.evaluationsOf(access.authorizeView(projectId, scenarioId).scenario());
+        var resolved = access.authorizeView(projectId, scenarioId);
+        return statuses.withStanding(resolved.version(), resolved.scenario(), economics.evaluationsOf(resolved.scenario()));
     }
 
     @Transactional(readOnly = true)

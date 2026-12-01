@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { comparisonsApi } from '../api/comparisons';
 import { scenariosApi } from '../api/scenarios';
-import { getErrorMessage, getErrorStatus } from '../api/errors';
+import { getErrorMessage, getErrorStatus, getScenarioIncomplete } from '../api/errors';
 import { PreviousComparisons } from '../components/comparison/PreviousComparisons';
 import { ScenarioTile } from '../components/comparison/ScenarioTile';
 import { SelectionPanel } from '../components/comparison/SelectionPanel';
+import { SimulationChoice } from '../components/comparison/SimulationChoice';
 import { Alert } from '../components/ui/Alert';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -15,13 +16,24 @@ import { SearchField } from '../components/ui/SearchField';
 import { useGuardedProjectAccess } from '../hooks/useGuardedProjectAccess';
 import type { ComparableScenario, ComparisonSummary } from '../types/comparison';
 import {
-  MAX_SCENARIOS, PREVIEW_ID, filterScenarios, groupByVersion, resolveSelection, selectionFromQuery, selectionNotice, toRequest, type SelectionRef,
+  MAX_SCENARIOS, PREVIEW_ID, filterScenarios, groupByVersion, resolveSelection, restoredChoices, selectionFromQuery, selectionNotice,
+  simulationsFromQuery, toRequest, type SelectionRef, type SimulationChoices,
 } from '../utils/comparison';
 import { subHeading } from '../components/ui/headingClasses';
 
 /** Rounds used when a scenario is simulated from the comparison screen. */
 const ROUNDS = 10;
 const POLL_MS = 2500;
+
+/**
+ * The picker is one grid of one, two or three columns (a card is never under 300px; the breakpoints are the width of
+ * the list itself). A version takes as many columns as it has scenarios, so versions with few of them sit side by side.
+ */
+function groupLayout(count: number) {
+  if (count < 2) return { span: '', columns: '' };
+  if (count === 2) return { span: '@[38.25rem]:col-span-2', columns: '@[38.25rem]:grid-cols-2' };
+  return { span: '@[38.25rem]:col-span-2 @[57.75rem]:col-span-3', columns: '@[38.25rem]:grid-cols-2 @[57.75rem]:grid-cols-3' };
+}
 
 type Catalog = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; scenarios: ComparableScenario[] };
 
@@ -51,6 +63,8 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
   const [selectionChecked, setSelectionChecked] = useState(false);
   const [starting, setStarting] = useState<Record<string, boolean>>({});
   const [simulationErrors, setSimulationErrors] = useState<Record<string, string>>({});
+  const [refusals, setRefusals] = useState<Record<string, NonNullable<ReturnType<typeof getScenarioIncomplete>>>>({});
+  const [choices, setChoices] = useState<SimulationChoices>({});
   const [comparing, setComparing] = useState(false);
   const [compareError, setCompareError] = useState('');
   const [history, setHistory] = useState<ComparisonSummary[] | null>(null);
@@ -88,9 +102,10 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
     if (selectionChecked || !readyCatalog || readyCatalog.status !== 'ready') return;
     const resolved = resolveSelection(selection, readyCatalog.scenarios);
     setSelection(resolved.refs);
+    setChoices(restoredChoices(simulationsFromQuery(search.get('simulaciones')), resolved.refs, readyCatalog.scenarios));
     setSelectionNote(selectionNotice(resolved));
     setSelectionChecked(true);
-  }, [selectionChecked, readyCatalog, selection]);
+  }, [selectionChecked, readyCatalog, selection, search]);
 
   // While anything is simulating, refresh the project's scenarios until it finishes.
   const busy = useMemo(() => [...known.values()].some(s => s.status === 'SIMULATING' || starting[s.scenarioId]), [known, starting]);
@@ -103,21 +118,44 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
     return () => { if (timer.current) window.clearInterval(timer.current); };
   }, [busy, projectId, loadCatalog]);
 
+  function choose(scenarioId: string, evaluationId: string | undefined) {
+    setCompareError('');
+    setChoices(current => {
+      const next = { ...current };
+      if (evaluationId) next[scenarioId] = evaluationId; else delete next[scenarioId];
+      return next;
+    });
+  }
+
+  /** Leaving the selection also forgets the chosen simulation: picking it again starts from «Última». */
+  function remove(scenarioId: string) {
+    setSelection(current => current.filter(s => s.scenarioId !== scenarioId));
+    choose(scenarioId, undefined);
+  }
+
   function toggle(scenario: ComparableScenario) {
     setCompareError('');
-    setSelection(current => current.some(s => s.scenarioId === scenario.scenarioId)
-      ? current.filter(s => s.scenarioId !== scenario.scenarioId)
-      : current.length >= MAX_SCENARIOS ? current : [...current, { projectId: scenario.projectId, scenarioId: scenario.scenarioId }]);
+    if (selection.some(s => s.scenarioId === scenario.scenarioId)) { remove(scenario.scenarioId); return; }
+    setSelection(current => current.length >= MAX_SCENARIOS ? current
+      : [...current, { projectId: scenario.projectId, scenarioId: scenario.scenarioId }]);
   }
 
   async function simulate(scenario: ComparableScenario) {
     setStarting(current => ({ ...current, [scenario.scenarioId]: true }));
     setSimulationErrors(current => { const next = { ...current }; delete next[scenario.scenarioId]; return next; });
+    setRefusals(current => { const next = { ...current }; delete next[scenario.scenarioId]; return next; });
     try {
       await scenariosApi.simulate(scenario.projectId, scenario.scenarioId, ROUNDS, '');
       await loadCatalog(scenario.projectId, true);
     } catch (error) {
-      setSimulationErrors(current => ({ ...current, [scenario.scenarioId]: getErrorMessage(error, 'No se pudo iniciar la simulación.') }));
+      // The scenario stopped being ready since the list was read: say what is missing, and read the list again.
+      const missing = getScenarioIncomplete(error);
+      if (missing) {
+        setRefusals(current => ({ ...current, [scenario.scenarioId]: missing }));
+        await loadCatalog(scenario.projectId, true);
+      } else {
+        setSimulationErrors(current => ({ ...current, [scenario.scenarioId]: getErrorMessage(error, 'No se pudo iniciar la simulación.') }));
+      }
     } finally {
       setStarting(current => { const next = { ...current }; delete next[scenario.scenarioId]; return next; });
     }
@@ -126,7 +164,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
   async function compare() {
     setComparing(true); setCompareError('');
     try {
-      const request = toRequest(selection.map(s => s.scenarioId));
+      const request = toRequest(selection.map(s => s.scenarioId), choices);
       if (canEdit) {
         const run = await comparisonsApi.save(projectId, request);
         navigate(`/projects/${projectId}/comparisons/${run.id}`);
@@ -150,9 +188,8 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
     <PageHeader
       spaced={false}
       className="max-w-3xl"
-      eyebrow="Paso 1 de 2"
       title="Comparar escenarios"
-      description="Elegí qué escenarios querés poner lado a lado, de la misma versión o de versiones distintas del proyecto. Se usa la última simulación de cada uno; si un escenario cambió o nunca se simuló, lo podés simular acá mismo."
+      description="Elegí qué escenarios querés poner lado a lado, de la misma versión o de versiones distintas del proyecto. De cada uno se usa la última simulación, salvo que elijas otra de su historial; si un escenario cambió o nunca se simuló, lo podés simular acá mismo."
     />
 
     {selectionNote && <Alert tone="info">{selectionNote}</Alert>}
@@ -164,26 +201,37 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
 
         {!catalog || catalog.status === 'loading' ? <p role="status" className="text-sm text-ink-500">Cargando escenarios…</p>
           : catalog.status === 'error' ? <Alert tone="error">{catalog.message}{' '}
-              <Button variant="ghost" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
+              <Button variant="secondary" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
           : !catalog.scenarios.length ? <Card><p className="text-sm text-ink-500">Este proyecto todavía no tiene escenarios.</p></Card>
           : !visible.length ? <p className="text-sm text-ink-500">Ningún escenario coincide con la búsqueda.</p>
-          : groups.map(group => <div key={group.versionId} className="flex flex-col gap-3">
-              <h3 className={subHeading}>Versión (base física): {group.versionName}</h3>
-              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {group.scenarios.map(scenario => {
-                  const position = selection.findIndex(s => s.scenarioId === scenario.scenarioId);
-                  return <ScenarioTile key={scenario.scenarioId} scenario={scenario} position={position}
-                    disabled={selection.length >= MAX_SCENARIOS} starting={!!starting[scenario.scenarioId]}
-                    error={simulationErrors[scenario.scenarioId] ?? null}
-                    onToggle={() => toggle(scenario)} onSimulate={() => simulate(scenario)} />;
-                })}
-              </ul>
-            </div>)}
+          : <div className="@container">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 @[38.25rem]:grid-cols-2 @[57.75rem]:grid-cols-3">
+              {groups.map(group => {
+                const layout = groupLayout(group.scenarios.length);
+                return <div key={group.versionId} className={`flex min-w-0 flex-col gap-2 ${layout.span}`}>
+                  <h3 className={`${subHeading} break-words`}>Versión (base física): {group.versionName}</h3>
+                  <ul className={`grid flex-1 grid-cols-1 gap-3 ${layout.columns}`}>
+                    {group.scenarios.map(scenario => {
+                      const position = selection.findIndex(s => s.scenarioId === scenario.scenarioId);
+                      return <ScenarioTile key={scenario.scenarioId} scenario={scenario} position={position}
+                        disabled={selection.length >= MAX_SCENARIOS} starting={!!starting[scenario.scenarioId]}
+                        error={simulationErrors[scenario.scenarioId] ?? null} missing={refusals[scenario.scenarioId] ?? null}
+                        choice={position >= 0 && scenario.latestEvaluationId && <SimulationChoice projectId={scenario.projectId}
+                          scenarioId={scenario.scenarioId} scenarioName={scenario.scenarioName}
+                          refreshKey={`${scenario.latestEvaluationId} ${scenario.status}`}
+                          value={choices[scenario.scenarioId]} onChange={id => choose(scenario.scenarioId, id)} />}
+                        onToggle={() => toggle(scenario)} onSimulate={() => simulate(scenario)} />;
+                    })}
+                  </ul>
+                </div>;
+              })}
+            </div>
+          </div>}
       </section>
 
       <aside className="lg:sticky lg:top-4">
-        <SelectionPanel selected={selected} starting={starting} comparing={comparing}
-          onRemove={scenarioId => setSelection(current => current.filter(s => s.scenarioId !== scenarioId))}
+        <SelectionPanel selected={selected} starting={starting} choices={choices} comparing={comparing}
+          onRemove={remove}
           onSimulatePending={pending => pending.forEach(scenario => { void simulate(scenario); })}
           onCompare={compare} />
         {compareError && <Alert className="mt-3" tone="error">{compareError}</Alert>}

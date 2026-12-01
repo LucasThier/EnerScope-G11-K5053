@@ -8,20 +8,23 @@ import { getErrorMessage, getErrorStatus } from '../api/errors';
 import { useActiveProject } from '../hooks/useActiveProject';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { initialScenario, prepareScenario, scenarioConflict } from '../utils/scenarioConfiguration';
-import { OUTDATED_DETAIL, OUTDATED_NOTICE, IGNORED_OPERATIONS_NOTICE, scenarioPermissions, scenarioStatusView } from '../utils/scenarioRules';
+import { OUTDATED_DETAIL, OUTDATED_NOTICE, IGNORED_OPERATIONS_NOTICE, configurationStatusView, scenarioPermissions, scenarioStatusView } from '../utils/scenarioRules';
 import { scenarioConfigurationPath, scenarioHistoryPath, versionOperationPath, projectVersionsPath } from '../utils/scenarioRoutes';
 import type { ScenarioConfiguration, ScenarioSave } from '../types/scenarioConfiguration';
 import type { ScenarioSummary } from '../types/scenario';
 import { EconomicEditor } from '../components/economics/EconomicEditor';
 import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
 import { sessionEndGuard } from '../components/editor/unsavedChanges';
-import { createSimpleCopyDraft } from '../utils/economicDraft';
+import { NODE_ISSUES_NOTICE, NODE_ISSUES_TITLE, createSimpleCopyDraft, draftIssues, configurationSaveNotice, fixedOnNode, nodeIssues, sectionLabels, sections } from '../utils/economicDraft';
+import type { ReadinessNode, Section } from '../utils/economicDraft';
+import type { ReadinessIssue } from '../types/scenarioConfiguration';
 import { ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Alert } from '../components/ui/Alert';
-import { blockHeading } from '../components/ui/headingClasses';
+import { blockHeading, subHeading } from '../components/ui/headingClasses';
+import { textLinkClasses } from '../components/ui/linkClasses';
 
 export function ScenarioConfigurationPage() {
  const {projectId='',versionId='',scenarioId=''}=useParams();
@@ -41,6 +44,7 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  const permissions=scenarioPermissions(access,versionId);
  const canEdit=permissions.canEdit;
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[conflict,setConflict]=useState(false);
+ const [saveNotice,setSaveNotice]=useState<{tone:'warning'|'success';text:string}|null>(null);
  const [copying,setCopying]=useState(false);
  const latest=useRef({snapshot,form,baseline}),inFlight=useRef(false);
  useEffect(()=>{latest.current={snapshot,form,baseline};},[snapshot,form,baseline]);
@@ -89,12 +93,19 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  const [pendingLogout,setPendingLogout]=useState<(()=>void)|null>(null);
  useEffect(()=>registerLeaveGuard(sessionEndGuard(dirty||busy,action=>setPendingLogout(()=>action))),[registerLeaveGuard,dirty,busy]);
  function discardAndLogout(){const action=pendingLogout;navigatingAway.current=true;setPendingLogout(null);action?.();}
- const nodes=snapshot?.nodes.map(n=>({id:n.id,name:n.name,type:n.type})) ?? [];
+ // The operational values the readiness rules need (useful life, start-up) travel with the node.
+ const nodes:ReadinessNode[]=snapshot?.nodes.map(n=>({id:n.id,name:n.name,type:n.type,
+  lifespanInMonths:typeof n.values.lifespanInMonths==='number' ? n.values.lifespanInMonths : null,
+  startupDate:typeof n.values.startupDate==='string' ? n.values.startupDate : null})) ?? [];
  async function save() {
   if(!form||!canEdit||inFlight.current||conflict)return;inFlight.current=true;setBusy(true);setError('');
+  setSaveNotice(null);
   try {const state=await scenariosApi.saveConfiguration(projectId,scenarioId,prepareScenario(form,nodes));hydrate(state);
    setScenario(await scenariosApi.get(projectId,scenarioId));
-   setNotice(state.draft?'Borrador guardado. Hay datos pendientes; el escenario todavía no puede simularse.':'Configuración económica guardada. El escenario está listo para simular.');
+   // Missing items are not a failure: the configuration's own make the save a draft (yellow); node items are published
+   // and listed apart. Red is only for real failures (network, permissions).
+   setNotice('');
+   setSaveNotice(configurationSaveNotice(state));
   }catch(e){setError(getErrorMessage(e,'No se pudo guardar el escenario.'));if(getErrorStatus(e)===409)setConflict(true);}
   finally{inFlight.current=false;setBusy(false);}
  }
@@ -120,6 +131,7 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  async function discard() {
   if(!canEdit||inFlight.current||!window.confirm('¿Descartar los cambios locales y el borrador y cargar la configuración publicada actual?'))return;
   inFlight.current=true;setBusy(true);setError('');
+  setSaveNotice(null);
   try { const current=await scenariosApi.configuration(projectId,scenarioId);hydrate(await scenariosApi.discardDraft(projectId,scenarioId,current.token));setConflict(false);setScenario(await scenariosApi.get(projectId,scenarioId)); }
   catch(e){setError(getErrorMessage(e,'No se pudieron descartar los cambios.'));}
   finally{inFlight.current=false;setBusy(false);}
@@ -130,33 +142,59 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  </div>;
  const disabled=!canEdit||conflict;
  const status=scenarioStatusView(scenario.status);
+ const configurationStatus=configurationStatusView(scenario);
+ // Server-side items the form cannot compute itself (a structural rejection, a stored draft's reason): listed apart.
+ const local=form.editor.mode==='simple' ? new Set(draftIssues(form.editor.value,nodes).map(i=>i.message)) : new Set<string>();
+ const serverOnly=(snapshot.missing ?? snapshot.errors.map(message=>({section:'',path:'',message,severity:'ERROR' as const})))
+  .filter(i=>i.severity==='ERROR' && !fixedOnNode(i) && !local.has(i.message));
+ // Items corrected on a node: computed by the backend when reading, so they go away as soon as the node is corrected.
+ const onNodes=nodeIssues(scenario.readinessErrors ?? []);
+ const backendMissing:ReadinessIssue[]=[...(scenario.readinessErrors ?? []),...(scenario.readinessWarnings ?? [])].filter(i=>!fixedOnNode(i));
+ const sectionName=(id:string)=>(sections as readonly string[]).includes(id) ? sectionLabels[id as Section] : 'Configuración';
  return <div className="space-y-6">
  <PageHeader spaced={false}
   back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}
   title={`Configuración de escenario: ${scenario.name}`}
   description={`Versión (base física): ${versionName || '—'}. Acá se configura la parte económica y de simulación; la ejecución se inicia desde Simulación de escenarios.`}
   actions={<div className="flex flex-col items-end gap-1"><span role="status">{busy?'Guardando…':dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
-   <span className="text-sm text-ink-600">Estado: <strong>{status.label}</strong></span>
-   <Link className="text-sm text-brand-800 underline" to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Historial y resultados</Link></div>}/>
+   {/* Two different states: the latest simulation's, and whether the configuration can be simulated. */}
+   <span className="text-sm text-ink-600">Última simulación: <strong>{status.label}</strong></span>
+   {configurationStatus&&<span className="text-sm text-ink-600">Configuración: <strong>{configurationStatus.label==='Configuración completa'?'Completa':'Incompleta'}</strong></span>}
+   <Link className={`text-sm ${textLinkClasses('brand', true)}`} to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Historial y resultados</Link></div>}/>
  <AccessFailureAlert message={accessFailure} onRetry={()=>void retryAccess()}/>
  {!canEdit&&!accessFailure&&permissions.reasons.edit&&<Alert>{permissions.reasons.edit}</Alert>}
  {scenario.status==='OUTDATED'&&<Alert tone="error"><strong>{OUTDATED_NOTICE}</strong> {OUTDATED_DETAIL}</Alert>}
  <section aria-labelledby="operation-title"><Card padded={false} className="p-4">
   <h2 id="operation-title" className={blockHeading}>Operación</h2>
   <p className="mt-1 text-sm text-ink-600">Los valores de operación de los nodos (capacidades, pérdidas, fechas de puesta en marcha, mantenimiento…) pertenecen a la versión, no al escenario: se editan en cada nodo.</p>
-  <Link className="mt-2 inline-block text-sm font-semibold text-brand-800 underline" to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
+  <Link className={`mt-2 text-sm ${textLinkClasses('brand', true)}`} to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
  </Card></section>
  {error&&<Alert tone="error">{error}</Alert>}{notice&&<Alert>{notice}{snapshot.draftOperationsIgnored&&<Button variant="ghost" disabled={!canEdit||busy} onClick={()=>void discard()}>Descartar borrador</Button>}</Alert>}
- {snapshot.errors.length>0&&<Alert tone="error"><ul>{snapshot.errors.map((e,i)=><li key={i}>{e}</li>)}</ul></Alert>}
+ {saveNotice&&<Alert tone={saveNotice.tone}>{saveNotice.text}</Alert>}
+ {serverOnly.length>0&&<Alert tone="warning"><ul>{serverOnly.map((e,i)=><li key={i}>{e.message}</li>)}</ul></Alert>}
+ {onNodes.length>0&&<section aria-label={NODE_ISSUES_TITLE}><Alert tone="warning"><div>
+  <p className="font-semibold">{NODE_ISSUES_TITLE}</p>
+  <p className="mt-1">{NODE_ISSUES_NOTICE}</p>
+  <ul className="mt-1 list-disc space-y-1 pl-5">{onNodes.map(m=><li key={m.message}>{m.message}</li>)}</ul>
+  <Link className={`mt-2 ${textLinkClasses('brand', true)}`} to={versionOperationPath(versionId)}>Corregir en Cadena de valor</Link>
+ </div></Alert></section>}
  {conflict&&<Alert tone="error">El escenario cambió desde otra pantalla. Tus cambios se conservan; para evitar sobrescribir datos, recargá descartando los cambios afectados.<Button variant="ghost" disabled={busy||!canEdit} onClick={()=>void discard()}>Descartar y recargar</Button></Alert>}
  <DiscardChangesDialog open={pendingLogout!==null} onKeepEditing={()=>setPendingLogout(null)} onDiscard={discardAndLogout}
   description="Los cambios de la configuración del escenario todavía no se guardaron. Si seguís, se pierden."/>
  {blocker.state==='blocked'&&<Alert>Hay cambios sin guardar.<Button variant="ghost" onClick={()=>blocker.reset()}>Seguir editando</Button><Button variant="ghost" disabled={busy} onClick={()=>blocker.proceed()}>Salir sin guardar</Button></Alert>}
  {form.editor.mode==='simple' ?
- <EconomicEditor saveOnly draft={form.editor.value} nodes={nodes} disabled={disabled} busy={busy} dirty={dirty||!!snapshot.draft||!!snapshot.legacyDraft} onChange={value=>setForm({...form,editor:{mode:'simple',value}})} save={()=>void save()} discard={()=>void discard()}/> :
+ <EconomicEditor saveOnly highlight={!!snapshot.draft||!!snapshot.legacyDraft} draft={form.editor.value} nodes={nodes} disabled={disabled} busy={busy} dirty={dirty||!!snapshot.draft||!!snapshot.legacyDraft} onChange={value=>setForm({...form,editor:{mode:'simple',value}})} save={()=>void save()} discard={()=>void discard()}/> :
  <Card padded={false} className="space-y-4 p-5">
   <h2 className={blockHeading}>Configuración original conservada</h2>
   <p>Este escenario contiene reglas que el formulario simple no representa. Sus datos y resultados se conservan intactos. Podés crear un escenario nuevo, copia de este, para editarlo con el formulario simple.</p>
+  <div aria-label="Faltantes de la configuración">
+   {backendMissing.length>0 ? <>
+    <h3 className={subHeading}>{backendMissing.some(m=>m.severity==='ERROR')?'Falta completar para poder simular':'Avisos de la configuración'}</h3>
+    <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{backendMissing.map((m,i)=><li key={i} className={m.severity==='WARNING'?'text-warn-800':undefined}>
+     {m.severity==='WARNING'?'Aviso: ':''}{sectionName(m.section)}: {m.message}</li>)}</ul></>
+   : scenario.ready===true ? <p className="text-sm text-ink-600">No falta nada para simular.</p>
+   : onNodes.length>0 && <p className="text-sm text-ink-600">La configuración está completa; falta corregir los nodos indicados arriba.</p>}
+  </div>
   <dl className="grid gap-3 sm:grid-cols-2"><div><dt>Año de inversión</dt><dd>{form.editor.value.startYear}</dd></div><div><dt>Años operativos</dt><dd>{form.editor.value.years}</dd></div><div><dt>Moneda</dt><dd>{form.editor.value.currency}</dd></div><div><dt>Entidades fiscales</dt><dd>{form.editor.value.taxEntities.length}</dd></div></dl>
   <p className="text-sm text-ink-500">La copia usa una entidad al 100 %, ingresos gravados y costos deducibles. Debés revisar importes y vigencias: no reproduce participaciones, quebrantos, transferencias internas ni cobros diferidos.</p>
   <Button disabled={disabled||busy||dirty||!!snapshot.draft||!!snapshot.legacyDraft} title={permissions.reasons.edit ?? undefined} onClick={()=>setCopying(true)}>Crear copia simple</Button>

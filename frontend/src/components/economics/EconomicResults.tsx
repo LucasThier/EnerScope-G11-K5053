@@ -9,6 +9,7 @@ import { downloadCsv, economicCsv } from '../../utils/resultsCsv';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { blockHeading } from '../ui/headingClasses';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 const labels: Record<string, string> = {
   startYear: 'Año de inversión', years: 'Años operativos', currency: 'Moneda', wacc: 'WACC (fracción anual)',
@@ -40,7 +41,7 @@ function ReadValue({ value }: { value: unknown }) {
 }
 export function ConfigurationSummary({ configuration }: { configuration: EconomicConfiguration }) {
   return <div className="space-y-3 text-sm">{Object.entries(configuration).map(([k,v]) => typeof v === 'object' ?
-    <details key={k} className="rounded-lg border border-ink-200 p-3"><summary className="cursor-pointer font-medium">{labels[k] ?? k}</summary><div className="mt-3"><ReadValue value={v} /></div></details> :
+    <details key={k} className="rounded-lg border border-ink-200 p-3"><summary className={disclosureClasses}>{labels[k] ?? k}</summary><div className="mt-3"><ReadValue value={v} /></div></details> :
     <p key={k}><strong>{labels[k] ?? k}: </strong>{String(v)}</p>)}</div>;
 }
 
@@ -69,10 +70,10 @@ export function EconomicResults({ evaluation, active = true, round }: { evaluati
     <Card><div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h2 className={blockHeading}>Flujo de caja anual</h2><p className="mt-1 text-sm text-ink-500">Inversión inicial y {configuration?.years ?? '—'} años operativos · {currency ?? 'Moneda no disponible'}</p></div><span className="flex items-center gap-2 text-xs text-ink-500"><span className="h-2 w-2 rounded-full bg-brand-800" />Flujo de caja</span></div>
       {!periods.length ? <p>No hay flujos anuales disponibles.</p> : <CashFlowChart key={evaluation.id} periods={periods} currency={currency} active={active} />}
     </Card>
-    <Card className="relative"><div className="absolute right-6 top-6"><Button variant="secondary" disabled={!periods.length} onClick={() => downloadCsv('resultados-economicos-' + evaluation.id + (round ? '-ronda-' + round : ''), economicCsv(evaluation, round))}>Descargar CSV</Button></div><details><summary className="min-h-10 cursor-pointer py-2 pr-36 font-semibold leading-6 text-ink-800">Ver detalle anual</summary><div className="mt-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>Flujos anuales · {currency ?? 'Moneda no disponible'}</h2><Button variant="link" onClick={() => setBreakdown(!breakdown)}>{breakdown ? 'Ver resumen' : 'Ver desglose contable'}</Button></div>
+    <Card className="relative"><div className="absolute right-6 top-6"><Button variant="secondary" disabled={!periods.length} onClick={() => downloadCsv('resultados-economicos-' + evaluation.id + (round ? '-ronda-' + round : ''), economicCsv(evaluation, round))}>Descargar CSV</Button></div><details><summary className={`pr-36 ${disclosureClasses}`}>Ver detalle anual</summary><div className="mt-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>Flujos anuales · {currency ?? 'Moneda no disponible'}</h2><Button variant="link" onClick={() => setBreakdown(!breakdown)}>{breakdown ? 'Ver resumen' : 'Ver desglose contable'}</Button></div>
       <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th className={tableHeaderCellCompact}>Año / período</th>{columns.map(([key,label]) => <th className={`${tableHeaderCellCompact} text-right`} key={key}>{label}</th>)}</tr></thead><tbody>{periods.map(p => <tr key={p.period} className="border-t border-ink-100"><th className={`${tableBodyCellCompact} whitespace-nowrap text-left`}>{p.year} / {p.period === 0 ? 'Inicial' : p.period}</th>{columns.map(([key]) => <td className={`${tableBodyCellCompact} whitespace-nowrap tabular-nums`} key={key}>{money(p[key],currency)}</td>)}</tr>)}</tbody></table></div>
       <p className="mt-3 text-xs text-ink-500">Los períodos de recupero corresponden al cierre anual, sin interpolación. El VAN se muestra redondeado hacia arriba a la unidad; los flujos conservan sus decimales.</p></div></details>
     </Card>
-    <Card><details><summary className="cursor-pointer font-semibold">Ver configuración utilizada</summary><div className="mt-4">{configuration ? <ConfigurationSummary configuration={configuration} /> : <p>No hay configuración guardada disponible.</p>}</div></details></Card>
+    <Card><details><summary className={disclosureClasses}>Ver configuración utilizada</summary><div className="mt-4">{configuration ? <ConfigurationSummary configuration={configuration} /> : <p>No hay configuración guardada disponible.</p>}</div></details></Card>
   </div>;
 }

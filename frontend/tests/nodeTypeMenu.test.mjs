@@ -37,6 +37,7 @@ const load = createLoader((name) => {
   if (name.endsWith('/Logo')) return { Logo: () => null };
   if (name.endsWith('/ProjectSwitcher')) return { ProjectSwitcher: () => null };
   if (name.endsWith('/UserMenu')) return { UserMenu: () => null };
+  if (name.endsWith('/useProjectAccessCache')) return { useProjectAccessCache: () => ({ state: { projectId: null, loaded: false, access: null, error: null, forbidden: false } }) };
   return undefined;
 });
 const { NODE_TYPE_SPECS, NODE_TYPE_GROUPS, VERTICAL_LABELS } = load(resolve(root, 'components/editor/nodeCatalog.ts'));
@@ -94,10 +95,10 @@ test('the open menu lists the 12 types once each, with icon and full name, in na
   assert.doesNotMatch(html, /truncate|text-ellipsis|draggable/);
 });
 
-test('the items are 32px targets with a visible focus ring, in theme tokens only, and the menu scrolls inside', () => {
+test('the items are 40px targets (44px under 768px) with a visible focus ring, in theme tokens only, and the menu scrolls inside', () => {
   const html = renderList();
-  assert.equal((html.match(/class="flex min-h-8 w-full/g) ?? []).length, 12);
-  assert.equal((html.match(/focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/g) ?? []).length, 12);
+  assert.equal((html.match(/class="flex w-full min-h-control-compact max-md:min-h-11 /g) ?? []).length, 12);
+  assert.equal((html.match(/focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset/g) ?? []).length, 12);
   for (const token of ['bg-raised', 'border-ink-100', 'shadow-float', 'overflow-y-auto', 'hover:bg-nav-hover', 'text-ink-700']) {
     assert.ok(html.includes(token), token);
   }
@@ -264,7 +265,7 @@ test('the top bar has no title on this screen: it is the same bar as on Inicio',
     route.pathname = pathname;
     return renderToStaticMarkup(React.createElement(TopBar));
   };
-  assert.doesNotMatch(bar('/editor'), /<h1\b|Cadena de valor|aria-label="Ubicación"/);
+  assert.doesNotMatch(bar('/editor'), /<h1\b|Cadena de valor|<a href="\/projects/);
   assert.equal(bar('/editor'), bar('/app'));
 });
 
@@ -276,7 +277,7 @@ test('under 600px of canvas the top row takes two lines, and what keeps clear of
   assert.ok(source('components/editor/CanvasHelp.tsx').includes(`@max-[${layout.TOOL_ROW_STACK_BELOW - 1}px]:`));
   // The version takes the whole first line and may shrink; Diagrama/Mapa and the «?» share the second.
   assert.deepEqual(layout.TOOL_ROW_CELLS, {
-    version: 'col-span-2 flex min-w-0 justify-start @min-[600px]:col-span-1',
+    version: 'col-span-2 flex min-w-0 justify-start md:ml-3 @min-[600px]:col-span-1',
     view: 'flex justify-start @min-[600px]:justify-center',
     help: 'flex justify-end',
   });

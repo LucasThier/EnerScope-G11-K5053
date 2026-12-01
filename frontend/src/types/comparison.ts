@@ -13,7 +13,8 @@ export type Standing = 'BEST' | 'MIDDLE' | 'WORST' | 'TIED' | 'UNRANKED' | 'NOT_
 export type FindingType = 'NPV_SIGN_SPLIT' | 'AVAILABILITY_SPLIT' | 'LARGE_GAP' | 'NODE_PARTIAL' | 'NODE_FLOW_GAP';
 export type ComparabilityWarning =
   | 'DIFFERENT_CURRENCY' | 'DIFFERENT_START_YEAR' | 'DIFFERENT_HORIZON' | 'DIFFERENT_WACC'
-  | 'MIXED_EVALUATION_MODES' | 'DIFFERENT_SIMULATION_VERSION' | 'INCOMPLETE_RESULTS';
+  | 'MIXED_EVALUATION_MODES' | 'DIFFERENT_ROUND_COUNT' | 'STALE_EVALUATION' | 'DIFFERENT_SIMULATION_VERSION'
+  | 'INCOMPLETE_RESULTS';
 export type EvaluationMode = 'DETERMINISTIC' | 'PROBABILISTIC';
 
 export type ScenarioStatus = 'UP_TO_DATE' | 'OUTDATED' | 'NEVER_SIMULATED' | 'SIMULATING';
@@ -39,10 +40,13 @@ export interface ComparableScenario {
   readinessErrors: string[];
   canSimulate: boolean;
   job: { id: string; status: string; completedRounds: number; rounds: number; errorMessage: string | null } | null;
+  /** It has a published economic configuration. */
+  configured: boolean;
+  draftPending: boolean;
 }
 
-/** A compared scenario: always through its latest, up-to-date simulation. */
-export interface ComparisonItem { scenarioId: string }
+/** A compared scenario: through the simulation it names or, without one, its latest and up-to-date one. */
+export interface ComparisonItem { scenarioId: string; evaluationId?: string }
 
 export interface ComparisonRequest {
   name?: string | null;
@@ -79,6 +83,8 @@ export interface ComparedScenario {
   evaluatedAt: string;
   mode: EvaluationMode;
   rounds: number;
+  /** The simulation's seed, as text; null for simulations saved without it. */
+  seed: string | null;
   currency: string | null;
   startYear: number | null;
   years: number | null;

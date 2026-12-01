@@ -130,7 +130,7 @@ The seeded `admin@enerscope.org` is the bootstrap `ADMIN`.
 | `POST` `PATCH` `DELETE` | `/version/{id}/node[/{nodeId}]` | admin / project editor | Add, edit or remove a node in a version |
 | `POST` | `/version/{versionId}/nodes/import[?allowDuplicates=true]` | admin / project editor | Import up to 10,000 typed nodes, connections and optional economic data from a CSV file (max 10 MB); `409` `DUPLICATE_NODES_IN_VERSION` (nothing imported) when rows repeat nodes of the version, unless `allowDuplicates=true` |
 | `POST` `PATCH` `DELETE` | `/version/{id}/connection[/{connectionId}]` | admin / project editor | Add, edit or remove a connection in a version |
-| `PATCH` | `/version/merge/{subId}` | admin / admin of the destination version (project or version admin) who may also edit the changed verticals | Merge a subversion into its parent |
+| `PATCH` | `/version/merge/{subId}` | admin / admin of the destination version (project or version admin) who may also edit the changed verticals | Merge a subversion into its parent; `409` `VERSION_HAS_PENDING_CONFLICTS` (nothing merged) while the subversion has pending conflicts |
 | `POST` | `/version/{id}/members` | admin / **project admin** | Grant a user a version role (`ADMIN`/`EDITOR`+vertical/`SIMULATOR`) |
 | `GET` | `/version/{id}/members` | admin / **project admin** | List a version's members and their roles |
 | `PUT` | `/version/{id}/members/{memberId}/roles/{roleId}` | admin / **project admin** | Change one version role to another type/vertical in place (keeps the role id and the membership) |
@@ -138,6 +138,29 @@ The seeded `admin@enerscope.org` is the bootstrap `ADMIN`.
 | `GET` | `/version/{id}/member-candidates` | admin / **project admin** | List project members who can be granted a version role |
 | `PATCH` | `/users/me/password` | bearer | Change your own password (requires the current one) |
 | `GET` | `/health` | public | Liveness probe |
+
+### Deleting a node (`DELETE /version/{versionId}/node/{nodeId}`)
+
+The contract did not change on 2026-11-29. The node leaves the version's snapshot **even if it has connections**: they
+are not refused and not removed, so they stay in the version pointing at a node that is no longer in it. The value chain
+editor does not call this endpoint: its «Eliminar» is a soft delete (`PATCH …/node/{nodeId}/basics` with
+`{"state":"REMOVED"}`) that keeps the node and its connections. Deleting a node the version had **edited** now leaves
+one `DELETE` change of the row the edit replaced (before, the `EDIT` change stayed next to it).
+
+### Merging (`PATCH /version/merge/{subId}`) and the version's `lastModified`
+
+After the authorization and same-project checks, a subversion with unresolved conflicts (the ones
+`GET /version/{subId}/conflicts` lists with `resolved: false`) is refused with `409` and nothing changes:
+
+```json
+{ "success": false, "message": "La versión tiene conflictos pendientes y no se puede mergear.",
+  "data": { "code": "VERSION_HAS_PENDING_CONFLICTS" } }
+```
+
+Resolve them with `PATCH /version/conflicts/{conflictId}/resolve/{ACCEPT|REJECT}` and merge again. A successful merge
+updates the `lastModified` of the **parent** only. Content changes (nodes, connections, a node's name or state, CSV
+import, conflict resolution) update it too; moving a node (`…/position`) does not. `GET /projects/{id}/versions` lists
+the most recently modified version first. See `docs/domain-model.md`, *Version*.
 
 ### Node CSV import (`POST /version/{versionId}/nodes/import`)
 
@@ -383,13 +406,20 @@ line 1 — and the reason), never carrying a password.
 ### Versions (`POST /projects/{projectId}/version`)
 
 - `POST /projects/{projectId}/version` creates a version (`name`) of a
-  project, optionally derived from a `parentVersionId`. A `parentVersionId`
+  project, optionally derived from a `parentVersion` (its id). A `parentVersion`
   must belong to the same project or the request is rejected. The handler is
   transactional: the version row and the link to the project are written as one
   unit, so a failure cannot leave a version orphaned. Versions stay
   nested under `/projects` for now — this minimal slice has no sub-resource
   of its own to justify promoting it to a top-level `/versions` resource like
   `Project` was.
+- **Without a parent** (`parentVersion` absent or `null`) the version is a root: no
+  nodes, no connections, and its own empty "Escenario base". It needs
+  `MANAGE_PROJECT` (project or platform administrator), also when the project
+  already has versions, so a project can hold several roots. No version role is
+  copied or created: its creator operates on it through `MANAGE_PROJECT`, as with
+  the first version of an empty project. With a parent it needs `EDIT_PROJECT` plus
+  editing the parent, and the parent's version roles are copied.
 ### Node structural role
 
 `type.role` (`GENERATOR`, `INTERMEDIATE`, `SINK`) is **derived from `type.nodeType`**
@@ -534,7 +564,7 @@ All responses are wrapped in a standard envelope:
 
 The economic API evaluates project versions, with persisted configuration and
 immutable NPV history. See [economic documentation and runnable example](../docs/economic-module/economic-module.md).
-Use the complete migration chain (V1–V28, 28 files, V8.5 included). The incoming master V11 for node columns is redundant with this branch's V12 and is not included. Existing databases require reviewing their Flyway history before deployment; this merge does not reset databases or repair checksums.
+Use the complete migration chain (V1–V29, 29 files, V8.5 included). The incoming master V11 for node columns is redundant with this branch's V12 and is not included. Existing databases require reviewing their Flyway history before deployment; this merge does not reset databases or repair checksums.
 
 Economic routes use `/api/v1/projects/{projectId}/versions/{versionId}/economics`:
 `PUT/GET /configuration`, `POST/GET /evaluations`, and `GET /evaluations/{id}`.
@@ -549,8 +579,8 @@ and Hibernate validation and rolls back its example records.
 
 Two levels of tests (counts in [`docs/testing.md`](../docs/testing.md)):
 
-- `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 115 classes, 1918 executions).
-- `mvn -B verify` — also runs the fifteen `*IT` classes with failsafe (last reported run: 15 classes, 162 executions)
+- `mvn test` — the `*Test` classes on H2; no database needed (last reported run: 117 classes, 1946 executions).
+- `mvn -B verify` — also runs the nineteen `*IT` classes with failsafe (last reported run: 19 classes, 182 executions)
   against a **disposable** PostgreSQL named `enerscope_economic_test`, pointed to by `ECONOMIC_TEST_DATABASE_URL`
   (`ECONOMIC_TEST_DATABASE_USER` / `ECONOMIC_TEST_DATABASE_PASSWORD` if needed). The classes are listed in
   [`docs/testing.md`](../docs/testing.md#postgresql-classes-it-by-hand).
@@ -585,11 +615,73 @@ and simulates; deleting needs the version administrator, the project administrat
 
 Fields and states worth knowing:
 
+- **`lastModified` (contract change, 2026-11-30)** is when the scenario or its economic configuration last changed:
+  rename, default mark, configuration published (scenario routes, the old `/versions/{v}/economics` routes and a CSV
+  import that carries economics), configuration or economics saved as a draft, and a draft discarded (not a discard with
+  nothing to drop). Before, only changes of the scenario row moved it. It is for display only: `status`, `ready` and the
+  concurrency `token` are not derived from it. Node and connection edits do not move it, nor does the automatic rewrite
+  of node references when an inherited node is cloned.
+
 - Each scenario in the responses carries `configured`, `draftPending`, `defaultScenario`, `latestEvaluatedAt` and a
   `status` (`ScenarioStatus`): `UP_TO_DATE` (its latest simulation matches its configuration **and** its version's
   nodes and connections), `OUTDATED` (either changed since), `NEVER_SIMULATED` or `SIMULATING` (a job is queued or
   running). The API does not say *which* of the two changed. **Editing a node (or a connection) makes every scenario
   of its version `OUTDATED`**; editing one scenario's economics outdates only that one.
+- **Readiness (2026-11-29)** — one set of rules, `scenario.service.ScenarioReadinessRules`, decides whether a scenario
+  can be simulated. Blocking (`ERROR`): at least one income rule (adjustment, node rule or contract revenue); every
+  node a rule uses must operate within the horizon (useful life above 0, start-up not after 31 December of
+  `startYear + years`). Non-blocking (`WARNING`): no expense rule, no investment asset. Each item is a
+  `ReadinessIssue` `{ section, path, message, severity, fixIn }`: `section` is the editor's (`General`, `Inversion`,
+  `Ingresos`, `Costos`, `Impuestos`), `path` marks the field (`wacc`, `rules.<id>.value`, `assets.<id>.life`) or a
+  collection (`rules`, `assets`, `draft`, `configuration`), `message` is in Spanish (a structural rejection keeps the
+  validator's own message, which the frontend translates). `fixIn` (A2, 2026-11-29) says where it is corrected:
+  `NODE` for the two node rules (useful life 0, start-up after the horizon: corrected on the node of the version),
+  `CONFIGURATION` for everything else.
+  - Every scenario in the responses also carries `ready` (no `ERROR`), `readinessErrors` (the `ERROR` items) and
+    `readinessWarnings` (the `WARNING` items). `ready` is the **configuration's** state; `status` is the
+    **simulation's**: a scenario can be `UP_TO_DATE` and not `ready` (it was simulated before the rules changed). Its
+    results and evaluations are kept; simulating it again is refused until it is completed.
+  - `PUT …/scenarios/{s}/configuration` still answers `200`. An `ERROR` with `fixIn: CONFIGURATION` keeps the save as
+    the **draft**; warnings and `fixIn: NODE` errors do not: the configuration is **published** and those items are
+    still reported (in `missing`/`errors` here, in `readinessErrors` of the scenario), the scenario is not `ready` and
+    its simulation is refused. Readiness is computed when reading or simulating, so correcting the node makes the
+    scenario `ready` **without saving it again**. The answer lists every item in `missing` (not only the first) and
+    keeps `errors` (the blocking messages) for older clients. Example of a save with missing items (kept as draft):
+    ```json
+    { "success": true, "message": "Scenario configuration", "data": { "draft": { "…": "…" }, "configuration": { "…": "…" },
+      "errors": ["Ingresá un WACC no negativo.", "Agregá al menos un ingreso: sin ingresos el escenario no puede simularse."],
+      "missing": [
+        { "section": "General",   "path": "wacc",   "message": "Ingresá un WACC no negativo.", "severity": "ERROR", "fixIn": "CONFIGURATION" },
+        { "section": "Ingresos",  "path": "rules",  "message": "Agregá al menos un ingreso: sin ingresos el escenario no puede simularse.", "severity": "ERROR", "fixIn": "CONFIGURATION" },
+        { "section": "Costos",    "path": "rules",  "message": "No cargaste costos: el resultado no descuenta costos operativos.", "severity": "WARNING", "fixIn": "CONFIGURATION" },
+        { "section": "Inversion", "path": "assets", "message": "No cargaste activos de inversión: el resultado no incluye inversión inicial.", "severity": "WARNING", "fixIn": "CONFIGURATION" } ] } }
+    ```
+    Example of a save whose only blocking item is on a node (published: `draft` is `null`):
+    ```json
+    { "success": true, "message": "Scenario saved", "data": { "draft": null, "configuration": { "…": "…" },
+      "errors": ["Venta: el nodo «Pozo A» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión."],
+      "missing": [
+        { "section": "Ingresos", "path": "rules.r1.nodeId", "message": "Venta: el nodo «Pozo A» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión.", "severity": "ERROR", "fixIn": "NODE" },
+        { "section": "Inversion", "path": "assets", "message": "No cargaste activos de inversión: el resultado no incluye inversión inicial.", "severity": "WARNING", "fixIn": "CONFIGURATION" } ] } }
+    ```
+  - `POST …/scenarios/{s}/simulations` (and the version-level `POST …/versions/{v}/economics/evaluation-jobs`) answers `400` with the stable
+    code `SCENARIO_INCOMPLETE` when any `ERROR` remains; warnings never block. A pending draft or a structural
+    rejection keep their earlier `400` and message, and come first:
+    ```json
+    { "success": false, "message": "La configuración del escenario está incompleta: completá los datos faltantes antes de simular.",
+      "data": { "code": "SCENARIO_INCOMPLETE", "missing": [
+        { "section": "Ingresos", "path": "rules.r1.nodeId", "message": "Venta: el nodo «Pozo A» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión.", "severity": "ERROR", "fixIn": "NODE" },
+        { "section": "Inversion", "path": "assets", "message": "No cargaste activos de inversión: el resultado no incluye inversión inicial.", "severity": "WARNING", "fixIn": "CONFIGURATION" } ] } }
+    ```
+  - The rules do **not** apply to the CSV importer (a `SCENARIO` row is stored as before) nor to the version-level
+    `PUT …/economics/configuration` save; such a scenario is simply listed as not `ready`. Retrying a failed job
+    repeats its stored input and is not re-checked. No screen of the frontend calls that version-level `PUT` (A2
+    check, 2026-11-29: `economicsApi.save` is defined but unused); the importer uses its own path
+    (`saveImportedConfiguration`). The legacy synchronous `POST …/versions/{v}/economics/evaluations` does not apply
+    the readiness rules either (it keeps its earlier draft and structural checks); no screen calls it
+    (`economicsApi.evaluate` is unused), only backend tests do.
+  - `GET /projects/{p}/versions/simulation-readiness` and the comparison picker's `ready`/`readinessErrors` use the
+    same rules (the comparison logic itself is unchanged).
 - "Operación" (node values) belongs to the version: `PUT …/scenarios/{s}/configuration` never saves node values. A
   request whose `operations` would change them is refused with `400`. A *stale* request is a `409` first.
 - `GET …/scenarios/{s}/configuration` returns `draftOperationsIgnored: true` when a stored draft (written before
@@ -602,21 +694,63 @@ Fields and states worth knowing:
 
 ## Scenario comparison API
 
-Compares the latest, up-to-date simulations of two to eight **scenarios** of one
+Compares saved simulations of two to eight **scenarios** of one
 project — of the same version or of different ones — with each other (no reference): financial indicators (NPV,
 IRR, ROI, ROE, paybacks), costs (CAPEX/OPEX), cash totals and physical flows, with
 each scenario's position and distance to the best, and the relevant differences
-flagged. See
-[scenario comparison](../docs/scenario-comparison.md).
+flagged. By default each scenario is compared through its latest simulation, which must be up to date; an item may
+choose another one. See [scenario comparison](../docs/scenario-comparison.md).
 
 Routes use `/api/v1/projects/{projectId}/comparisons`: `GET /scenarios` (every scenario, grouped by version, with the status of
 its own latest simulation), `POST /preview`, `POST /` (compare and save the
-run), `GET /`, `GET /{comparisonId}` and `DELETE /{comparisonId}`. Items are `{"scenarioId"}` (`{"versionId"}` is deprecated and
-means that version's default scenario). `403` for the whole request without `VIEW_PROJECT`; a generic `404` for an unknown,
-deleted or other-project scenario; then `400`. A scenario that changed since its last simulation is refused until it is simulated
-again. Saving needs `EDIT_PROJECT` (the Ejecutivo only previews; the Simulador can save). V25 adds the `scenario_comparison` and
+run), `GET /`, `GET /{comparisonId}` and `DELETE /{comparisonId}`. Items are `{"scenarioId", "evaluationId"?}`
+(`{"versionId"}` is deprecated and means that version's default scenario). `403` for the whole request without `VIEW_PROJECT`;
+a generic `404` for an unknown, deleted or other-project scenario, and for an `evaluationId` that is not one of that
+scenario's (`Economic evaluation not found`); then `400`. Without `evaluationId`, a scenario never simulated or changed since
+its last simulation is refused (`400`) until it is simulated again. Saving needs `EDIT_PROJECT` (the Ejecutivo only previews; the Simulador can save). V25 adds the `scenario_comparison` and
 `scenario_comparison_item` tables; **V28** stores the version and scenario names in each item, so a saved comparison keeps
-opening, with its data and an `deleted` flag, after a scenario or version is deleted.
+opening, with its data and an `deleted` flag, after a scenario or version is deleted. **V29** adds `stale_when_saved` to
+each item.
+
+**Choosing a simulation.** With `evaluationId`, that saved simulation is compared. If it no longer matches the scenario
+(configuration or version nodes changed since), the request is **not** refused: the result carries one `STALE_EVALUATION`
+warning per such item. A saved comparison stores which items were stale **when it was saved** and keeps reporting those, and
+only those; it is recalculated from its stored `evaluation_id`s, and a later change of a scenario adds no warning.
+
+```json
+POST /api/v1/projects/{projectId}/comparisons/preview
+{ "items": [ { "scenarioId": "0b6c…" },
+             { "scenarioId": "7d21…", "evaluationId": "e93a…" } ] }
+```
+
+```json
+{ "success": true, "data": {
+  "scenarios": [
+    { "evaluationId": "41f0…", "scenarioId": "0b6c…", "scenarioName": "Base", "evaluatedAt": "2026-11-29T18:30:00Z",
+      "mode": "PROBABILISTIC", "rounds": 10, "seed": "9223372036854775807", "…": "…" },
+    { "evaluationId": "e93a…", "scenarioId": "7d21…", "scenarioName": "Ampliación", "evaluatedAt": "2026-11-20T12:00:00Z",
+      "mode": "PROBABILISTIC", "rounds": 5, "seed": "42", "…": "…" } ],
+  "warnings": [
+    { "code": "STALE_EVALUATION", "message": "Simulación anterior a un cambio del escenario.", "evaluationIds": ["e93a…"] },
+    { "code": "DIFFERENT_ROUND_COUNT", "message": "Las simulaciones comparadas tienen distinta cantidad de rondas.",
+      "evaluationIds": ["41f0…", "e93a…"] } ],
+  "…": "…" } }
+```
+
+Each entry of `data.scenarios` says which simulation was used: `evaluationId`, `evaluatedAt`, `mode`, `rounds` and `seed`
+(new; text, `null` for simulations saved without metadata). Warnings never block: `STALE_EVALUATION` (first, one per item),
+`DIFFERENT_CURRENCY`, `DIFFERENT_START_YEAR`, `DIFFERENT_HORIZON`, `DIFFERENT_WACC`, `MIXED_EVALUATION_MODES`,
+`DIFFERENT_ROUND_COUNT` (the compared simulations do not all have the same number of rounds; a deterministic one counts as 1),
+`DIFFERENT_SIMULATION_VERSION`, `INCOMPLETE_RESULTS`.
+
+`GET /api/v1/projects/{projectId}/scenarios/{scenarioId}/evaluations` adds `upToDate` (boolean) to each entry: whether it
+still matches the scenario. It is absent elsewhere (the single-evaluation route included) and when the scenario could not be
+checked.
+
+`GET /comparisons/scenarios` also feeds the Simulaciones index. It lists only the versions the caller can view (today every
+role with `VIEW_PROJECT` can view every version: any version role grants view, and without one the project membership does)
+and each entry adds `configured` and `draftPending`. Cost, measured on H2 with Hibernate statistics: 30 statements with 2
+simulated scenarios and 72 with 8 in one version (16 fixed + 7 per scenario), guarded by `ScenarioStatusQueryBudgetTest`.
 
 Demo data to try it (scenarios, simulations and a saved comparison): `node docs/examples/seed-local-demo.mjs --simulate`
 from the repository root against a local backend, with `ENERSCOPE_SEED_LOCAL=yes` and the passwords in the
@@ -677,7 +811,7 @@ purely cross-cutting packages (`jwt`, `health`, `money`, `seed`, `logging`,
 
 backend/src/main/resources/
 ├─ application.properties
-└─ db/migration/             Flyway migrations V1–V28 (28 files, V8.5 included; V26–V28 are the scenario migrations)
+└─ db/migration/             Flyway migrations V1–V29 (29 files, V8.5 included; V26–V28 are the scenario migrations, V29 the stale comparison item)
 ```
 
 ### Logging
@@ -737,7 +871,7 @@ reset historical migrations to bypass incompatibilities.
 
 ### Scenario configuration migration and verification 
 
-Fresh PostgreSQL installations execute the individual V1–V28 migrations (28 files, V8.5 included). The former B18 snapshot is archived outside Flyway in docs/migration-reconciliation. Databases that recorded B18 require a separate compatibility review before upgrading; do not repair or reset their history automatically. V19 adds joint scenario drafts. Run `mvn test`, then `mvn -Dtest=PostgreSqlEconomicIT,ScenarioConfigurationPostgreSqlIT test` with ECONOMIC_TEST_DATABASE_URL pointing exclusively to a disposable enerscope_economic_test database. See docs/economic-module/economic-module.md for the joint configuration/readiness API.
+Fresh PostgreSQL installations execute the individual V1–V29 migrations (29 files, V8.5 included). The former B18 snapshot is archived outside Flyway in docs/migration-reconciliation. Databases that recorded B18 require a separate compatibility review before upgrading; do not repair or reset their history automatically. V19 adds joint scenario drafts. Run `mvn test`, then `mvn -Dtest=PostgreSqlEconomicIT,ScenarioConfigurationPostgreSqlIT test` with ECONOMIC_TEST_DATABASE_URL pointing exclusively to a disposable enerscope_economic_test database. See docs/economic-module/economic-module.md for the joint configuration/readiness API.
 
 ### Project description input
 
@@ -755,4 +889,4 @@ POST `/version/{versionId}/node` and PATCH `/version/{versionId}/node/{nodeId}` 
 
 ### Migration reconciliation 
 
-Use docker compose up -d --build api to compile current sources and wait for the database health check. Pending migrations continue through V28 (28 files, V8.5 included). Previously published V2/V8.5/V9 retain their historical contents; incoming alternatives are preserved in docs/migration-reconciliation outside Flyway discovery. Do not repair checksums or reset existing databases to resolve a conflicting migration number.
+Use docker compose up -d --build api to compile current sources and wait for the database health check. Pending migrations continue through V29 (29 files, V8.5 included). Previously published V2/V8.5/V9 retain their historical contents; incoming alternatives are preserved in docs/migration-reconciliation outside Flyway discovery. Do not repair checksums or reset existing databases to resolve a conflicting migration number.

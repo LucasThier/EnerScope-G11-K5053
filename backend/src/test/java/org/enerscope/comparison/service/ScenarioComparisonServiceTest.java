@@ -11,6 +11,7 @@ import org.enerscope.comparison.dto.ComparisonRequestDTO;
 import org.enerscope.comparison.dto.ComparisonRequestDTO.Item;
 import org.enerscope.comparison.model.ScenarioComparison;
 import org.enerscope.comparison.model.ScenarioComparisonItem;
+import org.enerscope.comparison.model.enums.ComparabilityWarning;
 import org.enerscope.comparison.model.enums.EvaluationMode;
 import org.enerscope.comparison.repository.ScenarioComparisonRepository;
 import org.enerscope.economic.dto.EvaluationDTO;
@@ -175,6 +176,93 @@ class ScenarioComparisonServiceTest {
         assertEquals("Scenario changed since its last simulation: Ampliación", error.getMessage());
         assertThrows(IllegalArgumentException.class, () -> service.save(projectId, request(null, base, expansion)));
         verify(comparisons, never()).saveAndFlush(any());
+    }
+
+    /** A simulation of the scenario older than its latest one. */
+    EconomicEvaluation older(Scenario scenario, String npv) {
+        EconomicEvaluation evaluation = withId(new EconomicEvaluation(scenario.getVersion(), "{}"), UUID.randomUUID());
+        evaluation.assignScenario(scenario);
+        var dto = new EvaluationDTO(evaluation.getId(), Instant.parse("2026-10-01T00:00:00Z"), snapshot(npv));
+        when(evaluations.findByIdAndScenarioId(evaluation.getId(), scenario.getId())).thenReturn(Optional.of(evaluation));
+        when(economics.evaluationOf(scenario, evaluation.getId())).thenReturn(dto);
+        when(economics.evaluationById(evaluation.getId())).thenReturn(dto);
+        return evaluation;
+    }
+
+    ComparisonRequestDTO choosing(Scenario scenario, UUID evaluationId) {
+        return new ComparisonRequestDTO(null, null, null, null,
+                List.of(new Item(base.getId()), Item.ofEvaluation(scenario.getId(), evaluationId)));
+    }
+
+    static List<ComparabilityWarning> codes(org.enerscope.comparison.dto.ComparisonResultDTO result) {
+        return result.warnings().stream().map(w -> w.code()).toList();
+    }
+
+    @Test
+    void aChosenSimulationIsComparedInsteadOfTheLatestOne() {
+        var previous = older(expansion, "700");
+
+        var result = service.preview(projectId, choosing(expansion, previous.getId()));
+
+        assertEquals(previous.getId(), result.scenarios().get(1).evaluationId());
+        assertEquals(Instant.parse("2026-10-01T00:00:00Z"), result.scenarios().get(1).evaluatedAt());
+        assertEquals(baseEvaluation.getId(), result.scenarios().get(0).evaluationId(), "the item without one keeps the latest");
+        assertFalse(codes(result).contains(ComparabilityWarning.STALE_EVALUATION), "it still matches the scenario");
+    }
+
+    @Test
+    void anotherScenariosSimulationOrAnUnknownOneIsNotFoundBeforeAny400() {
+        for (UUID id : List.of(baseEvaluation.getId(), UUID.randomUUID())) {
+            var error = assertThrows(EntityNotFoundException.class, () -> service.preview(projectId, choosing(expansion, id)));
+            assertEquals("Economic evaluation not found", error.getMessage());
+        }
+        // Even when the request is also too short, which is a 400.
+        assertThrows(EntityNotFoundException.class, () -> service.preview(projectId, new ComparisonRequestDTO(null, null, null, null,
+                List.of(Item.ofEvaluation(expansion.getId(), UUID.randomUUID())))));
+        assertThrows(EntityNotFoundException.class, () -> service.save(projectId, choosing(expansion, baseEvaluation.getId())));
+        verify(comparisons, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void aChosenSimulationOlderThanAChangeIsComparedAndWarnedAboutOnThatItemOnly() {
+        var previous = older(expansion, "700");
+        when(status.isUpToDate(any(), eq(expansion), any())).thenReturn(false);
+
+        var result = service.preview(projectId, choosing(expansion, previous.getId()));
+
+        var stale = result.warnings().stream().filter(w -> w.code() == ComparabilityWarning.STALE_EVALUATION).toList();
+        assertEquals(1, stale.size());
+        assertEquals(List.of(previous.getId()), stale.getFirst().evaluationIds());
+        assertEquals("Simulación anterior a un cambio del escenario.", stale.getFirst().message());
+        // Naming the latest one on purpose is also a choice: not refused, warned about.
+        assertTrue(codes(service.preview(projectId, choosing(expansion, expansionEvaluation.getId())))
+                .contains(ComparabilityWarning.STALE_EVALUATION));
+        // Without a choice nothing changed: refused.
+        var error = assertThrows(IllegalArgumentException.class, () -> service.preview(projectId, request(null, base, expansion)));
+        assertEquals("Scenario changed since its last simulation: Ampliación", error.getMessage());
+    }
+
+    @Test
+    void aSavedComparisonRemembersWhichItemWasStaleAndKeepsWarningFromItsOwnEvaluation() {
+        var previous = older(expansion, "700");
+        when(status.isUpToDate(any(), eq(expansion), any())).thenReturn(false);
+        when(comparisons.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0), UUID.randomUUID()));
+
+        service.save(projectId, choosing(expansion, previous.getId()));
+        var captor = ArgumentCaptor.forClass(ScenarioComparison.class);
+        verify(comparisons).saveAndFlush(captor.capture());
+        var stored = captor.getValue();
+        assertSame(previous, stored.getItems().get(1).getEvaluation());
+        assertFalse(stored.getItems().get(0).isStaleWhenSaved());
+        assertTrue(stored.getItems().get(1).isStaleWhenSaved());
+
+        when(comparisons.findByIdAndProjectIdAndActiveTrue(stored.getId(), projectId)).thenReturn(Optional.of(stored));
+        clearInvocations(status);
+        var reopened = service.get(projectId, stored.getId());
+        assertEquals(previous.getId(), reopened.result().scenarios().get(1).evaluationId());
+        assertEquals(List.of(previous.getId()), reopened.result().warnings().stream()
+                .filter(w -> w.code() == ComparabilityWarning.STALE_EVALUATION).findFirst().orElseThrow().evaluationIds());
+        verifyNoInteractions(status);
     }
 
     @Test

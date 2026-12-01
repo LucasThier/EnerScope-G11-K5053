@@ -70,6 +70,8 @@ export interface AnnualNodeMetrics {
 export interface PhysicalNodeSnapshot { id: string; name?: string | null }
 export interface Evaluation {
   id: string; createdAt: string;
+  /** Only in a scenario's list: it still matches the scenario and its version's nodes. */
+  upToDate?: boolean;
   snapshot: { simulation?: SimulationMetadata | null; summary?: ProbabilisticSummary | null; schemaVersion: number; rawMetrics?: AnnualNodeMetrics[] | null; physicalNodes?: PhysicalNodeSnapshot[] | null; configuration: EconomicConfiguration | null;
     result: { npv: number | null; indicators: Indicators | null; periods: EconomicPeriod[] | null;
       pendingBalances: unknown[] | null } | null };

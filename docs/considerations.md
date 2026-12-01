@@ -3934,3 +3934,338 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   (Inicio usa `outline` para las acciones secundarias). Con la ayuda abierta en un lienzo muy angosto, las alertas se
   quedan sin ancho (ya pasaba). Tema oscuro: no revisado.
 - 2026-11-29 — **Operating values are checked before simulating** (`simulator.SimulationParameters`, called from the `Simulator` constructor, so `freeze`, readiness and the worker all see it). Losses are percentages of the gas that passes: `lossPerKm × length` (pipeline), `lossPerMeter × length` (gathering network), `processWaste + gasConsumption` (compressor) and liquefaction `gasConsumption` must be 0–100; capacities, storages, lengths, loss rates, `mtpaRatio`, carrier `shipCapacity` and consumptions must be ≥ 0; `gasRichness` 0–100 (it is used as a contaminant percentage). Before, a value out of range made a node hand on negative gas and the **next** node failed the annual check with `Invalid simulator quantity for node <uuid>` — reproduced for each of those parameters; 80 random graphs with values in range never failed. The message is `Invalid parameter <field> = <value> for node '<name>' (must be …)`, translated by regex in `frontend/src/api/errors.ts` and treated as a diagram reason. The annual check message keeps its prefix and now adds the node name, metric and values. `null` values are left to the simulator, as before. Labels in the editor still do not say that losses are percentages (e.g. *Pérdidas por metro* with a length in metres): worth a UI hint.
+- 2026-11-29 — **Scenario readiness rules; saving still drafts, only simulating answers 400** (complements the
+  2026-10-01 entry "Guardar persists incomplete editor strings…"). One source of truth, `ScenarioReadinessRules`
+  (backend, pure): blocking — at least one income rule, and every node a rule uses operates within the horizon
+  (useful life > 0, start-up not after 31 Dec of `startYear + years`); warning only — no costs, no investment assets.
+  - **Saving keeps the 2026-10-01 behaviour**: `PUT …/configuration` answers `200`; any `ERROR` stores the draft, now
+    reporting **every** missing item in `missing` `{section, path, message, severity}` (Spanish messages; `errors`
+    keeps the blocking strings). Warnings alone publish. It never answers `400` for missing data.
+  - **Simulating** (`POST …/scenarios/{s}/simulations`, also the version-level `evaluation-jobs`) answers `400`
+    `SCENARIO_INCOMPLETE` with `data.missing`, after the earlier draft/structure checks.
+  - `ScenarioDTO` gains `ready`, `readinessErrors` (ERROR items) and `readinessWarnings` (WARNING items), apart from
+    `status`: a scenario simulated before the rules can be «Al día»/«Desactualizado» **and** «Configuración
+    incompleta»; its results are kept, re-simulating is blocked. Comparisons' `ready`/`readinessErrors` come from the
+    same `readinessOf` (only the reasons grew; the comparison logic is untouched, H13).
+  - Not checked by the rules (on purpose, for now): the CSV importer (a `SCENARIO` row still imports; the shipped
+    `plantilla-nodos-con-economia.csv` has no rule, so its scenario imports **not ready**), the version-level
+    `PUT …/economics`, the legacy deterministic `POST …/economics/evaluations` (no UI uses it) and job retries (they
+    repeat a stored input).
+  - Frontend mirrors the field checks and rules in `economicDraft.ts` (`draftIssues`, `sectionState`: «Vacío» /
+    «Incompleto» / «Completo»); the node rule reads `lifespanInMonths`/`startupDate` from the configuration's `nodes`.
+    Keep both sides' messages and paths equal (`ScenarioReadinessRulesTest` / `economicDraft.test.mjs`).
+  - New volume rules default their commercial unit to **Mt** (annual quantity), with the hint «Mt = millones de
+    toneladas (cantidad anual)». Saved values and the NPV are unchanged; the unit is still shared per node and volume.
+- 2026-11-29 — **Readiness A2: node items publish; the economics template is ready; the routes without the rules.**
+  - `ReadinessIssue` gains `fixIn` (`CONFIGURATION` | `NODE`). The two node rules (useful life 0, start-up after the
+    horizon) are `NODE`: they **no longer keep a save as the draft** — the configuration is published, the items are
+    still reported in `missing`/`errors` and `readinessErrors`, the scenario is not `ready` and its simulation answers
+    `400 SCENARIO_INCOMPLETE`. Readiness is computed when reading or simulating, so correcting the node is enough (no new
+    save). Any `ERROR` of the configuration itself (General, Ingresos without rules, fields…) still keeps the draft.
+    Decision (conservative): the field is additive; items computed by the screen without `fixIn` count as
+    `CONFIGURATION`.
+  - The `plantilla-nodos-con-economia.csv` template's SCENARIO row now carries one example income: a contract
+    (`contracts[0]`) delivered by `gasoducto-1`, `OUTPUT_VOLUME` priced per **Mt** (`conversions` with
+    `SIMULATOR_UNIT → Mt`, factor 0.000001) and its `TAXABLE` treatment. The SCENARIO row has no node rules of its own;
+    a contract is the only way the row carries a volume income without changing the format. The imported «Escenario
+    base» is ready (only the two warnings). The other SCENARIO fixtures of the tests are for other purposes and were
+    not changed; none would leave a ready scenario (see the A2 report).
+  - Nobody in the frontend calls the version-level `PUT …/economics/configuration` (`economicsApi.save` is unused)
+    nor the legacy `POST …/economics/evaluations` (`economicsApi.evaluate` is unused); only backend tests do
+    (`EconomicServiceTest`, `EconomicControllerTest`, `BrokenGraphScenarioTest`, `ScenarioLifecycleTest`,
+    `PostgreSqlEconomicIT`, `ScenarioComparisonHttpTest`) and the manual script `frontend/tests/routes-live-browser.mjs`
+    reads `GET …/economics/evaluations`. Neither was changed. To retire the legacy POST: move those tests to
+    `evaluation-jobs`/`scenarios/{s}/simulations`, remove `economicsApi.evaluate`/`save`, then the endpoint and
+    `EconomicService.evaluate`.
+- 2026-11-29 — **CSV importer: «Resultado incierto» after an import that did finish (tanda B).** Seen on enerscope.org:
+  30 nodes + 29 connections + SCENARIO into an empty version answered a 5xx («El servidor no pudo completar…»), but
+  the nodes were saved. Diagnosis:
+  - **Front.** `classifyImportFailure` calls the result `uncertain` on a cancel, no HTTP status (network, or the axios
+    timeout of `importVersionNodesCsv`, **180 s**) or any status ≥ 500 (a proxy's 502/504/524 included). Until now it
+    read the version **once**, right away, and left the import button enabled.
+  - **Deploy (read only, nothing changed).** browser → Cloudflare Pages Function `frontend/functions/api/[[path]].js`
+    (plain `fetch` to Lightsail, no timeout of its own; a failed fetch becomes its own 502) → AWS Lightsail container
+    service public endpoint → Spring Boot. No nginx, no Tomcat/Hikari query timeout in `application.properties`. The
+    repo sets **no** request time limit; the effective one is the platforms' (Cloudflare's proxy limit, ~100 s, and
+    the Lightsail endpoint's load balancer, believed to be ~60 s; neither is configurable from the repo nor verified
+    here). Both are below the client's 180 s, so the client timeout is **not** raised.
+  - **Backend.** `VersionNodeCsvImportQueryBudgetTest` (H2 and PostgreSQL IT) imports that reference file: **371
+    statements before** (372 on PostgreSQL), all linear — ~12 inserts per node (`base_node`, subtype, type, graph,
+    investment cost, `versionxnode`, `node_change` + an `update node_change` for the unidirectional `@OneToMany`), ~4
+    per connection, ~25 selects in total, 2 flushes (`lockScenario` flushes and refreshes the version only the first
+    time). No N+1 reads, no snapshot rewrites, no repeated validation. Local time ~280 ms (H2) / ~490 ms (PostgreSQL in
+    Docker); in production each statement is a round trip to a database outside the container, so latency × ~370
+    is what grows.
+  - **Fix.** `hibernate.jdbc.batch_size=50` + `order_inserts` + `order_updates` (ids are Hibernate-generated UUIDs,
+    so batching applies): **29 statements** (30 on PostgreSQL), ~345 ms on local PostgreSQL. App-wide setting; the
+    full suites stay green. The budget test fails above 50. Not done: `reWriteBatchedInserts=true` on the PostgreSQL
+    URL (deploy config, would cut batches to one multi-row insert); `@JoinColumn(nullable = false)` on
+    `Version.nodeChanges`/`connectionChanges` to drop the 59 `update … set node_changes_id` (mapping change, review
+    other writers first); running the import asynchronously with a job id (contract change).
+  - **Front fix.** After an uncertain result the window reads the version right away and every 3 s for 60 s
+    (`waitForImport`), compared with the read made right before sending (`baselineRef`). «Landed» = at least
+    `nodeCount` more visible nodes **and** every NODE row matched by name and type (the import is one transaction).
+    Found → the usual result plus «terminó después de la espera» (server warnings unknown). Not found → stage
+    `uncertain`: only «Comprobar de nuevo» (one more read) and «Cerrar»; to import again the modal has to be closed
+    and reopened. Without a baseline (the version could not be read before sending) it reads once and never claims
+    success. Closing the window aborts the reads.
+  - **Texts trimmed** (same tanda): intro in one sentence, `TEMPLATES_HELP` removed, «solo agrega» + «no hay
+    deshacer» in one warning (`no-undo` id gone), «Importando… no cierres esta ventana.», the repeated-nodes
+    confirmation keeps one paragraph (the SCENARIO one stays only when nothing repeats), the result drops «El archivo
+    traía…» and shortens the economics note.
+
+- **2026-11-29 — Simulaciones, pantallas 2 y 3 (tanda C, frontend only).**
+  - The evaluation screen has **no state line**: it was read on mount and went stale. With it went its «La base cambió:
+    revisá este escenario.» suffix; the simulation list of the version still shows that notice for *Desactualizado*.
+  - `onJobSettled` refreshes the page through its own counter, **not** `refreshToken`: that one also restarts the runs'
+    polling. It fires only for a transition seen by the mounted card, which lives on *Historial*; a run that ends while
+    *Resultados* is open is not reported (switching tabs does not re-read the evaluations, as before).
+  - Round counts are written with `roundsLabel`. The `rondas` unit column of the CSV exports is data and stays.
+  - `ProbabilisticResults` still shows the whole seed (inside «Datos de la ejecución» and per round); only the run cards
+    shorten it.
+
+- **2026-11-29 — Simulaciones y Comparaciones (tanda D).**
+  - **Choosing the simulation (decision 1).** A comparison item takes an optional `evaluationId`. It must be one of that
+    scenario's (`404` otherwise, before any `400`); without it nothing changed: the latest one, which must be up to date.
+  - **An explicit stale simulation is not refused (decision 2).** It is compared and reported per item as
+    `STALE_EVALUATION`. Naming the latest one explicitly counts as explicit. **V29** (`stale_when_saved`) was needed: a saved
+    comparison is recalculated on every read (the result screen reads it right after saving), so without storing it the
+    warning would be lost, and recomputing it on read would turn old comparisons stale after later edits.
+  - **`DIFFERENT_ROUND_COUNT` (decision 3).** Raised whenever the compared simulations' round counts differ; a deterministic
+    one counts as 1 round, so it can appear together with `MIXED_EVALUATION_MODES`.
+  - To let the selector warn before comparing, the evaluation **list** says `upToDate` per entry (the scenario is frozen
+    once per request).
+  - The selector is only on **selected** tiles: each history entry carries a whole saved result.
+  - *Modificar la selección* does not carry the chosen simulations: it starts from *Última*.
+  - The **Simulaciones index** reads `GET /comparisons/scenarios`, which now filters by per-version view access (no role
+    loses anything today: whoever has `VIEW_PROJECT` can view every version) and adds `configured`/`draftPending` so
+    *Simular* gives the same reason as the version's list. It does not poll.
+  - **Its cost** (7 statements per scenario, 16 fixed) was kept: each scenario's readiness and freshness are the same work
+    the per-version scenario list already does. It also loads every evaluation and job of each scenario, snapshots
+    included. If long histories make it slow: read only the latest evaluation and job per scenario in two batch queries,
+    batch configurations and drafts, and freeze each configuration once for both readiness and freshness. Not done here.
+- **2026-11-29 — Cost of editing and deleting nodes (tanda E).** Measured with `VersionEditCostTest` (30 nodes, 29
+  connections, 3 configured scenarios; statements are JDBC statements, a batch counts as one).
+  - **Corrections to the earlier analysis (H8).** (1) `getDiagram` has **no N+1**: 3 statements, the eager `@OneToOne`
+    come by join. No `@EntityGraph` or batch-fetch property was added. (2) The editor never made k `DELETE` of
+    connections plus a `DELETE` of the node: that was `useDiagram.deleteNode`, which nothing called (removed now, with
+    `diagramApi.deleteNode`). «Eliminar» is one soft-delete `PATCH`. So `?withConnections` was **not** added; the
+    `DELETE` endpoint already accepts a node with connections and leaves them. (3) The reload after a write never
+    covered the canvas: the canvas spinner shows only while there is no diagram.
+  - **Statements, H2 / PostgreSQL, unchanged by this batch:** diagram 3 / 3; edit own node 8 / 9; edit inherited node
+    29 / 89; soft delete 7 / 8; `DELETE` node 10 / 11.
+  - **Front, requests before → after:** edit node 3 → 3 (the third reads the edited node, whose data did change;
+    `PATCH` answers with the entity, not the detail shape); delete 5 nodes 10 → 6, or 15 → 6 with another node
+    selected; delete a connection with a node selected 3 → 2.
+  - **`remap`** no longer parses or rewrites a configuration or draft that does not contain the old id.
+  - **Node and connection snapshots stay `List`.** An inherited edit deletes and reinserts both join tables (30 + 29
+    rows, 4 batched statements) and takes about 45 ms in all on PostgreSQL without JIT. Moving to `Set` changes
+    `VersionService`, `VersionConflictService`, `ScenarioReferenceService.remap` (which replaces by index), the order
+    of the arrays in the JSON and their tests, for little gain. Reconsider with versions of hundreds of nodes.
+  - **PostgreSQL JIT.** In a database without planner statistics every operation took about 920–1000 ms; with
+    `jit=off`, `getDiagram` 924 → 8 ms, inherited edit 1002 → 47 ms, the rest about 10 ms. After `ANALYZE`, with JIT on,
+    `getDiagram` took 9.6 ms (one sample). The node query joins every `JOINED` subclass. No configuration was changed;
+    it is for the team to decide (`ALTER DATABASE … SET jit = off`, `ALTER ROLE …`, or the JDBC URL parameter
+    `options=-c%20jit=off`).
+  - **89 vs 29 statements** (inherited edit): `lockScenario` refreshes the version with `PESSIMISTIC_WRITE`; the
+    refresh joins connection changes and their connections, and on the PostgreSQL dialect Hibernate uses follow-on
+    locking (`HHH000444`): one `SELECT … FOR UPDATE` per loaded row (2 + 29 + 29). It grows with the history. Pending:
+    lock only the version row. It touches concurrency, so it needs its own change and concurrency tests.
+  - **Fixed: orphan `EDIT` after deleting an edited node.** The filter matched `changedNode`; the snapshot holds the
+    `resultNode`. Now the history keeps one `DELETE` of the replaced row. The edited row is **not** deleted:
+    connections have a foreign key to it and, after a merge, another version may hold it.
+  - **Pending, seen by reading the code, not reproduced:** (a) the `ADD` filter of `deleteNodeFromVersion` also
+    matches `changedNode`, which an `ADD` leaves null, so `ADD` + `DELETE` both stay; (b)
+    `deleteConnectionFromVersion` has the same two filters; (c) the editor's soft delete (`updateNodeBasics`) records
+    no change and edits the row in place, so a merge would not carry that delete, and a row shared after a merge
+    changes for both versions.
+- **2026-11-30 — Four fixes (tanda F): scenario date, empty version, node form, comparison selection.**
+  - **Scenario `lastModified` includes the economic configuration** (contract change). The configuration and drafts are
+    other tables, so `ScenarioDefaults.touch` runs a JPQL update of `last_modified` only: saving the managed `Scenario`
+    would write every column and could undo a concurrent rename or logical delete, since the entity is loaded before the
+    version lock. Checked first: `status` (`ScenarioStatusService` ignores `lastModified`), readiness and the
+    concurrency token do not derive from it. Called on publish (`EconomicService.saveIn`), on both draft saves and on a
+    discard that drops something. Not called by `ScenarioReferenceService.remap` (a node edit, not a configuration
+    save). Any new writer of a scenario's configuration must call it.
+  - **A root version in a project with versions** needs no new role: it requires `MANAGE_PROJECT`, and whoever has it
+    passes every version check without a `VersionMember`. The other members get their project permissions on it; the
+    version roles of other versions are not copied. The front offers *Sin versión padre* only with
+    `canCreateRootVersions`. With several roots, home keeps showing the oldest one.
+  - **Node form: required = what the node needs to hand gas on** (useful life, capacities, MTPA ratio). Lengths, losses,
+    process consumption, load and travel times and gas richness stay optional, because 0 means something there; the
+    DTO numbers end in primitive columns, so empty optional fields are still sent as 0, and the form says so. The rules
+    are front only: the API and the CSV import accept the same as before. `wastePercentage` has no backend validation
+    and the simulator does not read it, so it got no range. Integer fields other than the useful life are not checked
+    for decimals (Jackson truncates them).
+  - **Modificar la selección** carries the compared evaluations in the URL, not the person's «Última»/history choice,
+    which a saved run does not store. The latest of an up-to-date scenario maps back to «Última».
+  - **Noticed, not changed:** `ScenarioStatusService` compares numbers by their written form, so a configuration stored
+    again with `1000.0` where the snapshot has `1000` reads `OUTDATED`. Seen with a Java test helper; a browser sends
+    `1000`, so it was not reproduced from the screen.
+
+- 2026-11-30 — **Frontend: la barra superior es un trayecto que empieza en el selector, y los módulos comparten el borde
+  izquierdo.** (1) El selector de proyecto pasa de la derecha a la izquierda: *Organización / Proyecto ▾ › niveles
+  superiores*. A la derecha queda solo el menú de usuario. La barra sigue sin repetir el título (el `h1` está en la
+  página). **Deja sin efecto la regla anterior «el selector nombra el proyecto, la barra no»**: ahora el proyecto es el
+  inicio del trayecto, y por eso se quita el nivel *Proyectos* de *Versionado* y *Equipo del proyecto* (*Todos los
+  proyectos* está en el sidebar; en pantallas angostas queda el «volver» *← Proyectos*). (2) **Los nombres no se
+  acortan.** Orden de ajuste: se oculta visualmente la organización (queda en el nombre accesible y en el menú),
+  después el trayecto pasa a dos líneas y por último se corta dentro de la palabra. CSS no puede expresar ese orden:
+  lo decide `useTrailFit` midiendo la línea. **La altura de la barra no cambia: 56px, 64px desde `lg`** (el pedido
+  hablaba de 72px, que no es la altura actual y habría movido el `h1` de Inicio de y=96). Caso extremo: con nombres
+  de unos 100 caracteres sin espacios en un teléfono no hay líneas que alcancen; la lista se desplaza en vertical en
+  vez de recortar o agrandar la barra. A 320px el nombre de la demo ocupa tres líneas. (3) El nivel *Escenarios de la
+  versión* agrega el nombre cuando el acceso del proyecto ya está en caché; no hay pedidos nuevos. (4) **Los títulos
+  de los módulos comparten el borde izquierdo**: 24px a ambos lados, contenido alineado a la izquierda con tope de
+  1600px y sin `mx-auto`. La causa era `PaddedMain` (`max-w-7xl` centrado), que afectaba a **todas** las páginas,
+  Inicio incluida, no solo a *Escenarios* y *Versionado*; el editor iba a ancho completo. **Reemplaza** lo dicho el
+  2026-11-29 («Inicio centra su contenido y el editor no»). En el editor, desde `md`, la tarjeta de la versión y los
+  avisos bajo ella entran 12px más; el lienzo y su ajuste no cambian. Bajo `md` el padding ya era de 24px en todas.
+  **Pendiente:** *Configuración de escenarios* se desplaza 23px a 375px (la acción de ancho fijo de cada fila; ya
+  pasaba). Tema oscuro: no revisado.
+- 2026-11-30 — **Frontend: el selector de proyecto es una pastilla y la barra suma tres íconos decorativos (tanda
+  H5b).** (1) La pastilla usa los grises de navegación (`nav` en reposo, `nav-hover` al pasar el mouse y abierta, sin
+  tokens nuevos ni borde): se lee como contexto y no como acción primaria. **Reemplaza** el «sin relleno ni borde
+  propio» del selector. En la maqueta A el reposo no tenía relleno; se siguió el pedido escrito. El borde de la
+  pastilla queda en x=264, así que el texto empieza más adentro que el título. La carpeta vuelve; solo se oculta por
+  debajo de 400px y cuando los nombres no entran en una línea (con ella, a 375px el nombre de la demo ocupaba tres).
+  A 320px sigue ocupando tres. En dos o más líneas la pastilla reduce su padding para no pasar la altura de la barra.
+  (2) **Lupa, campana y ayuda son adorno, sin función** (pedido de diseño): `aria-hidden`, fuera del tabulado, solo
+  desde 768px. Riesgo asumido: quien ve la pantalla puede intentar usarlos. **Para darles función** harían falta:
+  *búsqueda*, diseño (qué se busca, dónde se muestran los resultados) y, para buscar más allá de las listas ya
+  cargadas, un endpoint; *notificaciones*, diseño y backend (qué eventos, persistencia, leídas, y cómo se enteran los
+  clientes); *ayuda*, diseño y contenido (puede ser solo frontend). Cada uno pasa entonces a ser un botón con
+  `aria-label`, con objetivo de 44px, y hay que decidir qué se ve bajo 768px. Tema oscuro: no revisado.
+- 2026-11-30 — **Frontend: sistema de botones, primera parte (tanda K1).** Sobre el catálogo de 58 estilos (IDs
+  B01–B58) se aprobó dejar 30 y unificar 28. Solo cambia el frontend. (1) **Un solo secundario**, con borde
+  `control-border` y sin relleno (B07): absorbe el relleno oscuro (B05, B06). La variante se llama `secondary` y
+  `outline` deja de existir. `fill-neutral` queda para el avatar y los tooltips de los gráficos. B10 pasa a *ghost*
+  compacto. (2) **Destructivo suave** como variante (`danger-soft`: texto `danger-700`, hover `danger-50`, 5,9:1), sin
+  `!`: *Eliminar nodo*, *Eliminar* de las filas de escenarios de una versión y de *Comparaciones anteriores*; el ítem
+  *Eliminar* del menú «⋯» usa el mismo tono. Las papeleras de fila siguen grises en reposo y se ponen rojas al pasar el
+  mouse. (3) **Un solo botón de ícono** (`IconButton`, B13), 44×44 reales y no un `::after`: absorbe B14–B20 y B22.
+  Costo asumido: las filas de acciones de las tablas son más anchas (44px por botón; la altura no cambia) y las listas
+  de roles de *Roles por versión* tienen 40px por rol. En el árbol de *Versionado* cada botón ocupa 32px (las áreas de
+  44px se tocan en la separación de 12px) y bajo 768px la fila puede pasar a dos líneas; el «⋯» ocupa los mismos
+  32×40px que antes. Excepciones: el botón del menú lateral conserva radio `xl` y
+  hover `nav-hover`; el «⋯» de una fila que se pinta de `ink-50` usa hover `ink-100`. **Pendiente:** B23 (zoom de React
+  Flow, 32px) no se agrandó: la pila pasaría de 96 a 132px y habría que revisar el encuadre del lienzo. B21 no se toca.
+  (4) Anillo de foco de la app en B28, B29, B30, B41, B53 y B54, sin cambiar su aspecto en reposo.
+  `AdvancedEconomicEditor.tsx` queda afuera porque nada lo importa. (5) Token nuevo `danger-100`, el hover de la
+  pastilla de conflictos (B40): sobre `danger-200` el texto quedaba en 4,43:1. (6) *Minimapa* abierto se ve relleno
+  `ink-100` con borde `control-border`. (7) Los botones compactos miden 44px bajo 768px y 40px desde ahí.
+  **Quedan como están:** B01–B04, B08, B11, B12 (como variante suave), B21, B23, B31, B42, B47, B50–B52 y B55–B58.
+  **Para la tanda K2** (aprobado; hecho el mismo día, ver la entrada siguiente):
+
+  | Queda | Absorbe | Qué es |
+  |---|---|---|
+  | B07 secundario con borde | B39 (B05 y B06 ya migrados) | accesos rápidos de Inicio |
+  | B24 enlace-acción «texto ›» | B25, B27, B28 | |
+  | B29 enlace en texto | B26, B30 | |
+  | B32 pestañas subrayadas | B33 | |
+  | B34 segmentado | B35, B36 | |
+  | B38 navegación de secciones | B37 | |
+  | B40 chip | B41 | |
+  | B43 ítem de menú | B44, B45, B46, B48, B49 | |
+  | B53 desplegable simple | B54 | |
+
+  B09 (absorbe B10) y B13 (absorbe B14–B20 y B22) quedaron hechos en K1. Tema oscuro: no revisado; `danger-100` tiene
+  su valor oscuro y se mide su contraste.
+- 2026-11-30 — **Frontend: enlaces, pestañas, segmentos, menús, chips y desplegables (tanda K2).** Solo cambia el
+  frontend. Cada estilo que queda vive en `components/ui/` y los componentes conservan su comportamiento. Hecho:
+  B24 absorbe B27 y B28 (B25, la pista de la fila, ya se veía igual); B29 absorbe B26 y B30; B32 absorbe B33; B34
+  absorbe B35 y B36; B38 absorbe B37; B40 absorbe B41; B43 absorbe B45, B46, B48 y B49; B53 absorbe B54; B39 usa el
+  aspecto del secundario; las 16 acciones *Reintentar* son el secundario. **Sin hacer: B44**, el ítem del menú del
+  selector de proyecto: se pidió no tocar `ProjectSwitcher`. Decisiones: (1) Un enlace **dentro de una frase** no tiene
+  40/44px de alto: rompería el interlineado (WCAG 2.5.8 exceptúa los enlaces en línea). Los sueltos sí. (2) Los
+  «volver», *Ver menos* y los títulos usan el enlace de acción sin «›»; en *Última comparación* solo el nombre es verde.
+  (3) Los tipos de resultado pasan a pestañas subrayadas, a todo el ancho y a la izquierda; no usan `Tabs` para
+  conservar *Home*/*End* y los paneles montados. (4) La navegación de secciones usa hover `ink-100`: sobre la página
+  (`ink-50`) el `ink-50` de B38 no se veía. (5) El chip tiene relleno en reposo en todos sus tonos (`warn-100` con
+  `warn-800`, `brand-100` con `brand-900`): sin él no se distingue dentro de su aviso. Mide 24px y su área 40/44px.
+  (6) *Detalle completo* usa el ▸ del `summary` y deja de escribir *Mostrar* / *Ocultar*. (7) *Desplegables*: los
+  `<summary>`; los `<select>` ya compartían `controlClasses` y solo suman 44px bajo 768px en el tamaño compacto.
+  (8) *Reintentar* es compacto, salvo en el pie del diálogo de merge, que mide como su *Cerrar*. (9) Los ítems de
+  *Agregar nodo* pasan de 32 a 40px (44 en móvil): el menú se desplaza antes. El selector de versión pierde las líneas
+  entre filas. **Bug corregido:** con las sugerencias de cuentas abiertas dentro de un diálogo, *Escape* cerraba la
+  lista y además el diálogo volvía atrás; ahora el evento se detiene en el campo. **Pendiente:** B23, B44 y el
+  desplazamiento horizontal de *Configuración de escenarios* a 320/375px. Tema oscuro: no revisado; el contraste de
+  los chips se mide en los dos temas.
+- 2026-11-30 — **Frontend: índice *Configuración de escenarios*, fecha y móvil (tanda L).** Solo frontend, sin texto
+  visible nuevo (pedido expreso). Cada tarjeta es una **versión**. (1) La fecha queda solo en cada fila; la cabecera
+  conserva el conteo. La etiqueta sigue siendo *Actualizado* (no se cambió a «Última modificación», que sería texto
+  nuevo). La tarjeta *Sin acceso a esta versión* tampoco muestra fecha. (2) `VersionCard`, `VersionHeader` y
+  `ScenarioRow` son compartidos con *Simulaciones*: lo nuevo va en props (`dated`, `wrapName`, `label`, `describedBy`)
+  apagadas por defecto, y *Simulaciones* no cambia (sigue con fecha en la cabecera y nombres cortados con tooltip).
+  (3) En *Escenarios* los nombres se acomodan (`overflow-wrap: anywhere`) y no se cortan. Costo asumido: con nombres
+  largos las tarjetas son más altas y a 1280×720 o 1024×768 puede aparecer scroll vertical; con nombres de una línea no.
+  (4) Bajo `md` la cabecera pone el botón debajo del nombre y cada fila apila nombre, fecha y acción (a la derecha), con
+  «⋯» al costado. **Resuelve** el pendiente del desplazamiento horizontal a 320/375px; `pageAlignment-browser` ya no
+  tiene excepciones. (5) El enlace de la fila se llama *Configurar <escenario>* y la fecha es su descripción
+  (`aria-describedby`). (6) *Nuevo escenario* suma el ícono «+». **Posible mejora (no hecha):** la lista de escenarios
+  ya trae `status`, `configured`, `draftPending`, `ready`, `readinessErrors`, `readinessWarnings` y
+  `latestEvaluatedAt`; mostrar un estado en la fila no requiere backend. Tema oscuro: sin cambios de color.
+- 2026-11-30 — **Frontend: índice *Simulación de escenarios* igualado a *Configuración de escenarios* (tanda L2).**
+  Solo frontend, sin texto visible nuevo. Reemplaza lo dicho en el punto (2) de la tanda L. (1) Los nombres de versión
+  y de escenario se acomodan en varias líneas en los dos índices: es el único comportamiento, se quitó `wrapName` y se
+  borraron `useTruncatedTitle` y `utils/truncation.ts`, que quedaron sin uso. (2) Bajo `md` la cabecera pone *Ver
+  detalle de la versión* debajo del nombre y la fila apila nombre, última simulación y, debajo, *Simular* y *Ver
+  resultados* (`asideBelow`; en *Escenarios* «⋯» sigue al costado). (3) **La cabecera de Simulaciones conserva la
+  fecha** (`dated`): es la de la **versión**, y sus filas muestran solo la fecha de la última simulación
+  (`ComparableScenario` no trae otra), así que quitarla sacaría un dato de la pantalla. Lo mismo en la tarjeta *Sin
+  acceso a esta versión*. (4) Los nombres accesibles no cambian: *Simular*, *Ver resultados*, *Ver detalle de la
+  versión* y el enlace de la fila ya incluyen el nombre; el de la fila sigue siendo todo su contenido, para que se
+  lean los estados. Simulaciones no tiene «⋯» ni un botón equivalente a *Nuevo escenario*.
+- 2026-11-30 — **Frontend: *Versionado* como árbol por familias (tanda M).** Solo frontend; sin cambios de backend, de
+  contrato ni de comportamiento de crear, importar, *Mergear* y eliminar. (1) Una tarjeta por familia, hijas en listas
+  anidadas con línea conectora, acento verde en la fila de la base. Se conservan las etiquetas *Base* y *Sin versión
+  padre*, como en la maqueta aprobada. (2) Línea secundaria: *Creada {fecha}*, cantidad de nodos (`nodes` de
+  `GET /projects/{id}/versions`, que ya excluye los `REMOVED`; si no viene, no se muestra) y cantidad de hijas
+  directas (solo si hay). **Sin cantidad de escenarios** (decisión de producto: pediría un request por versión).
+  (3) **`lastModified` no se muestra.** *Corregido por la tanda N (entrada siguiente):* esta entrada decía, deducido
+  del código y sin test de backend, que el merge no actualizaba `lastModified`. Medido después con H2 y PostgreSQL 16,
+  el merge **sí** actualizaba la versión padre; las operaciones de contenido (nodos, conexiones, nombre y estado de un
+  nodo, importación de CSV y resolución de conflictos) no lo hacían.
+  (4) Nombres accesibles: *Importar CSV a
+  {versión}*, *Mergear {versión}* y *Eliminar {versión}*; con conflictos, el motivo del bloqueo queda en el `title`.
+  (5) Bajo `md` la sangría baja con la profundidad (20px, 8px y 0 desde el sexto nivel anidado, ahí sin conectores)
+  para que las acciones de 44px entren a 320px.
+- 2026-11-30 — **Backend: `lastModified` de las versiones (H16) y merge bloqueado con conflictos pendientes (H17),
+  tanda N.** Sin migración ni `@Version`.
+  (1) **H16.** `Version.markModified()` se llama al agregar, editar y eliminar nodos y conexiones (la importación de CSV
+  queda cubierta porque usa las altas), al cambiar de verdad el nombre o el estado de un nodo (`updateNodeBasics`,
+  incluido el borrado lógico; un pedido que no cambia nada no cuenta), al mergear (**solo la padre**, también en un
+  merge sin cambios) y al resolver un conflicto (la hermana). **No** cuenta mover un nodo (`updateNodePosition`). Si al
+  resolver un conflicto ninguna de las dos versiones tiene ya el elemento, la hermana no se marca; en ese caso la
+  resolución igual puede quitar del historial de la hermana las entradas de esa identidad. Hay que llamar a
+  `markModified()` después de cualquier `refresh` de la versión.
+  (2) **Las fechas ya guardadas no se corrigen** (decisión de producto): no hay migración. Una versión editada antes de
+  este cambio conserva su fecha vieja, y su lugar en `GET /projects/{id}/versions` (orden `lastModified DESC`, que usan
+  el Editor para elegir la versión por defecto y Simulaciones para *Actualizada {fecha}*), hasta que se modifique.
+  (3) **Bloqueo de fila.** Una vez que la transacción escribió la fila de la versión, JPA informa su bloqueo como
+  `PESSIMISTIC_FORCE_INCREMENT` y ya no como `PESSIMISTIC_WRITE`. `VersionRowLock.isHeld` acepta los dos y lo usan
+  `VersionService.lockScenario` y `EconomicService.lock`. Sin eso, el CSV pasaba de 30 a 95 sentencias en H2: el bloqueo
+  de la parte económica volvía a hacer `refresh` y recargaba el historial cambio por cambio. No volver a comparar solo
+  contra `PESSIMISTIC_WRITE`.
+  (4) **Costo.** Una sentencia más (el `UPDATE` de la versión) en cada operación que la marca, en H2 y PostgreSQL;
+  mover un nodo cuesta lo mismo. El CSV de referencia pasa de 30 a 31 (H2) y de 31 a 32 (PostgreSQL).
+  (5) **H17.** `PATCH /version/merge/{id}` responde `409` con `data.code = VERSION_HAS_PENDING_CONFLICTS`, sin cambiar
+  nada, si la versión hija tiene conflictos sin resolver. Criterio único con la pantalla
+  (`VersionConflictService.hasPendingConflicts`): los conflictos registrados contra otro proyecto no cuentan. Se
+  comprueba después de los permisos y del proyecto. No usa un bloqueo: un conflicto creado por otro merge entre la
+  comprobación y el commit no se detecta. El front ya bloqueaba en `MergeVersionDialog`; solo se sumó la traducción del
+  error. Queda en el backlog que la lista de versiones descarta en silencio los pedidos de conflictos que fallan.
+  (6) **Fuera de esta tanda, trabajo de diseño pendiente:** la **edición directa de la padre** (el merge la pisa sin
+  detectar conflicto, porque los conflictos solo nacen entre hermanas al mergear) y las **filas compartidas entre
+  versiones después de un merge (H18)**: la padre pasa a usar las filas de la hija mergeada, así que editarlas en el
+  lugar desde la hija puede cambiar también la padre, y eso mueve el `lastModified` de la hija pero no el de la padre.
+- 2026-11-30 — **Comparar escenarios, tanda O (solo front).** (1) **Sin etiquetas de paso:** se quitaron *Paso 1 de 2*
+  y *Paso 2 de 2 · Resultado*; el `h1` queda en (264, 96) como el de Inicio. La prop `eyebrow` de `PageHeader` queda sin
+  uso. (2) **Una sola grilla para el catálogo** (1, 2 o 3 columnas según el ancho de la lista, con container queries):
+  cada versión ocupa tantas columnas como escenarios tiene. Una grilla por grupo no alcanzaba: con un escenario por
+  versión quedaba una columna. No cambian el orden del DOM ni el del teclado. (3) **El chip de estado no usa
+  `chipClasses`:** esa es la del chip **clicable** (K2: hover, área ampliada, sin tono gris). Conserva `TONE_CLASSES`,
+  ícono y spinner, ahora en `font-semibold` como `ScenarioStatusChip`. Es un segundo `label` de la casilla para que el
+  clic siga seleccionando, como cuando estaba dentro del primero. (4) El enlace del aviso mide 44 px solo bajo 768 px;
+  desde ahí queda en la línea del texto. (5) **Pendiente:** *Comparaciones anteriores* sigue cortando con «…» la línea de
+  escenarios; quitarlo pide reacomodar la fila en móvil (la columna de texto queda angosta junto a los botones).

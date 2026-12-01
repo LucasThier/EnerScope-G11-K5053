@@ -438,7 +438,9 @@ export function DiagramCanvas({
           className={
             'absolute bottom-3 z-10 inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-control border ' +
             'border-ink-100 bg-surface px-3 text-sm font-semibold text-ink-700 shadow-raise transition-colors hover:bg-ink-50 ' +
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none'
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none ' +
+            // While the minimap is open the toggle is filled and edged.
+            'aria-expanded:border-control-border aria-expanded:bg-ink-100 aria-expanded:text-ink-800 aria-expanded:hover:bg-ink-100'
           }
         >
           <LayersIcon className="h-4 w-4" />

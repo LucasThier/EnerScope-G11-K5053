@@ -23,8 +23,11 @@ import {
   defaultScenarioName,
   importPermissionBlockers,
   importWarnings,
+  importLanded,
   templateFileName,
+  uncertainReloadMessage,
   type CsvAnalysis,
+  type ExistingNodesCheck,
   type ExistingNodesWarning,
   type ImportFailure,
   type ImportWarning,
@@ -36,9 +39,19 @@ import type { VersionAccess } from '../types/versionAccess';
 
 /**
  * `checking`: the version's current nodes are being read to look for repeats. `confirm`: they repeat (or the economics
- * would be replaced, or they could not be read) and the import waits for «Importar igual».
+ * would be replaced, or they could not be read) and the import waits for «Importar igual». `verifying`: the import got
+ * no answer (or a 5xx) and the version is read again for a while. `uncertain`: it still is not known whether it landed;
+ * the window offers only «Comprobar de nuevo» and «Cerrar», so the same file cannot be sent twice from it.
  */
-export type VersionImportStage = 'pick' | 'review' | 'checking' | 'confirm' | 'sending' | 'result';
+export type VersionImportStage =
+  | 'pick'
+  | 'review'
+  | 'checking'
+  | 'confirm'
+  | 'sending'
+  | 'verifying'
+  | 'uncertain'
+  | 'result';
 
 interface Options {
   projectId: string;
@@ -66,6 +79,8 @@ export interface VersionCsvImport {
   /** In the `confirm` stage: what the version already has. */
   existingWarning: ExistingNodesWarning | null;
   importedCount: number | null;
+  /** In the `result` stage: the server's answer never came and the import was found by reading the version again. */
+  finishedLate: boolean;
   /** In the `result` stage: what the server saved but warns about. */
   serverWarnings: ServerImportWarning[];
   canSubmit: boolean;
@@ -77,6 +92,8 @@ export interface VersionCsvImport {
   /** «Cancelar» in the confirm step: back to the review, nothing sent. */
   dismissConfirm: () => void;
   cancel: () => void;
+  /** «Comprobar de nuevo» in the `uncertain` stage: one more read of the version. */
+  recheck: () => Promise<void>;
   downloadTemplate: (kind: TemplateKind) => void;
 }
 
@@ -92,9 +109,15 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
   // Whether «Importar igual» resends with allowDuplicates=true: only after a warning about repeated nodes.
   const allowOnConfirmRef = useRef(false);
   const [importedCount, setImportedCount] = useState<number | null>(null);
+  const [finishedLate, setFinishedLate] = useState(false);
   const [serverWarnings, setServerWarnings] = useState<ServerImportWarning[]>([]);
   const controllerRef = useRef<AbortController | null>(null);
   const [scenarioName, setScenarioName] = useState<string | null>(null);
+  // The read of the version made right before the last send: what a later read is compared with after no answer.
+  const baselineRef = useRef<ExistingNodesCheck | null>(null);
+  // Aborted when the window closes, so the reads after an uncertain result stop with it.
+  const waitControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => waitControllerRef.current?.abort(), []);
 
   // Only names the scenario in the texts: if it cannot be read they stay neutral and the import is not blocked.
   useEffect(() => {
@@ -157,21 +180,50 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     analysis,
     blockers,
     confirmed,
-    sending: stage === 'sending' || stage === 'checking' || stage === 'confirm',
+    sending:
+      stage === 'sending' || stage === 'checking' || stage === 'confirm' || stage === 'verifying' || stage === 'uncertain',
   });
 
   const loadDiagram = useCallback(async () => (await diagramApi.get(versionId)).data.data ?? null, [versionId]);
 
-  const send = useCallback(async (allowDuplicates: boolean) => {
+  /** The version as it is now, compared with the file; unknown when it cannot be read. */
+  const readCheck = useCallback(async (current: CsvAnalysis) => {
+    try {
+      return checkExistingNodes(current, await loadDiagram());
+    } catch {
+      return checkExistingNodes(current, null);
+    }
+  }, [loadDiagram]);
+
+  const finishLate = useCallback(async (count: number) => {
+    setFailure(null);
+    setReloadNote(null);
+    setImportedCount(count);
+    setFinishedLate(true);
+    setServerWarnings([]);
+    setStage('result');
+    try {
+      await onImported();
+    } catch {
+      /* the list reloads on its own the next time it is opened */
+    }
+  }, [onImported]);
+
+  /** `baseline`: the read of the version made just before; without it, the version is read again here. */
+  const send = useCallback(async (allowDuplicates: boolean, baseline?: ExistingNodesCheck) => {
     if (!file || !analysis) {
       return;
     }
-    const controller = new AbortController();
-    controllerRef.current = controller;
     setStage('sending');
     setFailure(null);
     setReloadNote(null);
     setExistingWarning(null);
+    baselineRef.current = baseline ?? (await readCheck(analysis));
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    waitControllerRef.current?.abort();
+    const waitController = new AbortController();
+    waitControllerRef.current = waitController;
     const attempt = await attemptImport({
       analysis,
       send: async () => {
@@ -187,8 +239,17 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
           fallback: getErrorMessage(error, 'No se pudo importar el archivo'),
           duplicates: getDuplicateNodesConflict(error),
         }),
+      baseline: baselineRef.current,
+      onUncertain: () => {
+        controllerRef.current = null;
+        setStage('verifying');
+      },
+      wait: { signal: waitController.signal },
     });
     controllerRef.current = null;
+    if (waitController.signal.aborted) {
+      return;
+    }
     const step = importStepAfter(attempt, versionName);
     if (step.stage === 'confirm') {
       // The server found repeats this window did not (another import meanwhile, or a retry of one that did finish).
@@ -202,16 +263,27 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
       setReloadNote(step.reloadNote);
       setConfirmed(false);
       setStage('review');
-      if (!attempt.ok && attempt.reload) {
-        // The import may have landed: the list behind this window shows the version as it is now.
-        try {
-          await onImported();
-        } catch {
-          /* the list reloads on its own the next time it is opened */
-        }
+      return;
+    }
+    if (step.stage === 'uncertain') {
+      // No import button from here on: sending the same file again could add every node twice.
+      setFailure(step.failure);
+      setReloadNote(step.reloadNote);
+      setConfirmed(false);
+      setStage('uncertain');
+      // The import may have landed: the list behind this window shows the version as it is now.
+      try {
+        await onImported();
+      } catch {
+        /* the list reloads on its own the next time it is opened */
       }
       return;
     }
+    if (step.finishedLate) {
+      await finishLate(step.importedCount);
+      return;
+    }
+    setFinishedLate(false);
     setImportedCount(step.importedCount);
     setServerWarnings(step.warnings ?? []);
     setStage('result');
@@ -221,7 +293,7 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     } catch {
       /* the list reloads on its own the next time it is opened */
     }
-  }, [analysis, file, loadDiagram, onImported, versionId, versionName]);
+  }, [analysis, file, finishLate, loadDiagram, onImported, readCheck, versionId, versionName]);
 
   const submit = useCallback(async () => {
     if (!file || !analysis || !canSubmit) {
@@ -246,7 +318,7 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
       return;
     }
     // The normal send never carries allowDuplicates: the server still refuses repeats this check could not see.
-    await send(false);
+    await send(false, check);
   }, [analysis, canSubmit, file, loadDiagram, scenarioName, send, versionName]);
 
   const confirmImport = useCallback(async () => {
@@ -262,6 +334,20 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
   }, []);
 
   const cancel = useCallback(() => controllerRef.current?.abort(), []);
+
+  const recheck = useCallback(async () => {
+    if (stage !== 'uncertain' || !analysis) {
+      return;
+    }
+    setStage('verifying');
+    const check = await readCheck(analysis);
+    if (importLanded(analysis, baselineRef.current, check)) {
+      await finishLate(analysis.nodeCount);
+      return;
+    }
+    setReloadNote(uncertainReloadMessage(check));
+    setStage('uncertain');
+  }, [analysis, finishLate, readCheck, stage]);
 
   const downloadTemplate = useCallback((kind: TemplateKind) => {
     downloadTextFile(templateFileName(kind), withBom(buildTemplateCsv(kind)));
@@ -281,6 +367,7 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     reloadNote,
     existingWarning,
     importedCount,
+    finishedLate,
     serverWarnings,
     canSubmit,
     selectFile,
@@ -288,6 +375,7 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     confirmImport,
     dismissConfirm,
     cancel,
+    recheck,
     downloadTemplate,
   };
 }

@@ -6,6 +6,7 @@ import {
   STANDING_LABELS,
   TONE_CLASSES,
   DELETED_NOTE,
+  STALE_EVALUATION_NOTICE,
   cellText,
   deletedCount,
   formatMetric,
@@ -17,13 +18,18 @@ import {
   scenarioNames,
   seriesColor,
   standingTone,
+  staleEvaluationIds,
+  usedSimulationText,
 } from '../../utils/comparison';
+import { ScenarioStatusChip } from '../scenarios/ScenarioStatusChip';
 import { Alert } from '../ui/Alert';
+import { Card } from '../ui/Card';
 import { ComparisonChart } from './ComparisonChart';
 import { ExecutiveSummary } from './ExecutiveSummary';
 import { KeyFindings } from './KeyFindings';
 import { MetricBars } from './MetricBars';
 import { blockHeading, subHeading } from '../ui/headingClasses';
+import { disclosureClasses } from '../ui/disclosureClasses';
 
 /**
  * A comparison result, densest at the bottom: the conclusion, the four headline
@@ -39,14 +45,16 @@ export function ComparisonResults({ result }: { result: ComparisonResult }) {
       <p className="font-semibold">{gone === 1 ? '1 escenario eliminado' : `${gone} escenarios eliminados`}</p>
       <p className="mt-1">Se {DELETED_NOTE} Los marcados «(eliminado)» ya no existen, pero la comparación conserva su simulación.</p>
     </Alert>}
-    <ExecutiveSummary result={result} names={names} />
-
     {result.warnings.length > 0 && <Alert tone="warning">
       <p className="font-semibold">Para leer con cuidado</p>
       <ul className="mt-1 list-disc pl-5">
-        {result.warnings.map(w => <li key={w.code}>{w.message} <span className="text-warn-700">({w.evaluationIds.map(id => names[id]).join(', ')})</span></li>)}
+        {result.warnings.map(w => <li key={w.code + w.evaluationIds.join()}>{w.message} <span className="text-warn-700">({w.evaluationIds.map(id => names[id]).join(', ')})</span></li>)}
       </ul>
     </Alert>}
+
+    <UsedSimulations result={result} names={names} />
+
+    <ExecutiveSummary result={result} names={names} />
 
     <section aria-labelledby="key-indicators" className="space-y-4">
       <h2 id="key-indicators" className={blockHeading}>Indicadores clave</h2>
@@ -69,6 +77,26 @@ export function ComparisonResults({ result }: { result: ComparisonResult }) {
 
     <ComparisonDetails result={result} names={names} />
   </div>;
+}
+
+/** Which saved simulation each scenario was compared through. */
+function UsedSimulations({ result, names }: { result: ComparisonResult; names: Record<string, string> }) {
+  const stale = staleEvaluationIds(result);
+  return <section aria-labelledby="used-simulations" className="space-y-3">
+    <h2 id="used-simulations" className={blockHeading}>Simulaciones usadas</h2>
+    <Card padded={false}>
+      <ul className="divide-y divide-ink-100">
+        {result.scenarios.map((s, index) => <li key={s.evaluationId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-sm">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(index).bg}`} />
+            <span className="truncate font-medium text-ink-800">{names[s.evaluationId]}</span>
+          </span>
+          {stale.has(s.evaluationId) && <ScenarioStatusChip label="Anterior a un cambio" tone="warn" hint={STALE_EVALUATION_NOTICE} />}
+          <span className="tabular-nums text-ink-600">{usedSimulationText(s)}</span>
+        </li>)}
+      </ul>
+    </Card>
+  </section>;
 }
 
 function StandingChip({ row, cell, currency }: { row: MetricRow; cell: MetricCell; currency?: string | null }) {
@@ -94,16 +122,12 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
     </th>)}
   </tr>;
 
-  return <details className="group rounded-card border border-ink-100 bg-surface shadow-raise">
-    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-6">
-      <span>
-        <span className="block text-lg font-semibold text-ink-800">Detalle completo</span>
-        <span className="block text-sm text-ink-500">Todos los indicadores con la posición de cada escenario y los flujos de cada nodo.</span>
-      </span>
-      <span className="text-sm font-semibold text-brand-800 group-open:hidden">Mostrar</span>
-      <span className="hidden text-sm font-semibold text-brand-800 group-open:inline">Ocultar</span>
+  return <details className="rounded-card border border-ink-100 bg-surface py-3 shadow-raise">
+    <summary className={`px-6 ${disclosureClasses}`}>
+      Detalle completo
+      <span className="block pb-1 font-normal text-ink-500">Todos los indicadores con la posición de cada escenario y los flujos de cada nodo.</span>
     </summary>
-    <div className="space-y-6 border-t border-ink-100 pb-6">
+    <div className="mt-3 space-y-6 border-t border-ink-100 pb-3">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>{header}</thead>

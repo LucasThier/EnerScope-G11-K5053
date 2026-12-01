@@ -4,6 +4,7 @@ import { Card } from '../ui/Card';
 import { BuildingIcon, CompareIcon, PlusIcon, TeamIcon, UserIcon, UsersIcon } from '../ui/icons';
 import type { QuickAction, QuickActionId } from '../../utils/homeScenarios';
 import { blockHeading } from '../ui/headingClasses';
+import { buttonLook } from '../ui/buttonClasses';
 
 const ICONS: Record<QuickActionId, ReactNode> = {
   new: <PlusIcon className="h-3.5 w-3.5" />,
@@ -14,10 +15,11 @@ const ICONS: Record<QuickActionId, ReactNode> = {
   profile: <UserIcon className="h-3.5 w-3.5" />,
 };
 
+/* The secondary button's look on the two-line box of a quick access. */
 const CHIP_CLASSES =
-  'flex h-11 w-full min-w-0 items-center gap-2 rounded-control border border-ink-100 px-2 text-left ' +
-  'transition-colors hover:bg-ink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
-  'motion-reduce:transition-none [@media(max-height:760px)]:h-10';
+  'flex h-11 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left transition-colors ' +
+  `focus:outline-none focus-visible:ring-2 motion-reduce:transition-none ${buttonLook('secondary')} ` +
+  '[@media(max-height:760px)]:md:h-10';
 
 interface QuickActionsProps {
   actions: QuickAction[];
@@ -41,7 +43,7 @@ export function QuickActions({ actions, onNewProject, onCompare, className = '' 
               >
                 {ICONS[action.id]}
               </span>
-              <span className="min-w-0 line-clamp-2 text-sm font-semibold leading-tight text-ink-800">{action.label}</span>
+              <span className="min-w-0 line-clamp-2 text-sm font-semibold leading-tight">{action.label}</span>
             </>
           );
           const label = `${action.label}. ${action.hint}`;

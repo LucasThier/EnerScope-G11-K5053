@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { projectsApi } from '../api/projects';
 import { getErrorMessage } from '../api/errors';
 import { useDiagram } from '../hooks/useDiagram';
+import { useSelectedNodeDetail } from '../hooks/useSelectedNodeDetail';
 import { DiagramCanvas, type NewNodePlacer } from '../components/editor/DiagramCanvas';
 import { useAuth } from '../hooks/useAuth';
 import { useLocalPreference } from '../hooks/useLocalPreference';
@@ -59,13 +60,14 @@ import {
 import { wouldCloseCycle } from '../utils/graphCycle';
 import { GRAPH_CYCLE_MESSAGE } from '../utils/versionCsvImport';
 import { Alert } from '../components/ui/Alert';
-import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
-import { controlCompact } from '../components/ui/controlClasses';
 import { PlusIcon } from '../components/ui/icons';
 import { Spinner } from '../components/ui/Spinner';
+import { IconButton } from '../components/ui/IconButton';
 import type { NodeDetail, NodeType, VersionSummary } from '../types/diagram';
+import { chipClasses } from '../components/ui/chipClasses';
+import { selectCompact } from '../components/ui/controlClasses';
 
 type Mode = 'diagram' | 'map';
 type Projection = 'mercator' | 'globe';
@@ -185,7 +187,6 @@ function EditorWorkspace() {
   const [isNewVersionModalOpen, setIsNewVersionModalOpen] = useState(false);
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
-  const [selectedDetail, setSelectedDetail] = useState<NodeDetail | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<DeletionRequest | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const bottomRowRef = useRef<HTMLDivElement | null>(null);
@@ -193,7 +194,6 @@ function EditorWorkspace() {
   const { user } = useAuth();
   const [minimapOpen, setMinimapOpen] = useLocalPreference<boolean>(minimapOpenKey(user?.id), false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const selectedIdentityRef = useRef<string | null>(null);
 
   // The editor body's width decides whether the node panel docks beside the canvas or floats over it.
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -256,16 +256,23 @@ function EditorWorkspace() {
     busy,
     reportError,
     addNode: addNodeRaw,
-    removeNode: removeNodeRaw,
+    removeElements: removeElementsRaw,
     restoreNode: restoreNodeRaw,
     updateNodeBasics: updateNodeBasicsRaw,
     getNodeDetail,
     editNodeData: editNodeDataRaw,
+    detailRevision,
     addConnection: addConnectionRaw,
-    deleteConnection: deleteConnectionRaw,
     moveNodeGraph: moveNodeGraphRaw,
     moveNodeGeo: moveNodeGeoRaw,
   } = useDiagram(versionId || null);
+  const { selectedDetail, clearSelectedDetail } = useSelectedNodeDetail(
+    diagram,
+    selectedNodeId,
+    setSelectedNodeId,
+    detailRevision,
+    getNodeDetail,
+  );
   const diagramRef = useRef(diagram);
   diagramRef.current = diagram;
   // The create request in flight: its node is selected once the reloaded diagram shows it.
@@ -298,12 +305,11 @@ function EditorWorkspace() {
     },
     [canEdit, editNodeDataRaw],
   );
-  const removeNode = useCallback<typeof removeNodeRaw>(
-    async (...args) => {
-      if (!canEdit) return;
-      await removeNodeRaw(...args);
+  const removeElements = useCallback<typeof removeElementsRaw>(
+    async (nodeIds, connectionIds) => {
+      await removeElementsRaw(canEdit ? nodeIds : [], canEditConnections ? connectionIds : []);
     },
-    [canEdit, removeNodeRaw],
+    [canEdit, canEditConnections, removeElementsRaw],
   );
   const restoreNode = useCallback<typeof restoreNodeRaw>(
     async (...args) => {
@@ -339,13 +345,6 @@ function EditorWorkspace() {
       await addConnectionRaw(...args);
     },
     [canEditConnections, addConnectionRaw],
-  );
-  const deleteConnection = useCallback<typeof deleteConnectionRaw>(
-    async (...args) => {
-      if (!canEditConnections) return;
-      await deleteConnectionRaw(...args);
-    },
-    [canEditConnections, deleteConnectionRaw],
   );
 
   // Guards a new connection against the value-chain rules before creating it,
@@ -391,11 +390,11 @@ function EditorWorkspace() {
     pendingCreatedRef.current = null;
     closePanel();
     setSelectedNodeId(null);
-    setSelectedDetail(null);
+    clearSelectedDetail();
     setConnectingFrom(null);
     setConnectError(null);
     setPendingDeletion(null);
-  }, [closePanel]);
+  }, [closePanel, clearSelectedDetail]);
 
   // Selecting a node shows its data panel — or completes a pending connection.
   const selectNodeNow = useCallback(
@@ -436,8 +435,7 @@ function EditorWorkspace() {
       closePanel();
     }
     try {
-      for (const id of deletion.nodeIds) await removeNode(id);
-      for (const id of deletion.connectionIds) await deleteConnection(id);
+      await removeElements(deletion.nodeIds, deletion.connectionIds);
     } catch {
       // useDiagram already put the reason in `error`, which the page shows.
     }
@@ -524,33 +522,6 @@ function EditorWorkspace() {
   useEffect(() => {
     clearNodeSelection();
   }, [versionId, clearNodeSelection]);
-
-  // Load full detail of the selected node so its data shows immediately.
-  useEffect(() => {
-    let cancelled = false;
-    if (!selectedNodeId) {
-      setSelectedDetail(null);
-      selectedIdentityRef.current = null;
-      return;
-    }
-    const nodes = diagram?.nodes ?? [];
-    const current = nodes.find((n) => n.id === selectedNodeId);
-    if (current) {
-      selectedIdentityRef.current = current.identity;
-    } else if (diagram && selectedIdentityRef.current) {
-      const replacement = nodes.find((n) => n.identity === selectedIdentityRef.current);
-      if (replacement) {
-        setSelectedNodeId(replacement.id);
-        return;
-      }
-    }
-    void getNodeDetail(selectedNodeId).then((d) => {
-      if (!cancelled) setSelectedDetail(d);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedNodeId, diagram, getNodeDetail]);
 
   // Escape cancels a pending connection.
   useEffect(() => {
@@ -730,7 +701,7 @@ function EditorWorkspace() {
                       </label>
                       <select
                         id={versionSelectId}
-                        className={`${controlCompact} min-w-0 max-w-48`}
+                        className={`${selectCompact} min-w-0 max-w-48 max-md:-my-0.5`}
                         value={versionId}
                         onChange={(e) => {
                           const next = e.target.value;
@@ -750,17 +721,15 @@ function EditorWorkspace() {
                       </select>
                     </div>
                     {canCreateVersion && (
-                      <Button
-                        variant="ghost"
+                      <IconButton
+                        label="Nueva versión"
+                        title="Nueva versión"
                         onClick={() => setIsNewVersionModalOpen(true)}
                         disabled={!projectId}
-                        size="compact"
-                        className="w-10 px-0!"
-                        aria-label="Nueva versión"
-                        title="Nueva versión"
+                        className="-my-0.5"
                       >
                         <PlusIcon className="h-4 w-4" />
-                      </Button>
+                      </IconButton>
                     )}
                     {(loading || busy) && (
                       <Spinner className="mx-1 h-4 w-4 text-brand-600" />
@@ -817,7 +786,7 @@ function EditorWorkspace() {
             {/* Alerts and hints, under the top tool row, clear of the open help and of a node panel floating
                 over the canvas */}
             <div
-              className="pointer-events-none absolute left-3 z-30 flex flex-col items-start gap-2"
+              className="pointer-events-none absolute left-3 z-30 flex flex-col items-start gap-2 md:left-6"
               style={{ top: toolsClearance, right: rightInset + (helpOpen ? HELP_POPOVER_CLEARANCE : CANVAS_TOOLS_INSET) }}
             >
               {showFirstVersionMessage && (
@@ -842,7 +811,7 @@ function EditorWorkspace() {
                   <span>{connectError}</span>
                   <button
                     onClick={() => setConnectError(null)}
-                    className="-my-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-semibold text-warn-700 hover:bg-warn-100"
+                    className={chipClasses('warn')}
                   >
                     Cerrar
                   </button>
@@ -858,7 +827,7 @@ function EditorWorkspace() {
                   </span>
                   <button
                     onClick={() => setConnectingFrom(null)}
-                    className="inline-flex min-h-6 items-center rounded-full px-2 text-xs font-semibold text-brand-900 hover:bg-brand-100"
+                    className={chipClasses('brand')}
                   >
                     Cancelar (Esc)
                   </button>

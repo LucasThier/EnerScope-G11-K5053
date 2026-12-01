@@ -1,4 +1,5 @@
 import type { Driver, EconomicConfiguration, EconomicRule, Scenario } from '../types/economics';
+import type { ReadinessIssue } from '../types/scenarioConfiguration';
 
 export interface RuleDraft {
   id: string; concept: string; direction: 'INCOME' | 'EXPENSE'; driver: Driver;
@@ -25,8 +26,9 @@ export function nodesForDriver(nodes: Scenario['nodes'], driver: Driver) {
 }
 export function changeRuleDriver(rule: RuleDraft, driver: Driver, nodes: Scenario['nodes']): RuleDraft {
   const compatible = driver !== 'FIXED' && nodesForDriver(nodes, driver).some(n => n.id === rule.nodeId);
+  // A volume rule starts with the default unit (Mt); a fixed amount has none (it is in the scenario's currency).
   return { ...rule, driver, nodeId: compatible ? rule.nodeId : '',
-    unit: compatible ? rule.unit : '', factor: compatible ? rule.factor : '' };
+    unit: compatible ? rule.unit : driver === 'FIXED' ? '' : DEFAULT_COMMERCIAL_UNIT, factor: compatible ? rule.factor : '' };
 }
 export function emptyDraft(): EconomicDraft {
   return { startYear: String(new Date().getFullYear()), years: '10', currency: 'USD', wacc: '',
@@ -41,47 +43,208 @@ const endDate = (year: number) => `${year}-12-31`;
 const startDate = (year: number) => `${year}-01-01`;
 const realDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 
-export function validateDraft(d: EconomicDraft, nodes: Scenario['nodes']): Record<Section, string[]> {
-  const errors: Record<Section, string[]> = { General: [], Inversion: [], Ingresos: [], Costos: [], Impuestos: [] };
+/** A node as the readiness rules see it; the operational values come from the scenario configuration's `nodes`. */
+export type ReadinessNode = Scenario['nodes'][number] & { lifespanInMonths?: number | null; startupDate?: string | null };
+
+const issue = (section: Section, path: string, message: string, severity: ReadinessIssue['severity'] = 'ERROR'): ReadinessIssue =>
+  ({ section, path, message, severity });
+/** A blocking item corrected on a node of the version (`ReadinessIssue.nodeError` in the backend). */
+const nodeIssue = (section: Section, path: string, message: string): ReadinessIssue =>
+  ({ section, path, message, severity: 'ERROR', fixIn: 'NODE' });
+
+/**
+ * Every field the simple editor still needs, one issue per missing value, with its section and path. Same checks,
+ * messages and paths as `ScenarioReadinessRules.draftFields` in the backend.
+ */
+export function draftFieldIssues(d: EconomicDraft, nodes: Scenario['nodes']): ReadinessIssue[] {
+  const out: ReadinessIssue[] = [];
+  const push = (section: Section, path: string, message: string) => out.push(issue(section, path, message));
   const start = number(d.startYear), end = start + number(d.years);
-  if (!integer(d.startYear, 1900, 9000)) errors.General.push('Ingresá un año de inversión entre 1900 y 9000.');
-  if (!integer(d.years, 1, 100)) errors.General.push('El horizonte debe tener entre 1 y 100 años.');
-  if (!/^[A-Z]{3}$/.test(d.currency) || !Intl.supportedValuesOf('currency').includes(d.currency)) errors.General.push('Elegí una moneda ISO válida.');
-  if (!validNumber(d.wacc)) errors.General.push('Ingresá un WACC no negativo.');
-  if (!label(d.entityName)) errors.Impuestos.push('Ingresá el nombre de la entidad (hasta 120 caracteres).');
-  if (!validNumber(d.taxRate, 0, 100)) errors.Impuestos.push('Ingresá una tasa entre 0 y 100 %.');
+  if (!integer(d.startYear, 1900, 9000)) push('General', 'startYear', 'Ingresá un año de inversión entre 1900 y 9000.');
+  if (!integer(d.years, 1, 100)) push('General', 'years', 'El horizonte debe tener entre 1 y 100 años.');
+  if (!/^[A-Z]{3}$/.test(d.currency) || !Intl.supportedValuesOf('currency').includes(d.currency)) push('General', 'currency', 'Elegí una moneda ISO válida.');
+  if (!validNumber(d.wacc)) push('General', 'wacc', 'Ingresá un WACC no negativo.');
+  if (!label(d.entityName)) push('Impuestos', 'entityName', 'Ingresá el nombre de la entidad (hasta 120 caracteres).');
+  if (!validNumber(d.taxRate, 0, 100)) push('Impuestos', 'taxRate', 'Ingresá una tasa entre 0 y 100 %.');
   const nodeExists = (id: string) => nodes.some(n => n.id === id);
   const concepts = new Set<string>();
-  const register = (concept: string, section: Section) => {
-    if (!label(concept)) errors[section].push('Cada concepto debe tener entre 1 y 120 caracteres.');
-    if (concepts.has(concept)) errors[section].push('Los conceptos deben ser únicos, incluida la depreciación.');
+  const register = (concept: string, section: Section, path: string) => {
+    if (!label(concept)) push(section, path, 'Cada concepto debe tener entre 1 y 120 caracteres.');
+    if (concepts.has(concept)) push(section, path, 'Los conceptos deben ser únicos, incluida la depreciación.');
     concepts.add(concept);
   };
   for (const a of d.assets) {
-    register(a.concept, 'Inversion'); register(a.concept + '.depreciation', 'Inversion');
-    if (!validNumber(a.cost) || !validNumber(a.residual) || number(a.residual) > number(a.cost)) errors.Inversion.push('Revisá el importe y el residual de ' + a.concept + '.');
-    if (!integer(a.life, 1, 1200)) errors.Inversion.push((a.concept || 'Activo sin concepto') + ': la vida útil debe tener entre 1 y 1200 meses.');
-    if (!realDate(a.purchase) || +a.purchase.slice(0, 4) < start || +a.purchase.slice(0, 4) > end) errors.Inversion.push((a.concept || 'Activo sin concepto') + ': compra y pago deben tener una fecha válida entre ' + start + ' y ' + end + '.');
-    if (!realDate(a.service) || a.service < a.purchase) errors.Inversion.push((a.concept || 'Activo sin concepto') + ': la puesta en servicio debe ser válida e igual o posterior a la compra.');
-    if (a.nodeId && !nodeExists(a.nodeId)) errors.Inversion.push('Un activo referencia un nodo que ya no existe.');
+    const p = 'assets.' + a.id + '.';
+    register(a.concept, 'Inversion', p + 'concept'); register(a.concept + '.depreciation', 'Inversion', p + 'concept');
+    if (!validNumber(a.cost) || !validNumber(a.residual) || number(a.residual) > number(a.cost)) push('Inversion', p + 'cost', 'Revisá el importe y el residual de ' + a.concept + '.');
+    if (!integer(a.life, 1, 1200)) push('Inversion', p + 'life', (a.concept || 'Activo sin concepto') + ': la vida útil debe tener entre 1 y 1200 meses.');
+    if (!realDate(a.purchase) || +a.purchase.slice(0, 4) < start || +a.purchase.slice(0, 4) > end) push('Inversion', p + 'purchase', (a.concept || 'Activo sin concepto') + ': compra y pago deben tener una fecha válida entre ' + start + ' y ' + end + '.');
+    if (!realDate(a.service) || a.service < a.purchase) push('Inversion', p + 'service', (a.concept || 'Activo sin concepto') + ': la puesta en servicio debe ser válida e igual o posterior a la compra.');
+    if (a.nodeId && !nodeExists(a.nodeId)) push('Inversion', p + 'nodeId', 'Un activo referencia un nodo que ya no existe.');
   }
   const conversions = new Map<string, string>();
   for (const r of d.rules) {
     const section = r.direction === 'INCOME' ? 'Ingresos' : 'Costos';
-    register(r.concept, section);
-    if (!validNumber(r.value)) errors[section].push('Ingresá un importe o tarifa válido para ' + r.concept + '.');
-    if (!integer(r.from, start + 1, end) || !integer(r.to, number(r.from), end)) errors[section].push('Los años de aplicación deben estar dentro del horizonte operativo.');
+    const p = 'rules.' + r.id + '.';
+    register(r.concept, section, p + 'concept');
+    if (!validNumber(r.value)) push(section, p + 'value', 'Ingresá un importe o tarifa válido para ' + r.concept + '.');
+    if (!integer(r.from, start + 1, end) || !integer(r.to, number(r.from), end)) push(section, p + 'from', 'Los años de aplicación deben estar dentro del horizonte operativo.');
     if (r.driver !== 'FIXED') {
-      if (!nodeExists(r.nodeId)) errors[section].push('Seleccioná un nodo válido.');
-      if (r.driver === 'EXPORTED_VOLUME' && !nodesForDriver(nodes, r.driver).some(n => n.id === r.nodeId)) errors[section].push('El volumen exportado requiere un buque del escenario.');
-      if (!label(r.unit) || !validNumber(r.factor) || number(r.factor) <= 0) errors[section].push('Completá la unidad y un factor de conversión mayor que cero.');
+      if (!nodeExists(r.nodeId)) push(section, p + 'nodeId', 'Seleccioná un nodo válido.');
+      if (r.driver === 'EXPORTED_VOLUME' && !nodesForDriver(nodes, r.driver).some(n => n.id === r.nodeId)) push(section, p + 'nodeId', 'El volumen exportado requiere un buque del escenario.');
+      if (!label(r.unit) || !validNumber(r.factor) || number(r.factor) <= 0) push(section, p + 'unit', 'Completá la unidad y un factor de conversión mayor que cero.');
       const key = r.nodeId + ':' + r.driver, value = r.unit + ':' + number(r.factor);
-      if (conversions.has(key) && conversions.get(key) !== value) errors[section].push('Las reglas del mismo nodo y volumen deben compartir unidad y conversión.');
+      if (conversions.has(key) && conversions.get(key) !== value) push(section, p + 'unit', 'Las reglas del mismo nodo y volumen deben compartir unidad y conversión.');
       conversions.set(key, value);
     }
   }
+  return out;
+}
+
+export const NO_INCOME = 'Agregá al menos un ingreso: sin ingresos el escenario no puede simularse.';
+export const NO_EXPENSES = 'No cargaste costos: el resultado no descuenta costos operativos.';
+export const NO_ASSETS = 'No cargaste activos de inversión: el resultado no incluye inversión inicial.';
+
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * The readiness rules on the draft (same as `ScenarioReadinessRules.draftRules`): at least one income, and every node a
+ * volume rule uses must operate within the horizon (they block); no costs and no assets only warn.
+ */
+export function draftReadinessIssues(d: EconomicDraft, nodes: ReadinessNode[]): ReadinessIssue[] {
+  const out: ReadinessIssue[] = [];
+  if (!d.rules.some(r => r.direction === 'INCOME')) out.push(issue('Ingresos', 'rules', NO_INCOME));
+  const start = /^\d{1,6}$/.test(d.startYear) ? Number(d.startYear) : null;
+  const years = /^\d{1,6}$/.test(d.years) ? Number(d.years) : null;
+  const horizonEnd = start === null || years === null ? null : Date.UTC(start + years + 1, 0, 1);
+  const seen = new Set<string>();
+  for (const r of d.rules) {
+    if (r.driver === 'FIXED' || !r.nodeId || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const node = nodes.find(n => n.id === r.nodeId);
+    if (!node) continue;
+    const section: Section = r.direction === 'INCOME' ? 'Ingresos' : 'Costos';
+    const path = 'rules.' + r.id + '.nodeId';
+    const concept = r.concept.trim() ? r.concept : 'Regla sin concepto';
+    const startup = node.startupDate ? Date.parse(node.startupDate) : NaN;
+    if (typeof node.lifespanInMonths === 'number' && node.lifespanInMonths <= 0) {
+      out.push(nodeIssue(section, path, concept + ': el nodo «' + node.name + '» tiene vida útil 0, así que no opera en el horizonte. Corregí la vida útil en el nodo de la versión.'));
+    } else if (horizonEnd !== null && !Number.isNaN(startup) && startup >= horizonEnd) {
+      const when = new Date(startup);
+      out.push(nodeIssue(section, path, concept + ': el nodo «' + node.name + '» se pone en marcha el ' + twoDigits(when.getUTCDate()) + '/' +
+        twoDigits(when.getUTCMonth() + 1) + '/' + when.getUTCFullYear() + ', después del fin del horizonte (' + (start! + years!) +
+        '). Corregí la fecha en el nodo o ampliá el horizonte.'));
+    }
+  }
+  if (!d.rules.some(r => r.direction === 'EXPENSE')) out.push(issue('Costos', 'rules', NO_EXPENSES, 'WARNING'));
+  if (!d.assets.length) out.push(issue('Inversion', 'assets', NO_ASSETS, 'WARNING'));
+  return out;
+}
+
+/** Everything the draft still needs (fields, then rules). */
+export function draftIssues(d: EconomicDraft, nodes: ReadinessNode[]): ReadinessIssue[] {
+  return [...draftFieldIssues(d, nodes), ...draftReadinessIssues(d, nodes)];
+}
+
+/** Whether nothing blocks: WARNINGs never do. */
+export function issuesReady(issues: ReadinessIssue[]): boolean {
+  return !issues.some(i => i.severity === 'ERROR');
+}
+
+/** Whether the item is corrected on a node of the version, not in the scenario's configuration. */
+export function fixedOnNode(i: ReadinessIssue): boolean {
+  return i.fixIn === 'NODE';
+}
+
+/** Whether nothing the configuration itself must fix blocks: what the backend needs to publish a save (node items do not count). */
+export function configurationReady(issues: ReadinessIssue[]): boolean {
+  return !issues.some(i => i.severity === 'ERROR' && !fixedOnNode(i));
+}
+
+/** The blocking items that are corrected on a node, without repeats. */
+export function nodeIssues(issues: readonly ReadinessIssue[]): ReadinessIssue[] {
+  return [...new Map(issues.filter(i => i.severity === 'ERROR' && fixedOnNode(i)).map(i => [i.message, i])).values()];
+}
+
+export const NODE_ISSUES_TITLE = 'Falta corregir en los nodos de la versión';
+export const NODE_ISSUES_NOTICE = 'Estos datos se corrigen en el nodo, en Cadena de valor, no en la configuración del escenario. ' +
+  'Al corregir el nodo, el escenario queda listo para simular sin volver a guardarlo.';
+
+/**
+ * The notice after saving the configuration. «Guardado como borrador» only when the backend kept it as the draft, and
+ * it lists only the configuration's own missing items; node items are published and get their own notice.
+ */
+export function configurationSaveNotice(state: { draft: unknown; errors: string[]; missing?: ReadinessIssue[] }): { tone: 'warning' | 'success'; text: string } {
+  const missing = state.missing ?? state.errors.map(message => ({ section: '', path: '', message, severity: 'ERROR' as const }));
+  if (state.draft) {
+    const own = missing.filter(i => !fixedOnNode(i));
+    return { tone: 'warning', text: 'Guardado como borrador. Falta completar: ' +
+      (missingSummary(own) || own.filter(m => m.severity === 'ERROR').map(m => m.message.replace(/\.$/, '')).join('; ')) + '.' };
+  }
+  const onNodes = nodeIssues(missing).length;
+  if (onNodes) return { tone: 'warning', text: 'Configuración económica guardada. Para simular, falta corregir ' +
+    (onNodes === 1 ? '1 dato' : onNodes + ' datos') + ' en los nodos de la versión (Cadena de valor).' };
+  return { tone: 'success', text: 'Configuración económica guardada. El escenario está listo para simular.' };
+}
+
+/** The field checks grouped by section, as before (messages only; the readiness rules are not included). */
+export function validateDraft(d: EconomicDraft, nodes: Scenario['nodes']): Record<Section, string[]> {
+  const errors: Record<Section, string[]> = { General: [], Inversion: [], Ingresos: [], Costos: [], Impuestos: [] };
+  for (const i of draftFieldIssues(d, nodes)) errors[i.section as Section].push(i.message);
   return errors;
 }
+
+export type SectionStateLabel = 'Vacío' | 'Incompleto' | 'Completo';
+export interface SectionState {
+  state: SectionStateLabel;
+  /** A blocking item is missing (an empty «Ingresos», «General» or «Impuestos», or any error in the section). */
+  blocking: boolean;
+  /** How many blocking items are missing in the section. */
+  missing: number;
+  /** Non-blocking notices of the section (an empty «Inversión» or «Costos»). */
+  warnings: number;
+}
+
+/** Whether anything was entered in the section. */
+function sectionLoaded(section: Section, d: EconomicDraft): boolean {
+  switch (section) {
+    case 'General': return [d.startYear, d.years, d.wacc].some(v => v.trim() !== '');
+    case 'Impuestos': return [d.entityName, d.taxRate].some(v => v.trim() !== '');
+    case 'Inversion': return d.assets.length > 0;
+    case 'Ingresos': return d.rules.some(r => r.direction === 'INCOME');
+    case 'Costos': return d.rules.some(r => r.direction === 'EXPENSE');
+  }
+}
+
+/**
+ * The state of one section for the summary: «Vacío» when nothing was entered, «Incompleto» when something was and a
+ * required item is still missing, «Completo» when nothing is missing. An empty «Inversión» or «Costos» does not block.
+ */
+export function sectionState(section: Section, d: EconomicDraft, issues: ReadinessIssue[]): SectionState {
+  const own = issues.filter(i => i.section === section);
+  const missing = own.filter(i => i.severity === 'ERROR').length;
+  const warnings = own.length - missing;
+  if (!sectionLoaded(section, d)) {
+    const optional = section === 'Inversion' || section === 'Costos';
+    return { state: 'Vacío', blocking: !optional, missing: optional ? 0 : Math.max(missing, 1), warnings };
+  }
+  return { state: missing ? 'Incompleto' : 'Completo', blocking: missing > 0, missing, warnings };
+}
+
+/** The first blocking message for a field path, to mark the field. */
+export function fieldIssue(issues: ReadinessIssue[], path: string): string | undefined {
+  return issues.find(i => i.severity === 'ERROR' && i.path === path)?.message;
+}
+
+/** «Ingresos (1), General (2)»: the sections with blocking items, in the menu's order. */
+export function missingSummary(issues: ReadinessIssue[]): string {
+  return sections.map(s => [s, issues.filter(i => i.section === s && i.severity === 'ERROR').length] as const)
+    .filter(([, n]) => n > 0).map(([s, n]) => sectionLabels[s] + ' (' + n + ')').join(', ');
+}
+
+/** Default commercial unit of a new volume rule: annual quantity in millions of tonnes. */
+export const DEFAULT_COMMERCIAL_UNIT = 'Mt';
+export const COMMERCIAL_UNIT_HINT = 'Mt = millones de toneladas (cantidad anual)';
 
 export function toConfiguration(d: EconomicDraft): EconomicConfiguration {
   const start = number(d.startYear), years = number(d.years), end = start + years;

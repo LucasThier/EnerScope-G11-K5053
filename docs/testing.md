@@ -6,11 +6,21 @@ change a test, update the matching entry here (see `AGENTS.md` → Definition of
 done).
 
 Run the backend with `cd backend && mvn test` (H2, no database), and with `cd backend && mvn -B verify` to also run the
-fifteen `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
+twenty `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to by `ECONOMIC_TEST_DATABASE_URL` (see
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. Current totals (2026-11-29, see
+skips. **Latest run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
+Surefire 123 classes / 2006 executions, failsafe 20 classes / 213 executions (one `mvn -o -B clean verify`), frontend 847
+tests; 0 failures, errors and skips; browser scripts not run.** Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
+Surefire 122 classes / 1981 executions, failsafe 19 classes / 190 executions, frontend 804 tests in 72 files, browser
+scripts 17 of 17; 0 failures, errors and skips.** Earlier run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
+Surefire 122 classes / 1973 executions (`mvn -B clean test`), failsafe 19 classes / 182 executions (`mvn -B verify`),
+frontend 781 tests in 71 files, browser scripts 17 of 17; 0 failures, errors and skips. The per-class summary tables
+below are older snapshots plus the rows added since.** Earlier run (2026-11-29, [*tanda B*](#importador-csv-resultado-incierto-y-textos-tanda-b--2026-11-29)):
+Surefire 118 classes / 1947 executions, failsafe 16 classes / 172 executions, frontend 735 tests in 68 files, all
+0 failures, errors and skips.** The frontend count is now **750 in 69 files**
+([*tanda C*](#simulaciones-pantallas-2-y-3-tanda-c--2026-11-29)). Earlier totals (2026-11-29, see
 [*Validaciones de conexiones (tanda F)*](#validaciones-de-conexiones-tanda-f--2026-11-29) and
 [*Valores de operación fuera de rango*](#valores-de-operación-fuera-de-rango--2026-11-29)): Surefire
 **116 classes / 1925 executions** (`mvn -B clean test`, 0 failures, errors and skips); failsafe **15 classes / 162
@@ -596,7 +606,7 @@ Frontend only. **622 tests in 58 files** (was 618 in 57), 0 failures and skips. 
 | a negative duration is an error of the folding section, which is what unfolds it | New. The error is keyed `base.maintenanceDuration`, shown after leaving the field or trying to send, and the source of the form unfolds on a shown `base.` error. It does not mount the form: there is no DOM in `npm test`. |
 | no other numeric field gets a range | Updated: the duration is no longer in the list of fields that accept negatives. |
 
-### `economicSectionLabels.test.mjs` — component (1, new)
+### `economicSectionLabels.test.mjs` — component (3; 1 until 2026-11-29)
 
 | Case | What it verifies |
 | --- | --- |
@@ -624,6 +634,66 @@ brings a bar on screen before the keyboard steps.
 | a port that is not a usable number is refused | Text, below 1024, above 65535, decimals, empty, `--port` with no value. |
 | the retired APP_URL is refused, so a script is never pointed at a server it did not start | The message says what to use instead. |
 | a port with a server listening is reported as busy, and as free once it closes | With a throwaway server on a port the system picks. |
+
+## Importador CSV: resultado incierto y textos, tanda B — 2026-11-29
+
+Backend: `mvn -o -B test` **118 classes / 1947 executions**, 0 failures, errors and skips (one new class, one case).
+`mvn -o -B verify` against a throwaway `postgres:16-alpine` on port 55432 (removed afterwards): failsafe **16 classes / 172
+executions** (one new IT, one case), 0 failures, errors and skips, `BUILD SUCCESS`; the budget IT measured 30 statements.
+The PostgreSQL table below sums to 163: some earlier ITs gained cases without their row being updated (not audited
+here). Frontend **735 tests in 68 files**, 0 failures and skips; `tsc -b`,
+`eslint .` and `npm run build` clean. Browser scripts: `csvImportDuplicates-browser.mjs` **PASS** (cases 3, 4 and 6
+changed, below).
+
+### `version.service.VersionNodeCsvImportQueryBudgetTest` — real services on H2, test transaction (1); `VersionNodeCsvImportQueryBudgetPostgreSqlIT` runs it on PostgreSQL
+
+Same context as `VersionNodeCsvImportTemplatesTest` (reused). The reference file is built from
+`plantilla-nodos-con-economia.csv`: 15 treatment plants and 15 pipelines (30 NODE rows), plant *i* → pipeline *i* and
+pipeline *i* → pipeline *i+1* (29 CONNECTION rows), and the template's SCENARIO row. Hibernate `Statistics` are turned
+on only around the import plus a flush, so the writes count; the test transaction rolls everything back.
+
+| Case | Verifies |
+| --- | --- |
+| `importingTheReferenceFileStaysWithinTheStatementBudget` | 30 nodes, 29 connections, 30 node changes, 29 connection changes and the base scenario's configuration are saved, in **≤ 50 prepared statements** (29 on H2 and 30 on PostgreSQL with JDBC batching; 371/372 without it, which fails). Logs the statement, load, insert, collection and flush counts and the elapsed time. |
+
+### `versionCsvImport.test.mjs` (7 added, 6 changed)
+
+| Case | What it verifies |
+| --- | --- |
+| the import counts as landed only with a baseline, the new nodes and every row of the file found | `importLanded`: true from an empty baseline to both nodes; false without baseline, with an unreadable one or read, when the version already had both (needs two more), and when two other nodes appeared. |
+| after no answer the version is read every 3 s, and the nodes showing up at 9 s make it a late success | Mocked `setTimeout`: reads at 0, 3, 6 and 9 s, none before each 3 s; `onUncertain` once; `{ ok: true, importedCount: 2, finishedLate: true }` → step `result` with `finishedLate`; `FINISHED_LATE_MESSAGE` text. |
+| when the nodes never show up it reads for 60 s (21 reads) and stays uncertain, saying how long it waited | Mocked timers: 21 reads, a failed read does not stop it; `waitedMs` 60 000; step `uncertain` with «Volvimos a leer la versión durante 60 segundos…». |
+| without a baseline the version is read once, and closing the window stops the reads | `waitForImport` with `baseline: null` reads once and never lands; an aborted signal stops after the first read. |
+| a rejected file is never re-read for a while and goes back to the review | No read, no `onUncertain`; step `review`. |
+| the templates help is gone: it repeated what «Antes de importar» says about adding only | `TEMPLATES_HELP` is no longer exported (replaces the case about its text). |
+| changed: the warnings say in one line that the import only adds and cannot be undone… | Ids `['adds-only']` / `['adds-only', 'replaces-base-economics']` (no `no-undo`), exact texts; the SCENARIO warning unchanged. |
+| changed: a file with a SCENARIO row over a version with nodes… | With repeats the confirmation has one paragraph (the repeats one). |
+| changed: after an import, a success maps to the result, an uncertain one to its own step… | Uncertain → stage `uncertain`; rejected → `review` with no note. |
+| changed: a retry after a canceled import that did finish… | The canceled attempt maps to `uncertain`. |
+
+### `importVersionCsvModal.test.mjs` (6 added, 3 changed)
+
+| Case | What it verifies |
+| --- | --- |
+| the introduction is one short paragraph and the templates help that repeated «solo agrega» is gone | Exact intro text; no «ejemplos alternativos»; the type/identity `<details>` stays folded (replaces the templates help case). |
+| while importing the window only says not to close it | «Importando… no cierres esta ventana.»; the old sentence about the server validating is gone. |
+| an uncertain result offers only «Cerrar» and «Comprobar de nuevo», never the import button, and keeps the warning | Stage `uncertain`: «Resultado incierto.», the reload note after the failure text, «subirlo otra vez los duplica», «cerrá esta ventana y abrila de nuevo»; footer `Cerrar`, `Comprobar de nuevo` (enabled); no import button, no acknowledgement, file input disabled, no templates. |
+| while the version is read again the window says so and «Comprobar de nuevo» spins | Stage `verifying`: its text; the same two buttons, `aria-busy`. |
+| the window wires «Comprobar de nuevo» and «Cerrar», and the flow reads the version before each send | Static: `flow.recheck`; `baselineRef` from the read before sending; `onUncertain` → `verifying`; the reads abort on unmount; `canSubmit` false in `verifying`/`uncertain`. |
+| an import found by reading again shows the usual result and says it finished after the wait | «Se importaron 30 nodos.» plus «terminó después de la espera»; never «El archivo traía». |
+| changed: the window asks for a single file… | Matches the new intro. |
+| changed: the flow reads the version right before sending… | `await send(false, check)`. |
+| changed: the names of the default scenario (`assertNames`) | Intro «la economía va al …», result «La economía quedó en el …: revisala antes de simular.». |
+
+### `csvImportDuplicates-browser.mjs` (3 cases changed)
+
+- **3** (economics): the new intro and result texts.
+- **4** (cancel in flight, Playwright fake clock): «No llegó la respuesta del servidor…» with no import button; 1 read
+  before sending + 21 reads over 60 s; «Resultado incierto.», the duplicate warning and «cerrá esta ventana y abrila de
+  nuevo»; no import button, file input disabled; «Comprobar de nuevo» reads once more and sends nothing; «Cerrar»
+  closes the window; no page errors.
+- **6** (was: retry after a cancel that landed): the import answers **504** but is saved; the second read after it
+  shows the nodes; «Se importaron 2 nodos.» with «terminó después de la espera», sent once, «Ver en el editor» enabled.
 
 ## Editor short fixes, tanda E — 2026-11-29
 
@@ -729,7 +799,7 @@ executions differ; for every other class they are the same number. No class uses
 | `comparison.service.ScenarioComparisonServiceTest` | Unit | 22 | 22 |
 | `comparison.service.ScenarioMetricsExtractorTest` | Unit | 6 | 6 |
 | `comparison.service.ScenarioStatusServiceTest` | Unit | 6 | 6 |
-| `common.GlobalExceptionHandlerTest` | Unit | 4 | 4 |
+| `common.GlobalExceptionHandlerTest` | Unit | 5 | 5 |
 | `comparison.controller.ScenarioComparisonHttpTest` | Integration | 10 | 15 |
 | `economic.controller.EconomicControllerTest` | Web | 12 | 12 |
 | `economic.controller.EconomicJobControllerTest` | Web | 4 | 4 |
@@ -744,7 +814,7 @@ executions differ; for every other class they are the same number. No class uses
 | `economic.service.EconomicSimulationAdapterTest` | Unit | 2 | 2 |
 | `economic.service.EconomicStatisticsCalculatorTest` | Unit | 5 | 5 |
 | `economic.service.ProbabilisticSimulationTest` | Unit | 8 | 8 |
-| `economic.service.ScenarioConfigurationTest` | Integration | 16 | 16 |
+| `economic.service.ScenarioConfigurationTest` | Integration | 24 | 24 |
 | `economic.service.ScenarioOperationsTest` | Unit | 6 | 6 |
 | `jwt.JwtServiceTest` | Unit | 5 | 5 |
 | `logging.ConsoleAppLoggerTest` | Unit | 1 | 1 |
@@ -776,10 +846,11 @@ executions differ; for every other class they are the same number. No class uses
 | `scenario.service.ScenarioChangeScopeTest` | Unit | 16 | 16 |
 | `scenario.service.ScenarioCheckFailuresTest` | Unit | 4 | 4 |
 | `scenario.service.ScenarioDefaultsTest` | Unit | 4 | 4 |
-| `scenario.service.ScenarioLifecycleTest` | Unit | 20 | 20 |
+| `scenario.service.ScenarioLifecycleTest` | Unit | 26 | 26 |
+| `scenario.service.ScenarioReadinessRulesTest` | Unit | 11 | 11 |
 | `scenario.service.ScenarioLimitsTest` | Unit | 2 | 2 |
 | `scenario.service.ScenarioReferenceServiceTest` | Unit | 4 | 4 |
-| `scenario.service.VersionDefaultScenarioTest` | Unit | 6 | 6 |
+| `scenario.service.VersionDefaultScenarioTest` | Unit | 9 | 9 |
 | `session.service.SessionServiceTest` | Unit | 9 | 9 |
 | `simulator.EconomicMetricsTest` | Unit | 7 | 7 |
 | `simulator.InvalidSimulationGraphExceptionTest` | Unit | 5 | 5 |
@@ -823,6 +894,7 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionConflictServiceTest` | Unit | 30 | 30 |
 | `version.service.VersionConnectionIdentityTest` | Integration | 9 | 10 |
 | `version.service.VersionDeletionTest` | Unit | 9 | 9 |
+| `version.service.VersionEditCostTest` | Integration | 4 | 4 |
 | `version.service.VersionLineageTest` | Unit | 10 | 10 |
 | `version.service.VersionMemberServiceTest` | Unit | 39 | 39 |
 | `version.service.VersionNodeCsvImportAllKindsTest` | Integration | 2 | 2 |
@@ -830,9 +902,10 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionNodeCsvImportIdentityTest` | Integration | 7 | 7 |
 | `version.service.VersionNodeCsvImportServiceTest` | Unit | 41 | 53 |
 | `version.service.VersionNodeCsvImportTemplatesTest` | Integration | 3 | 3 |
+| `version.service.VersionNodeEditAndDeleteTest` | Integration | 4 | 4 |
 | `version.service.VersionQueryServiceTest` | Unit | 10 | 10 |
 | `version.service.VersionServiceTest` | Unit | 70 | 70 |
-| **Total (108 classes)** | | **1525** | **1822** |
+| **Total (110 classes)** | | **1533** | **1830** |
 
 > **`mvn test` on 2026-11-15 (13:35, run for this update): 1362 executions,
 > 0 failures, 0 errors, 0 skipped**, in 80 classes (`1238` methods). Executions
@@ -958,21 +1031,25 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `strategyCost.CostBasisCalculatorsTest` | Unit | 10 |
 | **Total** | | **460 [^p]** |
 | `economic.service.PostgreSqlEconomicIT` | 4 | 4 |
-| `economic.service.ScenarioConfigurationPostgreSqlIT` | 1 own + 16 inherited from `ScenarioConfigurationTest` | 17 |
+| `economic.service.ScenarioConfigurationPostgreSqlIT` | 1 own + 24 inherited from `ScenarioConfigurationTest` | 25 |
 | `project.repository.ProjectRepositoryPostgreSqlIT` | 7 | 7 |
 | `project.service.ProjectVersionCreationPostgreSqlIT` | 10 | 10 |
 | `scenario.repository.ScenarioMigrationIT` | 13 | 13 |
-| `scenario.service.ScenarioLifecyclePostgreSqlIT` | 20 inherited from `ScenarioLifecycleTest` | 20 |
-| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 6 inherited from `VersionDefaultScenarioTest` | 6 |
+| `scenario.service.ScenarioLifecyclePostgreSqlIT` | 26 inherited from `ScenarioLifecycleTest` | 26 |
+| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 9 inherited from `VersionDefaultScenarioTest` | 9 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
+| `version.service.VersionEditCostPostgreSqlIT` | 4 inherited from `VersionEditCostTest` | 4 |
+| `version.controller.VersionLastModifiedPostgreSqlIT` | 17 inherited from `VersionLastModifiedHttpTest` (no test transaction) | 23 |
+| `version.service.VersionNodeEditAndDeletePostgreSqlIT` | 4 inherited from `VersionNodeEditAndDeleteTest` | 4 |
 | `version.service.VersionNodeCsvImportAllKindsPostgreSqlIT` | 2 inherited from `VersionNodeCsvImportAllKindsTest` | 2 |
 | `version.service.VersionNodeCsvImportDuplicatesPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportDuplicatesTest` (no test transaction, own cleanup) | 7 |
 | `version.service.VersionNodeCsvImportIdentityPostgreSqlIT` | 7 inherited from `VersionNodeCsvImportIdentityTest` | 7 |
 | `version.service.VersionNodeCsvImportTemplatesPostgreSqlIT` | 3 inherited from `VersionNodeCsvImportTemplatesTest` | 3 |
+| `version.service.VersionNodeCsvImportQueryBudgetPostgreSqlIT` | 1 inherited from `VersionNodeCsvImportQueryBudgetTest` | 1 |
 | `version.repository.VersionMemberRepositoryPostgreSqlIT` | 16 | 16 |
-| **Total (15 classes)** | | **162** |
+| **Total (18 classes)** | | **171** |
 
 `ProjectRepositoryPostgreSqlIT` and `ProjectVersionCreationPostgreSqlIT` are new
 in the 2026-11-15 section; the two new `VersionMemberRepositoryPostgreSqlIT`
@@ -3623,7 +3700,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `csvImport.test.mjs` | 6 | CSV parsing: the `puesto`/`jobTitle` column under its header aliases, a file without it, the job-title length limit, the normalized CSV sent to the server, the template, and the translated backend row-limit message. |
 | `csvImportBatches.test.mjs` | 10 | Limits (500 rows, batches of 50), merging batch results with a single credentials header, failure lines mapped back to the real file line, progress, a failing batch keeping earlier credentials and flagging the uncertain rows, a rejected batch reported as not sent, and cancellation (mid-request, between batches, before the first). |
 | `economicChart.test.mjs` | 2 | Economic chart helpers. |
-| `economicDraft.test.mjs` | 20 | Economic configuration draft and formatting. |
+| `economicDraft.test.mjs` | 27 (was 20; 2026-11-29 adds 5, then 2 in A2) | Economic configuration draft and formatting; readiness issues, `sectionState` and the `Mt` default. |
 | `economicNavigation.test.mjs` | 3 | Configuration / simulation navigation. |
 | `nodeOperationalEditor.test.mjs` | 10 | Node forms and payloads, and the Spanish labels of the *Cadena de valor* module (every backend value has a label; no English copy). |
 | `operationalResults.test.mjs` | 8 | Operational results. |
@@ -3649,7 +3726,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
 | `importVersionCsvModal.test.mjs` | 24 (was 9; duplicate-node confirmation 6, the 409 flow 1, import warnings 3 and the default scenario name 5, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
-| `scenarioReadiness.test.mjs` | 8 (was 6; 2026-11-29 adds 2) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
+| `scenarioReadiness.test.mjs` | 11 (was 6; 2026-11-29 adds 2, then 3 for the configuration readiness) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
 | `versionCsvImport.test.mjs` | 79 (was 27; separator and import warnings 8; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
@@ -4794,7 +4871,7 @@ Frontend total after this change: **435 tests in 46 files** (416 before, plus th
 `eslint .` and `npm run build` clean. `uiLegibility.test.mjs` lost the `QuickActions.tsx` entry of its `ink-400` exceptions
 (the chevron it justified is gone from the chips); no case was added or removed there.
 
-### `frontend/tests/homeScenarios.test.mjs` — unit, **19 cases** (`utils/homeScenarios.ts`, `utils/scenarioRules.ts`, `utils/date.ts`, `utils/recentProjects.ts`)
+### `frontend/tests/homeScenarios.test.mjs` — unit, **20 cases** (19 until 2026-11-29) (`utils/homeScenarios.ts`, `utils/scenarioRules.ts`, `utils/date.ts`, `utils/recentProjects.ts`)
 
 | Case | Verification |
 | --- | --- |
@@ -5337,3 +5414,549 @@ before simulating (`SimulationParameters`), and the annual check names the node,
 | `liquefactionGasConsumptionAboveHundredPercentIsRejected` | `gasConsumption` 101 on a ground liquefaction plant is rejected. |
 | `valuesWithinRangeAreAccepted` | 0.12%, 0% and exactly 100% pass. |
 | `simulatorRejectsOutOfRangeNodeBeforeSimulating` | `new Simulator(...)` throws naming the bad pipeline, not the consumer after it. |
+
+## Readiness de la configuración del escenario (tanda A) — 2026-11-29
+
+Validation of the economic configuration before saving and simulating (see `considerations.md`, 2026-11-29, and
+`backend/README.md`, *Readiness*). Totals of this delivery (2026-11-29): `mvn -o -B test` **117 classes / 1943
+executions** (was 116 / 1925); `mvn -o -B verify` on a throwaway `postgres:16-alpine` on port 55432 (removed afterwards):
+failsafe **15 classes / 169 executions** (was 162); frontend `npm test` **724 tests**, 0 failures; `tsc -b`, `eslint .`
+and `npm run build` clean; `npm run test:browser` **17 of 17** (routes-live excluded), run with `page.screenshot` as a
+no-op so no capture was written. The class tables above carry the new counts.
+
+### `scenario.service.ScenarioReadinessRulesTest` — Unit (10, new)
+
+| Case | What it verifies |
+| --- | --- |
+| `aCompleteDraftHasNothingMissing` | A complete simple-editor draft has no field issue and no rule issue. |
+| `anEmptyDraftBlocksOnIncomeAndOnlyWarnsAboutCostsAndAssets` | No rules and no assets: one `ERROR` (income) and two `WARNING`s (costs, assets), with section and path. |
+| `withoutCostsOrAssetsTheScenarioIsStillReady` | Warnings alone never block. |
+| `everyMissingFieldIsReportedWithItsSectionAndPathNotOnlyTheFirst` | Four missing fields in four sections are all reported, in order, with Spanish messages. |
+| `aVolumeRuleOnANodeWithZeroUsefulLifeBlocks` | A volume rule on a node with useful life 0 is an `ERROR` on `rules.<id>.nodeId`. |
+| `aNodeThatStartsAfterTheHorizonBlocksButOneStartingOnItsLastDayDoesNot` | Start-up on 1 Jan after the horizon blocks; on its last day it does not. |
+| `aNodeNoRuleUsesNeverBlocks` | A node with life 0 that no rule uses does not block. |
+| `aPublishedConfigurationWithoutIncomeIsNotReady` | The rules on an `EconomicConfiguration`: no income in adjustments, node rules or contracts is the only `ERROR`. |
+| `aContractRevenueCountsAsIncomeAndItsDeliveryNodeIsChecked` | A contract's revenue counts as income; its delivery node's life is checked. |
+| `theEconomicExampleFixtureIsStillReady` | Point 12: `economic-configuration.json` on its example nodes has no issue at all. |
+
+### `economic.service.ScenarioConfigurationTest` — Integration, H2 (22; 6 new). `ScenarioConfigurationPostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `anIncompleteSimpleDraftIsSavedAsADraftReportingEveryMissingItem` | The save is still a draft (`200`); `missing` lists all five items with section, path and severity; `errors` the three blocking messages. |
+| `aConfigurationWithoutIncomeIsKeptAsADraftWithTheReason` | A structurally valid configuration without income is stored as the draft; the published one is untouched. |
+| `warningsAloneDoNotKeepTheSaveAsADraft` | Without assets the configuration is published, with the warning in `missing`. |
+| `aPublishedConfigurationWithoutIncomeIsNotReadyAndItsSimulationIsRefused` | Stored through the version-level save (no rules there), it is not ready and `submit` raises `ScenarioIncompleteException` (`SCENARIO_INCOMPLETE`). |
+| `aRuleOnANodeWithZeroUsefulLifeBlocksTheSimulation` | Setting the rule's node to life 0 makes it not ready, with the item on `rules.<id>.nodeId`, and refuses the simulation. |
+| `aRuleOnANodeThatStartsAfterTheHorizonBlocksTheSimulation` | A start-up after the horizon refuses the simulation and readiness. |
+
+### Other backend classes
+
+| Class | Case | What it verifies |
+| --- | --- | --- |
+| `common.GlobalExceptionHandlerTest` (Unit, 5) | `anIncompleteScenarioAnswers400WithAStableCodeAndEveryMissingItem` | `400`, `data.code = SCENARIO_INCOMPLETE`, `data.missing[]` with section, path and severity. |
+| `scenario.service.ScenarioLifecycleTest` (21; also `ScenarioLifecyclePostgreSqlIT`) | `theScenarioListSaysWhetherEachConfigurationIsReadyApartFromItsSimulationStatus` | `ScenarioDTO.ready`, `readinessErrors` (ERROR only) and `readinessWarnings` (WARNING only); an empty scenario is not ready and still `NEVER_SIMULATED`. |
+| `version.service.VersionNodeCsvImportTemplatesTest` (3, unchanged count) | `theEconomicsTemplateImportsTwoNodesOneConnectionAndTheEconomicsOfTheBaseScenario` | Now also pins point 12: the template's `SCENARIO` row still imports, and the scenario it leaves is not ready (no income). |
+| `comparison.service.BrokenGraphScenarioTest` (15, unchanged count) | — | Its test configuration gained one fixed income (the cases are about broken graphs, not income); `submitIn` checks the rules after the structural ones, so their reasons still come first. |
+
+### Frontend (`npm test`)
+
+| File | Case | What it verifies |
+| --- | --- | --- |
+| `economicDraft.test.mjs` | draftIssues reports every missing field with section and path, not only the first | Paths, sections and messages equal to the backend's; `validateDraft` still groups by section. |
+| `economicDraft.test.mjs` | no income blocks; no costs and no assets only warn | The rule issues and `issuesReady`. |
+| `economicDraft.test.mjs` | a volume rule on a node with zero useful life, or starting after the horizon, blocks | Same messages as the backend; the last day of the horizon and an unused node do not block. |
+| `economicDraft.test.mjs` | sectionState: Vacío, Incompleto and Completo, with the count of missing items per section | Empty Ingresos blocks, empty Inversión/Costos only warn; `missingSummary`. |
+| `economicDraft.test.mjs` | the default commercial unit of a new volume rule is Mt | `changeRuleDriver` gives `Mt` to a new volume rule. |
+| `economicDraft.test.mjs` | switching to exports clears incompatible node and factor, resets the unit to Mt, and preserves eligible carrier | Renamed and updated (the unit was `''`). |
+| `economicSectionLabels.test.mjs` (3) | the scenario form calls the section «Inversión» … | Updated: the summary now reads «Inversión: Incompleto · N faltantes». |
+| `economicSectionLabels.test.mjs` | the summary shows Vacío, Incompleto and Completo per section, and an empty Ingresos is required | Rendered summary; zero income is never «Completo». |
+| `economicSectionLabels.test.mjs` | a recovered draft marks its missing fields | `highlight` marks fields (`aria-invalid`); a fresh form is not marked. |
+| `scenarioReadiness.test.mjs` | simulateBlockedReason uses ready … | Not ready blocks with the first reason (and «y N más»); the draft reason first; warnings never block; an older response without `ready` is not blocked. |
+| `scenarioReadiness.test.mjs` | an «Al día» scenario that stopped meeting the rules is also «Configuración incompleta», a separate chip | `configurationStatusView`, distinct from «Al día» and «Desactualizado». |
+| `scenarioReadiness.test.mjs` | a simulation refused with 400 SCENARIO_INCOMPLETE gives its missing items; anything else does not | `getScenarioIncomplete`. |
+| `homeScenarios.test.mjs` (20) | a scenario that is not ready offers no Simular: it opens its configuration … | Inicio's row action. |
+
+## Readiness A2: node items publish, ready economics template — 2026-11-29
+
+Backend: `mvn -B test` **117 classes / 1946 executions**, 0 failures, errors and skips; `mvn -B verify` with
+`ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` container on port 55432 (removed afterwards): failsafe
+**15 classes / 171 executions**, 0 failures, errors and skips. Frontend `npm test` **726 tests in 68 files**, 0
+failures and skips; `tsc -b`, `eslint .` and `npm run build` clean; `npm run test:browser` **17 of 17** (run with a
+`PLAYWRIGHT_MODULE` wrapper that makes `page.screenshot` a no-op, so no capture was written).
+
+| Test | What it proves |
+| --- | --- |
+| `ScenarioReadinessRulesTest.aVolumeRuleOnANodeWithZeroUsefulLifeBlocks` (extended) | The node item is `fixIn: NODE`; it blocks `ready` but not `configurationReady`. |
+| `ScenarioReadinessRulesTest.onlyTheNodeRulesAreFixedOnTheNodeAndTheyDoNotKeepASaveAsADraft` | Start-up after the horizon is `NODE` too; every other item is `CONFIGURATION`; a WACC or missing income still blocks the publication; warnings never do. |
+| `ScenarioConfigurationTest.aNodeItemIsPublishedAndReportedAndCorrectingTheNodeMakesTheScenarioReadyWithoutSavingAgain` | Useful life 0 on a rule's node: the save is published (`draft` null, the new WACC is stored), `missing`/`errors` report it with section and path, readiness is false with no pending draft, simulating throws `SCENARIO_INCOMPLETE`; restoring the node makes it ready with no new save. |
+| `ScenarioConfigurationTest.aConfigurationItemStillKeepsTheSaveAsADraftWhenANodeItemIsAlsoMissing` | With a node item and no income, the save is still the draft and the published configuration is untouched. |
+| `GlobalExceptionHandlerTest.anIncompleteScenarioAnswers400WithAStableCodeAndEveryMissingItem` (extended) | The 400 carries `fixIn` per item (`CONFIGURATION` / `NODE`) and no extra `fixedOnNode` property. |
+| `VersionNodeCsvImportTemplatesTest.theEconomicsTemplateImportsTwoNodesOneConnectionAndTheEconomicsOfTheBaseScenario` (changed) | The template's SCENARIO row brings one contract income on `Gasoducto 1` in **Mt**; the imported Escenario base is ready, with only the two warnings (also on PostgreSQL through its IT). |
+| `economicDraft.test.mjs` — 2 new cases | `fixIn: 'NODE'` on the screen's node items, `configurationReady`, `nodeIssues` (no repeats), and `configurationSaveNotice`: «Guardado como borrador» counts only the configuration's items; a node-only save reads «Configuración económica guardada. Para simular, falta corregir N dato(s)…». |
+| `versionCsvImport.test.mjs` (unchanged, still passes) | The backend copy of the template is byte for byte what the screen downloads. |
+
+
+## Simulaciones index and chosen simulations (tanda D) — 2026-11-29
+
+| Class / file | What it verifies |
+| --- | --- |
+| `comparison.service.ScenarioComparisonServiceTest` (+4) | A chosen simulation is used instead of the latest; another scenario's or an unknown one is `404` before any `400`; a chosen stale one is compared with one warning on that item while the default stays refused; a saved comparison stores and keeps that mark without re-checking. |
+| `comparison.service.ScenarioComparisonWarningsTest` (3) | `DIFFERENT_ROUND_COUNT` naming every scenario, none for equal counts, rounds and seed in the response; one `STALE_EVALUATION` per item, first. |
+| `comparison.service.ScenarioStatusServiceTest` (+2) | The aggregated list leaves out versions the caller cannot view; each listed evaluation says `upToDate`, freezing the configuration once. |
+| `comparison.controller.ScenarioComparisonHttpTest` (+2 tests, +6 parameterized) | Real layers: valid, foreign and unknown `evaluationId`; default stale `400`, chosen stale `200` with the warning, still there after reopening; `upToDate` only in the list; every role lists the versions it can view, with `configured`/`draftPending` (the outsider's `403` was already covered). |
+| `comparison.service.ScenarioStatusQueryBudgetTest` (1) and `ScenarioStatusQueryBudgetPostgreSqlIT` (1) | `GET /comparisons/scenarios` with 2 and 8 simulated scenarios in a version: at most 9 statements per added scenario and 90 in total (H2: 30 and 72, 7 each). |
+| `scenario.repository.ScenarioMigrationIT` (+1) | V29 leaves every earlier item not stale and is repeatable; the V28 cases now stop at V28. |
+| `node.migration.MigrationCatalogTest` | 29 migrations. |
+| `frontend/tests/simulationIndex.test.mjs` (8) | Row order, search by version, last-simulation text; one version's card (count, detail link, row and results destinations, chips, actions outside the row link); *Simular* disabled with the same reasons as the version's list; no access and no scenarios; no polling. |
+| `frontend/tests/simulationScreens.test.mjs` (+7) | The *La base cambió* notice only when outdated, and gone after a run ends; option labels; request with `evaluationId`; comparing an outdated scenario with a chosen simulation (running still waits); stale ids; the selector (default *Última*, warning only for an outdated choice, history re-read on a new status). |
+| `frontend/tests/scenarioReadiness.test.mjs` | The comparison tile now draws *Simular* disabled with its reason (also without permission) and lists the items of a refused simulation. |
+| `configurationIndex.test.mjs`, `headingStates.test.mjs` | Adjusted to the shared `ScenarioRow` and to the index having no table. |
+| `economic-browser.mjs` | Goes through the new index (row link, *Ver resultados*, *Ver detalle de la versión*). |
+
+No browser script covers the comparison selector or its result screen: they are covered by the unit tests above only.
+
+Validation (2026-11-29): `mvn -o -B test` **120 classes / 1965 executions**; `mvn -o -B verify` with
+`ECONOMIC_TEST_DATABASE_URL` on a throwaway `postgres:16-alpine` on port 55432 (removed afterwards): failsafe
+**17 classes / 174 executions**; frontend **766 tests in 70 files** (`npm test`), `tsc -b`, `eslint .` and
+`npm run build` clean, `npm run test:browser` 17 of 17 (`routes-live` excluded; screenshots disabled for this run).
+All with 0 failures, errors and skips. These totals supersede the ones in the header and in earlier sections.
+
+## Simulaciones: pantallas 2 y 3 (tanda C) — 2026-11-29
+
+Frontend only. Full run: `npm test` **750 tests in 69 files**, 0 failures and skips (15 new, all in the new file below).
+
+### `simulationScreens.test.mjs` — unit / component / static (15)
+
+| Case | What it verifies |
+| --- | --- |
+| a number of rounds agrees with its noun | `roundsLabel`: «1 ronda», «5 rondas», «0 rondas». |
+| the comparison texts write one round in singular | `roundsNote` and the picker's `scenarioStatusView` details, including an unknown count. |
+| no screen writes a round count with a fixed plural | Static: the four files that write a count do not append «rondas» to it. |
+| a long seed shows its last six digits… | `shortSeed`: long, negative, six, seven and two characters, as strings. |
+| a run is seen ending only when it was pending before | `jobsSettled`: every pending → ended pair; not for a run first seen ended, nor another run. |
+| onJobSettled is called once… | `EconomicJobs` with mocked timers: one call when the poll sees the end, reads at 2 s, none after; a new callback per render does not restart the polling. |
+| onJobSettled is also called when «Actualizar» of the page… | A refresh token that finds the run ended calls it; an old ended run does not. |
+| a pending run announces its rounds… | `role="status"` holds «0 de 1 ronda» only; bar and seed are rendered. |
+| «Ocultar» and «Mostrar» carry aria-expanded… | Same variant and size as «Actualizar avance», «Ver resultados» action and its route, singular collapsed summary. |
+| the progress bar is a named progressbar… | Role, label, values, value text, track classes, fill width. |
+| «Copiar» puts the whole seed on the clipboard… | Short text and tooltip, label, whole seed written, «Copiada» cleared after 2 s, «No se pudo copiar» on refusal. |
+| the context line names the version… | `scenarioContextLine` with and without default, name or scenario. |
+| the evaluation is titled with the scenario… | Both tabs: title, fallback before the name, description, no state line. |
+| without the version's name… | Pending or failed versions request: no line, no alert, the rest renders. |
+| a run ending reads the scenario and its evaluations again… | `EconomicsPage`: both re-read, the versions not, the jobs' refresh token unchanged, no loader. |
+
+### Changed cases
+
+- `comparison.test.mjs` (same cases): loads through `createLoader`, since `comparison.ts` now imports `rounds.ts`.
+- `configurationIndex.test.mjs`, row cue: the chevron is `ActionChevron`, checked `aria-hidden` in its file.
+- `headingStates.test.mjs`, table links: an `ActionLink` counts, and its file must carry `linkFocus`.
+
+### Browser scripts
+
+`probabilistic` (title and version line, no state line, track of the empty bar, short seed and clipboard, no sideways
+scroll at 320px, saved evaluations refreshed without «Actualizar», «Ocultar»/«Mostrar», new action names), `startup`
+(new h1, version line, tab title), `topBarHeadings` (new h1 and version line on *historial* and *resultados*),
+`results` («Ver evaluación»).
+
+## Costo de editar y borrar nodos (tanda E) — 2026-11-29
+
+### `version.service.VersionEditCostTest` — Integration, H2 (4); `VersionEditCostPostgreSqlIT` runs them on PostgreSQL
+
+Statement budgets with Hibernate `Statistics` on 30 nodes, 29 connections and 3 configured scenarios (2 with a draft).
+Each case runs 7 times, rolling back, and logs statements and the median time of the last 5 (`EDIT COST`). The two
+PostgreSQL classes of this section add `options=-c jit=off` to their datasource URL: their data is never analyzed, and
+with JIT on each node query took about 1 s (the two classes, about 9 minutes). No deployment setting changed.
+
+| Case | What it verifies |
+| --- | --- |
+| `readingTheDiagramStaysWithinTheStatementBudget` | `getDiagram` returns 30 + 29 in at most 8 statements (3 measured). |
+| `editingAnOwnNodeStaysWithinTheStatementBudget` | At most 20 (8 H2, 9 PostgreSQL). |
+| `editingAnInheritedNodeStaysWithinTheStatementBudget` | At most 40 on H2 (29) and 105 on PostgreSQL (89). |
+| `deletingANodeWithThreeConnectionsStaysWithinTheStatementBudget` | Soft delete and `DELETE` of a node with 3 connections, at most 18 each (7 / 10 H2, 8 / 11 PostgreSQL). |
+
+### `version.service.VersionNodeEditAndDeleteTest` — Integration, H2 (4); `VersionNodeEditAndDeletePostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `deletingAnEditedNodeLeavesOnlyADeleteOfTheInheritedRow` | One `DELETE` of the replaced row, no `EDIT` left; the edited row is kept. |
+| `mergingAfterEditingAndDeletingANodeRemovesItFromTheParent` | After the merge the parent no longer has the node. |
+| `deletingANodeWithConnectionsIsAcceptedAndLeavesTheConnections` | Current contract of `DELETE`: 29 nodes, the 29 connections stay. |
+| `editingAnInheritedNodeRewritesOnlyTheScenarioDocumentsThatPointAtIt` | Configurations, drafts and legacy drafts: the ones pointing at the node are remapped, the others stay byte for byte. |
+
+### `diagramRequests.test.mjs` — hooks with a mocked API (15)
+
+Runs `useDiagram` and `useSelectedNodeDetail` on `tests/hookRuntime.mjs` (state, ref, callback and effect without a
+DOM; not a test file).
+
+| Case | What it verifies |
+| --- | --- |
+| editing the data of an own node… | `PATCH`, one diagram, one detail. |
+| editing an inherited node… | The new row is read once and becomes the selection. |
+| a write reloads without turning the loading flag on | `loading` stays false after an edit and a delete. |
+| a reload asked for by itself… | It does turn `loading` on and off. |
+| a silent reload that overtakes a loud one… | `loading` does not stay on. |
+| deleting five nodes… | 5 writes and 1 diagram. |
+| deleting other nodes… | The selected node is not read again. |
+| deleting nodes and loose connections together… | One reload, after the last write. |
+| a failed delete stops there… | No later writes; reload, message kept, `busy` off. |
+| a delete that fails on its first write… | No reload; message kept. |
+| deleting nothing… | No requests. |
+| connecting two nodes… | No detail read. |
+| renaming or moving the selected node… | It is read again. |
+| selecting another node… | One read. |
+| the page deletes the whole selection in one call | Static: `EditorPage` calls `removeElements` once, with the permission of each kind. |
+
+Browser scripts affected by the editor and run for this change: `canvasLayout`, `consumption`, `csvImportDuplicates`,
+`formInputs`, `nodeCard`, `valueChainEditor` (6 of 6 pass; none changed). In the first full `test:browser` run
+`homeLayout` (page context destroyed), `nodeCard` (`page.goto` timeout) and `valueChainEditor` (edge count read right
+after the cycle notice, 0 instead of 3) failed; the three passed on their own and the next full run passed 17 of 17.
+
+## Fecha del escenario, versión vacía, formulario de nodos y selección de Comparaciones (tanda F) — 2026-11-30
+
+Latest run: Surefire **122 classes / 1981 executions** (`mvn -B -o clean test`), failsafe **19 classes / 190 executions**
+(`mvn -B -o verify` on a disposable `postgres:16-alpine` on port 55432, removed afterwards; `jit=off` only where the tanda E
+classes add it to their own URL), frontend **804 tests in 72 files** (`npm test`), `tsc -b`, `eslint .` and
+`npm run build` clean, browser scripts **17 of 17**; 0 failures, errors and skips.
+
+### `scenario.service.ScenarioLifecycleTest` — Integration, H2 (26; 5 new); `ScenarioLifecyclePostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `publishingTheConfigurationMovesTheScenarioLastModifiedAndNoOtherScenarios` | Publishing moves that scenario's `lastModified` (also in the DTO), no other's. |
+| `savingADraftMovesTheScenarioLastModified` | An incomplete save kept as a draft moves it. |
+| `discardingADraftMovesTheScenarioLastModifiedAndDiscardingNothingDoesNot` | A discard moves it only when there was a draft. |
+| `savingTheSameConfigurationKeepsTheSimulationUpToDateAndTheScenarioReady` | A moved date changes neither the token, `status`, readiness, name nor default mark. |
+| `theOldEconomicEndpointsMoveTheDefaultScenarioLastModifiedToo` | The version-level publish and economic draft move it too. |
+
+### `scenario.service.VersionDefaultScenarioTest` — Integration, H2 (9; 3 new); `VersionDefaultScenarioPostgreSqlIT` runs them on PostgreSQL
+
+| Case | What it verifies |
+| --- | --- |
+| `aProjectAdminWhoAddsARootToAProjectThatHasVersionsCanOperateOnIt` | A project administrator (platform role `USER`) adds a root: empty, with its empty "Escenario base", no version member; `/access` allows everything, and adding a node, importing a CSV and creating a scenario work. |
+| `aProjectEditorCannotAddARootVersion` | `403`, and `canCreateRootVersions` is false. |
+| `theVersionListReportsBothRootsWithoutAParent` | The list returns both roots with no parent. |
+
+### `scenarioRetouches.test.mjs` — component and unit (13, new)
+
+Components run on a minimal hook runtime with a stubbed API; layout is not measured.
+
+| Case | What it verifies |
+| --- | --- |
+| the version name is a tooltip only while the heading cuts it… | `title` on the `h2` only while it overflows; nothing else in the header has one. |
+| cut means wider than shown | `isTruncated`. |
+| each scenario row of the Escenarios index shows «Actualizado»… | Visible «Actualizado 29/11/2026», no screen-reader-only copy. |
+| the modal still suggests the parent… | Default unchanged; the new option, its hint, kept when the list reloads; sends `parentVersion: null`. |
+| who cannot create a root is not offered… | Only the versions; sends the parent. |
+| closing the modal forgets «Sin versión padre» | Reopening suggests the parent. |
+| two roots are two branches of the tree… | Order, *Base* / *Sin versión padre*, no merge on a root. |
+| deleting a root says the project runs out of versions only when it does | `rootDeletionNote` and the dialog with other roots left. |
+| «Modificar la selección» takes the scenarios that still exist… | `reselectQuery`, `simulationsFromQuery`. |
+| a simulation from the history stays chosen… | `restoredChoices`: latest and up to date is «Última»; latest of an outdated one stays chosen. |
+| the simulation of a scenario that is not selected is dropped | Also without a history. |
+| the picker reopens with the simulations chosen… | `ComparisonsPage`: choices restored, sent on compare, forgotten on deselect. |
+| a chosen simulation that is not in the history any more… | `SimulationChoice` goes back to «Última» once the history is read. |
+
+### Node form, new version and headings
+
+- `newVersion.test.mjs` (11; 4 new): the option only for who creates a root and what it sends; the oldest root stays the
+  suggestion; the choice is kept while offered. Changed: with no parent to branch from, who creates a root gets the form.
+- `nodeFormValidation.test.mjs` (31): required fields per type, useful life, non-negative quantities, percentages and
+  their sum, length × loss, empty never turned into a number, asterisks and hint, section in view, `null` attributes.
+  It replaces the cases of the folding section (summary, unfolding) and «no other numeric field gets a range», now
+  limited to fields without a rule, `wastePercentage` included.
+- `nodeForm.test.mjs` and `editorHeadings.test.mjs`: new section order, required marks; nothing folds.
+
+### Browser scripts
+
+`valueChainEditor` (required fields filled when creating; the folding section steps replaced by required fields and
+useful life 0), `formInputs` (no section to unfold), `consumption` (fills the useful life) and `canvasLayout` (the
+useful life is in view when the form opens). This run used a wrapper outside the repository that turns
+`page.screenshot` into a no-op.
+
+## Barra superior y borde izquierdo de los módulos (tanda H5) — 2026-11-30
+
+### Unit / component / static (`npm test`)
+
+| Test | Checks |
+| --- | --- |
+| `topBarLevels.test.mjs`, *the trail is a labelled nav with a list…* | Rendered `TopBar`: *Ruta de navegación*, the switcher first, then each level with a chevron before it, nothing after the last one, text in tab order, no `aria-current` or `h1`. |
+| `topBarLevels.test.mjs`, *under md only the switcher is drawn…* | The level items are `hidden md:flex`. |
+| `topBarLevels.test.mjs`, *with no upper level the trail is the switcher alone…* | First-level routes, Versionado and the team included: one item, no link to `/projects`. |
+| `topBarLevels.test.mjs`, *only the level of a version carries its id…* | `upperLevelsFor` marks that level alone. |
+| `topBarLevels.test.mjs`, *the level of a version takes its name from the access already cached…* | The name only with a loaded access of the same project; the bar never calls `ensure` or `reload`. |
+| `topBarLevels.test.mjs`, *no part of the trail is cut…* | Static: no `truncate`, `text-ellipsis`, `line-clamp` or fixed `max-w-[…]` in the bar, the switcher or the hook; no `title` in the switcher. |
+| `topBarLevels.test.mjs`, *the trail gives way in order…* | `fitTrail`: `full`, `compact`, `wrap`, at the exact widths. |
+| `topBarLevels.test.mjs`, *regular pages share one left edge…* | Static: `PaddedMain`'s classes; no `mx-auto` or `max-w-7xl`. |
+
+Changed on purpose, because the *Proyectos* level is gone: the level tables of `topBarLevels`, the «volver» case of
+`headingStates` (Versionado and the team keep *← Proyectos* with no level) and the *Proyectos* family of `moduleNames`.
+`nodeTypeMenu` (version cell gains `md:ml-3`) and `editorHeadings` mock the access cache the bar reads.
+
+### Browser (`npm run test:browser`, mocked API)
+
+- `pageAlignment-browser.mjs` (new): 14 screens at 320, 375, 768, 1280, 1440, 1512, 1680 and 1920px. Title, subtitle
+  and first block on one edge (24px, or 264px with the fixed sidebar, ±1px), 24px of padding and the 1600px cap, the
+  editor's canvas at full width, Inicio's h1 at (264, 96) at 1280×720, and no sideways scroll. Known and listed in
+  `KNOWN_OVERFLOW`: *Configuración de escenarios* at 320 and 375px, from the fixed-width action of a scenario row
+  (it did so before; the script fails once it is fixed, to drop the entry). *Reportes* has no screen.
+- `topBarHeadings-browser.mjs`: the trail at 320–1920px with everyday names (whole inside the bar; at 1920px one line
+  with the organization), a sweep from 1920 to 768px with long names (`full` → `compact` → `wrap` on each side of the
+  fixed sidebar's breakpoint, bar height unchanged, nothing cut), names without spaces (no sideways overflow, same
+  height; the list may scroll), and the switcher's menu (under the bar, not clipped, focus and tab order).
+- `canvasLayout-browser.mjs`: the version card is now 24px from the canvas's left edge.
+
+Not covered: the dark theme, and how the bar looks (hover, spacing, contrast of the chevron).
+
+## Pastilla del selector e íconos decorativos (tanda H5b) — 2026-11-30
+
+### Unit / component / static (`npm test`)
+
+| Test | Checks |
+| --- | --- |
+| `canvasTools.test.mjs`, *the trigger is a quiet pill…* | Classes of the trigger (fill, hover, radius, padding, focus ring; no brand fill, border or width cap); folder, grey *organization /*, bold project, chevron; open: darker fill and chevron turned. The accessible name with a project is in *the trigger names the organization and the project*. |
+| `canvasTools.test.mjs`, *with no project the pill invites to pick one…* | *Elegí un proyecto* as text and accessible name, folder and chevron, no organization. |
+| `topBarLevels.test.mjs`, *the three icons are decoration…* | Order; `aria-hidden`; no button, link, role, tabindex, title, hover or cursor; `hidden md:flex`; no handler, hook or request in the component. |
+| `topBarLevels.test.mjs`, *the room of the trail is what the icons leave…* | The icons sit outside the nav; with the room they take, `fitTrail` goes to `compact` and then `wrap` sooner; the hook measures the list against the nav. |
+
+### Browser (`topBarHeadings-browser.mjs`, mocked API)
+
+- Every bar measured: the icons are drawn from 768px (none below), and trail, pill, icons and user menu do not overlap.
+- At 320, 375, 768, 1280, 1440 and 1920px, with the demo's names: Tab goes from the switcher to the user menu and
+  back, focus ring, no control or pointer cursor among the icons, fill at rest, on hover and open, chevron turned,
+  pill and icons centred in the bar, pill at x=264 from 1280px.
+- The same widths with no project: *Elegí un proyecto*, same fill and two icons.
+- Demo names: two lines at most at 375px (without the folder); from 768px the folder is drawn and the pill is at least
+  24px tall.
+- Unchanged and still passing: nothing cut or ellipsized, bar height, no sideways overflow, organization first and
+  then a second line, h1 of Inicio at (264, 96) at 1280×720.
+
+Not covered: how it looks (spacing, weight of the greys), and the dark theme.
+
+`valueChainEditor-browser.mjs` changed in one line: after the cycle notice it **waits** for the 3 edges instead of
+counting them at once. It failed twice that way here (0 edges); a probe showed them back 100ms later.
+
+## Sistema de botones (tanda K1) — 2026-11-30
+
+Frontend only.
+
+### `buttonSystem.test.mjs` — unit and static (11, new)
+
+| Case | What it checks |
+|---|---|
+| secondary | An edge and no fill; no `outline` variant. |
+| soft destructive | `danger-700`, `danger-50` on hover, no hover text colour and no `!`. |
+| compact | 40px, 44px under 768px; `md` unchanged. |
+| icon button | 44×44, focus ring, `disabled` and `aria-disabled` looks, the danger, open, tinted and bar looks. |
+| dark fill | `bg-fill-neutral` only in the avatar and two chart tooltips; no `outline` use. |
+| names | The 11 uses of `IconButton` and every `RowButton` have a `label`. |
+| trash | `tone="danger"` on exactly the `RowButton`s with a trash icon. |
+| focus rings | The listed links, buttons and summaries (and the editor's two notice actions) carry `linkFocus` or `focusRing`. |
+| summaries | Every `<summary>` in use shows keyboard focus. |
+| contrast | `danger-700` on `danger-50` and `danger-100` is at least 4.5:1 in both themes. |
+| minimap | The open toggle has its own fill and edge. |
+
+### Changed cases (the approved new values)
+
+`buttonLink`, `homeScenarios` (the secondary is the bordered one), `canvasPanel`, `nodeForm`, `configurationIndex`,
+`canvasTools` (44px icon buttons; the notice actions' classes are now a template with the focus ring) and
+`uiLegibility` (the `RowButton` arithmetic; the `<Button>` guard now also reads `ButtonLink` and `IconButton` and
+rejects a colour, border or radius forced with `!`).
+
+### Browser (`iconButtons-browser.mjs`, new, mocked API)
+
+At 375 and 1280px, nine icon buttons (eight at 1280px, where there is no menu button) measure at least 44×44 and their
+four edge midpoints hit them: Versiones' trash, Comparaciones' *Quitar*, the «⋯» of Configuración de escenarios, the
+value chain's *Ayuda* and *Nueva versión*, the top bar's menu, a dialog's close, and the node panel's and form's close.
+Also: «⋯» looks open and *Eliminar* differs in its menu; the soft destructive fills on hover and stays red; compact
+buttons are 44px under 768px and 40px from there; the open minimap toggle paints differently; no sideways scroll on
+Versiones, Comparaciones and the value chain at 320, 375, 768, 1280 and 1920px. Versiones is
+mocked with two derived versions with long names, and no row of the tree may spill over (at 320px it did by 123px
+before the row was allowed to wrap). The Inicio `h1` at (264, 96) and the
+overflow of every module stay in `pageAlignment-browser.mjs`.
+
+Not covered: how it looks, the dark theme, and the other icon buttons' rendered size (they share the component).
+
+## Enlaces, pestañas, segmentos, menús, chips y desplegables (tanda K2) — 2026-11-30
+
+Frontend only. Full run: `npm test` **837 tests**, 0 failures and skips; `tsc -b`, `eslint .` and the build clean;
+`npm run test:browser` 20 of 20.
+
+### `linkAndMenuSystem.test.mjs` — unit and static (13, new)
+
+Each shared look (action and text link, segment, section navigation, menu item and its states, chip, `<summary>`,
+compact `<select>`): its classes, its 40/44px and its ring; which files use it; and what must not come back (a
+hand-written underline, a menu item or `<summary>` without the shared classes, a «Reintentar» that is not secondary,
+an `!`). Also that the open suggestions stop `Escape`.
+
+### Changed cases (the approved new values)
+
+| File | Change |
+|---|---|
+| `buttonSystem` | The focus-ring table accepts the shared looks; the contrast case now measures `danger-soft` and every chip tone, at rest and on hover, in both themes (7 pairs each). |
+| `canvasTools` | Segment heights (38px inside the border, 44px under 768px); the editor's notice actions are chips. |
+| `nodeTypeMenu` | Items are 40px (44px under 768px), not 32px. |
+| `pageHeader` | The «volver» is the action link. |
+| `headingStates` | Table links may take `textLinkClasses`; its loader lets `linkClasses` through, as it did `focusClasses`. |
+
+### Browser (`menus-browser.mjs`, new, mocked API), at 375 and 1280px
+
+- User menu, «⋯» and *Agregar nodo*: arrows, *Home*, *End*, wrap-around, *Escape* with the focus back on the button,
+  and *Tab* closes the menu without leaving the focus on the page or on the button.
+- Account suggestions in a dialog: arrows; *Escape* closes only the list and keeps the focus (it fails without the
+  fix); the next *Escape* leaves the *Agregar* step and the one after closes the dialog.
+- 44px under 768px and 40px from there: section navigation of Perfil, user menu items and theme segment, «⋯» and
+  *Agregar nodo* items, the canvas segments, the *Cancelar (Esc)* chip's area, the CSV import's link button and
+  `<summary>` (which keeps its marker), a suggestion and an Inicio action link.
+
+Not covered in a browser: the height of the tabs, of the configuration's section navigation, of the chart series, of
+the version picker rows and of the other `<summary>`s, the conflicts chip's area, how any of it looks, and the dark
+theme. `ProjectSwitcher`'s keyboard stays in `topBarHeadings-browser.mjs`.
+
+## Configuración de escenarios: fecha y móvil (tanda L) — 2026-11-30
+
+Frontend only. `npm test`: **838 tests in 74 files**, 0 failures and skips.
+
+### Unit
+
+| File | Change |
+|---|---|
+| `scenarioRetouches` | **New case** (in the Escenarios index the header keeps only the count and its name wraps): «1 escenario» / «3 escenarios» with no date, no empty line without a count, no `truncate`. The row case now also checks the link's name (action + scenario; read-only in that mock) and that the date is its description. |
+| `configurationIndex` | Adjusted: only a cut name keeps its raised tooltip; the cue is 160px only from `md`; the link's classes are read from its whole tag. |
+| `simulationIndex` | Unchanged: it holds that Simulaciones keeps «Actualizada <date> · N escenarios». |
+
+### Browser (`npm run test:browser`, mocked API)
+
+- `configurationLayout`, new `narrow` step at 1280, 375 and 320px: the whole visible text of `main` is listed (so no
+  date in a header, one date per row, and no new text); no sideways scroll, nothing outside its card, nothing cut or
+  ellipsized (also with a long name without spaces, and read-only); every row link is named *Configurar* / *Ver
+  configuración* + scenario and described by its date; every «⋯» names its scenario. Under 768px: links and buttons at
+  least 44px tall, and each row stacks name, date and cue, the cue on the right. A version with no scenarios keeps its
+  empty state.
+- `configurationLayout`, changed: instead of no vertical scroll at all, only what wrapped names add is allowed (with
+  the long fixtures, 41px at 1280×720 and 29px at 1024×768; with one-line names none). The name is clicked through to
+  the link and has no tooltip.
+- `pageAlignment`: `KNOWN_OVERFLOW` is gone; no screen scrolls sideways at any width. It uses short names.
+
+Not covered: how it looks, and the dark theme under 768px.
+
+## Simulaciones igualada a Configuración de escenarios (tanda L2) — 2026-11-30
+
+Frontend only. `npm test`: **840 tests, 0 failures and skips**.
+
+### Unit
+
+| File | Change |
+|---|---|
+| `simulationIndex` | **2 new:** long version and scenario names wrap (no `truncate`, no tooltip) and the link takes its own line under `md`; every link and button of the card is named after its scenario or version. The header case (date and count) is unchanged. |
+| `scenarioRetouches` | The two cases of the tooltip of a cut name are removed with the hook and `isTruncated`. **New:** the name wraps in both headers with no tooltip, and the Simulaciones header keeps the version's date. The Escenarios header case no longer passes `wrapName`. |
+| `configurationIndex` | The row's name always wraps; the block has no `truncate`, `wrapName` or `title`. |
+
+### Browser (`npm run test:browser`, mocked API)
+
+`configurationLayout`, new `simulations` step at 1280, 768, 375 and 320px, with short and long names (also without
+spaces, and a row with a blocked **Simular**): no sideways scroll, nothing outside its card, nothing cut, no name
+tooltip; **Simular** and **Ver resultados** named after their scenario; the row follows its link. Under `md`: header and
+rows stack, actions below the last simulation and aligned with the name, links and buttons at least 44px tall. From
+`md`: actions beside the link. With short names the whole visible text of `main` is listed (`sr-only` hidden), so new
+text would fail. The «fits in its card» measure is now shared with the Escenarios step. `pageAlignment` had no exception
+left to remove and passes.
+
+Not covered: how it looks, and the dark theme of Simulaciones under 768px.
+
+## Versionado como árbol por familias (tanda M) — 2026-11-30
+
+Frontend only. `npm test`: **846 tests, 0 failures and skips**; `tsc -b`, `eslint` and `build` clean.
+
+### Unit
+
+| File | Change |
+|---|---|
+| `versionTreeLayout` | **New, 6 cases:** one card per family and nested lists four levels deep; accent and *Base* only on the base; the secondary line (date, nodes, direct children; no count without `nodes`; no scenarios and no `lastModified`); the tree's whole text; accessible names, tooltips, 44px and the red trash; a blocked *Mergear* says why and does nothing. |
+| `versionAccessRules`, `scenarioRetouches` | The new accessible names; the labels case walks the tree's new components. |
+| `uiLegibility` | `RowButton` has no `tight` variant any more; the version tree has no negative margins. |
+| `buttonSystem` | 14 `IconButton` uses (three in the version tree). |
+
+No «Última modificación» formatting test: the date is not shown (`docs/considerations.md`, tanda M).
+
+### Browser (`npm run test:browser`, mocked API)
+
+**New `versionTree`**, at 320, 375, 767, 768 and 1280px, with eight levels, a long name, a long name without spaces and
+a version with conflicts: the exact visible text of every row and none outside the rows, two cards, nested lists, the
+accent only on the base, no sideways scroll, nothing outside its card or cut (the long names wrap at 320 and 375px),
+the 20 actions 44×44 and uncovered, tab order and visible focus, a blocked *Mergear* opens nothing, no request for
+scenarios. `iconButtons`, `menus` and `csvImportDuplicates` use the new accessible names.
+
+Not covered: how it looks, the dark theme of the new tree, screen readers, and `lastModified` on the backend (read
+only; nothing was run there).
+
+## `lastModified` de las versiones y merge con conflictos pendientes (tanda N) — 2026-11-30
+
+One `mvn -o -B clean verify` on a throwaway `postgres:16-alpine` on port 55432 (removed afterwards): Surefire **123
+classes / 2006 executions**, failsafe **20 classes / 213 executions**. Frontend: `npm test` **847**, `tsc -b`, `eslint`
+and `build` clean. 0 failures, errors and skips. Browser scripts not run.
+
+**Test configuration:** new `src/test/resources/spring.properties` with `spring.test.context.cache.maxSize=64`. The
+suite starts more contexts than Spring's default cache of 32; an eviction closes a context and `create-drop` drops the
+H2 schema it shares with others. With the new test's context, a first `verify` failed that way: the 46 executions of
+`NodeCreateAccessHttpTest`, `Table "NODE_GRAPH_DATA" not found`.
+
+### `version.controller.VersionLastModifiedHttpTest` — Integration, H2, own database (17 cases, 23 executions)
+
+HTTP requests that commit, as in production. Each case writes a fixed old date on the watched versions instead of
+waiting for the clock. `VersionLastModifiedPostgreSqlIT` runs the same cases on PostgreSQL.
+
+| Test | What it verifies |
+|---|---|
+| `addingANodeUpdatesTheVersion` | Adding a node moves `lastModified`. |
+| `editingAnInheritedNodeAndThenItsOwnCopyUpdatesTheVersion` | Both the clone-on-write edit and the in-place one. |
+| `renamingANodeUpdatesTheVersion` | A new node name counts. |
+| `softDeletingANodeThroughItsStateUpdatesTheVersion` | `state: REMOVED` counts. |
+| `basicsThatChangeNothingDoNotUpdateTheVersion` | Same name and state: unchanged. |
+| `movingANodeDoesNotUpdateTheVersion` | `…/position`: unchanged. |
+| `deletingAnInheritedNodeAndAnAddedOneUpdatesTheVersion` | `DELETE` of a node. |
+| `addingEditingAndDeletingAnOwnConnectionUpdatesTheVersion` | Add, in-place edit and delete of a connection. |
+| `editingAndDeletingInheritedConnectionsUpdatesTheVersion` | Clone-on-write edit and delete of inherited connections. |
+| `importingACsvFileUpdatesTheVersion` (×2) | CSV import, without and with economics (which locks the version again). |
+| `mergingUpdatesTheParentAndNotTheMergedVersion` | Merge: parent moves, child does not. |
+| `mergingAVersionWithoutChangesStillUpdatesTheParent` | A merge without changes still moves the parent. |
+| `resolvingAConflictUpdatesOnlyTheSibling` (×4) | Node and connection, `ACCEPT` and `REJECT`: sibling only. |
+| `resolvingAConflictWhoseElementNeitherVersionHasDoesNotUpdateTheSibling` (×2) | Neither side has the element: unchanged. |
+| `mergingAVersionWithAPendingConflictIsRefusedAndTheParentKeepsItsData` (×2) | Node and connection conflict: `409` with its code and message; parent's data and date unchanged. |
+| `mergingWorksOnceEveryConflictIsResolved` | After resolving, the same merge answers `200` and applies. |
+| `editingTheContentOfAnOlderVersionPutsItFirstInTheList` | `GET /projects/{id}/versions` order follows a content edit. |
+
+### Changed
+
+| Class | Change |
+|---|---|
+| `version.controller.VersionMergeAccessHttpTest` | **+2** (26 cases, 43 executions): `pendingConflictsRecordedAgainstAnotherProjectDoNotBlockTheMerge`; `whoCannotMergeIsRefusedWithoutLearningAboutPendingConflicts` (`403` before `409`). |
+| `version.service.VersionConflictIntegrationTest` | `mergingASiblingThatNeverTouchedAnythingDoesNotRevertWhatAnEarlierMergeAdded` merged a sibling with a pending conflict; it now accepts it first (its history stays empty, which is what the case is about). |
+| `mergeConflictError.test.mjs` (frontend) | **New, 1:** the `409` is shown with its Spanish translation. |
+
+Query budgets (`VersionEditCost*`, `VersionNodeCsvImportQueryBudget*`) pass with the same limits: one more statement per
+operation that marks the version (`docs/considerations.md`, tanda N).
+
+## Comparar escenarios: grilla compacta y sin etiquetas de paso (tanda O) — 2026-11-30
+
+Frontend only. Backend not run.
+
+### `comparisonsLayout-browser.mjs` (new; browser script, mocked API, one flow of 5 checks)
+
+| Check | What it verifies |
+|---|---|
+| Title and text | No *Paso N de M*; `h1` at (264, 96), the same point as Inicio; the visible text of `main` and the accessible names, in order, equal the ones recorded before the change (minus the step label), with one never-simulated scenario in each of three versions. |
+| Second screen | A saved result has no step label. |
+| Grid | With one and with four scenarios per version: 1 column at 320 and 375px, 2 at 1280, 3 at 1920; cards of 300px or more from 1280; nothing scrolls sideways; at 1280×720 at least 3 and 4 cards fit whole. |
+| Long names and states | At 320, 375 and 1280px, unbroken names do not overflow; under 768px nothing in the catalog or *Tu comparación* is cut with «…», and the checkbox's label, *Simular ahora*, *Volver a simular* and both links of the notice are at least 44×44; a running scenario has no button. |
+| Selection (light and dark) | A click on the state selects; the selected fill differs and the grey line keeps 4.5:1 on it; keyboard selection; 2 enable comparing; the 9th and 10th are disabled; *Tu comparación* is sticky. |
+
+### Changed
+
+| Class | Change |
+|---|---|
+| `pageAlignment-browser.mjs` | `/projects/p1/comparisons` also has its `h1` at (264, 96) at 1280px, like `/app`. It had no exception to remove: only `x` was asserted there. |
+| `headingStates.test.mjs` (same cases) | Neither comparison screen passes an `eyebrow` or writes a step label. |
+
+Run once at the end: `npm test` **847**, `tsc -b`, `eslint` and `build` clean; `npm run test:browser` **22 of 22**
+(`routes-live` excluded; `page.screenshot` replaced by a no-op through `PLAYWRIGHT_MODULE`). 0 failures and skips.

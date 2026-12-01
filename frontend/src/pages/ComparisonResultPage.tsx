@@ -7,7 +7,8 @@ import { Alert } from '../components/ui/Alert';
 import { ButtonLink } from '../components/ui/ButtonLink';
 import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
-import { PREVIEW_ID, scenarioNames, selectionToQuery } from '../utils/comparison';
+import { PREVIEW_ID, reselectQuery, scenarioNames } from '../utils/comparison';
+import { actionLinkClasses } from '../components/ui/linkClasses';
 
 /** The title while there is no comparison whose name or scenarios could be it. */
 const RESULT_TITLE = 'Resultado de la comparación';
@@ -30,16 +31,14 @@ function UnsavedResultView({ projectId, result }: { projectId: string; result: C
   if (!result) return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />
     <Alert tone="info">Esta comparación no se guardó y ya no está disponible. Volvé a elegir los escenarios.</Alert>
-    <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
+    <Link to={back} className={actionLinkClasses}>← Volver a elegir escenarios</Link>
   </div>;
-  const again = back + '?escenarios=' + encodeURIComponent(selectionToQuery(result.scenarios
-    .filter(s => s.scenarioId && !s.deleted).map(s => ({ projectId, scenarioId: s.scenarioId as string }))));
+  const again = back + reselectQuery(projectId, result.scenarios);
   const names = scenarioNames(result);
   return <div className="relative space-y-6">
     <PageHeader
       spaced={false}
       back={{ to: back, label: '← Comparar otros escenarios' }}
-      eyebrow="Paso 2 de 2 · Resultado"
       title={result.scenarios.map(s => names[s.evaluationId]).join(' vs ')}
       description="Tu rol en el proyecto es de solo lectura: esta comparación no se guarda."
       actions={
@@ -72,23 +71,21 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
   if (state.status === 'error') return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />
     <Alert tone="error">{state.message}</Alert>
-    <Link to={back} className="text-sm font-semibold text-brand-800 hover:underline">← Volver a elegir escenarios</Link>
+    <Link to={back} className={actionLinkClasses}>← Volver a elegir escenarios</Link>
   </div>;
 
   const { comparison } = state;
   // Deleted scenarios cannot be chosen again, so they are left out of "Modificar la selección".
-  const again = back + '?escenarios=' + encodeURIComponent(selectionToQuery(comparison.result.scenarios
-    .filter(s => s.scenarioId && !s.deleted).map(s => ({ projectId, scenarioId: s.scenarioId as string }))));
+  const again = back + reselectQuery(projectId, comparison.result.scenarios);
 
   return <div className="relative space-y-6">
     <PageHeader
       spaced={false}
       back={{ to: back, label: '← Comparar otros escenarios' }}
-      eyebrow="Paso 2 de 2 · Resultado"
       title={comparison.name}
       description={<>
           Comparación hecha el {new Date(comparison.createdAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short' })},
-          con la última simulación que tenía cada escenario en ese momento.
+          con las simulaciones que se detallan abajo.
         </>}
       actions={
         <ButtonLink to={again} variant="secondary" className="shrink-0 whitespace-nowrap">

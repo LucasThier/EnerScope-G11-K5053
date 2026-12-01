@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { CloseIcon } from './icons';
+import { IconButton } from './IconButton';
 import { blockHeading } from './headingClasses';
 
 interface ModalProps {
@@ -132,17 +133,9 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children }:
             </h2>
             {subtitle && <p className="mt-0.5 truncate text-sm text-ink-500">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className={
-              'shrink-0 rounded-control p-1.5 text-ink-500 transition-colors hover:bg-ink-50 ' +
-              'hover:text-ink-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus'
-            }
-          >
+          <IconButton label="Cerrar" onClick={onClose} className="-my-2 -mr-1.5">
             <CloseIcon className="h-5 w-5" />
-          </button>
+          </IconButton>
         </div>
         <div ref={bodyRef} className="p-6">
           {children}

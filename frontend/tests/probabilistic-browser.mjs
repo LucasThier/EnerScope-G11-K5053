@@ -45,7 +45,23 @@ const output=new URL('../node_modules/.cache/probabilistic-ui/',import.meta.url)
 await mkdir(output,{recursive:true});
 try {
  await page.goto(base+'/history');
- await page.getByRole('progressbar').waitFor();
+ const bar=page.getByRole('progressbar',{name:'Rondas terminadas'});
+ await bar.waitFor();
+ await page.getByRole('heading',{level:1,name:'Escenario base',exact:true}).waitFor();
+ await page.getByText('Versión: Probabilístico · escenario por defecto',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Estado:',{exact:false}).count(),0);
+ await page.getByText('Todavía no hay evaluaciones guardadas.').waitFor();
+ // The empty bar still shows its track, and the seed only its end.
+ assert.deepEqual(await bar.evaluate(el=>[el.getAttribute('aria-valuenow'),el.getAttribute('aria-valuemax'),el.getBoundingClientRect().height,getComputedStyle(el).borderTopWidth]),['0','2',16,'1px']);
+ assert.equal(await page.getByTitle(job.seed,{exact:true}).innerText(),'…775807');
+ await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:APP});
+ await page.getByRole('button',{name:/^Copiar semilla de la ejecución del /}).click();
+ await page.getByText('Copiada',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),job.seed);
+ await page.setViewportSize({width:320,height:700});
+ await page.waitForFunction(()=>document.querySelector('aside').inert);
+ assert.equal(await page.evaluate(()=>{const m=document.querySelector('main');return m.scrollWidth-m.clientWidth;}),0,'the run card fits 320px');
+ await page.setViewportSize({width:1440,height:1000});
  const beforeHidden=polls;
  await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
  await page.waitForTimeout(2400);assert.equal(polls,beforeHidden,'Polling pauses while hidden');
@@ -54,7 +70,13 @@ try {
  await page.getByText('1 de 2 rondas',{exact:false}).waitFor();
  job={...job,status:'COMPLETED',completedRounds:2,evaluationId:'e1'};
  await page.getByRole('button',{name:'Actualizar avance'}).click();
- await page.getByRole('link',{name:'Ver resultados →'}).click();
+ // The run ended: the saved evaluations are read again without «Actualizar».
+ await page.getByRole('link',{name:'Ver evaluación',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Ocultar',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Mostrar',exact:true}).getAttribute('aria-expanded'),'false');
+ await page.getByText('1 ejecución · 0 en curso',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Mostrar',exact:true}).click();
+ await page.getByRole('link',{name:'Ver resultados',exact:true}).click();
  await page.getByLabel('Vista de resultados').waitFor();
  assert.equal(await page.getByRole('heading',{name:'Ejecuciones de simulación'}).count(),0);
  assert.equal(await page.getByRole('link',{name:'Resultados',exact:true}).getAttribute('aria-current'),'page');

@@ -1,6 +1,7 @@
 import type { ComparisonResult } from '../../types/comparison';
 import { blockHeading } from '../ui/headingClasses';
 import { byRank, compactMetric, formatMetric, headline, metricRow, rankLabel, seriesColor, statusText } from '../../utils/comparison';
+import { roundsLabel } from '../../utils/rounds';
 import { Card } from '../ui/Card';
 
 /**
@@ -71,7 +72,7 @@ export function ExecutiveSummary({ result, names }: { result: ComparisonResult; 
                     {cell.value.value != null ? compactMetric('CURRENCY', cell.value.value, s.currency) : statusText(cell.value.status)}</span>
                 </span>
                 <span className="block text-xs text-ink-500">
-                  {s.versionName} · {s.mode === 'PROBABILISTIC' ? `${s.rounds} rondas` : 'determinista'} · simulado el{' '}
+                  {s.versionName} · {s.mode === 'PROBABILISTIC' ? roundsLabel(s.rounds) : 'determinista'} · simulado el{' '}
                   {new Date(s.evaluatedAt).toLocaleDateString('es-AR')}
                 </span>
                 {s.bestIn.length > 0 && <span className="block text-xs text-ink-600">Mejor en {s.bestIn.length} indicador{s.bestIn.length === 1 ? '' : 'es'}</span>}

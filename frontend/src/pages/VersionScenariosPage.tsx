@@ -4,11 +4,11 @@ import { economicsApi } from '../api/economics';
 import { getErrorMessage, getErrorStatus } from '../api/errors';
 import { scenariosApi } from '../api/scenarios';
 import { moduleTitleFor } from '../components/layout/navItems';
-import { linkFocus } from '../components/ui/focusClasses';
 import { AccessFailureAlert } from '../components/versionRoles/AccessFailureAlert';
 import { SimulationDialog } from '../components/economics/SimulationDialog';
 import { DeleteScenarioDialog, ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
 import { ScenarioStatusChip } from '../components/scenarios/ScenarioStatusChip';
+import { ActionLink } from '../components/ui/ActionLink';
 import { Alert } from '../components/ui/Alert';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
@@ -22,11 +22,12 @@ import type { ScenarioSummary } from '../types/scenario';
 import { isProjectAccessLoss } from '../utils/activeProject';
 import { formatDate } from '../utils/date';
 import {
-  SCENARIO_STATUS_HINTS, createBlockedReason, scenarioPermissions, scenarioStatusView, simulateBlockedReason,
+  SCENARIO_STATUS_HINTS, configurationStatusView, createBlockedReason, scenarioPermissions, scenarioStatusView, simulateBlockedReason,
 } from '../utils/scenarioRules';
 import {
   projectSimulationsPath, projectVersionsPath, scenarioConfigurationPath, scenarioHistoryPath, scenarioResultsPath, versionOperationPath,
 } from '../utils/scenarioRoutes';
+import { textLinkClasses } from '../components/ui/linkClasses';
 
 const POLL_MS = 2500;
 
@@ -108,7 +109,7 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
       }
       actions={
         <>
-          <Link className="text-sm font-semibold text-brand-800 underline" to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
+          <Link className={`text-sm ${textLinkClasses('brand', true)}`} to={versionOperationPath(versionId)}>Editar operación en la versión</Link>
           {mode === 'configuration' && (
             <Button disabled={createBlock !== null} title={createBlock ?? undefined} onClick={() => setDialog({ kind: 'create' })}>
               Nuevo escenario
@@ -121,7 +122,7 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
     </PageHeader>
 
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
-    {error && <Alert tone="error">{error}{' '}<Button variant="ghost" size="compact" onClick={() => setRetry(n => n + 1)}>Reintentar</Button></Alert>}
+    {error && <Alert tone="error">{error}{' '}<Button variant="secondary" size="compact" onClick={() => setRetry(n => n + 1)}>Reintentar</Button></Alert>}
 
     {!error && scenarios === null ? <LoadingState>Cargando escenarios…</LoadingState> : scenarios && (
       <Card>
@@ -134,9 +135,10 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
               <tbody>{scenarios.map(scenario => {
                 const status = scenarioStatusView(scenario.status);
                 const simulateBlock = simulateBlockedReason(permissions, scenario);
+                const configuration = configurationStatusView(scenario);
                 return <tr key={scenario.id} className="border-b border-ink-100 align-top">
                   <td className={`${tableBodyCell} font-medium`}>
-                    <Link className={`text-brand-800 underline ${linkFocus}`} to={mode === 'configuration'
+                    <Link className={textLinkClasses()} to={mode === 'configuration'
                       ? scenarioConfigurationPath(projectId, versionId, scenario.id) : scenarioHistoryPath(projectId, versionId, scenario.id)}>{scenario.name}</Link>
                     {scenario.defaultScenario && <span className="ml-2 rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-600">Por defecto</span>}
                     {scenario.draftPending && <p className="mt-1 text-xs text-warn-800">Tiene un borrador pendiente.</p>}
@@ -144,25 +146,28 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
                   </td>
                   <td className={tableBodyCell}>
                     <ScenarioStatusChip label={status.label} tone={status.tone} hint={SCENARIO_STATUS_HINTS[scenario.status]} />
+                    {/* The configuration's state, apart from the simulation's: results are kept, simulating again is blocked. */}
+                    {configuration && configuration.label === 'Configuración incompleta' && <span className="ml-2">
+                      <ScenarioStatusChip label={configuration.label} tone={configuration.tone} hint={configuration.hint} /></span>}
                     {scenario.status === 'OUTDATED' && <p className="mt-1 max-w-xs text-xs text-ink-600">La base cambió: revisá este escenario.</p>}
                   </td>
                   <td className={tableBodyCell}>{scenario.latestEvaluatedAt ? formatDate(scenario.latestEvaluatedAt) : '—'}</td>
                   <td className={tableBodyCell}>{formatDate(scenario.lastModified)}</td>
                   <td className={tableBodyCell}><div className="flex flex-wrap gap-2">
                     {mode === 'configuration' ? <>
-                      <Link className={`text-brand-800 underline ${linkFocus}`} to={scenarioConfigurationPath(projectId, versionId, scenario.id)}>
+                      <Link className={textLinkClasses('brand', true)} to={scenarioConfigurationPath(projectId, versionId, scenario.id)}>
                         {permissions.canEdit ? 'Configurar' : 'Ver configuración'}
                       </Link>
                       <Button variant="ghost" size="compact" disabled={createBlock !== null} title={createBlock ?? undefined}
                         onClick={() => setDialog({ kind: 'duplicate', scenario })}>Duplicar</Button>
                       <Button variant="ghost" size="compact" disabled={!permissions.canEdit} title={permissions.reasons.edit ?? undefined}
                         onClick={() => setDialog({ kind: 'rename', scenario })}>Renombrar</Button>
-                      <Button variant="ghost" size="compact" disabled={!permissions.canDelete} title={permissions.reasons.delete ?? undefined}
+                      <Button variant="danger-soft" size="compact" disabled={!permissions.canDelete} title={permissions.reasons.delete ?? undefined}
                         onClick={() => setDeleting(scenario)}>Eliminar</Button>
                     </> : <>
                       <Button size="compact" disabled={simulateBlock !== null} title={simulateBlock ?? undefined} onClick={() => setSimulating(scenario)}>Simular</Button>
-                      <Link className={`self-center text-brand-800 underline ${linkFocus}`} to={scenarioHistoryPath(projectId, versionId, scenario.id)}>Historial</Link>
-                      <Link className={`self-center text-brand-800 underline ${linkFocus}`} to={scenarioResultsPath(projectId, versionId, scenario.id)}>Resultados</Link>
+                      <ActionLink to={scenarioHistoryPath(projectId, versionId, scenario.id)}>Historial</ActionLink>
+                      <ActionLink to={scenarioResultsPath(projectId, versionId, scenario.id)}>Resultados</ActionLink>
                     </>}
                   </div>
                   {mode === 'simulation' && simulateBlock && <p className="mt-1 max-w-xs text-xs text-ink-500">{simulateBlock}</p>}

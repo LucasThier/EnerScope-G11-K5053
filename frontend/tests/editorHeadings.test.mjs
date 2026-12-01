@@ -22,6 +22,7 @@ const load = createLoader((name) => {
   if (name.endsWith('/Logo')) return { Logo: () => null };
   if (name.endsWith('/ProjectSwitcher')) return { ProjectSwitcher: () => null };
   if (name.endsWith('/UserMenu')) return { UserMenu: () => null };
+  if (name.endsWith('/useProjectAccessCache')) return { useProjectAccessCache: () => ({ state: { projectId: null, loaded: false, access: null, error: null, forbidden: false } }) };
   return undefined;
 });
 const { PageHeader } = load(resolve(root, 'components/ui/PageHeader.tsx'));
@@ -118,6 +119,6 @@ test('each editor heading wears its shared class', () => {
   assert.deepEqual(sections, Array(3).fill({ level: 3, classes: subHeading }));
 });
 
-test('the folded section\'s summary keeps its weight under the heading', () => {
-  assert.match(form('create', 'WELL'), /class="block text-xs font-normal leading-4 text-ink-500"/);
+test('no section of the node form folds: its headings are plain text', () => {
+  assert.doesNotMatch(form('create', 'WELL'), /aria-expanded/);
 });

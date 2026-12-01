@@ -10,6 +10,7 @@ import {
 } from '../../utils/versionRoles';
 import type { ProjectAccess } from '../../types/versionAccess';
 import { blockHeading } from '../ui/headingClasses';
+import { actionLinkClasses } from '../ui/linkClasses';
 
 interface MyAccessCardProps {
   access: ProjectAccess;
@@ -86,7 +87,7 @@ export function MyAccessCard({ access, onOpenVersion }: MyAccessCardProps) {
                         <button
                           type="button"
                           onClick={() => onOpenVersion(entry.versionId)}
-                          className="text-left font-semibold text-brand-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                          className={`-my-2.5 max-md:-my-3 text-left ${actionLinkClasses}`}
                         >
                           {entry.versionName}
                         </button>

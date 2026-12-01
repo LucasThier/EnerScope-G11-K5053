@@ -14,6 +14,9 @@ import org.enerscope.logging.AppLogger;
 import org.enerscope.scenario.model.Scenario;
 import org.enerscope.version.model.Version;
 import org.enerscope.scenario.service.ScenarioDefaults;
+import org.enerscope.scenario.service.CurrentScenarioNodes;
+import org.enerscope.scenario.service.ScenarioIncompleteException;
+import org.enerscope.scenario.service.ScenarioReadinessRules;
 import org.enerscope.project.model.enums.ProjectMemberPermission;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +48,13 @@ public class EconomicJobService {
         economics.validateExportNodes(configuration,version);
         if(request==null) request=new EconomicJobRequest(null,null);
         var input=codec.freeze(version,configuration,request.roundCount(),request.seedValue());
+        // After the structural checks (their reason comes first). Same rules as the scenario's readiness: what blocks it is refused here too (400 SCENARIO_INCOMPLETE).
+        var issues=ScenarioReadinessRules.configurationRules(configuration,CurrentScenarioNodes.nodes(version));
+        if(!ScenarioReadinessRules.ready(issues)) {
+            logger.info("Simulation of scenario {} of version {} refused: {} blocking items missing",scenario.getId(),version.getId(),
+                    ScenarioReadinessRules.errors(issues).size());
+            throw new ScenarioIncompleteException(issues);
+        }
         var queued=new EconomicJob(version,json(input),input.simulation().rounds(),input.simulation().seed());
         queued.assignScenario(scenario);
         var stored=jobs.saveAndFlush(queued);

@@ -90,6 +90,7 @@ export function OrganizationsTable({
                   </RowButton>
                   {organization.active ? (
                     <RowButton
+                      tone="danger"
                       label={`Dar de baja ${organization.name}`}
                       onClick={() => onDeactivate(organization)}
                     >

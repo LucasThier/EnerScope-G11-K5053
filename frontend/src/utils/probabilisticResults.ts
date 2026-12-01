@@ -3,6 +3,15 @@ export const jobLabels: Record<EconomicJob['status'], string> = {
   QUEUED: 'En espera', RUNNING: 'Simulando', COMPLETED: 'Finalizada', FAILED: 'Fallida', INTERRUPTED: 'Interrumpida',
 };
 export function jobPending(job: EconomicJob) { return job.status === 'QUEUED' || job.status === 'RUNNING'; }
+/** Some job that was queued or running in `previous` has ended in `next`. A job first seen already ended does not count. */
+export function jobsSettled(previous: EconomicJob[], next: EconomicJob[]): boolean {
+  return next.some(job => !jobPending(job) && previous.some(before => before.id === job.id && jobPending(before)));
+}
+const SHORT_SEED_DIGITS = 6;
+/** The end of a seed, «…775807», for a card; a short one is shown whole. Always a string: a seed is a 64-bit integer. */
+export function shortSeed(seed: string): string {
+  return seed.length > SHORT_SEED_DIGITS ? '…' + seed.slice(-SHORT_SEED_DIGITS) : seed;
+}
 export function executionError(rounds: string, seed: string): string | null {
   if (!/^\d+$/.test(rounds) || Number(rounds) < 1 || Number(rounds) > 100) return 'Indicá entre 1 y 100 rondas.';
   if (seed.trim()) {

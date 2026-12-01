@@ -62,9 +62,10 @@ const FAMILIES = [
   {
     name: 'Proyectos',
     list: '/projects',
-    // The team and the versions are sidebar entries of their own: their tab says their name, their way back, Proyectos.
+    // The team and the versions are sidebar entries of their own: their tab says their name, their «volver» (narrow
+    // screens), Proyectos. The bar has no such level: its project switcher is there.
     nested: [],
-    above: ['/projects/p/team', '/projects/p/versions'],
+    switched: ['/projects/p/team', '/projects/p/versions'],
     backIn: ['pages/ProjectTeamPage.tsx', "label: '← Proyectos'"],
     h1: ['pages/ProjectsPage.tsx', 'title="Proyectos"'],
   },
@@ -78,7 +79,8 @@ test('for each module the bar, the tab and the «volver» use the sidebar name, 
       assert.equal(nav.breadcrumbsFor(path, 'Cuenca').at(-1).label, family.name, path);
       assert.ok(nav.documentSectionFor(path, 'Cuenca', null).startsWith(family.name), path);
     }
-    for (const path of [...family.nested, ...(family.above ?? [])]) {
+    for (const path of family.switched ?? []) assert.deepEqual(nav.upperLevelsFor(path), [], path);
+    for (const path of family.nested) {
       assert.deepEqual(nav.upperLevelsFor(path).map((level) => [level.label, level.to]),
         [[family.name, family.list]], path);
     }

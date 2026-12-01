@@ -49,6 +49,19 @@ public class ScenarioComparisonItem extends BaseEntity {
     @Column(name = "scenario_name", length = 120, updatable = false)
     private String scenarioName;
 
+    /**
+     * The simulation was chosen although the scenario had changed since: kept so the saved comparison goes on saying it,
+     * and only it (a scenario edited after saving does not turn an item stale).
+     */
+    @Column(name = "stale_when_saved", nullable = false, updatable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean staleWhenSaved;
+
+    /** Call it while building the item, before it is saved. */
+    public void markStaleWhenSaved() {
+        this.staleWhenSaved = true;
+    }
+
     /** Records the scenario and its current name; call it while building the item, before it is saved. */
     public void assignScenario(org.enerscope.scenario.model.Scenario scenario) {
         this.scenario = scenario;

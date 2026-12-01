@@ -18,7 +18,7 @@ const { readinessView } = load(resolve(root, 'utils/readiness.ts'));
 const errors = load(resolve(root, 'api/errors.ts'));
 const { ScenarioTile } = load(resolve(root, 'components/comparison/ScenarioTile.tsx'));
 const { ScenarioStatusChip } = load(resolve(root, 'components/scenarios/ScenarioStatusChip.tsx'));
-const { scenarioStatusView } = load(resolve(root, 'utils/scenarioRules.ts'));
+const { scenarioStatusView, simulateBlockedReason, configurationStatusView, scenarioPermissions } = load(resolve(root, 'utils/scenarioRules.ts'));
 
 const INVALID_CONNECTION = 'The value chain graph has a connection the simulator cannot process';
 const CARRIER = 'An LNG carrier has no seaport terminal or FLNG unit connected before it';
@@ -28,7 +28,8 @@ const NOT_CHECKED = 'The scenario could not be checked; review the server log';
 const scenario = (over = {}) => ({
   projectId: 'p1', projectName: 'P', versionId: 'v1', versionName: 'Base', scenarioId: 's1', scenarioName: 'Escenario base',
   defaultScenario: true, status: 'NEVER_SIMULATED', latestEvaluationId: null, latestEvaluatedAt: null, mode: null,
-  rounds: null, ready: false, readinessErrors: [INVALID_CONNECTION], canSimulate: true, job: null, ...over,
+  rounds: null, ready: false, readinessErrors: [INVALID_CONNECTION], canSimulate: true, job: null,
+  configured: true, draftPending: false, ...over,
 });
 const tile = (over) => renderToStaticMarkup(createElement(ScenarioTile, {
   scenario: scenario(over), position: -1, disabled: false, starting: false, error: null, onToggle() {}, onSimulate() {},
@@ -60,19 +61,35 @@ test('the comparison tile of a broken graph shows the reason and links to the di
   const html = tile();
   assert.match(html, /No se puede simular todavía: El grafo tiene una conexión no válida/);
   assert.match(html, /<a href="[^"]*v1[^"]*"[^>]*>Revisar el diagrama<\/a>/);
-  assert.doesNotMatch(html, /Completar configuración|Simular ahora|The value chain graph/);
+  assert.doesNotMatch(html, /Completar configuración|The value chain graph/);
+  assert.match(html, /<button[^>]* disabled=""[^>]*>Simular ahora<\/button>/);
 });
 
-test('an outdated simulation on a broken graph shows the reason instead of the simulate button', () => {
+test('an outdated simulation on a broken graph shows the reason and a disabled simulate button', () => {
   const html = tile({ status: 'OUTDATED', latestEvaluationId: 'e1', latestEvaluatedAt: '2026-11-20T10:00:00Z', readinessErrors: [CARRIER] });
   assert.match(html, /buque metanero/);
-  assert.doesNotMatch(html, /Volver a simular/);
+  assert.match(html, /<button[^>]* disabled=""[^>]*>Volver a simular<\/button>/);
 });
 
 test('other tiles keep their behaviour: configuration link, no link when unchecked, the button when ready', () => {
   assert.match(tile({ readinessErrors: ['Hay un borrador pendiente en Configuración del Escenario.'] }), />Completar configuración<\/a>/);
   assert.doesNotMatch(tile({ readinessErrors: [NOT_CHECKED] }), /<a /);
-  assert.match(tile({ ready: true, readinessErrors: [] }), /Simular ahora/);
+  const ready = tile({ ready: true, readinessErrors: [] });
+  assert.match(ready, /<button(?![^>]* disabled="")[^>]*>Simular ahora<\/button>/);
+  const forbidden = tile({ ready: true, readinessErrors: [], canSimulate: false });
+  assert.match(forbidden, /No tenés permiso para simular/);
+  assert.match(forbidden, /<button[^>]* disabled=""[^>]*>Simular ahora<\/button>/);
+});
+
+test('a simulate call refused as incomplete lists in the card what blocks it, and only that', () => {
+  const html = renderToStaticMarkup(createElement(ScenarioTile, {
+    scenario: scenario({ ready: true, readinessErrors: [] }), position: -1, disabled: false, starting: false, error: null,
+    missing: [{ section: 'rules', message: 'Falta un ingreso.', severity: 'ERROR' }, { section: 'rules', message: 'Solo aviso.', severity: 'WARNING' }],
+    onToggle() {}, onSimulate() {},
+  }));
+  assert.match(html, /No se puede simular: la configuración está incompleta\./);
+  assert.match(html, /Falta un ingreso\./);
+  assert.doesNotMatch(html, /Solo aviso/);
 });
 
 test('the shared status chip is unaffected: no new status, and a broken scenario renders with the existing ones', () => {
@@ -103,3 +120,43 @@ test('a failed simulation with an invalid quantity is explained in Spanish, with
     /en el nodo «Planta de tratamiento»\. Suele deberse a un nodo anterior con pérdidas mayores al 100%/,
   );
 });
+
+// ---- the configuration's readiness on the scenario list (2026-11-29)
+const summary = (over = {}) => ({ id: 's', versionId: 'v1', name: 'A', defaultScenario: true, configured: true, draftPending: false,
+  status: 'UP_TO_DATE', latestEvaluatedAt: '2026-11-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z', lastModified: '2026-11-01T00:00:00Z',
+  ready: true, readinessErrors: [], readinessWarnings: [], ...over });
+const missingIncome = { section: 'Ingresos', path: 'rules', message: 'Agregá al menos un ingreso: sin ingresos el escenario no puede simularse.', severity: 'ERROR' };
+const simulator = scenarioPermissions({ platformAdmin: true, projectPermissions: ['EDIT_PROJECT', 'VIEW_PROJECT'], projectRole: 'ADMIN',
+  versions: [{ versionId: 'v1', canView: true, canEdit: true, canManage: true, canSimulate: true }] }, 'v1');
+
+test('simulateBlockedReason uses ready: a scenario that is not ready cannot be simulated, and says why', () => {
+  assert.equal(simulator.canSimulate, true);
+  assert.equal(simulateBlockedReason(simulator, summary()), null);
+  assert.equal(simulateBlockedReason(simulator, summary({ ready: undefined })), null, 'an older response without ready is not blocked');
+  assert.equal(simulateBlockedReason(simulator, summary({ ready: false, readinessErrors: [missingIncome] })),
+    'Configuración incompleta: Agregá al menos un ingreso: sin ingresos el escenario no puede simularse.');
+  assert.match(simulateBlockedReason(simulator, summary({ ready: false, readinessErrors: [missingIncome, { ...missingIncome, path: 'wacc' }] })), /\(y 1 más\)$/);
+  assert.match(simulateBlockedReason(simulator, summary({ ready: false, draftPending: true })), /borrador pendiente/, 'the draft reason comes first');
+  assert.equal(simulateBlockedReason(simulator, summary({ ready: true, readinessWarnings: [{ ...missingIncome, severity: 'WARNING' }] })), null,
+    'warnings never block');
+});
+
+test('an «Al día» scenario that stopped meeting the rules is also «Configuración incompleta», a separate chip', () => {
+  const view = configurationStatusView(summary({ ready: false, readinessErrors: [missingIncome] }));
+  assert.equal(view.label, 'Configuración incompleta');
+  assert.match(view.hint, /Falta completar 1 dato antes de simular\. Sus resultados anteriores se conservan\./);
+  assert.notEqual(view.label, scenarioStatusView('UP_TO_DATE').label);
+  assert.notEqual(view.label, scenarioStatusView('OUTDATED').label);
+  assert.equal(configurationStatusView(summary()).label, 'Configuración completa');
+  assert.equal(configurationStatusView({}), null);
+});
+
+test('a simulation refused with 400 SCENARIO_INCOMPLETE gives its missing items; anything else does not', async () => {
+  const { AxiosError } = nodeRequire('axios');
+  const refused = (status, data) => Object.assign(new AxiosError('x'), { response: { status, data: { success: false, message: 'x', data } } });
+  assert.deepEqual(errors.getScenarioIncomplete(refused(400, { code: 'SCENARIO_INCOMPLETE', missing: [missingIncome, { nope: 1 }] })), [missingIncome]);
+  assert.equal(errors.getScenarioIncomplete(refused(400, { code: 'OTHER', missing: [] })), null);
+  assert.equal(errors.getScenarioIncomplete(refused(409, { code: 'SCENARIO_INCOMPLETE', missing: [] })), null);
+  assert.equal(errors.getScenarioIncomplete(new Error('network')), null);
+});
+

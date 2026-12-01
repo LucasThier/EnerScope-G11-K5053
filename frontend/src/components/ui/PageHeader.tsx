@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { linkFocus } from './focusClasses';
+import { actionLinkClasses } from './linkClasses';
 
 interface PageHeaderProps {
   /** The page's only `h1`. */
@@ -11,10 +11,12 @@ interface PageHeaderProps {
   description?: ReactNode;
   /**
    * The "← volver" link to the level above, the page's first line. Only under `md`: from there on the top bar links to
-   * that level (`upperLevelsFor` in navItems), so `to` must be the last one of the route. `label` keeps its own arrow.
+   * that level (`upperLevelsFor` in navItems), so `to` must be the last one of the route. The exception is
+   * «← Proyectos» (Versionado and the project's team): from `md` the bar starts with the project switcher instead of a
+   * «Proyectos» level. `label` keeps its own arrow.
    */
   back?: { to: string; label: ReactNode };
-  /** A short line above the title, like "Paso 1 de 2". */
+  /** A short line above the title. */
   eyebrow?: ReactNode;
   /** Buttons or links on the right; below the title under `sm`. */
   actions?: ReactNode;
@@ -51,7 +53,7 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {back && (
-          <Link to={back.to} className={`text-sm font-semibold text-brand-800 hover:underline md:hidden ${linkFocus}`}>
+          <Link to={back.to} className={`-my-2.5 max-md:-my-3 ${actionLinkClasses} md:hidden`}>
             {back.label}
           </Link>
         )}

@@ -4,11 +4,14 @@ import { Button } from '../ui/Button';
 import { Modal, ModalFooter } from '../ui/Modal';
 import { getErrorMessage, getErrorStatus } from '../../api/errors';
 import type { VersionSummary } from '../../types/diagram';
+import { rootDeletionNote } from '../../utils/versionTree';
 
 interface DeleteVersionDialogProps {
   version: VersionSummary | null;
   descendants: VersionSummary[];
   isRoot: boolean;
+  /** Versions of the project that stay after this one and everything below it are gone. */
+  remainingCount: number;
   onDelete: (versionId: string) => Promise<void>;
   onRefresh: () => Promise<void>;
   onClose: () => void;
@@ -20,6 +23,7 @@ export function DeleteVersionDialog({
   version,
   descendants,
   isRoot,
+  remainingCount,
   onDelete,
   onRefresh,
   onClose,
@@ -67,12 +71,8 @@ export function DeleteVersionDialog({
           {descendants.length > 0 ? ' y todo lo que deriva de ella.' : '.'}
         </p>
 
-        {isRoot && (
-          <p className="text-sm text-ink-500">
-            {descendants.length > 0
-              ? 'Es la versión base del proyecto: se elimina junto con todas sus versiones derivadas.'
-              : 'Es la versión base del proyecto, así que el proyecto queda sin versiones.'}
-          </p>
+        {isRoot && rootDeletionNote(descendants.length, remainingCount) && (
+          <p className="text-sm text-ink-500">{rootDeletionNote(descendants.length, remainingCount)}</p>
         )}
 
         {descendants.length > 0 && (

@@ -16,7 +16,10 @@ interface UseDiagram {
   loading: boolean;
   error: string | null;
   busy: boolean;
-  reload: () => Promise<void>;
+  /** `silent` leaves `loading` alone: used after a write, while `busy` already says something is going on. */
+  reload: (options?: ReloadOptions) => Promise<void>;
+  /** Changes when the diagram arrives after a node's data was edited: what was read of that node is out of date. */
+  detailRevision: number;
   /** Shows a message in the alert over the canvas. */
   reportError: (message: string) => void;
   /** A failed `addNode` or `editNodeData` only rejects: the node form shows why. */
@@ -27,9 +30,11 @@ interface UseDiagram {
     x: number,
     y: number,
   ) => Promise<void>;
-  deleteNode: (nodeId: string) => Promise<void>;
-  /** Soft-delete: marks the node `REMOVED` (state set on delete, never by hand). */
-  removeNode: (nodeId: string) => Promise<void>;
+  /**
+   * Deletes what was selected, one write after another and a single reload at the end. A node is soft-deleted: it is
+   * marked `REMOVED` (state set on delete, never by hand). It stops at the first failure.
+   */
+  removeElements: (nodeIds: string[], connectionIds: string[]) => Promise<void>;
   /** Brings a `REMOVED` node back into the plan as `PROPOSED`. */
   restoreNode: (nodeId: string) => Promise<void>;
   updateNodeBasics: (nodeId: string, basics: { name?: string; state?: NodeState }) => Promise<void>;
@@ -43,9 +48,14 @@ interface UseDiagram {
     identity: string,
   ) => Promise<void>;
   addConnection: (fromNodeId: string, toNodeId: string) => Promise<void>;
-  deleteConnection: (connectionId: string) => Promise<void>;
   moveNodeGraph: (nodeId: string, x: number, y: number) => Promise<void>;
   moveNodeGeo: (nodeId: string, longitude: number, latitude: number) => Promise<void>;
+}
+
+interface ReloadOptions {
+  silent?: boolean;
+  /** Runs in the same tick as the new diagram, so both reach the screen in one render. */
+  onApplied?: () => void;
 }
 
 /**
@@ -64,8 +74,9 @@ export function useDiagram(versionId: string | null): UseDiagram {
     currentVersionIdRef.current = versionId;
   }, [versionId]);
 
+  const [detailRevision, setDetailRevision] = useState(0);
   const requestId = useRef(0);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async ({ silent = false, onApplied }: ReloadOptions = {}) => {
     const request = ++requestId.current;
     if (!versionId) {
       setDiagram(null);
@@ -73,12 +84,13 @@ export function useDiagram(versionId: string | null): UseDiagram {
       setError(null);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const res = await diagramApi.get(versionId);
       if (request !== requestId.current) return;
       setDiagram(visibleDiagram(res.data.data ?? { versionId, nodes: [], connections: [] }));
+      onApplied?.();
     } catch (err) {
       if (request === requestId.current) setError(getErrorMessage(err, 'No se pudo cargar el diagrama'));
     } finally {
@@ -106,38 +118,12 @@ export function useDiagram(versionId: string | null): UseDiagram {
       try {
         const payload = buildCreatePayload(spec, base, typeFields, x, y);
         await diagramApi.addNode(versionId, payload);
-        await reload();
+        await reload({ silent: true });
       } finally {
         setBusy(false);
       }
     },
     [versionId, reload],
-  );
-
-  const deleteNode = useCallback(
-    async (nodeId: string) => {
-      if (!versionId || !diagram) return;
-      setBusy(true);
-      setError(null);
-      try {
-        // The node<->connection FK is not cascading, so remove the node's edges
-        // first, then the node itself.
-        const touching = diagram.connections.filter(
-          (c) => c.fromNodeId === nodeId || c.toNodeId === nodeId,
-        );
-        for (const conn of touching) {
-          await diagramApi.deleteConnection(versionId, conn.id);
-        }
-        await diagramApi.deleteNode(versionId, nodeId);
-        await reload();
-      } catch (err) {
-        setError(getErrorMessage(err, 'No se pudo eliminar el nodo'));
-        throw err;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [versionId, diagram, reload],
   );
 
   const setNodeState = useCallback(
@@ -147,7 +133,7 @@ export function useDiagram(versionId: string | null): UseDiagram {
       setError(null);
       try {
         await diagramApi.updateBasics(versionId, nodeId, { state });
-        await reload();
+        await reload({ silent: true });
       } catch (err) {
         setError(getErrorMessage(err, failure));
         throw err;
@@ -161,9 +147,34 @@ export function useDiagram(versionId: string | null): UseDiagram {
   // "Deleting" a node marks it REMOVED rather than dropping it: the REMOVED
   // state is only ever set as the consequence of a delete, and the node stays in
   // the version's history so it can be restored.
-  const removeNode = useCallback(
-    (nodeId: string) => setNodeState(nodeId, 'REMOVED', 'No se pudo eliminar el nodo'),
-    [setNodeState],
+  const removeElements = useCallback(
+    async (nodeIds: string[], connectionIds: string[]) => {
+      if (!versionId || nodeIds.length + connectionIds.length === 0) return;
+      setBusy(true);
+      setError(null);
+      let written = 0;
+      let failure = 'No se pudo eliminar el nodo';
+      try {
+        for (const id of nodeIds) {
+          await diagramApi.updateBasics(versionId, id, { state: 'REMOVED' });
+          written++;
+        }
+        failure = 'No se pudo eliminar la conexión';
+        for (const id of connectionIds) {
+          await diagramApi.deleteConnection(versionId, id);
+          written++;
+        }
+        await reload({ silent: true });
+      } catch (err) {
+        // What was deleted before the failure must show as deleted. The reload clears the alert, so it goes first.
+        if (written) await reload({ silent: true });
+        setError(getErrorMessage(err, failure));
+        throw err;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [versionId, reload],
   );
 
   const restoreNode = useCallback(
@@ -178,7 +189,7 @@ export function useDiagram(versionId: string | null): UseDiagram {
       setError(null);
       try {
         await diagramApi.updateBasics(versionId, nodeId, basics);
-        await reload();
+        await reload({ silent: true });
       } catch (err) {
         setError(getErrorMessage(err, 'No se pudo actualizar el nodo'));
         throw err;
@@ -221,7 +232,7 @@ export function useDiagram(versionId: string | null): UseDiagram {
       try {
         const payload = buildNodePayload(spec, base, typeFields, graphData, identity);
         await diagramApi.editNode(versionId, nodeId, payload);
-        await reload();
+        await reload({ silent: true, onApplied: () => setDetailRevision((revision) => revision + 1) });
       } finally {
         setBusy(false);
       }
@@ -236,27 +247,9 @@ export function useDiagram(versionId: string | null): UseDiagram {
       setError(null);
       try {
         await diagramApi.addConnection(versionId, { fromNodeId, toNodeId });
-        await reload();
+        await reload({ silent: true });
       } catch (err) {
         setError(getErrorMessage(err, 'No se pudo crear la conexión'));
-        throw err;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [versionId, reload],
-  );
-
-  const deleteConnection = useCallback(
-    async (connectionId: string) => {
-      if (!versionId) return;
-      setBusy(true);
-      setError(null);
-      try {
-        await diagramApi.deleteConnection(versionId, connectionId);
-        await reload();
-      } catch (err) {
-        setError(getErrorMessage(err, 'No se pudo eliminar la conexión'));
         throw err;
       } finally {
         setBusy(false);
@@ -323,16 +316,15 @@ export function useDiagram(versionId: string | null): UseDiagram {
     error,
     busy,
     reload,
+    detailRevision,
     reportError: setError,
     addNode,
-    deleteNode,
-    removeNode,
+    removeElements,
     restoreNode,
     updateNodeBasics,
     getNodeDetail,
     editNodeData,
     addConnection,
-    deleteConnection,
     moveNodeGraph,
     moveNodeGeo,
   };

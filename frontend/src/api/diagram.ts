@@ -49,9 +49,6 @@ export const diagramApi = {
   ): Promise<AxiosResponse<ApiResponse<DiagramNode>>> =>
     client.patch(`/version/${versionId}/node/${nodeId}`, node),
 
-  deleteNode: (versionId: string, nodeId: string): Promise<AxiosResponse<ApiResponse<void>>> =>
-    client.delete(`/version/${versionId}/node/${nodeId}`),
-
   addConnection: (
     versionId: string,
     data: { fromNodeId: string; toNodeId: string },

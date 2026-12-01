@@ -153,7 +153,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.getByRole('link', { name: 'Historial', exact: true }).click();
-  await page.getByRole('link', { name: 'Ver evaluación →' }).nth(1).click();
+  await page.getByRole('link', { name: 'Ver evaluación', exact: true }).nth(1).click();
   await page.getByRole('tab', { name: 'Operativos', exact: true }).click();
   await page.getByRole('option', { name: 'Pozo histórico' }).waitFor({ state: 'attached' });
   await page.getByText('Detalle anual del nodo', {exact:true}).click();

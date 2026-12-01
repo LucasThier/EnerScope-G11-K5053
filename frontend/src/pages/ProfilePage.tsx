@@ -13,6 +13,7 @@ import { getErrorMessage } from '../api/errors';
 import { useAuth } from '../hooks/useAuth';
 import type { UpdateProfileRequest } from '../types/auth';
 import { blockHeading, subHeading } from '../components/ui/headingClasses';
+import { sectionNavClasses } from '../components/ui/sectionNavClasses';
 
 const NAME_MIN = 2;
 const NAME_MAX = 60;
@@ -40,14 +41,6 @@ interface Touched {
 }
 
 const UNTOUCHED: Touched = { firstName: false, lastName: false, jobTitle: false };
-
-function navLinkClasses(isActive: boolean): string {
-  return (
-    'shrink-0 rounded-lg px-3 py-2 text-sm transition-colors focus:outline-none ' +
-    'focus-visible:ring-2 focus-visible:ring-focus ' +
-    (isActive ? 'bg-brand-50 font-semibold text-brand-800' : 'font-medium text-ink-500 hover:bg-ink-50 hover:text-ink-700')
-  );
-}
 
 export function ProfilePage() {
   const { user, updateUser } = useAuth();
@@ -260,7 +253,7 @@ export function ProfilePage() {
               href={`#${section.id}`}
               aria-current={active === section.id ? 'true' : undefined}
               onClick={(event) => goToSection(section.id, event)}
-              className={navLinkClasses(active === section.id)}
+              className={sectionNavClasses(active === section.id)}
             >
               {section.label}
             </a>
