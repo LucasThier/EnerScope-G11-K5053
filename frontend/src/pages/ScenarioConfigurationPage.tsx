@@ -15,13 +15,16 @@ import type { ScenarioSummary } from '../types/scenario';
 import { EconomicEditor } from '../components/economics/EconomicEditor';
 import { DiscardChangesDialog } from '../components/editor/DiscardChangesDialog';
 import { sessionEndGuard } from '../components/editor/unsavedChanges';
-import { NODE_ISSUES_NOTICE, NODE_ISSUES_TITLE, createSimpleCopyDraft, draftIssues, configurationSaveNotice, fixedOnNode, nodeIssues, sectionLabels, sections } from '../utils/economicDraft';
+import { NODE_ISSUES_NOTICE, NODE_ISSUES_TITLE, createSimpleCopyDraft, draftIssues, configurationSaveNotice, fixedOnNode, nodeIssues, sectionLabels, sections, sectionState, configurationTone, configurationChipView } from '../utils/economicDraft';
 import type { ReadinessNode, Section } from '../utils/economicDraft';
 import type { ReadinessIssue } from '../types/scenarioConfiguration';
 import { ScenarioNameDialog } from '../components/scenarios/ScenarioDialogs';
 import { Button } from '../components/ui/Button';
+import { useTheme } from '../hooks/useTheme';
+import { groupColor, groupNodeCounts } from '../components/editor/nodeCatalog';
 import { ButtonLink } from '../components/ui/ButtonLink';
-import { BranchIcon, ReportIcon, ValueChainIcon } from '../components/ui/icons';
+import { AlertIcon, BranchIcon, CheckIcon, ReportIcon, ValueChainIcon } from '../components/ui/icons';
+import { chipClasses } from '../components/ui/chipClasses';
 import { formatDate } from '../utils/date';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -41,6 +44,7 @@ export function ScenarioConfigurationPage() {
 function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:string;scenarioId:string}) {
  const {reload:reloadProjects,registerLeaveGuard}=useActiveProject();
  const navigate=useNavigate();
+ const {resolved:theme}=useTheme();
  const [snapshot,setSnapshot]=useState<ScenarioConfiguration|null>(null),[form,setForm]=useState<ScenarioSave|null>(null);
  const [baseline,setBaseline]=useState(''),[scenario,setScenario]=useState<ScenarioSummary|null>(null),[versionName,setVersionName]=useState(''),[versionModified,setVersionModified]=useState('');
  const [actionsSlot,setActionsSlot]=useState<HTMLElement|null>(null);
@@ -150,6 +154,11 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  const disabled=!canEdit||conflict;
  const status=scenarioStatusView(scenario.status);
  const configurationStatus=configurationStatusView(scenario);
+ // The chip's tone comes from the same section states as the summary of the form (advanced mode has no summary: the saved state).
+ const savedComplete=configurationStatus?.label==='Configuración completa';
+ const summaryDraft=form.editor.mode==='simple'?form.editor.value:null;
+ const summaryIssues=summaryDraft?draftIssues(summaryDraft,nodes):[];
+ const configurationChip=configurationChipView(summaryDraft?configurationTone(sections.map(s=>sectionState(s,summaryDraft,summaryIssues))):savedComplete?'brand':'warn',savedComplete);
  // Server-side items the form cannot compute itself (a structural rejection, a stored draft's reason): listed apart.
  const local=form.editor.mode==='simple' ? new Set(draftIssues(form.editor.value,nodes).map(i=>i.message)) : new Set<string>();
  const serverOnly=(snapshot.missing ?? snapshot.errors.map(message=>({section:'',path:'',message,severity:'ERROR' as const})))
@@ -179,16 +188,25 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  </Card></section>
  <section aria-labelledby="operation-title" className="min-w-0"><Card padded={false} className="flex h-full flex-col border-t-2 border-t-brand-800 p-5">
   <div className="flex items-center gap-3"><span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-100 text-brand-900"><ValueChainIcon className="h-5 w-5"/></span><h2 id="operation-title" className={blockHeading}>Configuración de cadena de valor</h2></div>
-  <p className="mt-4 flex-1 text-sm text-ink-600">Los valores de operación de los nodos (capacidades, pérdidas, fechas de puesta en marcha, mantenimiento…) pertenecen a la versión, no al escenario: se editan en cada nodo.</p>
+  {/* Nodes of the version by group of the value chain: the colour never goes alone, each row also has its name and number. */}
+  <ul aria-labelledby="operation-title" className="mt-4 flex-1 space-y-1.5 text-sm">{groupNodeCounts(snapshot.nodes).groups.map(g=>
+   <li key={g.id} className={'flex items-center gap-2 '+(g.count===0?'text-ink-500':'text-ink-700')}>
+    <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-sm" style={{background:groupColor(theme,g.id)}}/>
+    <span className="min-w-0 flex-1 break-words">{g.label}</span>
+    <strong className="shrink-0 tabular-nums font-semibold">{g.count}</strong>
+   </li>)}</ul>
   <div className="mt-4 border-t border-ink-100 pt-4"><ButtonLink variant="secondary" size="compact" to={versionOperationPath(versionId)}>Editar operación en la versión</ButtonLink></div>
  </Card></section>
  <section aria-labelledby="status-title" className="min-w-0 md:col-span-2 xl:col-span-1"><Card padded={false} className="flex h-full flex-col border-t-2 border-t-brand-800 p-5">
   <div className="flex items-center gap-3"><span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-100 text-brand-900"><ReportIcon className="h-5 w-5"/></span><h2 id="status-title" className={blockHeading}>Historial y resultados</h2></div>
-  <div className="mt-4 flex flex-1 flex-col items-start gap-1.5 text-sm text-ink-600">
-   <span role="status">{busy?'Guardando…':dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
-   {/* Two different states: the latest simulation's, and whether the configuration can be simulated. */}
-   <span><span className="text-ink-500">Última simulación:</span> <strong className="text-ink-800">{status.label}</strong></span>
-   {configurationStatus&&<span><span className="text-ink-500">Configuración:</span> <strong className="text-ink-800">{configurationStatus.label==='Configuración completa'?'Completa':'Incompleta'}</strong></span>}
+  <div className="mt-4 flex-1 divide-y divide-ink-100 text-sm text-ink-600">
+   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0">
+    <span role="status" className={chipClasses(busy||dirty?'warn':'brand',true)}>{busy||dirty?<AlertIcon className="h-3.5 w-3.5 shrink-0"/>:<CheckIcon className="h-3.5 w-3.5 shrink-0"/>}{busy?'Guardando…':dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span></div>
+   {/* Two different states: the latest simulation's (with its date when there is one), and whether the configuration can be simulated. */}
+   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"><span className="text-ink-500">Última simulación:</span>
+    <span className="min-w-0 break-words text-right"><strong className="text-ink-800">{status.label}</strong>{formatDate(scenario.latestEvaluatedAt)!=='—'&&<span className="text-ink-500"> · {formatDate(scenario.latestEvaluatedAt)}</span>}</span></div>
+   {configurationStatus&&<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 last:pb-0"><span className="text-ink-500">Configuración:</span>
+    <span className={chipClasses(configurationChip.tone,true)}>{configurationChip.complete?<CheckIcon className="h-3.5 w-3.5 shrink-0"/>:<AlertIcon className="h-3.5 w-3.5 shrink-0"/>}{configurationChip.complete?'Completa':'Incompleta'}</span></div>}
   </div>
   <div className="mt-4 border-t border-ink-100 pt-4"><ButtonLink variant="secondary" size="compact" aria-label="Ver detalle de Historial y resultados" to={scenarioHistoryPath(projectId,versionId,scenario.id)}>Ver detalle</ButtonLink></div>
  </Card></section>

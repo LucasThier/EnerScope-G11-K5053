@@ -22,8 +22,8 @@ const node={id:'n1',identity:'identity',name:'Well',type:'WELL',fields:[{name:'n
 let state={token:'1',sourceToken:'1',configuration:structuredClone(initial),nodes:[structuredClone(node)],draft:null,legacyDraft:null,errors:[]};
 let copyState=null,copyName='',readOnly=false;
 const publishedWrites=[];
-let saveDelay=0,saves=0,simulations=0,rejectSave=false,lastSave,lastExecution,discardToken;
-const summary=()=>scenarioSummary('s1','v1','Escenario base',{defaultScenario:true,configured:!!state.configuration,draftPending:!!state.draft});
+let latestEvaluatedAt=null,saveDelay=0,saves=0,simulations=0,rejectSave=false,lastSave,lastExecution,discardToken;
+const summary=()=>scenarioSummary('s1','v1','Escenario base',{defaultScenario:true,configured:!!state.configuration,draftPending:!!state.draft,ready:true,latestEvaluatedAt});
 function bump(){state.token=String(Number(state.token)+1);state.sourceToken=state.token;}
 await page.route('**/api/v1/**',async route=>{
  const p=new URL(route.request().url()).pathname.replace('/api/v1',''),method=route.request().method();
@@ -106,10 +106,22 @@ try {
  assert.equal(await box('Versión').getByRole('link',{name:'Versionado',exact:true}).getAttribute('href'),'/projects/p1/versions');
  assert.equal(await box('Configuración de cadena de valor').getByRole('link',{name:'Editar operación en la versión',exact:true}).getAttribute('href'),'/editor?versionId=v1');
  assert.equal(await page.getByRole('heading',{level:2,name:'Operación',exact:true}).count(),0);
+ // The value-chain box lists the nodes of the version by group (name and number, the colour never goes alone); the four
+ // groups always show, a group with none in a muted tone, and the sum is the «Nodos:» of the version box.
+ assert.equal(await page.getByText('pertenecen a la versión, no al escenario',{exact:false}).count(),0,'the explanatory paragraph is gone');
+ const chainList=page.getByRole('list',{name:'Configuración de cadena de valor',exact:true});
+ const chainRows=await chainList.getByRole('listitem').evaluateAll(li=>li.map(x=>x.innerText.replace(/\s+/g,' ').trim()));
+ assert.deepEqual(chainRows,['Extracción y tratamiento 1','Transporte 0','Licuefacción y exportación 0','Consumo 0']);
+ assert.equal(chainRows.reduce((n,r)=>n+Number(r.split(' ').pop()),0),Number((await box('Versión').locator('p').filter({hasText:'Nodos:'}).innerText()).replace(/\D/g,'')),'the groups add up to «Nodos:»');
+ assert.equal(await chainList.getByRole('listitem').nth(1).evaluate(el=>getComputedStyle(el).color)!==await chainList.getByRole('listitem').nth(0).evaluate(el=>getComputedStyle(el).color),true,'an empty group is muted');
+ assert.equal(await chainList.getByRole('listitem').first().locator('[aria-hidden=true]').first().evaluate(el=>getComputedStyle(el).backgroundColor!=='rgba(0, 0, 0, 0)'),true,'the group marker is painted');
  await box('Historial y resultados').getByText('Sin cambios pendientes',{exact:true}).waitFor();
  await box('Historial y resultados').getByText('Última simulación:',{exact:false}).waitFor();
+ // The state of the changes is a chip with an icon (and the only status region); the simulation row keeps label and value.
+ assert.equal(await box('Historial y resultados').getByRole('status').evaluate(el=>!!el.querySelector('svg[aria-hidden=true]')&&el.innerText.trim()),'Sin cambios pendientes');
+ assert.match(await box('Historial y resultados').getByText('Última simulación:',{exact:false}).locator('xpath=..').innerText(),/Al día|Sin simular|Desactualizado/);
  assert.match(await box('Historial y resultados').getByRole('link',{name:'Ver detalle de Historial y resultados',exact:true}).getAttribute('href'),/\/scenarios\/s1\/history$/);
- await page.getByRole('heading',{level:2,name:'Configuración económica del escenario',exact:true}).waitFor();
+ await page.getByRole('heading',{level:2,name:'Configuración económica',exact:true}).waitFor();
  // Keyboard focus visits box 1, box 2 and box 3 in that order.
  const focused=()=>page.evaluate(()=>document.activeElement.textContent.trim());
  // The header buttons sit on the right of the title, on its row, and come first in the focus order.
@@ -124,12 +136,51 @@ try {
  await page.keyboard.press('Tab');assert.equal(await focused(),'Editar operación en la versión');
  await page.keyboard.press('Tab');assert.equal(await focused(),'Ver detalle');
  // The form is the fourth, main box: one Card as wide as the three above, with their accent; what it holds is flat.
- const mainBox=page.getByRole('heading',{level:2,name:'Configuración económica del escenario',exact:true}).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]');
+ const mainBox=page.getByRole('heading',{level:2,name:'Configuración económica',exact:true}).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]');
  const mainLook=await mainBox.evaluate(el=>{const c=getComputedStyle(el),r=el.getBoundingClientRect(),sections=[...document.querySelectorAll('section[aria-labelledby]')].map(x=>x.getBoundingClientRect());return{top:c.borderTopWidth,shadow:c.boxShadow!=='none',left:Math.round(r.left),right:Math.round(r.right),boxesLeft:Math.round(Math.min(...sections.map(x=>x.left))),boxesRight:Math.round(Math.max(...sections.map(x=>x.right)))};});
  assert.equal(mainLook.top,'2px');assert.equal(mainLook.shadow,true);
  assert.equal(mainLook.left,mainLook.boxesLeft);assert.equal(mainLook.right,mainLook.boxesRight);
  assert.equal(await page.getByRole('heading',{level:2,name:'Resumen de la configuración',exact:true}).locator('xpath=..').evaluate(el=>getComputedStyle(el).boxShadow),'none','inner panels have no shadow');
  assert.equal(await page.getByRole('status').count(),1,'one status region');
+ // «Descartar cambios» is the system's secondary button: bordered, as tall and as round as «Guardar», also disabled.
+ const looks=el=>{const c=getComputedStyle(el),r=el.getBoundingClientRect();return{h:Math.round(r.height),radius:c.borderTopLeftRadius,border:c.borderTopWidth,font:c.fontSize,disabled:el.disabled};};
+ const saveLook=await save().evaluate(looks),discardLook=await discard().evaluate(looks);
+ assert.equal(discardLook.h,saveLook.h);assert.equal(discardLook.radius,saveLook.radius);assert.equal(discardLook.font,saveLook.font);
+ assert.equal(discardLook.border,'1px','Descartar has a visible border');assert.equal(discardLook.disabled,true);
+ // The summary: one row per section (not an underlined link): name on the left, state chip with an icon, same accessible name.
+ const summaryRow=page.getByRole('button',{name:'General: Completo',exact:true});
+ const rowLook=await summaryRow.evaluate(el=>({line:getComputedStyle(el).textDecorationLine,h:Math.round(el.getBoundingClientRect().height),icon:!!el.querySelector('svg[aria-hidden=true]'),text:el.innerText.replace(/\s+/g,' ').trim()}));
+ assert.equal(rowLook.line,'none');assert.equal(rowLook.h>=44,true);assert.equal(rowLook.icon,true);assert.equal(rowLook.text,'General Completo');
+ assert.equal(await page.getByRole('button',{name:/^(General|Inversión|Ingresos|Costos|Impuestos): /}).count(),5);
+ await page.getByRole('button',{name:'Impuestos: Completo',exact:true}).focus();await page.keyboard.press('Enter');
+ await page.getByRole('heading',{level:2,name:'Impuestos',exact:true}).waitFor();
+ await page.getByRole('button',{name:'General: Completo',exact:true}).click();
+ await page.getByRole('heading',{level:2,name:'General',exact:true}).waitFor();
+ // The «Configuración» chip of the third box takes its tone from the summary's own section states: danger while a required
+ // section is empty, warn when only optional ones are, brand with a tick when everything is complete.
+ const configChip=()=>box('Historial y resultados').getByText(/^(Completa|Incompleta)$/);
+ const chipLook=async()=>({text:await configChip().innerText(),cls:await configChip().getAttribute('class'),icon:await configChip().evaluate(el=>!!el.querySelector('svg[aria-hidden=true]'))});
+ let chip=await chipLook();assert.equal(chip.text,'Incompleta');assert.match(chip.cls,/bg-danger-50/);assert.equal(chip.icon,true);
+ await page.getByRole('button',{name:'Ingresos',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar ingreso',exact:true}).click();
+ await page.getByLabel('Concepto',{exact:true}).fill('Venta');await page.getByLabel(/^Monto anual/).fill('10');
+ chip=await chipLook();assert.equal(chip.text,'Completa');assert.match(chip.cls,/bg-warn-100/,'only optional sections are empty: warn');
+ await page.getByRole('button',{name:'Inversión',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar activo',exact:true}).click();
+ await page.getByLabel('Concepto',{exact:true}).fill('Planta');await page.getByLabel(/^Importe/).fill('500');await page.getByLabel('Vida útil (meses)',{exact:true}).fill('120');
+ await page.getByRole('button',{name:'Costos',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar costo',exact:true}).click();
+ await page.getByLabel('Concepto',{exact:true}).fill('Gasto');await page.getByLabel(/^Monto anual/).fill('5');
+ chip=await chipLook();assert.equal(chip.text,'Completa');assert.match(chip.cls,/bg-brand-100/);assert.equal(chip.icon,true);
+ await page.goto(base);await year().waitFor();
+ // «Última simulación»: without a simulation it shows the status alone; with one, its date through the shared formatter.
+ const lastRow=()=>box('Historial y resultados').getByText('Última simulación:',{exact:false}).locator('xpath=..').innerText();
+ assert.doesNotMatch(await lastRow(),/ · |Invalid Date/);
+ latestEvaluatedAt='2030-03-04T12:00:00Z';await page.goto(base);await year().waitFor();
+ assert.match((await lastRow()).replace(/\s+/g,' '),/Última simulación: Al día · 04\/03\/2030/);
+ latestEvaluatedAt='not-a-date';await page.goto(base);await year().waitFor();
+ assert.doesNotMatch(await lastRow(),/Invalid Date| · /);
+ latestEvaluatedAt=null;await page.goto(base);await year().waitFor();
  for(const width of [1280,768,640,375,320]){
   await page.setViewportSize({width,height:900});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true,'no horizontal scroll at '+width);
@@ -163,7 +214,7 @@ try {
  // Nothing pending: both disabled again, the status says so and the focus is on the section title, not on <body>.
  assert.equal(await save().isDisabled(),true);assert.equal(await discard().isDisabled(),true);
  await page.getByText('Sin cambios pendientes',{exact:true}).waitFor();
- await page.waitForFunction(()=>document.activeElement?.tagName==='H2'&&document.activeElement.textContent==='Configuración económica del escenario');
+ await page.waitForFunction(()=>document.activeElement?.tagName==='H2'&&document.activeElement.textContent==='Configuración económica');
  await page.getByText('Configuración económica guardada.',{exact:false}).waitFor();
  assert.equal(lastSave.configuration.wacc,0.12);assert.equal(simulations,0);
  assert.deepEqual(lastSave.operations.n1,node.values,'the node values travel back untouched');
@@ -202,7 +253,7 @@ try {
  await discard().click();await discardQuestion().getByRole('button',{name:'Seguir editando',exact:true}).click();
  await discardQuestion().waitFor({state:'hidden'});assert.equal(await focusedText(),'Descartar cambios');
  await discard().click();await discardQuestion().getByRole('button',{name:'Descartar cambios',exact:true}).click();
- await waccIs('30');await page.waitForFunction(()=>document.activeElement?.tagName==='H2'&&document.activeElement.textContent==='Configuración económica del escenario');
+ await waccIs('30');await page.waitForFunction(()=>document.activeElement?.tagName==='H2'&&document.activeElement.textContent==='Configuración económica');
  await page.waitForFunction(()=>[...document.querySelectorAll('input')].some(i=>i.value==='2030'));
  await year().fill('2031');
  rejectSave=true;await save().click();

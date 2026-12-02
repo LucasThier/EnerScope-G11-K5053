@@ -249,6 +249,25 @@ export function sectionState(section: Section, d: EconomicDraft, issues: Readine
   return { state: missing ? 'Incompleto' : 'Completo', blocking: missing > 0, missing, warnings };
 }
 
+/** How a section's state is toned in the summary: complete is `brand`, a blocking one `danger`, the rest `warn`. */
+export type SectionTone = 'brand' | 'warn' | 'danger';
+export function sectionTone(s: SectionState): SectionTone {
+  if (s.state === 'Completo') return 'brand';
+  return s.blocking ? 'danger' : 'warn';
+}
+/** The worst tone among the sections: the one the whole configuration shows (danger > warn > brand). */
+export function configurationTone(states: SectionState[]): SectionTone {
+  const tones = states.map(sectionTone);
+  return tones.includes('danger') ? 'danger' : tones.includes('warn') ? 'warn' : 'brand';
+}
+/**
+ * The chip of the whole configuration, from the summary's own tones. The words are the existing ones: danger is always
+ * «Incompleta» and brand is always «Completa»; on warn (only optional sections empty) the saved configuration's word stays.
+ */
+export function configurationChipView(tone: SectionTone, savedComplete: boolean): { tone: SectionTone; complete: boolean } {
+  return { tone, complete: tone === 'danger' ? false : tone === 'brand' ? true : savedComplete };
+}
+
 /** The first blocking message for a field path, to mark the field. */
 export function fieldIssue(issues: ReadinessIssue[], path: string): string | undefined {
   return issues.find(i => i.severity === 'ERROR' && i.path === path)?.message;

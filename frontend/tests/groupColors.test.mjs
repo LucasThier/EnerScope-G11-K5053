@@ -77,3 +77,16 @@ test('no screen paints a node with a fixed vertical palette any more', () => {
   }
   assert.equal('VERTICAL_COLORS' in catalog, false);
 });
+
+test('groupNodeCounts: the four groups in catalogue order, 0 kept, and the nodes of no group reported apart', () => {
+  const { groupNodeCounts } = catalog;
+  const typeOf = (group) => NODE_TYPE_GROUPS.find((g) => g.id === group).specs[0].type;
+  const none = groupNodeCounts([]);
+  assert.deepEqual(none.groups.map((g) => [g.label, g.count]), [['Extracción y tratamiento', 0], ['Transporte', 0], ['Licuefacción y exportación', 0], ['Consumo', 0]]);
+  assert.equal(none.unknown, 0);
+  const nodes = [{ type: typeOf('extraction') }, { type: typeOf('extraction') }, { type: typeOf('export') }, { type: typeOf('consumption') }];
+  const counted = groupNodeCounts(nodes);
+  assert.deepEqual(counted.groups.map((g) => g.count), [2, 0, 1, 1]);
+  assert.equal(counted.groups.reduce((n, g) => n + g.count, 0) + counted.unknown, nodes.length);
+  assert.equal(groupNodeCounts([...nodes, { type: 'NOT_A_TYPE' }]).unknown, 1);
+});

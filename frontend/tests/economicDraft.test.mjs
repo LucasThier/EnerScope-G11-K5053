@@ -301,3 +301,19 @@ test('investment blocks start collapsed unless they carry an error or notice, in
   assert.equal(JSON.stringify(d), before);
   assert.deepEqual(draftIssues(d, nodes), issues);
 });
+
+test('the whole configuration takes the worst tone of the summary sections (the same one each row shows)', async () => {
+  const { sectionTone, configurationTone, configurationChipView } = await sourceModule('../src/utils/economicDraft.ts');
+  const complete = { state: 'Completo', blocking: false, missing: 0, warnings: 0 };
+  const optionalEmpty = { state: 'Vacío', blocking: false, missing: 0, warnings: 0 };
+  const requiredEmpty = { state: 'Vacío', blocking: true, missing: 1, warnings: 0 };
+  const incomplete = { state: 'Incompleto', blocking: true, missing: 2, warnings: 0 };
+  assert.deepEqual([complete, optionalEmpty, requiredEmpty, incomplete].map(sectionTone), ['brand', 'warn', 'danger', 'danger']);
+  assert.equal(configurationTone([complete, complete]), 'brand');
+  assert.equal(configurationTone([complete, optionalEmpty]), 'warn');
+  assert.equal(configurationTone([optionalEmpty, incomplete, complete]), 'danger');
+  assert.deepEqual(configurationChipView('danger', true), { tone: 'danger', complete: false });
+  assert.deepEqual(configurationChipView('brand', false), { tone: 'brand', complete: true });
+  assert.deepEqual(configurationChipView('warn', true), { tone: 'warn', complete: true });
+  assert.deepEqual(configurationChipView('warn', false), { tone: 'warn', complete: false });
+});

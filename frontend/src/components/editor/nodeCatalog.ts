@@ -291,6 +291,19 @@ export function groupColor(theme: ResolvedTheme, group: NodeGroupId): string {
   return GROUP_COLORS[theme][group];
 }
 
+/**
+ * How many of `nodes` belong to each group of the value chain, in the catalogue's order (a group with none keeps its row
+ * with 0). `unknown` counts the nodes whose type is in no group, so a caller can tell when the groups do not add up.
+ */
+export function groupNodeCounts(nodes: { type: string }[]): { groups: { id: NodeGroupId; label: string; count: number }[]; unknown: number } {
+  const groups = NODE_TYPE_GROUPS.map((group) => ({
+    id: group.id,
+    label: group.label,
+    count: nodes.filter((node) => group.specs.some((spec) => spec.type === node.type)).length,
+  }));
+  return { groups, unknown: nodes.length - groups.reduce((sum, group) => sum + group.count, 0) };
+}
+
 /** The one shared way to paint a node: by the colour of its group (neutral when the vertical is unknown). */
 export function verticalColor(theme: ResolvedTheme, vertical: Vertical | undefined): string {
   const group = vertical ? VERTICAL_GROUP[vertical] : undefined;

@@ -1,8 +1,7 @@
 import { DistributionEditor } from './DistributionEditor';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayersIcon } from '../ui/icons';
-import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT, ruleIssues, assetIssues, initialExpandedBlocks } from '../../utils/economicDraft';
+import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT, ruleIssues, assetIssues, initialExpandedBlocks, sectionTone } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section, ReadinessNode, SectionState } from '../../utils/economicDraft';
 import { Card } from '../ui/Card';
 import { CollapsibleBlock } from './CollapsibleBlock';
@@ -12,6 +11,9 @@ import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { blockHeading } from '../ui/headingClasses';
 import { textLinkClasses } from '../ui/linkClasses';
+import { chipClasses } from '../ui/chipClasses';
+import { focusRing } from '../ui/focusClasses';
+import { AlertIcon, CheckIcon, LayersIcon } from '../ui/icons';
 import { sectionNavClasses } from '../ui/sectionNavClasses';
 
 export const assumptions = 'Una entidad con participación del 100 %. Régimen hipotético: ingresos gravados, costos deducibles y depreciación lineal. Sin traslado de pérdidas. Cobros, pagos operativos e impuestos al cierre del mismo año. Sin inflación, financiamiento, cambio de moneda ni cobro automático del residual. Los costos físicos existentes no se importan.';
@@ -20,10 +22,6 @@ export const assumptions = 'Una entidad con participación del 100 %. Régimen h
 function stateText(s: SectionState): string {
   if (s.state === 'Vacío') return s.blocking ? 'Vacío · obligatorio' : 'Vacío · opcional';
   return s.missing ? s.state + ' · ' + s.missing + (s.missing === 1 ? ' faltante' : ' faltantes') : s.state;
-}
-function stateTone(s: SectionState): string {
-  if (s.state === 'Completo') return 'text-brand-800';
-  return s.blocking ? 'text-danger-700' : 'text-warn-800';
 }
 
 /** What sits inside the big box is flat: the box carries the shadow, these only a soft edge. */
@@ -91,7 +89,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   // The buttons live in the page header (`actionsSlot`, a portal): state and handlers stay here. `undefined` = no
   // slot given (the editor alone): they render in place; `null` = the slot is not mounted yet: nothing for a frame.
   const actionButtons = (<>
-      <Button variant="ghost" disabled={disabled || !dirty || busy} onClick={discard}>Descartar cambios</Button>
+      <Button variant="secondary" disabled={disabled || !dirty || busy} onClick={discard}>Descartar cambios</Button>
       <Button variant={saveOnly ? 'primary' : 'secondary'} disabled={disabled || busy || !dirty} onClick={() => { setAttemptedSave(true); save(false); }}>Guardar</Button>
       {!saveOnly && <Button loading={busy} disabled={disabled || busy} onClick={() => {
           setAttemptedSimulation(true);
@@ -107,8 +105,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
     {/* The fourth box, the main one: same Card, accent and title as the three above it. What it holds is flat (no shadow, soft border). */}
     <Card padded={false} className="min-w-0 border-t-2 border-t-brand-800 p-5">
     <div className="flex items-center gap-3"><span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-100 text-brand-900"><LayersIcon className="h-5 w-5" /></span>
-      <h2 ref={titleRef} tabIndex={-1} className={`${blockHeading} focus:outline-none`}>Configuración económica del escenario</h2></div>
-    <div className="mt-4 grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
+      <h2 ref={titleRef} tabIndex={-1} className={`${blockHeading} focus:outline-none`}>Configuración económica</h2></div>
+    <div className="mt-4 grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_minmax(15rem,20%)]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
           className={sectionNavClasses(section === s)}>{sectionLabels[s]}</button>)}</nav>
@@ -191,9 +189,12 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
           </>}
         </fieldset>
       </div>
-      <div className={innerPanel}><h2 className={blockHeading}>Resumen de la configuración</h2>
-        <ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}>
-          <button className={`text-left ${stateTone(states[s])} ${textLinkClasses('inherit', true)}`} onClick={() => setSection(s)}>{sectionLabels[s]}: {stateText(states[s])}</button></li>)}</ul>
+      <div className={innerPanelEdge + ' min-w-0 p-5'}><h2 className={blockHeading}>Resumen de la configuración</h2>
+        <ul className="mt-4 divide-y divide-ink-100 text-sm">{sections.map(s => <li key={s}>
+          <button aria-label={sectionLabels[s] + ': ' + stateText(states[s])} onClick={() => setSection(s)}
+            className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-control px-2 py-1.5 text-left font-semibold text-ink-800 transition-colors hover:bg-ink-50 motion-reduce:transition-none ${focusRing}`}>
+            <span className="min-w-0 break-words">{sectionLabels[s]}</span>
+            <span className={chipClasses(sectionTone(states[s]), true)}>{states[s].state === 'Completo' ? <CheckIcon className="h-3.5 w-3.5 shrink-0" /> : <AlertIcon className="h-3.5 w-3.5 shrink-0" />}{stateText(states[s])}</span></button></li>)}</ul>
         <div className="mt-4 space-y-3 text-sm text-ink-600">{sections.filter(s => issues.some(i => i.section === s)).map(s => <div key={s}>
           <button aria-label={'Revisar ' + sectionLabels[s]} className={textLinkClasses('inherit', true)} onClick={() => setSection(s)}>{sectionLabels[s]}</button>
           <ul className="mt-1 space-y-2">{[...new Map(issues.filter(i => i.section === s).map(i => [i.severity + i.message, i])).values()].map(i =>
