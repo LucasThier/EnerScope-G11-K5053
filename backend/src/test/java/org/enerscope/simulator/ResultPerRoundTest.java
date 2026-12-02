@@ -322,7 +322,8 @@ public class ResultPerRoundTest {
 
         GroundBasedLiquefactionPlant mockGroundLiquefaction = Mockito.mock(GroundBasedLiquefactionPlant.class);
         setupBaseNodeMocks(mockGroundLiquefaction, LiquefactionId);
-        when(mockGroundLiquefaction.getMaxProcessingCapacity()).thenReturn(900f);
+        // Must take at least the 950/h the compressor delivers; with less, gas piles up and back-pressure throttles the compressor.
+        when(mockGroundLiquefaction.getMaxProcessingCapacity()).thenReturn(1000f);
         when(mockGroundLiquefaction.getMTPARatio()).thenReturn(80f);
         when(mockGroundLiquefaction.getIntermediateStorage()).thenReturn(0f);
         when(mockGroundLiquefaction.getGasConsumption()).thenReturn(1.5f);
@@ -354,7 +355,8 @@ public class ResultPerRoundTest {
 
         assertEquals(8760000f,resultCompressingPlant.getMaxPossibleProduced(),0.1f);
         assertEquals(1000f * 0.95f * 8760, resultCompressingPlant.getTotalProduced(),0.1f);
-        assertEquals(50f,resultCompressingPlant.getTotalDeferred(),0.1f);
+        // Downstream now takes every delivered unit, so nothing is left waiting (the old 50 was the 950-900 the 900 consumer left behind).
+        assertEquals(0f,resultCompressingPlant.getTotalDeferred(),0.1f);
         assertEquals(438000f,resultCompressingPlant.getExtra(),0.1f);
     }
 

@@ -38,7 +38,8 @@ class EconomicMetricsTest {
         var compressor=new SimCompressingPlant(physical);compressor.addPreviousNode(source);
         source.setToDeliver(new ToDeliver(100,0));compressor.simulate(0);
         source.setToDeliver(new ToDeliver(100,0));compressor.simulate(1);
-        assertEquals(200,compressor.getMeasuredInput());assertEquals(200,compressor.getMeasuredOutput());
+        // Back-pressure: hour 1 has no free capacity (100 of 100 still stored), so nothing more is taken or counted as output.
+        assertEquals(100,compressor.getMeasuredInput());assertEquals(100,compressor.getMeasuredOutput());
         assertEquals(100,compressor.getTotalDeferred());
     }
     @Test void pipelineConnectionTransfersActualQuantityAndHonorsPredecessorOrder() {
