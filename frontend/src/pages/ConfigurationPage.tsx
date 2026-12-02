@@ -44,7 +44,11 @@ function Workspace({ projectId }: { projectId: string }) {
   const emptyReason = versions ? emptyIndexReason(versions, access) : null;
 
   return <div className="space-y-6">
-    <PageHeader spaced={false} title="Configuración de escenarios" />
+    <PageHeader
+      spaced={false}
+      title="Configuración de escenarios"
+      helpText="Cada versión tiene sus escenarios. Abrí uno para configurar su parte económica, o creá, duplicá, renombrá y eliminá escenarios desde acá."
+    />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {error ? (
       <Alert tone="error">{error}{' '}

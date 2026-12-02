@@ -7,37 +7,18 @@ import org.enerscope.simulator.auxiliary.ToDeliver;
 import java.util.ArrayList;
 import java.util.List;
 
-public class SimIndustrialConsumption extends SimBaseNode{
+public class SimIndustrialConsumption extends SimConsumption{
     private float consumption;
-    private List<SimBaseNode> simBaseNodes;
 
     public SimIndustrialConsumption(IndustrialConsumption industrialConsumption){
         super(industrialConsumption);
         this.consumption = industrialConsumption.getConsumption();
-        this.simBaseNodes = new ArrayList<>();
         toDeliver = new ToDeliver(0,0);
     }
 
-    @Override
-    protected void activeAction(int time){
-        float toGather = (float) simBaseNodes.stream().mapToDouble(simWell -> simWell.getToDeliver().getAmount()).sum();
-
-        maxPossibleProduced += consumption;
-
-        if (toGather >= consumption){
-            takeEqualAmounts(simBaseNodes,consumption);
-        } else {
-            calculateAndTakeAll(simBaseNodes);
-        }
-
-        stepOutput = Math.min(toGather,consumption);
+    @Override protected float demand(int season) {
+        return consumption;
     }
-
-    @Override
-    public void addPreviousNode(SimBaseNode simBaseNode){
-        simBaseNodes.add(simBaseNode);
-    }
-
 
     @Override
     public ResultPerNode createResult() {

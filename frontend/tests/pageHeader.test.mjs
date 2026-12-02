@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { createLoader } from './loadModule.mjs';
 
 const stubs = {
+  // InfoPopover is a component with hooks; the stub JSX runtime calls components at once, outside a render.
+  react: { useState: (v) => [globalThis.__infoOpen ?? v, () => {}], useEffect: () => {}, useId: () => 'id', useRef: () => ({ current: null }) },
   'react/jsx-runtime': {
     jsx: (type, props) => (typeof type === 'function' ? type(props) : { type, props }),
     jsxs: (type, props) => (typeof type === 'function' ? type(props) : { type, props }),
@@ -158,4 +160,36 @@ test('every page title is a PageHeader: no screen writes its own h1 (sign-in is 
 test('titleId names the h1, for a landmark that the title labels', () => {
   assert.equal(byType(PageHeader({ title: 'x', titleId: 'page-title' }), 'h1')[0].props.id, 'page-title');
   assert.equal(byType(PageHeader({ title: 'x' }), 'h1')[0].props.id, undefined);
+});
+
+test('helpText puts the explanation in the «Más información» box next to the title, not under it', () => {
+  const tree = PageHeader({ title: 'Usuarios', helpText: 'Todas las cuentas.', description: undefined });
+  assert.equal(byType(tree, 'p').length, 0, 'no paragraph under the title');
+  const [button] = byType(tree, 'button');
+  assert.equal(button.props['aria-label'], 'Más información');
+  assert.equal(button.props['aria-expanded'], false);
+  assert.equal(text(byType(tree, 'h1')[0]), 'Usuarios', 'the h1 name has neither the help nor the button');
+  assert.match(tree.props.className, /\brelative\b/);
+});
+
+test('helpText names the opened box after the title, or after the h1 when the title is not a string; the text is whole', () => {
+  const region = (tree) => all(tree).find((node) => node.props?.role === 'region');
+  globalThis.__infoOpen = true;
+  try {
+    const named = region(PageHeader({ title: 'Usuarios', helpText: 'Todas las cuentas.' }));
+    assert.equal(named.props['aria-label'], 'Usuarios');
+    assert.equal(text(named), 'Todas las cuentas.');
+    const byId = region(PageHeader({ title: { type: 'span', props: { children: 'N' } }, titleId: 'page-title', helpText: 'x' }));
+    assert.equal(byId.props['aria-label'], undefined);
+    assert.equal(byId.props['aria-labelledby'], 'page-title');
+    assert.equal(region(PageHeader({ title: 'A' })), undefined, 'without helpText there is no box');
+  } finally {
+    delete globalThis.__infoOpen;
+  }
+});
+
+test('titleAccessory wins over helpText', () => {
+  const tree = PageHeader({ title: 'A', helpText: 'x', titleAccessory: { type: 'i', props: { children: 'mine' } } });
+  assert.equal(byType(tree, 'button').length, 0);
+  assert.equal(byType(tree, 'i').length, 1);
 });

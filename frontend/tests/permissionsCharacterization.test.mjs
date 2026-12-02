@@ -134,7 +134,7 @@ test('platform role checks live only in the permissions module, except display l
     'pages/AdminUsersPage.tsx']);
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
   const offenders = walk(root).filter(f => /\.tsx?$/.test(f) && !f.includes('/types/'))
-    .map(f => relative(root, f)).filter(f => !allowed.has(f))
+    .map(f => relative(root, f).replaceAll('\\', '/')).filter(f => !allowed.has(f))
     .filter(f => /platformRole\s*(===|!==)\s*'(ADMIN|USER)'/.test(readFileSync(resolve(root, f), 'utf8')));
   assert.deepEqual(offenders, []);
 });

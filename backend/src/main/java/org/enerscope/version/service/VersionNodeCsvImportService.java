@@ -69,7 +69,7 @@ public class VersionNodeCsvImportService {
             "Hay un ciclo en el diagrama: la versión no va a poder simularse hasta corregirlo";
     private static final Set<String> SCENARIO_ECONOMIC_FIELDS = Set.of(
             "startYear", "years", "currency", "wacc", "taxEntities", "boundary", "adjustments",
-            "contracts", "assets", "taxTreatments", "conversions");
+            "contracts", "assets", "taxTreatments", "conversions", "surplusRoutes");
     private static final Set<String> JSON_HEADERS = Set.of(
             "declineCurve", "graphData", "investmentCost", "type");
 
@@ -703,7 +703,7 @@ public class VersionNodeCsvImportService {
             JsonNode scenario,
             Set<String> externalNodeIds,
             int recordNumber) {
-        for (var reference : scenarioNodeReferenceFields().entrySet()) {
+        for (var reference : scenarioNodeReferenceFields()) {
             JsonNode entries = scenario.get(reference.getKey());
             if (entries == null || entries.isNull()) {
                 continue;
@@ -739,7 +739,7 @@ public class VersionNodeCsvImportService {
             JsonNode scenario,
             Map<String, UUID> importedNodeIds,
             int recordNumber) {
-        for (var reference : scenarioNodeReferenceFields().entrySet()) {
+        for (var reference : scenarioNodeReferenceFields()) {
             JsonNode entries = scenario.get(reference.getKey());
             if (entries == null || entries.isNull() || !entries.isArray()) {
                 continue;
@@ -765,11 +765,9 @@ public class VersionNodeCsvImportService {
         }
     }
 
-    private Map<String, String> scenarioNodeReferenceFields() {
-        return Map.of(
-                "conversions", "nodeId",
-                "contracts", "deliveryNodeId",
-                "assets", "nodeId");
+    private List<Map.Entry<String, String>> scenarioNodeReferenceFields() {
+        return List.of(Map.entry("conversions", "nodeId"), Map.entry("contracts", "deliveryNodeId"),
+                Map.entry("assets", "nodeId"), Map.entry("surplusRoutes", "plantId"), Map.entry("surplusRoutes", "consumptionId"));
     }
 
     private IllegalArgumentException invalidScenarioNodeReference(
@@ -811,7 +809,7 @@ public class VersionNodeCsvImportService {
                 configuration.contracts(),
                 configuration.assets(),
                 configuration.taxTreatments(),
-                configuration.conversions());
+                configuration.conversions(), configuration.surplusRoutes());
     }
 
     private Set<String> propertiesFor(NodeKind nodeKind) {

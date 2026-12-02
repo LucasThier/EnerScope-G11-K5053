@@ -23,6 +23,9 @@ public class TreatmentPlant extends ExtractionNode {
     @Column(name = "intermediate_storage")
     private float intermediateStorage;
 
+    @jakarta.validation.constraints.PositiveOrZero
+    private float treatedGasStorage;
+
     @Embedded
     @AttributeOverride(name = "value", column = @Column(name = "treatmentCost"))
     private MoneyAmount treatmentCost;

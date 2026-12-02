@@ -353,6 +353,8 @@ export function describeCsvImportError(message: string): CsvImportErrorDescripti
 const SIMULATION_PARAMETER_LABELS: Record<string, string> = {
   maxCollectionCapacity: 'la capacidad máxima de recolección',
   gasRichness: 'la riqueza del gas',
+  maintenanceDeclinePercent: 'la caída de producción por mantenimiento',
+  treatedGasStorage: 'la capacidad de almacenamiento de gas tratado',
   maxTransportCapacity: 'la capacidad máxima de transporte',
   length: 'la longitud',
   lossPerMeter: 'las pérdidas por metro',
@@ -378,12 +380,13 @@ const SIMULATION_PARAMETER_LABELS: Record<string, string> = {
 };
 
 const SIMULATION_PARAMETER_RULES: Record<string, string> = {
+  'between 0 and 1': 'estar entre 0 y 1',
   'between 0 and 100': 'estar entre 0 y 100',
   'zero or greater': 'ser 0 o mayor',
 };
 
 /** `Invalid parameter <field> = <value> for node '<name>' (must be <rule>)`, from the backend's SimulationParameters. */
-export const SIMULATION_PARAMETER_MESSAGE = /^Invalid parameter (\S+) = (\S+) for node '(.*)' \(must be (between 0 and 100|zero or greater)\)$/;
+export const SIMULATION_PARAMETER_MESSAGE = /^Invalid parameter (\S+) = (\S+) for node '(.*)' \(must be (between 0 and 100|between 0 and 1|zero or greater)\)$/;
 
 /** The annual check of the simulator; kept for evaluations that failed before the values were checked up front. */
 const SIMULATOR_QUANTITY_MESSAGE = new RegExp(`^Invalid simulator quantity for node (${UUID})(?: \\('(.*)':.*\\))?$`);

@@ -31,7 +31,7 @@ export function MyOrganizationsPage() {
       <PageHeader
         spaced={false}
         title="Mis organizaciones"
-        description="Las organizaciones a las que pertenecés."
+        helpText="Las organizaciones a las que pertenecés."
       >
         {isMemberOnly && (
           <p className="mt-2 text-sm text-ink-500">

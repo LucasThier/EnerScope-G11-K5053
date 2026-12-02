@@ -104,17 +104,17 @@ export function Sidebar() {
       }
     >
       {isFixed && (
-        /* Same 64px as the top bar (h-16 at lg+, and fixed implies >= 80rem), so the
-           cell ends on the bar's bottom line; centred horizontally in the rail.
-           The 36px art fills its PNG edge to edge (no transparent margin to
-           correct) and hangs from the top: 20px above, 8px below. */
-        <div className="flex h-16 shrink-0 items-start justify-center px-3 pt-5">
+        /* The logo is 128px wide (53% of the 240px rail), its height follows the
+           PNG (66px), centred, with the same 12px above and below inside its cell (the nav's own 12px adds
+           to the gap under it). The cell grows with it, so it no longer ends on the top bar's
+           line; at 1280x720 the menu still fits without scrolling. */
+        <div className="flex shrink-0 items-center justify-center px-3 py-3">
           <Link
             to="/app"
             aria-label="EnerScope, ir al inicio"
             className="flex shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-focus"
           >
-            <Logo variant="mark" size="md" tone="sidebar" />
+            <Logo variant="mark" size="xl" tone="sidebar" />
           </Link>
         </div>
       )}

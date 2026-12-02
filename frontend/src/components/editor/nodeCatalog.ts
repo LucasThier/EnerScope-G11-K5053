@@ -40,6 +40,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     fields: [
       { key: 'maxCollectionCapacity', required: true, label: 'Capacidad máxima de recolección', wide: true },
       { key: 'declineCurve', label: 'Curva de declinación' },
+      { key: 'maintenanceDeclinePercent', label: 'Caída de producción por mantenimiento (%)', wide: true },
       { key: 'gasRichness', label: 'Riqueza del gas (0–1)' },
       { key: 'dtmTime', label: 'Tiempo DTM', integer: true },
       { key: 'dtmCost', label: 'Costo DTM', economic: true },
@@ -67,6 +68,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
       { key: 'maxTreatmentCapacity', required: true, label: 'Capacidad de tratamiento', wide: true },
       { key: 'contaminantWaste', label: 'Residuos contaminantes', wide: true },
       { key: 'intermediateStorage', label: 'Almacenamiento intermedio', wide: true },
+      { key: 'treatedGasStorage', label: 'Almacenamiento de gas tratado', wide: true },
       { key: 'treatmentCost', label: 'Costo de tratamiento', economic: true },
     ],
   },
@@ -167,7 +169,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
 ];
 
 export interface NodeTypeGroup {
-  id: string;
+  id: NodeGroupId;
   /** Short heading shown over the group. */
   label: string;
   /** The categories it gathers; its node types follow the catalogue's order. */
@@ -257,22 +259,26 @@ export const DECLINE_LABELS: Record<DeclineDistribution['type'], string> = {
   UNIFORM: 'Uniforme',
 };
 
-/** Palette colour per vertical (from the brand tokens). Each one clears 3:1 as a non-text colour. */
-export const VERTICAL_COLORS: Record<ResolvedTheme, Record<Vertical, string>> = {
-  light: {
-    EXTRACTION: '#5a9d39',
-    TRANSPORTATION: '#3f8130',
-    LIQUEFACTION: '#47922f',
-    EXPORT: '#326626',
-    INTERNAL_CONSUMPTION: '#6f767f',
-  },
-  dark: {
-    EXTRACTION: '#8fd86b',
-    TRANSPORTATION: '#71bd5e',
-    LIQUEFACTION: '#80c968',
-    EXPORT: '#63b05a',
-    INTERNAL_CONSUMPTION: '#9aa5b0',
-  },
+/** The id of each group of {@link NODE_TYPE_GROUPS}; a group is the unit that owns a colour. */
+export type NodeGroupId = 'extraction' | 'transport' | 'export' | 'consumption';
+
+/**
+ * Colour of each group of the value chain (icon tile, node border, minimap, map pin, legend). Every node of a group shares
+ * one colour; the groups are not shaded by vertical any more. Light values clear 3:1 against white and the page (tested in
+ * nodeColorContrast); the dark values are the ones the theme already used.
+ */
+export const GROUP_COLORS: Record<ResolvedTheme, Record<NodeGroupId, string>> = {
+  light: { extraction: '#3c7c27', transport: '#3b86b8', export: '#2f2a8c', consumption: '#7a3a6a' },
+  dark: { extraction: '#8fd86b', transport: '#71bd5e', export: '#80c968', consumption: '#9aa5b0' },
+};
+
+/** The group each vertical belongs to (it mirrors {@link NODE_TYPE_GROUPS}, which is built from the same data). */
+export const VERTICAL_GROUP: Record<Vertical, NodeGroupId> = {
+  EXTRACTION: 'extraction',
+  TRANSPORTATION: 'transport',
+  LIQUEFACTION: 'export',
+  EXPORT: 'export',
+  INTERNAL_CONSUMPTION: 'consumption',
 };
 
 export const FALLBACK_VERTICAL_COLOR: Record<ResolvedTheme, string> = {
@@ -280,10 +286,28 @@ export const FALLBACK_VERTICAL_COLOR: Record<ResolvedTheme, string> = {
   dark: '#9aa5b0',
 };
 
+/** The colour of a group. */
+export function groupColor(theme: ResolvedTheme, group: NodeGroupId): string {
+  return GROUP_COLORS[theme][group];
+}
+
+/**
+ * How many of `nodes` belong to each group of the value chain, in the catalogue's order (a group with none keeps its row
+ * with 0). `unknown` counts the nodes whose type is in no group, so a caller can tell when the groups do not add up.
+ */
+export function groupNodeCounts(nodes: { type: string }[]): { groups: { id: NodeGroupId; label: string; count: number }[]; unknown: number } {
+  const groups = NODE_TYPE_GROUPS.map((group) => ({
+    id: group.id,
+    label: group.label,
+    count: nodes.filter((node) => group.specs.some((spec) => spec.type === node.type)).length,
+  }));
+  return { groups, unknown: nodes.length - groups.reduce((sum, group) => sum + group.count, 0) };
+}
+
+/** The one shared way to paint a node: by the colour of its group (neutral when the vertical is unknown). */
 export function verticalColor(theme: ResolvedTheme, vertical: Vertical | undefined): string {
-  return (
-    (vertical ? VERTICAL_COLORS[theme][vertical] : undefined) ?? FALLBACK_VERTICAL_COLOR[theme]
-  );
+  const group = vertical ? VERTICAL_GROUP[vertical] : undefined;
+  return group ? GROUP_COLORS[theme][group] : FALLBACK_VERTICAL_COLOR[theme];
 }
 
 export const CONNECTION_COLORS: Record<ResolvedTheme, string> = {
@@ -321,8 +345,8 @@ export const ALLOWED_CONNECTIONS: Partial<Record<NodeType, NodeType[]>> = {
   // regla confirmada por el equipo: va siempre después de un PIPELINE y sale igual que un PIPELINE
   PIPELINE_CONECTION: [...PIPELINE_TARGETS],
   COMPRESSING_PLANT: ['PIPELINE', 'GROUND_LIQUEFACTION_PLANT', 'FLNG_UNIT', 'INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'],
-  GROUND_LIQUEFACTION_PLANT: ['SEAPORT_TERMINAL'],
-  FLNG_UNIT: ['LNG_CAMER'],
+  GROUND_LIQUEFACTION_PLANT: ['SEAPORT_TERMINAL', 'INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'],
+  FLNG_UNIT: ['LNG_CAMER', 'INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'],
   SEAPORT_TERMINAL: ['LNG_CAMER'],
   LNG_CAMER: [],
   INTERNAL_CONSUMPTION: [],
@@ -417,7 +441,7 @@ export function buildNodePayload(
     type: { vertical: spec.vertical, role: spec.role, nodeType: spec.type },
     ...(identity ? { identity } : {}),
     ...spec.fields.reduce<Record<string, number>>((acc, f) => {
-      acc[f.key] = typeFields[f.key] ?? 0;
+      acc[f.key] = typeFields[f.key] ?? (f.key === 'maintenanceDeclinePercent' ? 0.2 : 0);
       return acc;
     }, {}),
     ...(spec.type === 'WELL' ? { declineCurve: base.declineCurve ?? { type: 'CONSTANT', val_a: typeFields.declineCurve ?? 0, val_b: null } } : {}),

@@ -111,7 +111,7 @@ export function OrganizationTeamPage() {
       <PageHeader
         back={{ to: MY_ORGANIZATIONS.to, label: `← ${MY_ORGANIZATIONS.label}` }}
         title={organization?.name ?? 'Equipo'}
-        description="Quiénes integran tu organización. Podés agregar y quitar personas; el nombre y el estado de la organización los administra la plataforma."
+        helpText="Quiénes integran tu organización. Podés agregar y quitar personas; el nombre y el estado de la organización los administra la plataforma."
         actions={
           <>
             {canManageOrganizationUsers(caller, members) && (

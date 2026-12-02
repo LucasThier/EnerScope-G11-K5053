@@ -325,7 +325,7 @@ class ScenarioMigrationIT {
     void v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable() throws Exception {
         latest.migrate();
         Map<String, Long> before = rowsPerTable();
-        Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
+        Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("29").load();
 
         assertEquals(1, all.migrate().migrationsExecuted, "only V29 is left to apply");
 

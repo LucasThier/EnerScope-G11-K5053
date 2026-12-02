@@ -18,6 +18,7 @@ class SimSeaportTerminal extends SimBaseNode implements ISeaTerminal {
     protected int shipCapacity;
     private ToDeliver amountInIntermediateStorage;
     protected int amountOfShip;
+    private int receivingHour = -1;
     private List<SimGroundBasedLiquefactionPlant> simGroundBasedLiquefactionPlants;
 
     public SimSeaportTerminal(SeaportTerminal seaportTerminal){
@@ -32,6 +33,7 @@ class SimSeaportTerminal extends SimBaseNode implements ISeaTerminal {
     @Override
     protected void activeAction(int time){
 
+        receivingHour = time;
         float amountToTake =  (float) simGroundBasedLiquefactionPlants.stream().mapToDouble(SimBaseNode -> SimBaseNode.getToDeliver().getAmount()).sum();
         ToDeliver toProcess;
 
@@ -57,7 +59,28 @@ class SimSeaportTerminal extends SimBaseNode implements ISeaTerminal {
     @Override
     public ToDeliver deliver(float amount){
         totalDeferred -= amount;
-        return amountInIntermediateStorage.deliver(amount);
+        if (amount <= amountInIntermediateStorage.getAmount()) return amountInIntermediateStorage.deliver(amount);
+        ToDeliver batch = amountInIntermediateStorage.deliver(amountInIntermediateStorage.getAmount());
+        ToDeliver direct = takeEqualAmounts(simGroundBasedLiquefactionPlants, amount - batch.getAmount());
+        measuredOutput += direct.getAmount();
+        batch.mix(direct);
+        return batch;
+    }
+
+    @Override public float availableForLoading(int hour) {
+        float stored = amountInIntermediateStorage.getAmount();
+        if (receivingHour != hour) return stored;
+        return stored + (float) simGroundBasedLiquefactionPlants.stream().mapToDouble(p -> p.getToDeliver().getAmount()).sum();
+    }
+    public void refillAfterLoading(int hour) {
+        if (receivingHour != hour) return;
+        float free = intermediateStorage - amountInIntermediateStorage.getAmount();
+        if (free <= 0) return;
+        ToDeliver received = takeEqualAmounts(simGroundBasedLiquefactionPlants, free);
+        amountInIntermediateStorage.mix(received);
+        measuredOutput += received.getAmount();
+        totalProduced = (float) measuredOutput;
+        totalDeferred = amountInIntermediateStorage.getAmount();
     }
 
     public void addBoat(){
@@ -84,6 +107,7 @@ class SimSeaportTerminal extends SimBaseNode implements ISeaTerminal {
     @Override
     public void reset() {
         super.reset();
+        receivingHour = -1;
         this.amountInIntermediateStorage = new ToDeliver(0,0);
         this.amountOfShip = 0;
     }

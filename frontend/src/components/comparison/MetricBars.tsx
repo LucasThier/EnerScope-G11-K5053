@@ -10,10 +10,12 @@ import {
   metricRow,
   rankLabel,
   roundsNote,
+  seriesBarBackground,
   seriesColor,
   standingTone,
   statusText,
 } from '../../utils/comparison';
+import { SeriesMarker } from './SeriesMarker';
 import { Card } from '../ui/Card';
 import { CheckIcon } from '../ui/icons';
 import { subHeading } from '../ui/headingClasses';
@@ -22,6 +24,8 @@ interface MetricBarsProps {
   result: ComparisonResult;
   metric: ComparisonMetric;
   names: Record<string, string>;
+  /** The colour slot of each scenario, in the order of `result.scenarios`. */
+  slots: number[];
   /** `lg` for the four headline indicators, `sm` for the denser second layer. */
   size?: 'lg' | 'sm';
 }
@@ -32,11 +36,12 @@ interface MetricBarsProps {
  * its scenario, value, position and how far it is from the best. Colour follows the
  * scenario, never its rank; identity never rests on colour alone.
  */
-export function MetricBars({ result, metric, names, size = 'lg' }: MetricBarsProps) {
+export function MetricBars({ result, metric, names, slots, size = 'lg' }: MetricBarsProps) {
   const row = metricRow(result, metric);
   if (!row) return null;
   const copy = METRIC_COPY[metric] ?? { title: row.label, meaning: '' };
   const index = new Map(result.scenarios.map((s, i) => [s.evaluationId, i]));
+  const slotOf = (id: string) => slots[index.get(id) ?? 0] ?? index.get(id) ?? 0;
   const currencyOf = (id: string) => result.scenarios.find(s => s.evaluationId === id)?.currency;
   const scale = barScale(row.values.map(cell => cell.value.value));
   const large = size === 'lg';
@@ -49,7 +54,7 @@ export function MetricBars({ result, metric, names, size = 'lg' }: MetricBarsPro
     </div>
     <ol className={`flex flex-col ${large ? 'gap-4' : 'gap-3'}`}>
       {byRank(row.values).map(cell => {
-        const color = seriesColor(index.get(cell.evaluationId) ?? 0);
+        const color = seriesColor(slotOf(cell.evaluationId));
         const value = cell.value.value;
         const best = cell.standing === 'BEST';
         const gap = best || cell.standing === 'TIED' ? null : gapText(row, cell, currencyOf(cell.evaluationId));
@@ -61,7 +66,7 @@ export function MetricBars({ result, metric, names, size = 'lg' }: MetricBarsPro
           <div className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2">
               {ranked && <span className="w-7 shrink-0 text-xs font-semibold text-ink-500 tabular-nums">{rankLabel(cell.rank) ?? '—'}</span>}
-              <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${color.bg}`} />
+              <SeriesMarker slot={slotOf(cell.evaluationId)} size={12} />
               <span className="truncate text-sm text-ink-700" title={names[cell.evaluationId]}>{names[cell.evaluationId]}</span>
             </span>
             <span className="flex shrink-0 items-baseline gap-2">
@@ -77,7 +82,7 @@ export function MetricBars({ result, metric, names, size = 'lg' }: MetricBarsPro
             {scale && scale.zero > 0 && scale.zero < 1 &&
               <span className="absolute -top-1 -bottom-1 w-px bg-ink-400" style={{ left: `${scale.zero * 100}%` }} />}
             {position != null && <span className={`absolute inset-y-0 rounded-[4px] ${color.bg}`}
-              style={{ left: `${left * 100}%`, width: `max(${width * 100}%, 3px)` }} />}
+              style={{ left: `${left * 100}%`, width: `max(${width * 100}%, 3px)`, background: seriesBarBackground(slotOf(cell.evaluationId)) }} />}
           </div>
           {(gap || note) && <div className="flex flex-wrap items-center gap-2">
             {gap && <span className={`relative rounded-full border px-2 py-0.5 text-xs font-medium ${TONE_CLASSES[standingTone(cell.standing)]}`}>{gap}</span>}

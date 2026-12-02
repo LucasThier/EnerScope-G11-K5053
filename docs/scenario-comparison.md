@@ -61,8 +61,8 @@ Package: `org.enerscope.comparison` (`controller`, `service`, `repository`,
 
 ## What is compared
 
-Every scenario is measured against the others. The order they were picked in only
-decides their colour on screen.
+Every scenario is measured against the others. The order they were picked in has no meaning: «Tu comparación», the default name and the request follow
+the order of the boxes (version, then scenario); each scenario's colour lives in its slot and does not change.
 
 | Category | Indicator | Definition | Better |
 | --- | --- | --- | --- |
@@ -129,7 +129,9 @@ and which ones have incomplete data.
 
 ## Screens
 
-**Step 1 — choose** (`/projects/:projectId/comparisons`). A search over the project's scenarios (by scenario or version name), shown **grouped by version** ("Versión (base física): …") as tiles with the status of each scenario ("Simulación
+**Comparison name (S14, front only).** «Tu comparación» has an optional «Nombre de la comparación» field (max 120, trimmed, placeholder = the default «A vs B» once two scenarios are chosen; shown only to members who can save). It goes in `ComparisonRequestDTO.name`; blank is not sent and the backend names the comparison after its scenarios. The result page titles itself with the saved name, and «Comparaciones anteriores» lists comparisons by it. The backend has no rename endpoint yet.
+
+**Step 1 — choose** (`/projects/:projectId/comparisons`). A search over the project's scenarios (by scenario or version name), shown as tiles **ordered by version** (no visible group titles: each version is a `role="group"` named «Versión: …» for screen readers; each tile has the scenario name as title and «Versión: <name>» below, with no «escenario por defecto»; an `auto-fit` grid of columns of at least 13rem and at most four per row, so the boxes share the grid's whole width (no empty columns) and three scenarios share one row from 1280px (one scenario: at most 28rem), with equal heights per row and the same height chosen or not: an unchosen box with a history shows «Simulación a comparar» disabled (reading «Última», without reading the history) until it is chosen; the search field is at most 24rem wide and aligned with the boxes; the panel «Tu comparación» is 20rem wide and sticky from 1280px, and each chosen scenario is two lines — the name in semibold and «Versión: X» under it — that wrap and are never cut with «…») as tiles with the status of each scenario ("Simulación
 al día", "Cambió desde la última simulación", "Sin simular", "Simulando… 4 de 10
 rondas"). A tile can be simulated from there (10 rounds) when it needs it and the
 user may; otherwise it says why (incomplete configuration with a link to complete
@@ -166,11 +168,19 @@ to least important, getting denser as it goes down:
 5. **Más indicadores**: ROI, ROE, discounted payback, OPEX, revenue, net cash flow
    and volumes as smaller ranked bar cards.
 6. **Detalle completo** (collapsed): every indicator with each scenario's position
-   and distance to the best, and every node.
+   and distance to the best, and every node. The node table lists the union of the
+   nodes matched by identity (one row per node, never repeated when two scenarios share
+   a version); each column header adds «Versión: X · N nodos» (`chainNodeCounts`); there is
+   no explanatory line above the table. No extra request and no contract change.
 
-Scenario colours are the `--color-series-1…8` tokens (validated categorical
-palette, light and dark), assigned in the order the scenarios were picked, and
-never used for text. Colour follows the scenario, never its rank.
+Scenario colours are the `--color-series-1…8` tokens (palette A of the colour study in
+the light theme: `#298e5c #2020b6 #1c879c #828217 #302277 #206bb6 #523d5c #774d22`; the dark values
+are unchanged), used only by this screen and never for text. A scenario takes the **first free
+slot** when it is chosen and keeps it until it is removed; the others do not move and the freed slot
+is reused. The selection screen passes its slot map to the result in the navigation state (no
+backend change); a result opened from a link or the history derives slots by the order of the
+comparison. Colour follows the scenario, never its rank. In the charts and their legends each slot
+also has its own stroke pattern, marker shape and bar fill.
 
 ## API
 

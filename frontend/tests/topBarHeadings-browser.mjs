@@ -172,7 +172,7 @@ const BACK_PROJECTS = ['← Proyectos', '/projects'];
 const NESTED = [
   { name: 'configuración, carga', path: configurationPath, overrides: { '/projects/p1/scenarios/s1/configuration': never }, title: 'Configuración de escenario', status: 'Cargando configuración…', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'configuración, error', path: configurationPath, overrides: { '/projects/p1/scenarios/s1/configuration': broken }, title: 'Configuración de escenario', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
-  { name: 'configuración, cargada', path: configurationPath, title: `Configuración de escenario: ${NAME}`, levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
+  { name: 'configuración, cargada', path: configurationPath, title: 'Configuración de escenario', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'escenarios de la versión', path: `${base1}/versions/v1/scenarios`, title: `Escenarios de la versión: ${NAME}`, levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'simulación de la versión', path: `${base1}/versions/v1/simulations`, title: `Simulación de escenarios: ${NAME}`, levels: SIMULATION_UP, back: backTo('← Simulaciones', SIMULATION_UP) },
   { name: 'historial', path: `${scenarioPath}/history`, title: NAME, subtitle: `Versión: ${NAME}`, levels: EVALUATION_UP, back: BACK_EVALUATION },
@@ -194,7 +194,7 @@ const NESTED = [
 const FIRST_LEVEL = [
   ['/app', null], ['/projects', 'Proyectos'], ['/versions', 'Versionado'], ['/profile', 'Mi perfil'],
   ['/organizations', 'Mis organizaciones'], [`${base1}/scenario-configurations`, 'Configuración de escenarios'],
-  [`${base1}/simulations`, null], [`${base1}/comparisons`, 'Comparar escenarios'],
+  [`${base1}/simulations`, null], [`${base1}/comparisons`, 'Comparaciones de escenarios'],
 ];
 
 /** The links of the trail that are drawn: the levels (the switcher's menu is closed). */
@@ -262,7 +262,7 @@ async function visit(width, screen, check, systemColorScheme) {
   if (screen.status) await page.getByText(screen.status, { exact: true }).waitFor();
   if (screen.name.endsWith('error')) await page.getByRole('alert').first().waitFor();
   await checkHeading(page, width, screen.title, at);
-  if (screen.subtitle) assert.equal(await page.locator('h1 + p').innerText(), screen.subtitle, `${at}: subtitle`);
+  if (screen.subtitle) assert.equal(await page.locator(':is(h1, div:has(> h1)) + p').innerText(), screen.subtitle, `${at}: subtitle`);
   await check(page, at);
   await shot(page, `${width}${systemColorScheme ? `-sistema-${systemColorScheme}` : ''}-${screen.name.replaceAll(/[ ,]+/g, '-')}`);
   assert.deepEqual(errors, [], at);

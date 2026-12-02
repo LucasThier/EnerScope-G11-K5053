@@ -7,7 +7,7 @@ import org.enerscope.simulator.auxiliary.ToDeliver;
 import java.util.ArrayList;
 import java.util.List;
 
-public class SimTreatmentPlant extends SimBaseNode{
+public class SimTreatmentPlant extends SimDispatchPlant{
     private float maxTreatmentCapacity;
     private float intermediateStorage;
     private List<SimGatheringNetwork> simGatheringNetworks;
@@ -16,7 +16,7 @@ public class SimTreatmentPlant extends SimBaseNode{
 
 
     public SimTreatmentPlant(TreatmentPlant treatmentPlant){
-        super(treatmentPlant);
+        super(treatmentPlant, treatmentPlant.getTreatedGasStorage());
         this.maxTreatmentCapacity = treatmentPlant.getMaxTreatmentCapacity();
         this.intermediateStorage = treatmentPlant.getIntermediateStorage();
         this.amountInIntermediateStorage = new ToDeliver(0,0);
@@ -26,34 +26,24 @@ public class SimTreatmentPlant extends SimBaseNode{
 
     @Override
     protected void activeAction(int time){
-        float dischargedBefore = totalDischarged;
-        float outputBefore = toDeliver.getAmount();
-        float amountToTake =  (float) simGatheringNetworks.stream().mapToDouble(simGatheringNetwork -> simGatheringNetwork.getToDeliver().getAmount()).sum();
-        float capacity = maxTreatmentCapacity + intermediateStorage - amountInIntermediateStorage.getAmount();
-        ToDeliver toProcess;
+        float available = maxTreatmentCapacity + intermediateStorage - amountInIntermediateStorage.getAmount();
+        ToDeliver fresh = takeEqualAmounts(simGatheringNetworks, Math.max(0, available));
+        amountInIntermediateStorage.mix(fresh);
+        ToDeliver batch = amountInIntermediateStorage.deliver(Math.min(maxTreatmentCapacity, amountInIntermediateStorage.getAmount()));
+        float removed = batch.clean();
+        measuredLosses += removed;
+        qualityLoss += removed;
+        totalDischarged += removed;
+        toDeliver.mix(batch);
         maxPossibleProduced += maxTreatmentCapacity;
+    }
 
-        if(amountToTake >= capacity){
-            toProcess = takeEqualAmounts(simGatheringNetworks,capacity);
-        } else {
-            toProcess = calculateAndTakeAll(simGatheringNetworks);
-        }
+    @Override protected String product() { return "TreatedGas"; }
 
-        toProcess.mix(amountInIntermediateStorage);
-
-        if(toProcess.getAmount() >= maxTreatmentCapacity){
-            float amountToClean = maxTreatmentCapacity - toDeliver.getAmount();
-            toDeliver.mix(new ToDeliver(amountToClean,toProcess.getContaminant()));
-            totalDischarged += toDeliver.clean();
-            amountInIntermediateStorage.setAmount(toProcess.getAmount() - amountToClean);
-            stepOutput = Math.max(0, toDeliver.getAmount() - outputBefore);
-        } else {
-            totalDischarged += toProcess.clean();
-            toDeliver = toProcess;
-            amountInIntermediateStorage = new ToDeliver(0,0);
-            stepOutput = toProcess.getAmount();
-        }
-        measuredLosses += totalDischarged - dischargedBefore;
+    @Override public java.util.Map<String, Double> closePeriod() {
+        var detail = super.closePeriod();
+        detail.put("closingRawGas", (double) amountInIntermediateStorage.getAmount());
+        return detail;
     }
 
     @Override

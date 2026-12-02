@@ -20,7 +20,7 @@ public record EconomicDraftDTO(int schemaVersion, JsonNode draft) {
                 else {
                     strings(row, "id", "concept", "direction", "driver", "nodeId", "value", "unit", "factor", "from", "to");
                     require(Set.of("INCOME", "EXPENSE").contains(row.path("direction").asText()), "Invalid draft direction");
-                    require(Set.of("FIXED", "OUTPUT_VOLUME", "EXPORTED_VOLUME").contains(row.path("driver").asText()), "Invalid draft driver");
+                    require(Set.of("FIXED", "OUTPUT_VOLUME", "EXPORTED_VOLUME", "DISTRIBUTED_VOLUME").contains(row.path("driver").asText()), "Invalid draft driver");
                 }
                 require(!row.path("id").asText().isBlank() && ids.add(row.path("id").asText()), "Duplicate or missing draft row ID");
             }

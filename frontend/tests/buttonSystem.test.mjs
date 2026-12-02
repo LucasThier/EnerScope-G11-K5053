@@ -109,8 +109,10 @@ test('every icon button has a name, and the icon-only controls go through the sh
     }
     for (const tag of openingTags(file.source, 'RowButton')) assert.match(tag, /\slabel=(?:"[^"]+"|\{)/, `${file.name}: ${tag}`);
   }
-  assert.equal(uses, 14, 'RowButton, modal, selection, version role, «⋯», menu, password, help, two panels, new version, three in the version tree');
+  assert.equal(uses, 15, 'RowButton, modal, selection, version role, «⋯», menu, password, help, info popover, two panels, new version, three in the version tree');
   assert.match(source('components/ui/IconButton.tsx'), /<button type=\{type\} aria-label=\{label\}/);
+  // The information icon's button (InfoPopover, in every page header) is named for assistive technology.
+  assert.match(openingTags(source('components/ui/InfoPopover.tsx'), 'IconButton')[0], /\slabel="Más información"/);
 });
 
 test('the trash row buttons are the ones with the destructive hover', () => {
@@ -131,13 +133,14 @@ const FOCUS_RINGS = {
   'components/comparison/KeyFindings.tsx': { button: 1 },
   'components/comparison/PreviousComparisons.tsx': { Link: 1 },
   'components/comparison/ScenarioTile.tsx': { Link: 2 },
+  'components/economics/CollapsibleBlock.tsx': { button: 1 },
   'components/economics/EconomicEditor.tsx': { button: 3 },
-  'components/economics/EconomicResults.tsx': { summary: 3 },
+  'components/economics/EconomicResults.tsx': { summary: 4 },
   'components/economics/OperationalResults.tsx': { summary: 1 },
   'components/versionRoles/VersionRolesTab.tsx': { Link: 1 },
   'pages/ComparisonResultPage.tsx': { Link: 2 },
   'pages/LegacyEconomicsRedirect.tsx': { Link: 1 },
-  'pages/ScenarioConfigurationPage.tsx': { Link: 3 },
+  'pages/ScenarioConfigurationPage.tsx': { Link: 1 },
   'pages/VersionScenariosPage.tsx': { Link: 3 },
 };
 /* A ring of its own or one of the shared looks that carries it (see linkAndMenuSystem.test.mjs). */

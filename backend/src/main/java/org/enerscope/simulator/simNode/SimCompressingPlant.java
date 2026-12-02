@@ -34,26 +34,26 @@ public class SimCompressingPlant extends SimBaseNode{
         ToDeliver toProcess;
         maxPossibleProduced += maxCompressionCapacity;
 
-        if(amountToTake >= maxCompressionCapacity){
-            toProcess = takeEqualAmounts(nodesBefore,maxCompressionCapacity);
+        // Back-pressure: only the free capacity is taken from upstream, so gas nobody withdrew is never overwritten.
+        float actualCapacity = Math.max(0, maxCompressionCapacity - toDeliver.getAmount());
+
+        if(amountToTake >= actualCapacity){
+            toProcess = takeEqualAmounts(nodesBefore,actualCapacity);
         } else {
             toProcess = calculateAndTakeAll(nodesBefore);
         }
 
+        // The loss is a share of what was actually processed this hour, and it is not delivered.
         float loss = ( processWaste + gasConsumption ) /100;
-        float lost;
+        float lost = toProcess.getAmount() * loss;
+        float delivered = toProcess.getAmount() - lost;
+        toProcess.setAmount(delivered);
 
-        if(toProcess.getAmount() >= maxCompressionCapacity){
-            lost = maxCompressionCapacity * (loss);
-            toDeliver = new ToDeliver(maxCompressionCapacity  - lost,toProcess.getContaminant());
-        } else {
-            lost = toProcess.getAmount() * (loss);
-            toDeliver = new ToDeliver(toProcess.getAmount()  - lost,toProcess.getContaminant());
-        }
+        toDeliver.mix(toProcess);
 
         totalLost += lost;
         measuredLosses += lost;
-        stepOutput = toDeliver.getAmount();
+        stepOutput = delivered;
     }
     @Override
     public boolean readyToBeProcessed(int time) {

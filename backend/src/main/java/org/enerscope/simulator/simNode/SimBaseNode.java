@@ -58,20 +58,7 @@ public abstract class  SimBaseNode {
     }
 
     protected void checkInactivity(int time){
-        int timeOfInactivity = time - timeStartOfInactivity;
-        switch (flagOfInactivity){
-            case Maintenance: {
-                if(timeOfInactivity >= maintenanceDuration){
-                    active = true;
-                    timeSinceLastMaintenance = 0;
-                }
-                break;
-            }
-            case OverLifeSpan:{
-                active = false;
-                break;
-            }
-        }
+        // Maintenance transitions before production so the first hour after a stop is productive.
     }
 
     protected void checkMaintenanceNeeded(int time){
@@ -103,8 +90,21 @@ public abstract class  SimBaseNode {
     }
 
     protected void before(int time){
-        if (maintenanceIntervalInDays > 0) checkMaintenanceNeeded(time);
+        if (active && maintenanceIntervalInDays > 0) checkMaintenanceNeeded(time);
+        if (!active && flagOfInactivity == FlagOfInactivity.Maintenance
+                && time - timeStartOfInactivity >= maintenanceDuration) {
+            if (!calendarControlled && (long) time >= (long) lifespanInMonths * 30 * 24) {
+                flagOfInactivity = FlagOfInactivity.OverLifeSpan;
+                return;
+            }
+            active = true;
+            flagOfInactivity = null;
+            timeSinceLastMaintenance = 0;
+            maintenanceCompleted();
+        }
     }
+
+    protected void maintenanceCompleted() {}
 
     protected void activeAction(int time){}
     protected void inactiveAction(int time){

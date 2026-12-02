@@ -100,12 +100,10 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
       /* It goes to the module's list of versions, so it is named after the module (navItems). */
       back={{ to: backPath, label: `← ${moduleTitleFor(backPath)}` }}
       title={`${title}${versionName ? `: ${versionName}` : ''}`}
-      description={
-        <span className="block max-w-3xl">
-          {mode === 'configuration'
-            ? 'Un escenario es la configuración económica y de simulación que se apoya en esta versión. Los valores de operación de los nodos pertenecen a la versión.'
-            : 'Elegí un escenario para simularlo o ver sus resultados. Cada escenario tiene su propio historial.'}
-        </span>
+      helpText={
+        mode === 'configuration'
+          ? 'Un escenario es la configuración económica y de simulación que se apoya en esta versión. Los valores de operación de los nodos pertenecen a la versión.'
+          : 'Elegí un escenario para simularlo o ver sus resultados. Cada escenario tiene su propio historial.'
       }
       actions={
         <>

@@ -671,10 +671,12 @@ evaluation). Positions keep the order the scenarios were picked in (it only deci
 result is recalculated from the immutable evaluations on every read. Deleting is
 a soft delete. See [`scenario-comparison.md`](scenario-comparison.md).
 
-## Consumer nodes in the editor
+## Gas delivery and consumption
 
-Internal Consumption has four physical demand fields: consumptionSummer, consumptionAutumn, 
-consumptionWinter and consumptionSpring. Industrial Consumption uses consumption. Both are sinks in 
-the INTERNAL_CONSUMPTION vertical, fed from treatment plants, pipelines or compressors. They use the 
-existing consumer entity tables and simulator behavior; demand is measured in simulator units per 
-hourly step. They remain eligible for non-export economic drivers and do not become LNG export nodes.
+A well's gas richness is the recoverable fraction in the range 0–1. Gas streams carry their volume-weighted composition until cleaning. Gathering charges its transport loss on each new receipt. A well multiplies its naturally declining production by the remaining-capacity factor after each completed maintenance interval. V30 defaults the loss to 0.2 percent per service and the treated-gas tank capacity to zero.
+
+Treatment keeps raw and clean gas separately. Normal deliveries use opening clean stock and the current hour's production. Remaining product fills the treated-gas tank. Overflow can supply directly connected consumers, up to their residual hourly demand. Each enabled treatment route has its own normal hourly quota. Existing treatment connections continue serving normal demand by default.
+
+Land and floating liquefaction plants deliver LNG to the terminal or ship as it can receive it. Same-hour loading also works with zero storage. A liquefaction route to a consumer carries only surplus feed gas. Its amount is calculated with the hour's fuel consumption, contaminant fraction and LNG conversion ratio. Fuel use and quality loss apply to the feed actually liquefied. The plant detail gives overflow in product units and closing inventories at the end of each year. The liquefaction headline loss uses gas-equivalent units.
+
+Internal and industrial consumption are sinks. An economic scenario can enable surplus routes independently of billing. Distributed-volume income uses the quantities received by each consumer through normal and surplus deliveries. The commercial factor converts each quantity once. Internal tariffs follow the four 2,190-hour demand seasons (summer, autumn, winter, spring). Industrial tariffs apply throughout the year. An omitted surplus rate inherits the normal rate, and an explicit zero prices that delivery at zero. Results retain the physical breakdown and the annual ledger by delivery type and season.

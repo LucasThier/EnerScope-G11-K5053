@@ -30,12 +30,16 @@ const economics = files.filter((file) => file.name.startsWith('components/econom
  * count is exact: removing one without updating this list fails too.
  * - EconomicEditor: the vertical section menu (aria-current, brand-50 fill on
  *   the current one — Button has no "selected" state, and Tabs is a horizontal
- *   tablist with panels) and the two in-text "go to section" links of the summary.
+ *   tablist with panels), the two in-text "go to section" links of the summary.
+ * - CollapsibleBlock: the disclosure toggle of an income, investment or cost (one
+ *   multi-line button with a summary row, aria-expanded and aria-controls —
+ *   Button is a single-line label).
  * - AdvancedEconomicEditor: the same section menu.
  * - ScenarioResults: the Operación / Económico segmented tablist with Home and
  *   End keys and both panels kept mounted — Tabs would change that behaviour.
  */
 const BUTTON_EXCEPTIONS = {
+  'components/economics/CollapsibleBlock.tsx': 1,
   'components/economics/EconomicEditor.tsx': 3,
   'components/economics/AdvancedEconomicEditor.tsx': 1,
   'components/economics/ScenarioResults.tsx': 1,
@@ -76,4 +80,25 @@ test('the simulation dialog is a Modal and keeps blocking every way out while it
   const source = files.find((file) => file.name === 'components/economics/SimulationDialog.tsx').source;
   assert.match(source, /<Modal\b/);
   assert.match(source, /onClose=\{\(\)=>\{if\(!busy\)onClose\(\);\}\}/);
+});
+
+test('the investment node selector offers only the scenario nodes plus the saved one', () => {
+  const editor = files.find(f => f.name === 'components/economics/EconomicEditor.tsx').source;
+  const select = editor.slice(editor.indexOf('label="Nodo (opcional)"'), editor.indexOf('label={\'Importe'));
+  assert.match(select, /unlistedAssetNodeId\(nodes, a\.nodeId\) && <option value=\{a\.nodeId\} disabled>\{MISSING_NODE_OPTION\}<\/option>/);
+  assert.match(editor, /const assetNodeFilter = assetNodeFilterValue\(nodes, assetNodeFilterRaw\)/);
+  assert.match(select, /\{nodeOptions\}/);
+  assert.doesNotMatch(select, /fetch|Api\./);
+});
+
+test('only the economic form wears the 44px dense fields; the shared 48px control is untouched', () => {
+  const dense = files.filter(f => /density="dense"/.test(f.source)).map(f => f.name).sort();
+  // Allowed: the economic form's fields, and the name field of the comparison's selection panel (a deliberate 44px target).
+  assert.deepEqual(dense, ['components/comparison/SelectionPanel.tsx', 'components/economics/denseFields.tsx']);
+  const users = files.filter(f => /from '\.\/denseFields'/.test(f.source)).map(f => f.name).sort();
+  assert.deepEqual(users, ['components/economics/DistributionEditor.tsx', 'components/economics/EconomicEditor.tsx']);
+  const css = readFileSync(path.resolve(root, 'components/ui/controlClasses.ts'), 'utf8');
+  assert.match(css, /export const controlField = `h-control px-3 \$\{shared\}`/);
+  assert.match(css, /export const controlDense = `h-11 px-3 /);
+  assert.doesNotMatch(css, /!\w/);
 });

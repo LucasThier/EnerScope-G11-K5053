@@ -29,6 +29,8 @@ unavailable.snapshot.result.indicators.simplePayback = {status:'NOT_RECOVERED_WI
 unavailable.snapshot.result.indicators.discountedPayback = {status:'NOT_APPLICABLE',period:null,year:null};
 const zeroNpv = structuredClone(latest); zeroNpv.id = 'zero'; zeroNpv.snapshot.result.npv = 0;
 const missingNpv = structuredClone(latest); missingNpv.id = 'missing'; missingNpv.snapshot.result.npv = null;
+latest.snapshot.result.entries = [{ id: 'sale', sourceRuleId: 'distribution:normalGas0', nodeId: 'n2',
+  concept: 'Venta por distribución', recognitionDate: '2031-01-01', amount: 130 }];
 const scenario = scenarioSummary('s1', 'v1', 'Escenario base', { defaultScenario: true });
 const user = { id: 'viewer', mail: 'example@example.com', firstName: 'Analista', lastName: 'Demo', platformRole: 'USER' };
 const { browser, APP } = await startBrowserApp();
@@ -70,11 +72,20 @@ try {
   await page.getByText('3 períodos', { exact: true }).waitFor();
   await page.getByText('Año 2033', { exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Rentabilidad', exact: true }).waitFor();
+  const salesSummary = page.locator('summary').filter({ hasText: /^Ingresos por volumen distribuido$/ });
+  const sale = page.getByRole('cell', { name: 'Venta por distribución' });
+  assert.ok(await sale.isHidden());
+  await salesSummary.press('Enter');
+  await sale.waitFor();
+  assert.ok(await page.getByRole('button', { name: 'Ver desglose contable' }).isHidden());
   await page.getByText('Ver detalle anual', { exact: true }).click();
   await page.getByRole('button', {name:'Ver desglose contable'}).click();
   await page.getByRole('columnheader', {name:'Resultado antes de impuestos'}).waitFor();
   await page.getByRole('button', {name:'Ver resumen'}).click();
   await page.getByText('Ver detalle anual', { exact: true }).click();
+  assert.ok(await sale.isVisible());
+  await salesSummary.click();
+  assert.ok(await sale.isHidden());
   const bars = page.locator('#panel-economic svg rect[tabindex="0"]');
   // A scroll closes what the pointer opened, so a pointer step first brings the bar on screen and lets the scroll end.
   const onScreen = async (bar) => {

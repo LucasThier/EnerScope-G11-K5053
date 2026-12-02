@@ -42,15 +42,16 @@ assert.equal(await aside(page).getByRole('link',{name:'EnerScope, ir al inicio'}
 assert.equal(await header(page).getByRole('link',{name:'EnerScope, ir al inicio'}).count(),0);
 const box=await aside(page).boundingBox();
 assert.equal(box.y,0);
-// The logo cell ends on the top bar's bottom line: 20px above a 36px mark.
+// The logo is about half the rail wide (45-60%), keeps the PNG proportion, has the same air above and below.
 const cell=await aside(page).locator(':scope > div').first().boundingBox();
 const art=await aside(page).getByRole('img',{name:'EnerScope'}).boundingBox();
-const bar=await header(page).boundingBox();
-assert.equal(cell.height,64);
-assert.equal(cell.y+cell.height,bar.y+bar.height);
-assert.equal(art.y,20);
-assert.equal(art.height,36);
+assert.ok(art.width/box.width>=0.45&&art.width/box.width<=0.60,`logo ${art.width}px of ${box.width}px`);
 assert.ok(Math.abs(art.width/art.height-640/332)<0.01,'the mark keeps its proportion');
+assert.ok(Math.abs((art.y-cell.y)-(cell.y+cell.height-art.y-art.height))<1,'equal air above and below');
+assert.ok(art.x>=box.x&&art.x+art.width<=box.x+box.width,'the logo fits in the rail');
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true,'no horizontal scroll');
+const navBox=await aside(page).locator('nav').boundingBox();
+assert.ok(navBox.y>=cell.y+cell.height-1,'the menu starts below the logo');
 assert.ok((await page.locator('#contenido').boundingBox()).x>=box.x+box.width-1);
 await page.keyboard.press('Control+b');
 assert.equal(await inert(page),false);
@@ -58,6 +59,16 @@ assert.equal(await page.evaluate(()=>localStorage.getItem('sidebarPinned')),null
 await logo(page).click();
 await page.waitForURL('**/app');
 assert.equal(await inert(page),false);
+assert.deepEqual(errors,[]);
+await context.close();
+}
+// 1280x720: the bigger logo must not make the menu scroll.
+{
+const {context,page,errors}=await open({width:1280,height:720});
+await page.goto(`${base}/app`);
+await aside(page).locator('nav').waitFor();
+const fits=await aside(page).locator('nav').evaluate(n=>n.scrollHeight<=n.clientHeight+1);
+assert.equal(fits,true,'the rail menu does not scroll at 1280x720');
 assert.deepEqual(errors,[]);
 await context.close();
 }

@@ -18,9 +18,12 @@ class EconomicMetricsTest {
         var source=new SimGatheringNetwork(node(org.enerscope.node.model.extraction.GatheringNetwork.class));
         var physical=node(org.enerscope.node.model.extraction.TreatmentPlant.class);
         when(physical.getMaxTreatmentCapacity()).thenReturn(200f);
+        when(physical.getTreatedGasStorage()).thenReturn(100f);
         var treatment=new SimTreatmentPlant(physical);treatment.addPreviousNode(source);
-        source.setToDeliver(new ToDeliver(100,0));treatment.simulate(0);
+        source.setToDeliver(new ToDeliver(100,0));treatment.simulate(0);treatment.closeHour();
         source.setToDeliver(new ToDeliver(50,0));treatment.simulate(1);
+        assertEquals(0,treatment.getMeasuredOutput());
+        assertEquals(150,treatment.deliver(150).getAmount());treatment.closeHour();
         assertEquals(150,treatment.getMeasuredOutput());assertEquals(150,treatment.getMeasuredInput());
     }
 
@@ -35,7 +38,8 @@ class EconomicMetricsTest {
         var compressor=new SimCompressingPlant(physical);compressor.addPreviousNode(source);
         source.setToDeliver(new ToDeliver(100,0));compressor.simulate(0);
         source.setToDeliver(new ToDeliver(100,0));compressor.simulate(1);
-        assertEquals(200,compressor.getMeasuredInput());assertEquals(200,compressor.getMeasuredOutput());
+        // Back-pressure: hour 1 has no free capacity (100 of 100 still stored), so nothing more is taken or counted as output.
+        assertEquals(100,compressor.getMeasuredInput());assertEquals(100,compressor.getMeasuredOutput());
         assertEquals(100,compressor.getTotalDeferred());
     }
     @Test void pipelineConnectionTransfersActualQuantityAndHonorsPredecessorOrder() {

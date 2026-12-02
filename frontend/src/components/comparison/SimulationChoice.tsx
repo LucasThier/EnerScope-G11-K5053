@@ -54,3 +54,17 @@ export function SimulationChoice({ projectId, scenarioId, scenarioName, refreshK
       {STALE_EVALUATION_NOTICE}</p>}
   </div>;
 }
+
+/**
+ * The selector of a card that is not chosen yet: the same control, disabled and reading «Última», without reading the
+ * history (each entry carries a whole saved result, so that stays for the chosen cards). It takes exactly the room of
+ * the live one, so a box has the same height chosen or not and has no empty strip where the selector will be.
+ */
+export function SimulationChoicePreview({ scenarioName }: { scenarioName: string }) {
+  return <div className="flex flex-col gap-2 px-3 pb-2">
+    <SelectField density="compact" label="Simulación a comparar" aria-label={`Simulación a comparar de ${scenarioName}`}
+      value="" disabled onChange={() => undefined}>
+      <option value="">{LATEST_SIMULATION_LABEL}</option>
+    </SelectField>
+  </div>;
+}

@@ -10,7 +10,7 @@ import java.util.List;
 
 @Getter
 @Setter
-public abstract class SimBaseLiquefactionPlant extends SimBaseNode{
+public abstract class SimBaseLiquefactionPlant extends SimDispatchPlant{
     protected Float maxProcessingCapacity;
     protected Float MTPARatio;
     protected Float intermediateStorage;
@@ -18,8 +18,10 @@ public abstract class SimBaseLiquefactionPlant extends SimBaseNode{
     protected List<SimBaseNode> nodesBefore;
     protected ToDeliver amountInIntermediateStorage;
     protected float totalDischarged;
+    private float feed, contaminantFraction, yield, divertedThisHour;
+    private double processedFeed;
     public SimBaseLiquefactionPlant(BaseNode baseModel, Float maxProcessingCapacity, Float MTPARatio, Float intermediateStorage, Float gasConsumption) {
-        super(baseModel);
+        super(baseModel, intermediateStorage);
         this.maxProcessingCapacity = maxProcessingCapacity;
         this.MTPARatio = MTPARatio;
         this.intermediateStorage = intermediateStorage;
@@ -31,44 +33,50 @@ public abstract class SimBaseLiquefactionPlant extends SimBaseNode{
 
     @Override
     public void activeAction(int time) {
-        float amountToTake = (float) nodesBefore.stream().mapToDouble(simBaseNode -> simBaseNode.getToDeliver().getAmount()).sum();
-        ToDeliver toProcess;
+        ToDeliver batch = takeEqualAmounts(nodesBefore, maxProcessingCapacity);
+        feed = batch.getAmount();
+        contaminantFraction = batch.getContaminant() / 100;
+        yield = (1 - gasConsumption / 100) * (1 - contaminantFraction) * MTPARatio / 100;
+        amountInIntermediateStorage.mix(new ToDeliver(feed * yield, 0));
         maxPossibleProduced += maxProcessingCapacity;
-
-        if (amountToTake >= maxProcessingCapacity) {
-            toProcess = takeEqualAmounts(nodesBefore, maxProcessingCapacity);
-        } else {
-            toProcess = calculateAndTakeAll(nodesBefore);
-        }
-
-        float loss = gasConsumption / 100;
-        float lossCase = toProcess.getAmount() * loss;
-        toDeliver = new ToDeliver(toProcess.getAmount() - lossCase, toProcess.getContaminant());
-
-        float cleaned = toDeliver.clean();
-        totalDischarged += cleaned;
-        measuredLosses += cleaned + lossCase;
-        totalDischarged += lossCase;
-
-        toDeliver.setAmount(toDeliver.getAmount() * MTPARatio / 100);
-        stepOutput = toDeliver.getAmount();
-
-        if((amountInIntermediateStorage.getAmount() + toDeliver.getAmount()) > intermediateStorage){
-            amountInIntermediateStorage.setAmount(intermediateStorage);
-        } else {
-            amountInIntermediateStorage.mix(toDeliver);
-        }
     }
 
-    @Override
-    public ToDeliver getToDeliver() {
-        return amountInIntermediateStorage;
-    }
+    @Override public ToDeliver getToDeliver() { return amountInIntermediateStorage; }
+    @Override protected String product() { return "Lng"; }
 
-    @Override
-    public ToDeliver deliver(float amount) {
-        totalDeferred -= amount;
-        return amountInIntermediateStorage.deliver(amount);
+    @Override public float availableSurplusGas() {
+        return yield > 0 ? Math.min(feed - divertedThisHour, overflow() / yield) : 0;
+    }
+    @Override public void divert(float gas) {
+        amountInIntermediateStorage.deliver(Math.min(overflow(), gas * yield));
+        divertedThisHour += gas;
+        gasDiverted += gas;
+    }
+    @Override public void closeHour() {
+        float processed = feed - divertedThisHour;
+        float fuel = processed * gasConsumption / 100;
+        float removed = (processed - fuel) * contaminantFraction;
+        qualityLoss += removed;
+        processLoss += fuel;
+        processedFeed += processed;
+        measuredLosses += fuel + removed;
+        totalDischarged += fuel + removed;
+        // The headline loss is in feed units; the detail retains actual spilled LNG.
+        float spilled = overflow();
+        super.closeHour();
+        if (MTPARatio > 0) measuredLosses += spilled * (100.0 / MTPARatio - 1);
+        else {
+            float unconverted = processed - fuel - removed;
+            processLoss += unconverted;
+            measuredLosses += unconverted;
+        }
+        feed = divertedThisHour = 0;
+    }
+    @Override public java.util.Map<String, Double> closePeriod() {
+        var detail = super.closePeriod();
+        detail.put("liquefactionFeedGas", processedFeed);
+        processedFeed = 0;
+        return detail;
     }
 
     @Override
@@ -79,6 +87,7 @@ public abstract class SimBaseLiquefactionPlant extends SimBaseNode{
     @Override
     public void reset() {
         super.reset();
+        processedFeed = feed = divertedThisHour = 0;
         this.amountInIntermediateStorage = new ToDeliver(0,0);
         this.totalDischarged = 0;
     }

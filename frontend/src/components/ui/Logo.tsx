@@ -9,8 +9,9 @@ interface LogoProps {
   /** `mark` is the "ES" monogram alone, for tight spots like the top bar.
    * `full` adds the wordmark beneath it, for the sign-in page. */
   variant?: 'mark' | 'full';
-  /** `md` is the green sidebar's 64px logo cell (36px of art). */
-  size?: 'sm' | 'md' | 'lg';
+  /** `xl` is the green sidebar's logo: 128px wide (about 53% of the 240px rail), height
+   * follows the artwork. `md` (36px high) is no longer used by the rail. */
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Names the artwork, not the surface: `dark` is the charcoal original for
    * light backgrounds, `light` is the white cut for dark ones (the ink turns
    * white, the greens are untouched). `sidebar` is the white cut with its dark
@@ -28,12 +29,12 @@ const ART = {
 };
 
 const HEIGHTS = {
-  mark: { sm: 'h-8', md: 'h-9', lg: 'h-12' },
-  full: { sm: 'h-14', md: 'h-16', lg: 'h-20' }, // md: between the two, unused so far
+  mark: { sm: 'h-8 w-auto', md: 'h-9 w-auto', lg: 'h-12 w-auto', xl: 'w-32 h-auto' },
+  full: { sm: 'h-14 w-auto', md: 'h-16 w-auto', lg: 'h-20 w-auto', xl: 'w-32 h-auto' }, // md: between the two, unused so far
 };
 
 /**
- * EnerScope brand mark. Sized by height only — the width follows the artwork's
+ * EnerScope brand mark. Sized by height (or, for `xl`, by width) only — the other side follows the artwork's
  * own proportion, so it can never be squashed. Both files are keyed to
  * transparency, so they sit on the white chrome and on the ink-50 page alike;
  * `tone="light"` is the cut for the ink-900 surfaces and `tone="sidebar"` the
@@ -53,7 +54,7 @@ export function Logo({
       width={art.width}
       height={art.height}
       alt="EnerScope"
-      className={`${HEIGHTS[variant][size]} w-auto object-contain ${className}`}
+      className={`${HEIGHTS[variant][size]} object-contain ${className}`}
     />
   );
 }

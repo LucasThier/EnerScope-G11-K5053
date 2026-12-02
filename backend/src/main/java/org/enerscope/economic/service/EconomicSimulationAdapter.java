@@ -26,7 +26,7 @@ public class EconomicSimulationAdapter {
                 source.getConnectionSnapshot() == null ? List.of() : List.copyOf(source.getConnectionSnapshot()),
                 new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         Simulator simulator = InvalidSimulationGraphException.translating(() -> {
-            Simulator built = new Simulator(isolated, c.startYear() + 1, roundSeed);
+            Simulator built = new Simulator(isolated, c.startYear() + 1, roundSeed, c.surplusRoutes());
             built.requireTerminalForOperatingCarriers(c.years());
             built.simulate(c.years());
             return built;
@@ -35,6 +35,7 @@ public class EconomicSimulationAdapter {
         for (MetricConversion conversion : c.conversions()) {
             for (int t = 0; t <= c.years(); t++) {
                 BigDecimal raw;
+                Map<String, BigDecimal> distribution = null;
                 if (EconomicValidator.observed(conversion.metric())) {
                     if (t == 0) raw = BigDecimal.ZERO;
                     else {
@@ -42,8 +43,13 @@ public class EconomicSimulationAdapter {
                         AnnualNodeMetrics m = simulator.getAnnualMetrics().stream()
                                 .filter(v -> v.nodeId().equals(conversion.nodeId()) && v.period() == period).findFirst()
                                 .orElseThrow(() -> new IllegalArgumentException("Simulator does not support configured node"));
+                        if (conversion.metric() == org.enerscope.economic.model.enums.Driver.DISTRIBUTED_VOLUME) {
+                            distribution = new LinkedHashMap<>();
+                            for (var entry : m.detail().entrySet())
+                                distribution.put(entry.getKey(), BigDecimal.valueOf(entry.getValue()).multiply(conversion.factor()));
+                        }
                         raw = switch (conversion.metric()) {
-                            case INPUT_VOLUME -> m.input(); case OUTPUT_VOLUME -> m.output();
+                            case DISTRIBUTED_VOLUME -> m.input(); case INPUT_VOLUME -> m.input(); case OUTPUT_VOLUME -> m.output();
                             case EXPORTED_VOLUME -> m.exported(); case OPERATING_HOURS -> m.operatingHours();
                             case EVENT_COUNT -> m.events(); default -> throw new IllegalArgumentException("Unknown observed metric");
                         };
@@ -54,7 +60,7 @@ public class EconomicSimulationAdapter {
                     require(conversion.rawUnit().equals(expected), "Raw metric unit must be " + expected);
                 } else raw = conversion.annualQuantity();
                 converted.add(new OperationalMetric(conversion.nodeId(), c.startYear() + t,
-                        conversion.metric(), conversion.unit(), raw.multiply(conversion.factor())));
+                        conversion.metric(), conversion.unit(), raw.multiply(conversion.factor()), distribution));
             }
         }
         return new SimulationSnapshot(List.copyOf(simulator.getAnnualMetrics()), List.copyOf(converted));

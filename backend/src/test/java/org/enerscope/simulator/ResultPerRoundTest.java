@@ -115,6 +115,7 @@ public class ResultPerRoundTest {
             simGatheringNetwork.simulate(t);
             simTreatmentPlant.simulate(t);
             simTreatmentPlant.deliver(simTreatmentPlant.getToDeliver().getAmount());
+            simTreatmentPlant.closeHour();
         }
 
         ResultPerNode gatheringNetworkResult = simGatheringNetwork.createResult();
@@ -129,10 +130,10 @@ public class ResultPerRoundTest {
         assertNotNull(gatheringNetworkResult.getNodeID(), "El Pozo debe tener un ID asignado");
 
         assertEquals(10512000f,gatheringNetworkResult.getMaxPossibleProduced(),0.1f);
-        // New material processed: two startup hours, one transition, then steady throughput.
-        assertEquals((float)(950 * 2 + 862.125 + 817 * 8757), gatheringNetworkResult.getTotalProduced(),0.5f);
-        assertEquals(340f,gatheringNetworkResult.getTotalDeferred(),0.1f);
-        assertEquals(525587.5f,gatheringNetworkResult.getExtra(),0.1f);
+        // The closing stock and all dispatched gas reconcile to net receipts.
+        assertEquals((float)(800 * 8760 + gatheringNetworkResult.getTotalDeferred()), gatheringNetworkResult.getTotalProduced(),0.5f);
+        assertEquals(1200f - 800f / .95f,gatheringNetworkResult.getTotalDeferred(),0.1f);
+        assertEquals(simGatheringNetwork.getMeasuredInput() * .05,gatheringNetworkResult.getExtra(),0.1f);
     }
 
     @Test
@@ -169,6 +170,7 @@ public class ResultPerRoundTest {
             simGatheringNetwork.setToDeliver(new ToDeliver(1000f,10f));
             simTreatmentPlant.simulate(t);
             simPipeline.simulate(t);
+            simTreatmentPlant.closeHour();
             simPipeline.deliver(simPipeline.getToDeliver().getAmount());
         }
 
@@ -184,9 +186,9 @@ public class ResultPerRoundTest {
         assertNotNull(resultTreatmentPlant.getNodeID(), "El Pozo debe tener un ID asignado");
 
         assertEquals(8760000f,resultTreatmentPlant.getMaxPossibleProduced(),0.1f);
-        assertEquals(7008152f, resultTreatmentPlant.getTotalProduced(),0.1f);
-        assertEquals(152.06732f,resultTreatmentPlant.getTotalDeferred(),0.1f);
-        assertEquals(420102.8f,resultTreatmentPlant.getExtra(),0.1f);
+        assertEquals(8760 * 800f, resultTreatmentPlant.getTotalProduced(),0.1f);
+        assertEquals(0f,resultTreatmentPlant.getTotalDeferred(),0.1f);
+        assertEquals(8760 * 100f,resultTreatmentPlant.getExtra(),0.1f);
     }
 
     @Test
@@ -320,7 +322,8 @@ public class ResultPerRoundTest {
 
         GroundBasedLiquefactionPlant mockGroundLiquefaction = Mockito.mock(GroundBasedLiquefactionPlant.class);
         setupBaseNodeMocks(mockGroundLiquefaction, LiquefactionId);
-        when(mockGroundLiquefaction.getMaxProcessingCapacity()).thenReturn(900f);
+        // Must take at least the 950/h the compressor delivers; with less, gas piles up and back-pressure throttles the compressor.
+        when(mockGroundLiquefaction.getMaxProcessingCapacity()).thenReturn(1000f);
         when(mockGroundLiquefaction.getMTPARatio()).thenReturn(80f);
         when(mockGroundLiquefaction.getIntermediateStorage()).thenReturn(0f);
         when(mockGroundLiquefaction.getGasConsumption()).thenReturn(1.5f);
@@ -352,7 +355,8 @@ public class ResultPerRoundTest {
 
         assertEquals(8760000f,resultCompressingPlant.getMaxPossibleProduced(),0.1f);
         assertEquals(1000f * 0.95f * 8760, resultCompressingPlant.getTotalProduced(),0.1f);
-        assertEquals(50f,resultCompressingPlant.getTotalDeferred(),0.1f);
+        // Downstream now takes every delivered unit, so nothing is left waiting (the old 50 was the 950-900 the 900 consumer left behind).
+        assertEquals(0f,resultCompressingPlant.getTotalDeferred(),0.1f);
         assertEquals(438000f,resultCompressingPlant.getExtra(),0.1f);
     }
 
@@ -391,6 +395,7 @@ public class ResultPerRoundTest {
             simCompressingPlant.setToDeliver(new ToDeliver(1000f,5f));
             simGroundBasedLiquefactionPlant.simulate(t);
             simSeaportTerminal.simulate(t);
+            simGroundBasedLiquefactionPlant.closeHour();
             simSeaportTerminal.deliver(simSeaportTerminal.getToDeliver().getAmount());
         }
 
@@ -406,9 +411,9 @@ public class ResultPerRoundTest {
         assertNotNull(resultLiquefactionPlant.getNodeID(), "El Pozo debe tener un ID asignado");
 
         assertEquals(8760000f,resultLiquefactionPlant.getMaxPossibleProduced(),0.1f);
-        // 5% fuel, then 5% contaminants, then 90% gas-to-liquid conversion; output is not dispatched inventory.
-        assertEquals(8760d * 1000 * .95 * .95 * .9, resultLiquefactionPlant.getTotalProduced(), 1f);
-        assertEquals(2400f,resultLiquefactionPlant.getTotalDeferred(),0.1f);
+        // The terminal receives 600 LNG units per hour; the rest fills storage or spills.
+        assertEquals(8760d * 600, resultLiquefactionPlant.getTotalProduced(), 1f);
+        assertEquals(3000f,resultLiquefactionPlant.getTotalDeferred(),0.1f);
         assertEquals(854100f,resultLiquefactionPlant.getExtra(),0.1f);
     }
     @Test
@@ -444,6 +449,7 @@ public class ResultPerRoundTest {
             simCompressingPlant.setToDeliver(new ToDeliver(1000f, 5f));
             simFLNGUnit.simulate(t);
             simFLNGUnit.deliver(simFLNGUnit.getToDeliver().getAmount());
+            simFLNGUnit.closeHour();
         }
 
         ResultPerNode resultFLNGUnit = simFLNGUnit.createResult();

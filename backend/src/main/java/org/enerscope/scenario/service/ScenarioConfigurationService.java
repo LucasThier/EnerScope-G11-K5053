@@ -74,7 +74,8 @@ public class ScenarioConfigurationService {
       && !changeScope.changedNodes(version,draft.operations(),null,null).isEmpty();
   return new ScenarioConfigurationDTO(token,source,configuration,
       CurrentScenarioNodes.nodes(version).stream().sorted(Comparator.comparing(n->n.getId().toString())).map(operations::describe).toList(),
-      draft,scenario==null ? null : economics.draftOf(scenario),ScenarioReadinessRules.errorMessages(missing),ignored,List.copyOf(missing));
+      draft,scenario==null ? null : economics.draftOf(scenario),ScenarioReadinessRules.errorMessages(missing),ignored,List.copyOf(missing),
+      CurrentScenarioNodes.connections(version).stream().map(e -> new ScenarioConfigurationDTO.Connection(e.getFromNodeId(), e.getToNodeId())).toList());
  }
 
  public ScenarioConfigurationDTO save(UUID project,UUID id,SaveRequest request) {
@@ -163,7 +164,7 @@ public class ScenarioConfigurationService {
    var keys=new ArrayList<String>();object.fieldNames().forEachRemaining(keys::add);
    for(String key:keys) {
     JsonNode value=object.get(key);
-    if(Set.of("nodeId","deliveryNodeId").contains(key) && value.isTextual() && ids.containsKey(value.asText())) object.put(key,ids.get(value.asText()));
+    if(Set.of("nodeId","deliveryNodeId","plantId","consumptionId").contains(key) && value.isTextual() && ids.containsKey(value.asText())) object.put(key,ids.get(value.asText()));
     else remapReferences(value,ids);
    }
   } else if(tree.isArray()) tree.forEach(child->remapReferences(child,ids));
@@ -271,7 +272,10 @@ public class ScenarioConfigurationService {
    ObjectNode result=JsonNodeFactory.instance.objectNode();var keys=new TreeSet<String>();node.fieldNames().forEachRemaining(keys::add);
    for(String key:keys) {
     // Presentation and persistence timestamps do not affect scenario configuration.
-    if(!Set.of("graphData","createdAt","lastModified").contains(key)) result.set(key,canonical(node.get(key)));
+    if (Set.of("tariffs","distributionTariffs").contains(key) && node.get(key).isArray()) {
+      var ordered = result.putArray(key);
+      node.get(key).forEach(rate -> ordered.add(canonical(rate)));
+     } else if(!Set.of("graphData","createdAt","lastModified").contains(key)) result.set(key,canonical(node.get(key)));
    }
    return result;
   }

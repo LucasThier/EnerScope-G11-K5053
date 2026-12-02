@@ -288,7 +288,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   escenarios", no date; **Nuevo escenario** with a «+») with its scenarios as rows, each with its own date, the default one first; the whole row is the single link to
   the scenario's form, with *Configurar ›* (*Ver configuración ›* for who cannot edit) as its cue in `brand-800`, no
   underline and a decorative chevron; hover and the keyboard ring cover the whole row, «⋯» included. The form is titled
-  *Configuración de escenario: <name>* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
+  *Configuración de escenario* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
   **Renombrar** and **Eliminar**: same dialogs and rules as the version's list (below), an unavailable item shows its
   reason, only that block reloads, and it works by keyboard (Enter/Space, arrows, Esc). Each version loads and fails on
   its own; a version without view access says so. *Nuevo escenario* is shown to who
@@ -307,7 +307,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `/editor?versionId=…`; an *Desactualizado* scenario shows "La base cambió: revisá este escenario.", and a recovered draft
   that carried node values shows "Este borrador traía cambios de operación; editalos en el nodo." with *Descartar
   borrador*) and `/versions/:v/scenarios/:s/history|results/:evaluationId?`. The old `/versions/:v/economics/...` routes
-  redirect to the version's default scenario. All scenario calls are in `api/scenarios.ts`
+  redirect to the version's default scenario. «Descartar cambios» is the bordered secondary button and the «Resumen de la configuración» rows are 44px buttons with a state chip and icon (`chipClasses(tone, true)`). The form box's grid (from 1280px) is `9rem · minmax(0,5fr) · minmax(18rem,3fr)`: it fills the box and the summary reaches its right edge; the fields' columns follow the panel's width (`fieldGrid`, 13rem minimum, 46rem at most). The economic form's fields are the shared `TextField`/`SelectField` in the 44px `dense` density (`components/economics/denseFields.tsx`; no other screen uses it). The «Configuración de cadena de valor» box lists the version's node count per value-chain group (`groupNodeCounts`: group colour marker plus name and number, empty groups muted). In the economic form, each income, investment and cost (the three sections share `components/economics/CollapsibleBlock.tsx`) is a block inside one big `Card` (the fourth box, same accent, icon and title as the three above; what it holds is flat, with a soft border and no shadow) with one disclosure button (`aria-expanded`/`aria-controls`) that expands and collapses it (AJ-04): all start collapsed except a just-added one and those with an error or notice; the state is local (not stored) and is rebuilt when a save or discard settles; the collapsed row shows only the concept, the modality and the main value already in the form, plus the first error/notice with an alert icon. Collapsing keeps the values and the validation (`initialExpandedRules`, `ruleIssues` in `utils/economicDraft.ts`). All scenario calls are in `api/scenarios.ts`
   (`/projects/{p}/scenarios/{s}/...`); their errors are translated in `api/errors.ts`. The comparison screens are unchanged.
 - **Simulation screens.** A scenario's *Historial* and *Resultados* are titled with the scenario's name, with
   *Versión: <name> · escenario por defecto* under it (the suffix only for the default one; no line if the version's name
@@ -714,8 +714,11 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   - Screen reader texts (node `aria-label`, canvas help) and the delete rules
     are in `components/editor/diagramInteraction.ts`. The help only offers what
     the person's permissions allow.
-  - Light category colours (`VERTICAL_COLORS`) must clear 3:1
-    (`tests/nodeColorContrast.test.mjs`).
+  - Nodes are painted by the colour of their **group** (`GROUP_COLORS` in
+    `components/editor/nodeCatalog.ts`: Extracción y tratamiento, Transporte,
+    Licuefacción y exportación, Consumo), through the one shared `verticalColor()`. Light group
+    colours must clear 3:1 and stay ΔE ≥ 25 apart (≥ 15 for deuteranopia/protanopia)
+    (`tests/nodeColorContrast.test.mjs`, `tests/groupColors.test.mjs`).
 - **Surfaces come from tokens.** `body` carries the page background in
   `index.css`; a full-height page container must use `bg-ink-50` rather than a
   hard-coded white, so a change to the token reaches every screen.
@@ -856,7 +859,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `tests/iconButtons-browser.mjs` measures it.
 - **Brand mark.** `<Logo variant="mark">` is the monogram for tight spots (the
   top bar); `<Logo variant="full">` adds the wordmark, for sign-in. Both are
-  sized by height only (`size="sm" | "md" | "lg"`; `md` — 36px for the mark — is the green sidebar's logo cell), never by width. `tone` names the
+  sized by one side only (`size="sm" | "md" | "lg"` by height; `xl` by width, `w-32 h-auto`, 128px ≈ 53% of the 240px rail, 66px high, is the green sidebar's logo, in a cell with `py-3`), never both. `tone` names the
   **artwork**, not the surface: the default `dark` is the charcoal original for
   light backgrounds, `tone="light"` is the white cut for `ink-900` ones, and
   `tone="sidebar"` is the white cut with its dark greens lifted to clear 3:1 on
@@ -983,8 +986,11 @@ Configuration starts at `/projects/:projectId/scenario-configurations` (versions
 `ComparisonsPage`), so versions with one or two sit side by side. A card is the checkbox and name, *Versión: …* under
 them and, at the foot, the state beside *Simular ahora* (a long state sends the button to a second line); the state is a
 second label of the checkbox, so clicking it still selects. A selected card has a green edge and a soft green fill.
-Under 768px: one column, 44px targets, and long names wrap here and in *Tu comparación*. *Tu comparación* is sticky
-from `lg`.
+Under 768px: one column, 44px targets, and long names wrap here and in *Tu comparación*. *Tu comparación* (20rem; each chosen scenario is its name and *Versión: …* on two lines, wrapped, never cut) is
+sticky from `xl` (1280px). The boxes are `repeat(auto-fit, minmax(max(13rem, …/4), 1fr))` (they share the whole width; a lone box is at most 28rem): three side by side at 1280, 1366 and
+1536px, up to four from 1536px. The checkbox and *Elegido* share the box's first line and an unchosen box with a history
+shows the selector disabled (`SimulationChoicePreview`, no history read), so choosing never changes a box's height. The search field is
+at most 24rem wide (the whole width on a phone).
 
 The first screen, `/projects/:projectId/comparisons`:
 pick 2–8 scenarios of **the project in the URL** (no project selector; search over scenario
@@ -1010,7 +1016,7 @@ chip). Scenarios are compared with each other — there is no reference — : a 
 scenario ranked by value, the four key indicators as bars ordered best first with
 each one's distance to the best, the most important differences in plain words, the yearly chart
 with a hover crosshair, more indicators in smaller cards and, collapsed, the full
-detail tables. Scenario colours are the `series-1…8` tokens in `src/index.css`.
+detail tables. Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern, a marker shape and a bar fill per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
 
 Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 `src/components/comparison/*`, `src/api/comparisons.ts`, `src/types/comparison.ts`
@@ -1058,4 +1064,9 @@ scenario is `OUTDATED`; it is re-read with the rest when a run ends (`onJobSettl
 - The configuration header says *Última simulación: Al día* and *Configuración: Completa/Incompleta* apart; the scenario
   list adds a *Configuración incompleta* chip next to the simulation status (`configurationStatusView`).
 - New volume rules default the commercial unit to **Mt**, with the hint *Mt = millones de toneladas (cantidad anual)*.
-
+- **Comparison name.** «Comparar escenarios» has an optional «Nombre de la comparación» field (`SelectionPanel`, max `COMPARISON_NAME_MAX` = 120, trimmed, placeholder = the default name «Version_A · Escenario base vs Version_B · …», cut to 120 without «…»); a blank field sends that default name; `toRequest(ids, choices, name)` sends the name only when not blank, and the result page title shows it. The screen's h1 is «Comparaciones de escenarios» (the panel button stays «Comparar escenarios»).
+- **Info box next to a title.** `ui/InfoPopover` (the «Más información» «i» button, 44px, with a non-modal region box up to 24rem; click/Enter/Space open it, Escape/second click/click outside close it) goes in `PageHeader`'s `titleAccessory`. Used by «Comparar escenarios» (tanda S15); `comparisonsLayout-browser.mjs` covers it.
+- **`PageHeader` `helpText`.** A long explanation of a screen goes in `helpText` (the «Más información» box next to the title) instead of `description`; a one-line description that names the screen stays a `description`. Used by Comparar escenarios, Simulación de escenarios, Escenarios de la versión, Gestión de usuarios and the organization's team (`pageHelp-browser.mjs`).
+- **Every page explanation is a `helpText`.** Inicio, Proyectos, Versionado, Mis organizaciones, Gestión de organizaciones and Equipo del proyecto joined the screens of S15/S17; data under a title (the project's name, dates) and notices stay visible (`pageHelp-browser.mjs`).
+- **Versionado and Configuración de escenarios** now carry a `helpText` «i» box too (the project's name stays under the title in Versionado); `pageHelp-browser.mjs` covers both.
+- **Configuración de escenario** has its `helpText` «i» box next to the title; the page's Guardar / Descartar cambios portal buttons stay in the header, after it in Tab order (`pageHelp-browser.mjs`).

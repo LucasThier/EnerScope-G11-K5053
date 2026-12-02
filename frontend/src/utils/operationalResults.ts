@@ -1,6 +1,6 @@
 import type { AnnualNodeMetrics, Evaluation } from '../types/economics';
 
-export type OperationalField = Exclude<keyof AnnualNodeMetrics, 'nodeId' | 'period'>;
+export type OperationalField = Exclude<keyof AnnualNodeMetrics, 'nodeId' | 'period' | 'detail'>;
 export const operationalColumns: [OperationalField, string, string][] = [
   ['input', 'Entrada', 'u. sim.'], ['output', 'Producción / salida', 'u. sim.'],
   ['exported', 'Volumen exportado', 'u. sim.'], ['losses', 'Pérdidas', 'u. sim.'],

@@ -8,7 +8,7 @@ async function sourceModule(path) {
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'));
 }
-const { emptyDraft, toConfiguration, fromConfiguration, validateDraft, nodesForDriver, changeRuleDriver, draftIssues, draftFieldIssues, draftReadinessIssues, issuesReady, sectionState, fieldIssue, missingSummary, NO_INCOME, NO_EXPENSES, NO_ASSETS, DEFAULT_COMMERCIAL_UNIT, fixedOnNode, configurationReady, nodeIssues, configurationSaveNotice, NODE_ISSUES_NOTICE } = await sourceModule('../src/utils/economicDraft.ts');
+const { emptyDraft, toConfiguration, fromConfiguration, validateDraft, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, draftIssues, draftFieldIssues, draftReadinessIssues, issuesReady, sectionState, fieldIssue, missingSummary, NO_INCOME, NO_EXPENSES, NO_ASSETS, DEFAULT_COMMERCIAL_UNIT, fixedOnNode, configurationReady, nodeIssues, configurationSaveNotice, NODE_ISSUES_NOTICE } = await sourceModule('../src/utils/economicDraft.ts');
 const { irrText, money, percent, paybackText } = await sourceModule('../src/utils/economicFormat.ts');
 const nodes = [{ id: 'node-1', name: 'Well', type: 'WELL' }];
 function draft() {
@@ -226,3 +226,94 @@ test('the default commercial unit of a new volume rule is Mt', () => {
   assert.equal(changeRuleDriver(r, 'OUTPUT_VOLUME', nodes).unit, 'Mt');
 });
 
+
+test('distributed tariffs and plant quotas round trip with inherited and explicitly free deliveries', () => {
+  const d = draft();
+  const nodes = [{ id: 'node-1', name: 'Home', type: 'INTERNAL_CONSUMPTION' }];
+  d.surplusRoutes = [{ plantId: 'plant', consumptionId: 'node-1', normalQuota: 50 }];
+  d.rules[0] = { ...d.rules[0], driver: 'DISTRIBUTED_VOLUME', value: '2', unit: 'gas', factor: '1',
+    tariffs: ['1', '', '0', '1'].map(surplus => ({ normal: '2', surplus })) };
+  assert.deepEqual(validateDraft(d, nodes).Ingresos, []);
+  const c = toConfiguration(d);
+  assert.deepEqual(c.nodeProfiles[0].rules[0].distributionTariffs.map(t => t.surplus), [1,null,0,1]);
+  assert.deepEqual(toConfiguration(fromConfiguration(c)), c);
+  assert.deepEqual(nodesForDriver([...nodes, {id:'p',type:'WELL'}], 'DISTRIBUTED_VOLUME'), nodes);
+  d.rules[0].tariffs[1].normal = '';
+  assert.ok(validateDraft(d,nodes).Ingresos.length);
+});
+
+test('an investment on a node outside the version keeps its node; listed nodes and general ones need no extra option', () => {
+  const nodes = [{ id: 'own', name: 'Propio', type: 'WELL' }, { id: 'inherited', name: 'Heredado', type: 'LNG_CAMER' }];
+  assert.equal(unlistedAssetNodeId(nodes, 'own'), '');
+  assert.equal(unlistedAssetNodeId(nodes, 'inherited'), '');
+  assert.equal(unlistedAssetNodeId(nodes, ''), '');
+  // Removed later, or from another version/project: not in the list, but kept.
+  assert.equal(unlistedAssetNodeId(nodes, 'removed'), 'removed');
+  const d = draft(); d.assets[0].nodeId = 'removed';
+  assert.ok(draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
+});
+
+test('the missing-node option has its own text, and the filter falls back to all nodes', () => {
+  const nodes = [{ id: 'own', name: 'Propio', type: 'WELL' }];
+  assert.equal(MISSING_NODE_OPTION, 'Nodo que ya no existe');
+  assert.equal(assetNodeFilterValue(nodes, 'own'), 'own');
+  assert.equal(assetNodeFilterValue(nodes, '*'), '*');
+  assert.equal(assetNodeFilterValue(nodes, ''), '');
+  assert.equal(assetNodeFilterValue(nodes, 'removed'), '*');
+});
+
+test('saving keeps the node of an investment that is no longer in the version', () => {
+  const nodes = [{ id: 'own', name: 'Propio', type: 'WELL' }];
+  const d = draft(); d.assets[0].nodeId = 'removed';
+  // The draft (what is saved) is untouched by the selector; only a real choice replaces it.
+  assert.equal(fromConfiguration(toConfiguration(d)).assets[0].nodeId, 'removed');
+  assert.ok(draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.' && i.severity === 'ERROR'));
+  d.assets[0].nodeId = 'own';
+  assert.ok(!draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
+});
+const { initialExpandedRules, ruleIssues, assetIssues, initialExpandedAssets, initialExpandedBlocks } = await sourceModule('../src/utils/economicDraft.ts');
+test('income blocks start collapsed unless they carry an error or notice; collapsing never touches the draft', () => {
+  const d = draft();
+  d.rules.push({ ...d.rules[0], id: 'r2', concept: '' });
+  const issues = draftIssues(d, nodes);
+  assert.deepEqual(ruleIssues(issues, 'r1'), []);
+  assert.ok(ruleIssues(issues, 'r2').length > 0);
+  assert.deepEqual(initialExpandedRules(d.rules, issues), { r2: true });
+  assert.deepEqual(initialExpandedRules(d.rules, []), {});
+  const before = JSON.stringify(d);
+  initialExpandedRules(d.rules, issues);
+  assert.equal(JSON.stringify(d), before);
+  assert.deepEqual(draftIssues(d, nodes), issues);
+});
+
+test('investment blocks start collapsed unless they carry an error or notice, in the same map as incomes and costs; collapsing never touches the draft', () => {
+  const d = draft();
+  d.assets.push({ ...d.assets[0], id: 'a2', concept: 'Planta B', nodeId: 'gone' });
+  const issues = draftIssues(d, nodes);
+  assert.ok(assetIssues(issues, 'a2').some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
+  assert.deepEqual(initialExpandedAssets(d.assets, []), {});
+  const expanded = initialExpandedAssets(d.assets, issues);
+  assert.equal(expanded.a2, true);
+  assert.deepEqual(initialExpandedBlocks(d, []), {});
+  assert.deepEqual(initialExpandedBlocks(d, issues), { ...initialExpandedRules(d.rules, issues), ...expanded });
+  const before = JSON.stringify(d);
+  initialExpandedBlocks(d, issues);
+  assert.equal(JSON.stringify(d), before);
+  assert.deepEqual(draftIssues(d, nodes), issues);
+});
+
+test('the whole configuration takes the worst tone of the summary sections (the same one each row shows)', async () => {
+  const { sectionTone, configurationTone, configurationChipView } = await sourceModule('../src/utils/economicDraft.ts');
+  const complete = { state: 'Completo', blocking: false, missing: 0, warnings: 0 };
+  const optionalEmpty = { state: 'Vacío', blocking: false, missing: 0, warnings: 0 };
+  const requiredEmpty = { state: 'Vacío', blocking: true, missing: 1, warnings: 0 };
+  const incomplete = { state: 'Incompleto', blocking: true, missing: 2, warnings: 0 };
+  assert.deepEqual([complete, optionalEmpty, requiredEmpty, incomplete].map(sectionTone), ['brand', 'warn', 'danger', 'danger']);
+  assert.equal(configurationTone([complete, complete]), 'brand');
+  assert.equal(configurationTone([complete, optionalEmpty]), 'warn');
+  assert.equal(configurationTone([optionalEmpty, incomplete, complete]), 'danger');
+  assert.deepEqual(configurationChipView('danger', true), { tone: 'danger', complete: false });
+  assert.deepEqual(configurationChipView('brand', false), { tone: 'brand', complete: true });
+  assert.deepEqual(configurationChipView('warn', true), { tone: 'warn', complete: true });
+  assert.deepEqual(configurationChipView('warn', false), { tone: 'warn', complete: false });
+});

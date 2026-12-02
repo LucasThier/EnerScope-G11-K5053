@@ -185,6 +185,28 @@ class ScenarioComparisonCalculatorTest {
     }
 
     @Test
+    void eachScenarioKeepsOnlyItsOwnChainAndSharedNodesAreListedOnce() {
+        // Two scenarios of different versions share w1 (same identity); each also has a node of its own.
+        var first = scenario("Base", "USD", 10, EvaluationMode.DETERMINISTIC, Map.of(),
+                Map.of("w1", node("w1", "Pozo 1", "100"), "w2", node("w2", "Pozo 2", "50")));
+        var second = scenario("Alternativa", "USD", 10, EvaluationMode.DETERMINISTIC, Map.of(),
+                Map.of("w1", node("w1", "Pozo 1", "100"), "w3", node("w3", "Pozo 3", "70")));
+        var result = compare(first, second);
+
+        assertEquals(3, result.nodes().size());
+        assertEquals(3, result.nodes().stream().map(ComparisonResultDTO.NodeRow::nodeKey).distinct().count());
+        var ids = List.of(first.evaluationId(), second.evaluationId());
+        for (var row : result.nodes()) assertEquals(ids, row.values().stream().map(ComparisonResultDTO.NodeCell::evaluationId).toList());
+        var present = new java.util.HashMap<UUID, java.util.Set<String>>();
+        for (var row : result.nodes()) for (var cell : row.values())
+            if (cell.present()) present.computeIfAbsent(cell.evaluationId(), k -> new java.util.TreeSet<>()).add(row.nodeKey());
+        assertEquals(java.util.Set.of("w1", "w2"), present.get(first.evaluationId()));
+        assertEquals(java.util.Set.of("w1", "w3"), present.get(second.evaluationId()));
+        assertTrue(result.nodes().stream().filter(r -> r.nodeKey().equals("w2")).findFirst().orElseThrow()
+                .values().get(1).flows() == null);
+    }
+
+    @Test
     void nodesInSomeScenariosOnlyAndBigOutputGapsAreSignalled() {
         var base = scenario("Base", "USD", 10, EvaluationMode.DETERMINISTIC, Map.of(),
                 Map.of("w1", node("w1", "Pozo 1", "100"), "w2", node("w2", "Pozo 2", "50")));

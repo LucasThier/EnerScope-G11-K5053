@@ -21,4 +21,22 @@ public record EconomicRule(String id,
                            String currency,
                            LocalDate validFrom,
                            LocalDate validTo,
-                           List<Occurrence> occurrences) {}
+                           List<Occurrence> occurrences,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<DistributionTariff> distributionTariffs) {
+    public record DistributionTariff(BigDecimal normal, BigDecimal surplus) {}
+    public EconomicRule(String id,
+                           String concept,
+                           String taxEntityId,
+                           String counterpartyId,
+                           Direction direction,
+                           CashClassification cashClassification,
+                           Driver driver,
+                           BigDecimal unitValue,
+                           String unit,
+                           String currency,
+                           LocalDate validFrom,
+                           LocalDate validTo,
+                           List<Occurrence> occurrences) {
+        this(id, concept, taxEntityId, counterpartyId, direction, cashClassification, driver, unitValue, unit, currency, validFrom, validTo, occurrences, null);
+    }
+}

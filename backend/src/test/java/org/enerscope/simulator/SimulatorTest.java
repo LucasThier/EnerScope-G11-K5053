@@ -60,7 +60,7 @@ public class SimulatorTest {
         mockWell = createMockNode(Well.class, idWell, 365, 24, 240, w -> {
             when(w.getMaxCollectionCapacity()).thenReturn(1000f);
             when(w.getDeclineCurve()).thenReturn(new ConstantValue(5f));
-            when(w.getGasRichness()).thenReturn(50f);
+            when(w.getGasRichness()).thenReturn(0.5f);
         });
 
         mockGatheringNetwork = createMockNode(GatheringNetwork.class, idGn, 365, 24, 240, gn -> {
@@ -222,6 +222,78 @@ public class SimulatorTest {
         assertEquals(950f, compressingPlant.getToDeliver().getAmount(), "El cálculo de compresión falló");
     }
 
+    private float[] compressHour(SimCompressingPlant plant, SimPipeline source, float offered, int t) {
+        float before = plant.getToDeliver().getAmount();
+        double inBefore = plant.getMeasuredInput(), lostBefore = plant.getMeasuredLosses();
+        source.setToDeliver(new ToDeliver(offered, 0f));
+        plant.simulate(t);
+        float taken = (float) (plant.getMeasuredInput() - inBefore);
+        float lost = (float) (plant.getMeasuredLosses() - lostBefore);
+        return new float[]{taken, lost, plant.getToDeliver().getAmount() - before, offered - taken, plant.getStepOutput()};
+    }
+
+    @Test
+    public void compressorConservesMassWithLittleGasMuchGasAndPreviousStock() {
+        SimCompressingPlant plant = new SimCompressingPlant(mockCompressingPlant); // capacity 2500, loss 5%
+        SimPipeline source = new SimPipeline(mockPipeline);
+        plant.addPreviousNode(source);
+
+        // Little gas (below capacity): 1000 in, 50 lost, 950 delivered, nothing left upstream.
+        float[] r = compressHour(plant, source, 1000f, 0);
+        assertEquals(1000f, r[0], 0.01f);
+        assertEquals(50f, r[1], 0.01f);
+        assertEquals(r[0], r[2] + r[1], 0.01f, "entrada = entregado + pérdida");
+        assertEquals(0f, r[3], 0.01f);
+        assertEquals(950f, r[4], 0.01f, "stepOutput cuenta solo lo entregado en la hora");
+        assertEquals(950f, plant.getToDeliver().getAmount(), 0.01f);
+
+        // Previous stock of 950 and lots of gas: only the free capacity (2500 - 950 = 1550) is taken.
+        r = compressHour(plant, source, 5000f, 1);
+        assertEquals(1550f, r[0], 0.01f);
+        assertEquals(77.5f, r[1], 0.01f);
+        assertEquals(r[0], r[2] + r[1], 0.01f, "entrada = entregado + pérdida");
+        assertEquals(3450f, r[3], 0.01f, "lo que no entra se queda aguas arriba");
+        assertEquals(1472.5f, r[4], 0.01f);
+        assertEquals(2422.5f, plant.getToDeliver().getAmount(), 0.01f);
+
+        // Previous stock with little gas: 2422.5 stored, free 77.5, 30 offered -> all taken.
+        r = compressHour(plant, source, 30f, 2);
+        assertEquals(30f, r[0], 0.01f);
+        assertEquals(1.5f, r[1], 0.01f);
+        assertEquals(r[0], r[2] + r[1], 0.01f);
+        assertEquals(0f, r[3], 0.01f);
+
+        // Whole run: input = stock + losses.
+        assertEquals(plant.getMeasuredInput(), plant.getToDeliver().getAmount() + plant.getTotalLost(), 0.05f);
+        assertEquals(plant.getTotalLost(), plant.getMeasuredLosses(), 0.01f);
+    }
+
+    @Test
+    public void compressorWithSlowerConsumerKeepsMassBalanceUnderBackPressure() {
+        SimCompressingPlant plant = new SimCompressingPlant(mockCompressingPlant); // capacity 2500, loss 5%
+        SimPipeline source = new SimPipeline(mockPipeline);
+        GroundBasedLiquefactionPlant slowPhysical = createMockNode(GroundBasedLiquefactionPlant.class, UUID.randomUUID(), 365, 24, 240, lp -> {
+            when(lp.getMaxProcessingCapacity()).thenReturn(900f);
+            when(lp.getGasConsumption()).thenReturn(0f);
+        });
+        SimGroundBasedLiquefactionPlant slow = new SimGroundBasedLiquefactionPlant(slowPhysical);
+        plant.addPreviousNode(source);
+        slow.addPreviousNode(plant);
+
+        // 1000/h offered, 950/h delivered by the compressor, but only 900/h withdrawn downstream.
+        for (int t = 0; t < 200; t++) {
+            source.setToDeliver(new ToDeliver(1000f, 0f));
+            plant.simulate(t);
+            slow.simulate(t);
+        }
+        assertEquals(plant.getMeasuredInput(), slow.getMeasuredInput() + plant.getToDeliver().getAmount() + plant.getTotalLost(), 0.5f,
+                "entrada = retirado aguas abajo + remanente + pérdida");
+        assertTrue(plant.getToDeliver().getAmount() <= 2500f + 0.01f, "el remanente respeta la capacidad");
+        assertTrue(slow.getMeasuredInput() <= 900f * 200 + 0.01f, "el consumidor no retira más que su capacidad");
+        assertTrue(plant.getMeasuredOutput() <= slow.getMeasuredInput() + plant.getToDeliver().getAmount() + 0.5f,
+                "la compresora no cuenta como salida más de lo que se retiró o queda almacenado");
+    }
+
     @Test
     public void testSimLiquefactionPlant() {
         SimGroundBasedLiquefactionPlant liquefactionPlant = new SimGroundBasedLiquefactionPlant(mockLiquefactionPlant);
@@ -302,7 +374,7 @@ public class SimulatorTest {
         return createMockNode(Well.class, id, 365, 24, 240, w -> {
             when(w.getMaxCollectionCapacity()).thenReturn(1000f);
             when(w.getDeclineCurve()).thenReturn(new ConstantValue(5f));
-            when(w.getGasRichness()).thenReturn(5f);
+            when(w.getGasRichness()).thenReturn(0.95f);
             when(w.getDTMTime()).thenReturn(24);
         });
     }
@@ -597,7 +669,7 @@ public class SimulatorTest {
         Well mockWell = createMockNode(Well.class, wellId, 9999, 24, 240, w -> {
             when(w.getMaxCollectionCapacity()).thenReturn(100f);
             when(w.getDeclineCurve()).thenReturn(new ConstantValue(10f));
-            when(w.getGasRichness()).thenReturn(100f);
+            when(w.getGasRichness()).thenReturn(0f);
             when(w.getDTMTime()).thenReturn(24);
         });
 

@@ -166,6 +166,17 @@ public final class ScenarioReadinessRules {
                 if (node == null) issues.add(ReadinessIssue.error(section, prefix + "nodeId", "Seleccioná un nodo válido."));
                 if ("EXPORTED_VOLUME".equals(driver) && (node == null || !"LNG_CAMER".equals(typeOf(node))))
                     issues.add(ReadinessIssue.error(section, prefix + "nodeId", "El volumen exportado requiere un buque del escenario."));
+                if ("DISTRIBUTED_VOLUME".equals(driver)) {
+                    int seasons = node instanceof org.enerscope.node.model.export.InternalConsumption ? 4 : 1;
+                    var tariffs = r.path("tariffs");
+                    if (!(node instanceof org.enerscope.node.model.export.InternalConsumption ||
+                            node instanceof org.enerscope.node.model.export.IndustrialConsumption) || !tariffs.isArray() || tariffs.size() != seasons)
+                        issues.add(ReadinessIssue.error(section, prefix + "tariffs", "Revisá las tarifas del consumo."));
+                    else for (var tariff : tariffs)
+                        if (!validNumber(text(tariff, "normal"), 0, Double.POSITIVE_INFINITY)
+                                || (!text(tariff, "surplus").isEmpty() && !validNumber(text(tariff, "surplus"), 0, Double.POSITIVE_INFINITY)))
+                            issues.add(ReadinessIssue.error(section, prefix + "tariffs", "Revisá las tarifas del consumo."));
+                }
                 String unit = text(r, "unit"), factor = text(r, "factor");
                 if (!label(unit) || !validNumber(factor, 0, Double.POSITIVE_INFINITY) || number(factor) <= 0)
                     issues.add(ReadinessIssue.error(section, prefix + "unit", "Completá la unidad y un factor de conversión mayor que cero."));
