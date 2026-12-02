@@ -6196,3 +6196,56 @@ labels case expects *Base* on the second root). `versionTree` (browser) has a th
 Frontend `npm test`: **935** (934 before: +1 in `scenarioReadiness.test.mjs`, now 13 cases: the checkbox is on the title row with a
 44px zone, the title is the scenario's own name with no version in it, «Versión: …» stays under it, and two scenarios with the same name differ only in that line).
 `comparisonsLayout-browser.mjs` keeps its 5 checks; the first adds an assertion that the checkbox zone is 44×44 and on the title's row.
+
+## 2026-12-02 — Reportes: flujo de fondos, valores operativos y comparaciones (solo front)
+
+Frontend `npm test`: **957** (935 before: +22, all in the new `reports.test.mjs`). No backend test changed.
+
+### `reports.test.mjs` (new, 22 cases)
+
+- *Routes and choice:* the three tabs are routes (`/projects/:id/reports/:tab`) and `reportsPath` keeps the query
+  (`escenario`, `simulacion`, `vista`, `comparacion`) and the section hash; `REPORTS_PATTERN` is a project module and
+  switching project keeps the tab and drops the query; `parseView` reads «media» by default or a round within the
+  simulation (out of range or not a number falls back to the mean).
+- *Simulation selection:* only scenarios with a simulation, of versions whose results the caller may see, grouped by
+  version; a simulation is probabilistic by its schema or its summary and knows its rounds.
+- *Cash flow:* one column per year (the first is the investment), one row per line, totals and running sums (cumulative
+  and discounted); a missing year is never a zero (no total, the running sum stops); the mean statement of a
+  probabilistic simulation sums the mean and not the percentiles; the indicators of a result and of a set of rounds,
+  with «No disponible» instead of zero.
+- *Operating values:* the mean raw metrics of the set of rounds; node totals with the simulation's own conversions, the
+  loss share only when the units match, and nothing when a year is missing; number cells (separators, U+2212 minus,
+  words instead of zero).
+- *Comparison:* every indicator grouped by category in the backend's order; a scenario's value, position and distance to
+  the best, pointing away from the best («Mejor» for the best); flows per node (one group per node, one line per
+  scenario, «No está en la cadena de este escenario», relevant filter); percentiles and rounds with their seed; year by
+  year with a gap where a scenario has no such year; the four sections are the mockup's cards with their anchors.
+- *CSV:* every report downloads with raw numbers, the same rows as on screen and a header saying scenario, version,
+  simulation, view and currency.
+- *Sources:* the route, its tabs and the sidebar entry (`requires: 'scenarioReports'`); the simulation reports read only
+  what `versionEconomics(...).canViewResults` allows and write the choice to the address with `replace`; the comparison
+  report reads a saved comparison by id and an unsaved one from the navigation state, and renders its four sections.
+
+### Changed tests
+
+- `comparison.test.mjs`: 2 rewritten. The order test no longer expects «Detalle completo», and «Reportes detallados»
+  now expects four links to `reports/comparisons?comparacion=…#section` (the preview carries its result in the
+  navigation state) instead of «Próximamente» chips.
+- `linkAndMenuSystem.test.mjs`: «Reintentar» buttons 16 → 19; `segmentClasses` gains `ComparisonSections`; the
+  `<summary>` inventory loses `ComparisonResults`.
+- `buttonSystem.test.mjs`: the `ComparisonResults` `<summary>` entry is gone.
+- `headingHierarchy.test.mjs`: `reports/ComparisonReport.tsx` and `reports/SimulationReports.tsx` each own one sr-only
+  `h2`.
+- `sidebarActive.test.mjs`: the analysis group has 4 items (Reportes joins it).
+- `permissionsNav.golden.json`: regenerated (`RECORD_PERMISSIONS_GOLDEN=1`); Reportes is shown and enabled exactly where
+  Comparaciones is.
+
+### Browser scripts
+
+- `reports-browser.mjs` (new): with the mocked API, the three tabs at 320, 768 and 1280px: the statement of a
+  deterministic simulation and of one round, the mean view with its notice, node totals and a node's years, and the
+  comparison report with its four sections and the rounds table loaded on demand; no page scrolls sideways (tables and
+  the tab row scroll inside themselves).
+- `comparisonResult-browser.mjs`: «Detalle completo» is no longer checked; the four report cards are links to
+  `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}#…`.
+- Also re-run and passing: `results`, `economic`, `topBarHeadings`, `pageAlignment`, `probabilistic`.

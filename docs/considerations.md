@@ -4349,3 +4349,22 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   of the new-version modal keeps that text, since there it is an action, not a state). The accent is a 4px `::before`
   bar inside the row's left padding, so all rows share box, padding and text x (no inset shadow).
 - 2026-12-02, Comparar escenarios (tarjeta compacta, solo front): en cada tarjeta de la lista el checkbox (zona táctil de 44 px) va en la misma fila que el título (`scenarioName` tal cual, sin la versión) y «Versión: …» debajo; «Elegido» ya no ocupa una línea sino que va fuera del flujo sobre el borde superior, así que elegir no cambia el alto; menos padding y el estado junto a la fecha y rondas. Tarjeta de 246 a 196 px a 1280 px; el select de 44 px, la grilla y el nombre accesible del checkbox no cambian.
+- 2026-12-02 — **Reportes (solo front).** Nuevo módulo del grupo Análisis, `/projects/:projectId/reports/:tab`, con tres
+  pestañas que son rutas: *Flujo de fondos*, *Valores operativos* y *Comparaciones*. (1) **La elección vive en la
+  dirección** (`?escenario=…&simulacion=…&vista=…`, `?comparacion=…` y el `#` de la sección), así que un reporte se
+  comparte o recarga tal cual; las pestañas conservan la query y cambiar de proyecto la descarta. (2) **Permisos:** solo
+  se ofrecen escenarios simulados de versiones cuyo resultado el usuario puede ver (`versionEconomics(...).canViewResults`);
+  la entrada del menú usa `requires: 'scenarioReports'`, que se comporta como Comparaciones. (3) **Simulaciones con
+  rondas:** el snapshot (schemaVersion ≥ 3) no guarda `result` ni `rawMetrics`, solo las estadísticas por año del flujo
+  de caja y de los valores operativos. Por eso la vista «Media de N rondas» muestra media, P10/P50/P90, mínimo, máximo y
+  media acumulada del flujo de caja (solo la media tiene total), con un aviso que invita a elegir una ronda; cada ronda
+  (`scenariosApi.round`) trae el estado completo de 12 líneas. Los valores operativos de la media son la media de cada
+  nodo, año y métrica. (4) **Nunca cero por falta de dato:** un año faltante deja vacío el total y corta los acumulados;
+  las celdas dicen «—», «No disponible» o «No hay dato». (5) **Comparaciones:** las cuatro tarjetas de «Reportes
+  detallados» (antes «Próximamente») son links a las secciones del reporte (Todos los indicadores, Flujos por nodo,
+  Rondas y semillas, Año por año); una comparación sin guardar viaja en el estado de navegación (`comparacion=sin-guardar`)
+  y, si ese estado se pierde (recarga), el reporte lo dice. El desplegable «Detalle completo» de la pantalla de resultado
+  se eliminó: su contenido está, completo, en Reportes. Las rondas de cada escenario se cargan a pedido. (6) Todos los
+  reportes se descargan en CSV con números crudos. (7) `RouteTabs` ahora se desplaza dentro de su `nav` cuando no entra
+  (tres pestañas largas a 320 px) en vez de desbordar la página. (8) Para construir sobre lo último, la rama mergeó
+  `origin/arreglos-simulacion-v1` (que trajo `DetailedReports` y las tandas 1c/1d de comparación).

@@ -1,25 +1,39 @@
 import { Link } from 'react-router-dom';
-import { ScenarioStatusChip } from '../scenarios/ScenarioStatusChip';
+import type { ComparisonResult } from '../../types/comparison';
 import { Card } from '../ui/Card';
+import { ActionChevron } from '../ui/ActionChevron';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { actionLinkClasses } from '../ui/linkClasses';
-import { COMING_SOON, DETAILED_REPORTS } from '../../utils/comparison';
+import { PREVIEW_ID } from '../../utils/comparison';
+import { COMPARISON_REPORT_SECTIONS, REPORT_QUERY, reportsPath } from '../../utils/reports';
 
-/** «Reportes detallados»: four cards that point to the Reportes module, the place for the full detail of each simulation. */
-export function DetailedReports() {
+interface DetailedReportsProps {
+  projectId: string;
+  /** The saved comparison; null for a result that was not saved, which travels to Reportes in the navigation state. */
+  comparisonId: string | null;
+  result: ComparisonResult;
+}
+
+/**
+ * «Reportes detallados»: four cards, each a link to its section of this comparison in the Reportes module, the place for
+ * the full detail. A result that was not saved is carried there in the navigation state (it has no address of its own).
+ */
+export function DetailedReports({ projectId, comparisonId, result }: DetailedReportsProps) {
   return <section aria-labelledby="detailed-reports" className="space-y-4">
     <div>
       <h2 id="detailed-reports" className={blockHeading}>Reportes detallados</h2>
-      <p className="mt-1 text-sm text-ink-500">El detalle completo de cada simulación se consulta en Reportes.</p>
+      <p className="mt-1 text-sm text-ink-500">El detalle completo de esta comparación se consulta en Reportes.</p>
     </div>
     <ul className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2 xl:grid-cols-4">
-      {DETAILED_REPORTS.map(report => <li key={report.title} className="flex min-w-0">
+      {COMPARISON_REPORT_SECTIONS.map(report => <li key={report.id} className="flex min-w-0">
         <Card className="flex min-w-0 flex-1 flex-col gap-2">
           <h3 className={subHeading}>
-            {report.to ? <Link to={report.to} className={actionLinkClasses}>{report.title}</Link> : report.title}
+            <Link to={reportsPath(projectId, 'comparisons', { [REPORT_QUERY.comparison]: comparisonId ?? PREVIEW_ID }, report.id)}
+              state={comparisonId ? undefined : { result }} className={actionLinkClasses}>
+              {report.title}<ActionChevron />
+            </Link>
           </h3>
           <p className="text-sm text-ink-500">{report.text}</p>
-          {!report.to && <ScenarioStatusChip label={COMING_SOON} tone="neutral" className="mt-auto w-fit" />}
         </Card>
       </li>)}
     </ul>

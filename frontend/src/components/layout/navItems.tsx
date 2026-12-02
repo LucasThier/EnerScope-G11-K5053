@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- Navigation data contains icon elements; this module exports no components. */
-import { COMPARISON_PATTERN, CONFIGURATION_PATTERN, SIMULATION_PATTERN, VERSION_MANAGEMENT_PATTERN } from '../../utils/workspaceRoutes';
+import { COMPARISON_PATTERN, CONFIGURATION_PATTERN, REPORTS_PATTERN, SIMULATION_PATTERN, VERSION_MANAGEMENT_PATTERN } from '../../utils/workspaceRoutes';
 import type { ReactNode } from 'react';
 import {
   BranchIcon,
@@ -34,7 +34,8 @@ export type NavRequirement =
   | 'activeProject'
   | 'scenarioConfiguration'
   | 'scenarioSimulation'
-  | 'scenarioComparison';
+  | 'scenarioComparison'
+  | 'scenarioReports';
 
 export interface NavItem {
   label: string;
@@ -122,7 +123,12 @@ export const NAV_GROUPS: NavGroup[] = [
         matchPattern: COMPARISON_PATTERN,
         requires: 'scenarioComparison',
       },
-      { label: 'Reportes', icon: <ReportIcon />, availability: 'soon' },
+      {
+        label: 'Reportes',
+        icon: <ReportIcon />,
+        matchPattern: REPORTS_PATTERN,
+        requires: 'scenarioReports',
+      },
     ],
   },
   /** Platform administration, kept separate because it is not part of the project workspace. */
@@ -197,6 +203,7 @@ const MODULE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: CONFIGURATION_PATTERN, title: 'Escenarios' },
   { pattern: SIMULATION_PATTERN, title: 'Simulaciones' },
   { pattern: COMPARISON_PATTERN, title: 'Comparaciones' },
+  { pattern: REPORTS_PATTERN, title: 'Reportes' },
   { pattern: VERSIONS_PATH_PATTERN, title: 'Versionado' },
   { pattern: /^\/projects\/[^/]+\/team(\/|$)/, title: 'Equipo del proyecto' },
   { pattern: /^\/projects\/?$/, title: 'Proyectos' },
@@ -218,7 +225,7 @@ export interface Crumb {
   to?: string;
 }
 
-const PROJECT_SCOPED = /^\/projects\/[^/]+\/(team|versions|scenario-configurations|simulations|comparisons)(\/|$)/;
+const PROJECT_SCOPED = /^\/projects\/[^/]+\/(team|versions|scenario-configurations|simulations|comparisons|reports)(\/|$)/;
 
 export function breadcrumbsFor(pathname: string, projectName: string | null): Crumb[] {
   const title = moduleTitleFor(pathname);

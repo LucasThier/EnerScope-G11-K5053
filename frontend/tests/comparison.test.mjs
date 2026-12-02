@@ -754,9 +754,9 @@ test('the result screen mounts «Diferencias contra» as screen state and the se
   assert.match(results, /<SelectField label="Diferencias contra" density="compact"/);
   assert.match(results, /differenceBaseOptions\(result\)/);
   assert.doesNotMatch(results, /useSearchParams|localStorage|sessionStorage|navigate\(/, 'the base is never saved nor put in the address');
-  // Phase 1c: the value chain and the evolution after the ranges, then «Más indicadores económicos», what is shown nowhere else and the reports.
+  // Phase 1c: the value chain and the evolution after the ranges, then «Más indicadores económicos» and the reports.
   const order = ['<ScenarioCards', 'label="Diferencias contra"', '<ComparisonConclusion', '<NpvRanking', '<IndicatorLeaders',
-    '<ScenarioProsCons', '<IndicatorRanges', '<ValueChain', '<ComparisonChart', '<MoreIndicators', '<ComparisonDetails', '<DetailedReports']
+    '<ScenarioProsCons', '<IndicatorRanges', '<ValueChain', '<ComparisonChart', '<MoreIndicators', '<DetailedReports']
     .map(mark => results.indexOf(mark));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `order ${order}`);
   for (const section of ['ScenarioProsCons', 'IndicatorRanges', 'MoreIndicators']) {
@@ -770,10 +770,9 @@ test('the result screen mounts «Diferencias contra» as screen state and the se
   await assert.rejects(access(new URL('KeyFindings.tsx', dir)), '«Lo más importante» was removed');
   assert.doesNotMatch(results, /KeyFindings|Lo más importante|findings/);
   assert.doesNotMatch(results, /xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1\.6fr\)\]/, 'the evolution no longer shares a row');
-  // «Detalle completo» keeps only what no other section shows: taxes, operating hours and the flows per node; no «X menos que el mejor».
-  assert.match(results, /const DETAIL_METRICS: ComparisonMetric\[\] = \['TAXES', 'OPERATING_HOURS'\];/);
-  assert.doesNotMatch(results, /StandingChip|gapText|groupMetrics|que el mejor/);
-  assert.match(results, /Flujos por nodo/);
+  // «Detalle completo» left once the Reportes module held its figures (taxes, operating hours, the flows per node).
+  assert.doesNotMatch(results, /ComparisonDetails|DETAIL_METRICS|Detalle completo|StandingChip|gapText|groupMetrics|que el mejor/);
+  assert.match(results, /<DetailedReports projectId=\{projectId\} comparisonId=\{comparisonId\} result=\{result\} \/>/);
   // The scenario chosen as base wears a neutral chip on its card.
   assert.match(await readFile(new URL('ScenarioCards.tsx', dir), 'utf8'), /base === s\.evaluationId && <span className=\{`[^`]*\$\{TONE_CLASSES\.muted\}`\}>Base<\/span>/);
 });
@@ -1266,19 +1265,20 @@ test('the evolution chart: one card with its tabs, names at the end of the lines
   assert.doesNotMatch(chart, /text-\[(10|11|13|15|17)px\]|font-size/);
 });
 
-test('«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route', async () => {
-  const { DETAILED_REPORTS, COMING_SOON } = resultApi;
-  assert.deepEqual(DETAILED_REPORTS.map(r => r.title), ['Todos los indicadores', 'Flujos por nodo', 'Rondas y semillas', 'Año por año']);
-  assert.ok(DETAILED_REPORTS.every(r => r.to === null && r.text.endsWith('.')));
-  assert.equal(COMING_SOON, 'Próximamente');
+test('«Reportes detallados»: the four reports of the mockup, each a link to its section of the comparison in Reportes', async () => {
+  assert.equal(resultApi.DETAILED_REPORTS, undefined, 'the cards are the sections of the Reportes module (utils/reports.ts)');
+  assert.equal(resultApi.COMING_SOON, undefined);
   const { readFile } = await import('node:fs/promises');
   const reports = await readFile(new URL('../src/components/comparison/DetailedReports.tsx', import.meta.url), 'utf8');
   assert.match(reports, /<h2 id="detailed-reports" className=\{blockHeading\}>Reportes detallados<\/h2>/);
-  assert.match(reports, /report\.to \? <Link to=\{report\.to\}/, 'a link only with a route');
-  assert.match(reports, /<ScenarioStatusChip label=\{COMING_SOON\} tone="neutral"/);
-  assert.doesNotMatch(reports, /href=|tabIndex|onClick/, 'not clickable, not focusable');
+  assert.match(reports, /COMPARISON_REPORT_SECTIONS\.map\(/);
+  // A saved comparison by its id; an unsaved one by the preview id, carried in the navigation state.
+  assert.match(reports, /reportsPath\(projectId, 'comparisons', \{ \[REPORT_QUERY\.comparison\]: comparisonId \?\? PREVIEW_ID \}, report\.id\)/);
+  assert.match(reports, /state=\{comparisonId \? undefined : \{ result \}\}/);
+  assert.doesNotMatch(reports, /Próximamente|COMING_SOON|ScenarioStatusChip/);
   const nav = await readFile(new URL('../src/components/layout/navItems.tsx', import.meta.url), 'utf8');
-  assert.match(nav, /\{ label: 'Reportes', icon: <ReportIcon \/>, availability: 'soon' \}/, 'when Reportes gets a route, give the reports theirs');
+  assert.doesNotMatch(nav, /availability: 'soon'/, 'Reportes has its route');
+  assert.match(nav, /label: 'Reportes',\s+icon: <ReportIcon \/>,\s+matchPattern: REPORTS_PATTERN,\s+requires: 'scenarioReports',/);
 });
 
 test('a difference and every figure of the screen write negatives with the minus sign, never a hyphen', () => {

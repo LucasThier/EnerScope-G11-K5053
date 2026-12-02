@@ -42,8 +42,8 @@ npm run preview  # preview the production build
 npm run lint     # eslint
 ```
 
-`npm test` runs on the built-in `node:test` runner (510 tests in 52 files on
-2026-11-28, all passing). The per-file catalog is in
+`npm test` runs on the built-in `node:test` runner (957 tests in 79 files on
+2026-12-02, all passing). The per-file catalog is in
 [docs/testing.md](../docs/testing.md) → *Frontend unit tests*.
 
 The dev server proxies `/api` to the backend at `http://localhost:8080`, so run
@@ -108,6 +108,8 @@ frontend/
 │  │  ├─ versions/         Version tree, new/delete/merge/conflict dialogs, ImportVersionCsvModal
 │  │  ├─ projects/ members/ organizations/ users/ import/   Admin and team screens (import/ = CSV flow)
 │  │  ├─ editor/           Cadena de valor: canvas, map, node forms, nodeCatalog (labels)
+│  │  ├─ comparison/       Comparaciones: selection, result sections, DetailedReports (links to Reportes)
+│  │  ├─ reports/          Reportes: SimulationReports, CashFlowReport, OperationsReport, ComparisonReport
 │  │  └─ economics/ auth/ dashboard/ settings/
 │  ├─ pages/               One component per route
 │  ├─ utils/               Pure functions kept free of React and of the API client so they are
@@ -1021,9 +1023,8 @@ date), *Diferencias contra* (screen state), *Para leer con cuidado* (the compara
 simulation, which its card says), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
 every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
 limita la cadena de valor* (one row per scenario, one column per stage, the loss and the use of capacity of each node, «Saturado» from 95 %), *Evolución año por año*
-(tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle
-completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* («Próximamente» while
-Reportes has no route). Scenarios are compared with each other — there is no reference. Negative figures use `−`
+(tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, and *Reportes detallados*: four links to
+the sections of this comparison in Reportes (an unsaved comparison carries its result in the navigation state). Scenarios are compared with each other — there is no reference. Negative figures use `−`
 (U+2212). Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern and a marker shape per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
 
 Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
@@ -1031,6 +1032,32 @@ Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 (keep in sync with the backend DTOs) and the pure helpers in
 `src/utils/comparison.ts` (covered by `tests/comparison.test.mjs`). Rules and API:
 [scenario comparison](../docs/scenario-comparison.md).
+
+## Reportes (2026-12-02)
+
+`/projects/:projectId/reports/:tab` (Análisis → *Reportes*, `requires: 'scenarioReports'`, shown and enabled like
+Comparaciones) has three tabs that are routes (`RouteTabs`):
+
+- **Flujo de fondos** (`cash-flow`): pick a scenario (grouped by version; only simulated scenarios of versions whose
+  results the caller may see), a simulation and, for a simulation with rounds, a view («Media de N rondas» or one
+  round). Shows the indicators and the statement: one column per year (the first is the investment), the 12 lines of
+  the economic model, cumulative and discounted cumulative, and a *Total* column. A simulation with rounds only keeps
+  the statistics of each year's cash flow for the whole set, so the mean view shows mean, P10/P50/P90, min, max and the
+  cumulative mean, with a notice to pick a round for every line; each round has the full statement.
+- **Valores operativos** (`operations`): the horizon totals of each node (input, output, exported, losses, loss share,
+  hours, stops, with units) and a node's years. For the mean view, each value is the mean of the rounds.
+- **Comparaciones** (`comparisons`): pick a saved comparison (or the unsaved one handed over by the result screen) and
+  read its four sections: *Todos los indicadores* (value, position and gap to the best, by category), *Flujos por nodo*
+  (with «Solo nodos con diferencias relevantes»), *Rondas y semillas* (percentiles, and each round with its seed loaded
+  on demand) and *Año por año* (cash flow, cumulative, volumes).
+
+The choice lives in the address (`?escenario=…&simulacion=…&vista=…`, `?comparacion=…` and the section as `#…`), so a
+report reloads and shares as is; tabs keep the query and switching project drops it. Missing values read «—»,
+«No disponible» or «No hay dato», never zero, and negatives use `−` (U+2212). Every table downloads as CSV with raw
+numbers. Tables scroll sideways inside themselves (first column fixed), never the page.
+
+Code: `src/pages/ReportsPage.tsx`, `src/components/reports/*` and the pure helpers in `src/utils/reports.ts` (covered by
+`tests/reports.test.mjs`; browser check `tests/reports-browser.mjs`).
 
 ## Simulaciones index and evaluation notice (2026-11-29)
 

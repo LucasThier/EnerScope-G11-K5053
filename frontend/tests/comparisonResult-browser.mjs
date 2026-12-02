@@ -4,8 +4,8 @@
 // ranges (it replaced the ranking card), «Líder por indicador», «Ventajas y desventajas» (one column per scenario), the
 // range of each indicator (it replaced «Indicadores clave»), where the value chain loses the most (one row per scenario, one
 // column per stage from 1280px), the evolution year by year with its tabs and the names at the end of its lines, «Más
-// indicadores económicos», «Detalle completo» with only what no other section shows, and «Reportes detallados» (no
-// links yet); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Pérdida» and «Capacidad» («No aplica»,
+// indicadores económicos» and «Reportes detallados» (four links to the comparison's sections in Reportes, which now holds
+// what «Detalle completo» showed); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Pérdida» and «Capacidad» («No aplica»,
 // «Sin dato» with one line under the scenario, «Sin capacidad») and «Saturado» next to «Mayor pérdida», and the box keeps its
 // size whatever it says. Batch 1d: the conclusion keeps its three boxes in a tie and wears «Mejor por VAN» and the winner's
 // colour on the VAN box only; the reading subtitles are in the «i»; a card leaves out «Versión» when its title says it; the
@@ -106,7 +106,7 @@ function resultFor(count, { tie = false } = {}) {
       ranked('OPEX', 'CURRENCY', ids.map((_, i) => 900_000_000 + i * 10_000_000), 'LOWER_IS_BETTER'),
       ranked('REVENUE', 'CURRENCY', ids.map((_, i) => 4_100_000_000 - i * 150_000_000)),
       ranked('NET_CASH_FLOW', 'CURRENCY', ids.map((_, i) => 2_600_000_000 - i * 180_000_000)),
-      // Shown only in «Detalle completo».
+      // Shown only in Reportes («Todos los indicadores»).
       ranked('TAXES', 'CURRENCY', ids.map((_, i) => 300_000_000 + i * 5_000_000), 'LOWER_IS_BETTER'),
       ranked('OPERATING_HOURS', 'HOURS', ids.map((_, i) => 160_000 - i * 1_000)),
   ];
@@ -222,7 +222,7 @@ try {
           const chain = main.querySelector('section[aria-labelledby="value-chain"]');
           const evolution = main.querySelector('section[aria-labelledby="year-evolution"]');
           const reports = main.querySelector('section[aria-labelledby="detailed-reports"]');
-          const details = [...main.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.startsWith('Detalle completo'));
+          const details = [...main.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.startsWith('Detalle completo')) ?? null;
           const clean = (text) => text.replace(/\u00a0|\u202f/g, ' ');
           const controls = [...main.querySelectorAll('a, button, select, input, summary')].filter((el) => el.getClientRects().length && box(el).width > 0)
             .filter((el) => box(el).bottom <= box(more).bottom)
@@ -252,7 +252,7 @@ try {
                 const probe = document.createElement('span'); probe.className = 'text-sm font-medium'; probe.textContent = w;
                 li.appendChild(probe); const width = probe.getBoundingClientRect().width; probe.remove(); return width; })) } })),
             npvTop: box(npvBox).top, leadersTop: box(leaders).top, prosTop: box(pros).top, rangesTop: box(ranges).top, moreTop: box(more).top,
-            chainTop: box(chain).top, evolutionTop: box(evolution).top, detailsTop: box(details).top, reportsTop: box(reports).top,
+            chainTop: box(chain).top, evolutionTop: box(evolution).top, reportsTop: box(reports).top,
             stageHeader: [...chain.querySelectorAll('div[aria-hidden="true"] > p')].filter((p) => p.getClientRects().length).map((p) => p.textContent),
             lanes: [...chain.querySelectorAll(':scope ul > li')].map((li) => {
               const stages = [...li.querySelectorAll('ol > li')];
@@ -288,10 +288,9 @@ try {
               svg: (({ width, right }) => ({ width, right }))(evolution.querySelector('svg[role="img"]').getBoundingClientRect()),
               ticks: parseFloat(getComputedStyle(evolution.querySelector('svg[role="img"] text')).fontSize),
               text: clean(evolution.innerText) },
-            reports: [...reports.querySelectorAll('ul > li')].map((li) => ({ text: clean(li.innerText), links: li.querySelectorAll('a, button, [tabindex]').length,
+            reports: [...reports.querySelectorAll('ul > li')].map((li) => ({ text: clean(li.innerText), links: [...li.querySelectorAll('a, button, [tabindex]')].map((a) => a.getAttribute('href')),
               title: [li.querySelector('h3').textContent, parseFloat(getComputedStyle(li.querySelector('h3')).fontSize)] })),
-            detailsSummary: details?.querySelector('summary').innerText ?? null,
-            detailsText: details ? clean(details.querySelector(':scope > div').textContent) : '',
+            hasDetails: details !== null,
             prosCols: [...pros.querySelectorAll(':scope > ul > li')].map((li) => ({ x: Math.round(box(li).x), y: Math.round(box(li).y),
               width: Math.round(box(li).width), height: Math.round(box(li).height), text: clean(li.innerText),
               favor: clean(li.querySelector('ul[aria-labelledby$="-pros"]')?.innerText ?? ''), contra: clean(li.querySelector('ul[aria-labelledby$="-cons"]')?.innerText ?? ''),
@@ -385,7 +384,7 @@ try {
         assert.ok(Math.max(...m.cards.map((c) => c.y + c.height)) < m.select.top && m.select.top < m.order[2], `${at}: the selector is between the cards and the conclusion`);
         assert.doesNotMatch(m.cards.map((c) => c.text).join('\n'), /\nBase\n|^Base$/m, `${at}: no card is the base at first`);
         // Conclusion, VAN box, leaders, pros and cons, the range of each indicator, the other economic indicators, then what was there.
-        const tops = [m.order[2], m.npvTop, m.leadersTop, m.prosTop, m.rangesTop, m.chainTop, m.evolutionTop, m.moreTop, m.detailsTop, m.reportsTop];
+        const tops = [m.order[2], m.npvTop, m.leadersTop, m.prosTop, m.rangesTop, m.chainTop, m.evolutionTop, m.moreTop, m.reportsTop];
         assert.ok(tops.every((top, i) => !i || top > tops[i - 1]), `${at}: section order ${tops}`);
         // Nothing twice: the ranking card is gone, the VAN has one box and no range of its own, the bars are gone, h2s are unique.
         assert.doesNotMatch(m.text, /Ranking por valor generado/);
@@ -577,15 +576,14 @@ try {
           sorted.forEach((l, i) => { if (i) assert.ok(l.top >= sorted[i - 1].bottom - 1, `${at}: «${l.text}» overlaps «${sorted[i - 1].text}»`); });
         }
         if (width === 320) assert.deepEqual(m.evolution.labels, [], `${at}: no room for the names: the legend says who is who`);
-        // «Detalle completo»: only taxes, operating hours and the flows per node; no «X menos que el mejor».
-        assert.match(m.detailsSummary, /^Detalle completo\nImpuestos, horas de operación y los flujos de cada nodo\.$/);
-        assert.match(m.detailsText, /TAXES/);
-        assert.match(m.detailsText, /OPERATING_HOURS/);
-        assert.match(m.detailsText, /Flujos por nodo/);
-        assert.doesNotMatch(m.detailsText, /que el mejor|NPV|IRR|CAPEX/, `${at}: an indicator shown elsewhere`);
-        // «Reportes detallados»: four cards, «Próximamente», nothing to click.
+        // «Detalle completo» left: Reportes holds its figures.
+        assert.equal(m.hasDetails, false, `${at}: «Detalle completo» is still there`);
+        // «Reportes detallados»: four cards, each one a link to its section of this comparison in Reportes.
         assert.deepEqual(m.reports.map((r) => r.title), [['Todos los indicadores', 16], ['Flujos por nodo', 16], ['Rondas y semillas', 16], ['Año por año', 16]]);
-        assert.ok(m.reports.every((r) => /Próximamente$/.test(r.text) && r.links === 0), `${at}: ${JSON.stringify(m.reports)}`);
+        const comparison = saved ? 'c1' : 'sin-guardar';
+        assert.deepEqual(m.reports.map((r) => r.links), ['todos-los-indicadores', 'flujos-por-nodo', 'rondas-y-semillas', 'anio-por-anio']
+          .map((id) => [`/projects/p1/reports/comparisons?comparacion=${comparison}#${id}`]), `${at}: ${JSON.stringify(m.reports)}`);
+        assert.ok(m.reports.every((r) => !/Próximamente/.test(r.text)), `${at}: a card still says «Próximamente»`);
         console.log(`  ${at}: ${rows.map((r) => r.length).join('+')} tarjetas por fila; cajas de ${m.figures.map((f) => f.width).join('/')}px; controles ${m.controls.map((c) => `${c.name} ${c.height}px`).join(', ') || 'ninguno'}`);
         await shot(page, `resultado-${saved ? 'guardada' : 'sin-guardar'}-${count}-${width}`);
         if (saved) await sectionShots(page, `resultado-${count}-${width}`);
@@ -703,7 +701,7 @@ try {
     assert.deepEqual(errors, [], at);
     await context.close();
   }
-  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
+  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos» and «Reportes detallados» with a link per section; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
 } finally {
   await browser.close();
 }

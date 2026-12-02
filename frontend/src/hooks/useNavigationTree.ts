@@ -111,6 +111,7 @@ function resolveLeaf(item: NavItem, context: NavContext): NavItem | null {
     case 'scenarioConfiguration':
     case 'scenarioSimulation':
     case 'scenarioComparison':
+    case 'scenarioReports':
       return context.versionsProjectId === null
         ? {
             ...item,
@@ -140,6 +141,7 @@ const PROJECT_MODULE_PATHS = {
   scenarioConfiguration: 'scenario-configurations',
   scenarioSimulation: 'simulations',
   scenarioComparison: 'comparisons',
+  scenarioReports: 'reports',
 } as const;
 
 function withProjectName(label: string, projectName: string | null): string | undefined {
