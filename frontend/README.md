@@ -1020,7 +1020,7 @@ name as its `h1` with attribute chips, one card per scenario (version, date, rou
 date), *Diferencias contra* (screen state), *Para leer con cuidado* (the comparability warnings but the stale
 simulation, which its card says), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
 every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
-limita la cadena de valor* (one row per scenario, one column per stage, the loss of each node), *Evolución año por año*
+limita la cadena de valor* (one row per scenario, one column per stage, the loss and the use of capacity of each node, «Saturado» from 95 %), *Evolución año por año*
 (tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle
 completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* («Próximamente» while
 Reportes has no route). Scenarios are compared with each other — there is no reference. Negative figures use `−`

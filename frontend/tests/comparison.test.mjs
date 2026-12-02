@@ -1010,22 +1010,71 @@ test('a node of an unknown or missing type is listed apart, never dropped; no no
   assert.equal(empty.summary, 'La simulación no guarda los nodos de este escenario.');
 });
 
-test('the chain box: the group colour and icon with the stage and type in words, «Mayor pérdida» as a chip, the «i», room for capacity', async () => {
+test('the chain box: the group colour and icon with the stage and type in words, «Mayor pérdida» and «Saturado» as chips, the «i», loss and capacity', async () => {
   const { readFile } = await import('node:fs/promises');
   const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
   assert.match(chain, /<h2 id="value-chain" className=\{blockHeading\}>Dónde se limita la cadena de valor<\/h2>/);
-  assert.match(chain, /<InfoPopover title="Cómo se calcula la pérdida">\{CHAIN_HELP\}<\/InfoPopover>/);
+  assert.match(chain, /<InfoPopover title="Cómo se calculan la pérdida y la capacidad">\{CHAIN_HELP\}<\/InfoPopover>/);
   assert.match(chain, /<h3 className=\{`\$\{subHeading\}/);
   assert.match(chain, /<SeriesMarker slot=/);
-  assert.match(chain, /<ScenarioStatusChip label=\{TOP_LOSS\}/);
   assert.match(chain, /verticalColor\(resolved, /, 'the colour of the group (palette B), as the editor');
   assert.match(chain, /<NodeIcon type=/, 'a shape besides the colour');
   assert.match(chain, /role="img" aria-label=\{type \?\? 'Nodo'\}/, 'the type in words');
   assert.match(chain, /xl:grid-cols-8/);
   assert.match(chain, /xl:sr-only/, 'each stage names itself when the columns do not');
-  assert.match(chain, /min-h-10/, 'the figures keep room for capacity (phase 2)');
-  assert.doesNotMatch(chain, /[>'"]\s*(Capacidad|Saturado)/, 'capacity arrives in phase 2 (only the comments name it)');
+  // Both chips always take their place (warn tone), invisible when they do not apply: the box keeps its size.
+  assert.match(chain, /<ScenarioStatusChip label=\{TOP_LOSS\} tone="warn" wrap className=\{node\.topLoss \? '' : 'invisible'\} \/>/);
+  assert.match(chain, /<ScenarioStatusChip label=\{SATURATED\} tone="warn" wrap className=\{node\.capacity\.saturated \? '' : 'invisible'\} \/>/);
+  // The figures: loss and capacity at once; beside or under their label by the width of the box, never by the value.
+  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\}/);
+  assert.match(chain, /<Figure label=\{CAPACITY\} value=\{node\.capacity\.text\}/);
+  assert.match(chain, /@container flex min-w-0 flex-1 flex-col/);
+  assert.match(chain, /@min-\[11rem\]:flex-row/);
+  assert.match(chain, /<dd className=\{`whitespace-nowrap /, 'a value never breaks');
+  assert.match(chain, /\{lane\.capacityNoData && <p className="mt-1 text-sm text-ink-500">\{CAPACITY_NO_DATA_HELP\}<\/p>\}/);
   assert.doesNotMatch(chain, /text-\[(10|11|13|15|17)px\]|text-(xl|2xl)/, 'sizes outside the scale');
+});
+
+test('capacity: input over capacity for the types with a throughput limit; «No aplica», «Sin dato» and «Sin capacidad» otherwise', () => {
+  const { capacityUsage, SATURATION_THRESHOLD, CAPACITY_NODE_TYPES, CHAIN_HELP } = resultApi;
+  const limited = (capacity, capacityUse) => ({ ...flows(100, 1), capacity, capacityUse });
+  assert.equal(SATURATION_THRESHOLD, 0.95);
+  assert.deepEqual([...CAPACITY_NODE_TYPES].sort(), ['COMPRESSING_PLANT', 'FLNG_UNIT', 'GATHERING_NETWORK', 'GROUND_LIQUEFACTION_PLANT',
+    'PIPELINE', 'PIPELINE_CONECTION', 'TREATMENT_PLANT']);
+  const measured = capacityUsage('PIPELINE', limited(120, 0.83));
+  assert.deepEqual([measured.state, measured.use, measured.saturated], ['measured', 0.83, false]);
+  assert.match(nbsp(measured.text), /^83,00 ?%$/);
+  // The threshold itself is «Saturado»; just under it is not.
+  assert.equal(capacityUsage('FLNG_UNIT', limited(100, 0.95)).saturated, true);
+  assert.equal(capacityUsage('TREATMENT_PLANT', limited(100, 0.9499)).saturated, false);
+  assert.equal(capacityUsage('GATHERING_NETWORK', limited(100, 1)).saturated, true);
+  // Wells, carriers, terminals and consumptions: their «maximum» is not a capacity.
+  for (const type of ['WELL', 'LNG_CAMER', 'SEAPORT_TERMINAL', 'INDUSTRIAL_CONSUMPTION', 'INTERNAL_CONSUMPTION', null, 'NEW_TYPE']) {
+    assert.deepEqual(capacityUsage(type, limited(100, 0.99)), { state: 'notApplicable', use: null, text: 'No aplica', saturated: false }, String(type));
+  }
+  // A simulation saved before the field: null or absent, never zero.
+  for (const old of [flows(100, 1), limited(null, null), null]) {
+    assert.deepEqual(capacityUsage('COMPRESSING_PLANT', old), { state: 'noData', use: null, text: 'Sin dato', saturated: false });
+  }
+  assert.deepEqual(capacityUsage('PIPELINE', limited(0, null)), { state: 'none', use: null, text: 'Sin capacidad', saturated: false });
+  assert.match(CHAIN_HELP, /lo que procesa el nodo sobre lo máximo que podría procesar/);
+  assert.match(CHAIN_HELP, /recolección, tratamiento, compresión, gasoductos y sus conexiones, y licuefacción/);
+  assert.match(CHAIN_HELP, /«Saturado» marca los que usan 95 % o más/);
+});
+
+test('the chain carries each node\'s capacity and says once per lane when a simulation predates it', () => {
+  const lanes = resultApi.valueChain(chainResult([
+    nodeRow('w', 'WELL', { a: flows(200, 1), b: flows(200, 1), c: flows(200, 1) }, 'Pozos'),
+    nodeRow('p', 'PIPELINE', { a: { ...flows(100, 1), capacity: 100, capacityUse: 0.97 }, b: { ...flows(100, 1), capacity: 200, capacityUse: 0.5 },
+      c: flows(100, 1) }, 'Gasoducto'),
+  ]), NAMES_ABC);
+  const pipe = id => stageNodes(laneOf(lanes, id), 'transport')[0].capacity;
+  assert.deepEqual([pipe('a').saturated, pipe('b').saturated, pipe('c').state], [true, false, 'noData']);
+  assert.equal(stageNodes(laneOf(lanes, 'a'), 'production')[0].capacity.text, 'No aplica');
+  assert.deepEqual(lanes.map(l => l.capacityNoData), [false, false, true]);
+  assert.equal(resultApi.CAPACITY_NO_DATA_HELP, '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.');
+  // «Saturado» does not touch «Mayor pérdida» nor the line under the name.
+  assert.deepEqual(lanes.map(l => l.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name)), [['Gasoducto'], ['Gasoducto'], ['Gasoducto']]);
 });
 
 test('«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data', () => {

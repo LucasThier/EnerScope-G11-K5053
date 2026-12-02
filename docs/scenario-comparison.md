@@ -176,7 +176,24 @@ and content follow proposal A of the redesign mockup; every style comes from the
     a tie; none when nothing is lost). Nodes of a stage are stacked; a stage without nodes keeps a dash so rows stay
     aligned. A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «Solo en la
     cadena de «A» y «B»» and never counts as zero. From 1280px the stages are eight columns; below, each scenario
-    lists its stages one under the other (two a row from 768px). Capacity and «Saturado» are phase 2 (backend).
+    lists its stages one under the other (two a row from 768px). Phase 2a: each box also shows «Capacidad» =
+    `NodeFlowDTO.capacityUse` (input / capacity, see below), «No aplica» for wells, terminals, carriers and
+    consumptions, «Sin dato» for simulations saved before the field (one line under the scenario says to simulate
+    again) and «Sin capacidad» when the capacity is 0; «Saturado» (`SATURATION_THRESHOLD`, 95 %) is a warn chip next
+    to «Mayor pérdida». The box is the same size whatever it says (both chips always take their place, invisible when
+    they do not apply; the figures sit beside or under their label by the width of the box only).
+
+    **Capacity per node (`NodeFlowDTO.capacity`, `capacityUse`).** The simulator adds, hour by hour, the hourly
+    capacity of the node over the hours it operates (maintenance and hours outside its calendar do not count) for the
+    types with a real throughput limit — gathering network, treatment plant, compressing plant, pipeline, pipeline
+    connection, ground and FLNG liquefaction (`SimBaseNode.capacityBound`) — and stores the yearly amount in
+    `AnnualNodeMetrics.capacity` (null for every other type). The extractor sums it over the years of each round and
+    takes the mean over the rounds; `capacityUse` = mean input / mean capacity, like the loss share (mean losses / mean
+    input). The numerator is the **input**, not the output: a liquefaction plant's output is LNG (feed × MTPA yield) and
+    the output of the other types is net of losses, while the input never exceeds the capacity in any hour (the
+    treatment plant's intermediate storage aside, negligible over a year). `capacityUse` is null when either figure is
+    missing or the capacity is 0. Snapshots saved before the field read it as null (no migration: snapshots are JSON
+    text), so those simulations show «Sin dato» until they run again.
 11. **Evolución año por año**: one chart with tabs — «Recupero de la inversión» (`cumulativeCashFlow`, the running
     sum of the yearly means), «Flujo de caja anual» (`cashFlow`), «Volumen producido» and «Volumen exportado» —
     with a hover/arrow-key crosshair, the legend, the name of each scenario at the end of its line (moved apart

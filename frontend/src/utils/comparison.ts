@@ -7,6 +7,7 @@ import type {
   MetricCell,
   MetricRow,
   MetricUnit,
+  NodeFlow,
   EvaluationMode,
   SeriesPoint,
   Standing,
@@ -1337,9 +1338,63 @@ export const NO_DATA = 'No hay dato';
 
 export const TOP_LOSS = 'Mayor pérdida';
 
+/**
+ * The use of its capacity from which a node is «Saturado»: 95 %. Measured on the demo chains (docs/considerations.md,
+ * 2026-12-02): a node that really limits the chain gives 99.99–100 % (only the first hours, while gas is still on its
+ * way, are lost), every other one stayed under 45 %; 95 % still marks a node that is full 19 years out of 20.
+ */
+export const SATURATION_THRESHOLD = 0.95;
+
+/**
+ * The node types with a real throughput limit, the only ones whose use of capacity means something: gathering,
+ * treatment, compression, pipelines and their connections, and liquefaction. The rest «No aplica»: a well's maximum is
+ * its production potential, a carrier's what it loaded, a terminal's its storage and a consumption's what it asked for.
+ */
+export const CAPACITY_NODE_TYPES: ReadonlySet<string> = new Set([
+  'GATHERING_NETWORK', 'TREATMENT_PLANT', 'COMPRESSING_PLANT', 'PIPELINE', 'PIPELINE_CONECTION',
+  'GROUND_LIQUEFACTION_PLANT', 'FLNG_UNIT',
+]);
+
+export const CAPACITY = 'Capacidad';
+export const SATURATED = 'Saturado';
+export const CAPACITY_NOT_APPLICABLE = 'No aplica';
+/** A simulation saved before the capacity was recorded. */
+export const CAPACITY_NO_DATA = 'Sin dato';
+/** The node had no capacity to use over the horizon: it never operated, or its capacity is 0. */
+export const CAPACITY_NONE = 'Sin capacidad';
+export const CAPACITY_NO_DATA_HELP = '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.';
+
 export const CHAIN_HELP = 'Cada nodo muestra qué parte de lo que le entra pierde: sus pérdidas sobre su entrada, con la media de las '
   + 'rondas de cada una. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
-  + 'Si a un nodo no le entra gas, no hay dato.';
+  + 'Si a un nodo no le entra gas, no hay dato. '
+  + '«Capacidad» es cuánto de su capacidad usó: lo que procesa el nodo sobre lo máximo que podría procesar en las horas '
+  + 'que opera, también con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
+  + `conexiones, y licuefacción. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más.`;
+
+export type CapacityState = 'measured' | 'notApplicable' | 'noData' | 'none';
+
+export interface CapacityUsage {
+  state: CapacityState;
+  /** Input over capacity, or null when there is no figure. */
+  use: number | null;
+  /** What the box shows: a percent, «No aplica», «Sin dato» or «Sin capacidad». */
+  text: string;
+  /** At or above {@link SATURATION_THRESHOLD}. */
+  saturated: boolean;
+}
+
+/**
+ * How much of its capacity a node used, as the value chain shows it. A type without a throughput limit «No aplica»;
+ * a limited one without the figure is a simulation saved before it existed («Sin dato», never zero); a capacity of 0
+ * is «Sin capacidad». Otherwise the backend's `capacityUse` (mean input over mean capacity, like the loss share).
+ */
+export function capacityUsage(nodeType: string | null | undefined, flows: NodeFlow | null | undefined): CapacityUsage {
+  if (!nodeType || !CAPACITY_NODE_TYPES.has(nodeType)) return { state: 'notApplicable', use: null, text: CAPACITY_NOT_APPLICABLE, saturated: false };
+  if (!flows || !finite(flows.capacity)) return { state: 'noData', use: null, text: CAPACITY_NO_DATA, saturated: false };
+  if (flows.capacity <= 0 || !finite(flows.capacityUse)) return { state: 'none', use: null, text: CAPACITY_NONE, saturated: false };
+  const use = flows.capacityUse;
+  return { state: 'measured', use, text: formatMetric('FRACTION', use), saturated: use >= SATURATION_THRESHOLD };
+}
 
 /**
  * The share of what comes into a node that it loses: losses over input, both the mean of the rounds. Null (shown as
@@ -1367,6 +1422,8 @@ export interface ChainNode {
   loss: string;
   /** The node that loses the largest share in its scenario (every one of them in a tie), only when it loses something. */
   topLoss: boolean;
+  /** How much of its capacity it used, with the text the box shows and whether it is «Saturado». */
+  capacity: CapacityUsage;
   /** Present in only some of the compared chains: which ones, in plain words; null when it is in all of them. */
   partial: string | null;
 }
@@ -1379,6 +1436,8 @@ export interface ChainLane {
   unstaged: ChainNode[];
   /** The line under the scenario's name: where it loses the most. */
   summary: string;
+  /** Some node of a type with capacity has no figure: the simulation predates it (the lane says how to get it). */
+  capacityNoData: boolean;
 }
 
 /**
@@ -1399,7 +1458,8 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       if (!cell?.present) return [];
       const rate = lossRate(cell.flows);
       return [{ nodeKey: row.nodeKey, name: row.name, nodeType: row.nodeType, lossRate: rate,
-        loss: rate == null ? NO_DATA : formatMetric('FRACTION', rate), topLoss: false, partial: partialOf(row) }];
+        loss: rate == null ? NO_DATA : formatMetric('FRACTION', rate), topLoss: false,
+        capacity: capacityUsage(row.nodeType, cell.flows), partial: partialOf(row) }];
     });
     const highest = Math.max(0, ...nodes.map(n => n.lossRate ?? 0));
     const top = highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
@@ -1413,6 +1473,7 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       stages: CHAIN_STAGES.map(stage => ({ ...stage, nodes: nodes.filter(n => stageOf(n) === stage.id) })),
       unstaged: nodes.filter(n => !stageOf(n)),
       summary,
+      capacityNoData: nodes.some(n => n.capacity.state === 'noData'),
     };
   });
 }

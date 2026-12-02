@@ -1,7 +1,9 @@
 import type { ComparisonResult } from '../../types/comparison';
 import type { NodeType } from '../../types/diagram';
 import { useTheme } from '../../hooks/useTheme';
-import { CHAIN_HELP, CHAIN_STAGES, TOP_LOSS, nodeTypeLabel, valueChain, type ChainNode } from '../../utils/comparison';
+import {
+  CAPACITY, CAPACITY_NO_DATA_HELP, CHAIN_HELP, CHAIN_STAGES, SATURATED, TOP_LOSS, nodeTypeLabel, valueChain, type ChainNode,
+} from '../../utils/comparison';
 import { specForType, verticalColor } from '../editor/nodeCatalog';
 import { NodeIcon } from '../editor/nodeIcons';
 import { ScenarioStatusChip } from '../scenarios/ScenarioStatusChip';
@@ -21,9 +23,11 @@ const STAGE_GRID = 'grid grid-cols-1 gap-2 md:grid-cols-2 md:items-start xl:grid
 
 /**
  * «Dónde se limita la cadena de valor»: one row per scenario and one column per stage. Each node is a box with the
- * colour and icon of its group of the value chain (the editor's), its name and «Pérdida» (losses over input, the mean
- * of the rounds); the one that loses the most in its scenario wears «Mayor pérdida». A stage without nodes keeps its
- * place with a dash. Capacity and «Saturado» arrive in phase 2 (docs/considerations.md): the box keeps room for them.
+ * colour and icon of its group of the value chain (the editor's), its name, «Pérdida» (losses over input, the mean
+ * of the rounds) and «Capacidad» (input over the most it could take in; «No aplica» for types without a throughput
+ * limit, «Sin dato» for simulations saved before it existed). The one that loses the most in its scenario wears
+ * «Mayor pérdida»; one that uses 95 % or more of its capacity, «Saturado». A stage without nodes keeps its place with a
+ * dash. The phase 2a decisions are in docs/considerations.md.
  */
 export function ValueChain({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
   const { resolved } = useTheme();
@@ -35,9 +39,9 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
       <div>
         <div className="relative flex items-start gap-1">
           <h2 id="value-chain" className={blockHeading}>Dónde se limita la cadena de valor</h2>
-          <InfoPopover title="Cómo se calcula la pérdida">{CHAIN_HELP}</InfoPopover>
+          <InfoPopover title="Cómo se calculan la pérdida y la capacidad">{CHAIN_HELP}</InfoPopover>
         </div>
-        <p className="mt-1 text-sm text-ink-500">Qué parte de lo que le entra pierde cada nodo, etapa por etapa.</p>
+        <p className="mt-1 text-sm text-ink-500">Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa.</p>
       </div>
 
       {!result.nodes.length ? <p className="text-sm text-ink-500">Las simulaciones no guardan los flujos por nodo.</p> : <>
@@ -56,6 +60,7 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
                   <span className="min-w-0">{name}</span>
                 </h3>
                 <p className="mt-1 text-sm text-ink-500">{lane.summary}</p>
+                {lane.capacityNoData && <p className="mt-1 text-sm text-ink-500">{CAPACITY_NO_DATA_HELP}</p>}
               </div>
               <ol aria-label={`Etapas de ${name}`} className={STAGE_GRID}>
                 {lane.stages.map(stage => <li key={stage.id} className="flex min-w-0 flex-col gap-2">
@@ -80,27 +85,37 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
 
 /**
  * One node: its group's colour and icon (never the only signal: its stage and type are written too), its name, its loss
- * and, when it is in some chains only, which ones. The figures sit in a block two lines tall so that capacity can join
- * the loss in phase 2 without changing the size of the box.
+ * and capacity and, when it is in some chains only, which ones.
+ *
+ * The box is the same size whatever its figures say. Both chips always take their place (the one that does not apply
+ * is invisible, so it is neither seen nor read), and the figures sit beside their label or under it depending only on
+ * the width of the box (a container query), never on the length of the value; values never break.
  */
 function NodeBox({ node, colour }: { node: ChainNode; colour: string }) {
   const type = nodeTypeLabel(node.nodeType);
   const spec = node.nodeType ? specForType(node.nodeType as NodeType) : undefined;
-  return <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-control border border-ink-200 bg-surface p-3">
-    <div className="flex min-h-6 flex-wrap items-start justify-between gap-1">
+  return <div className="@container flex min-w-0 flex-1 flex-col gap-2 rounded-control border border-ink-200 bg-surface p-3">
+    <div className="flex flex-wrap items-start gap-1">
       <span role="img" aria-label={type ?? 'Nodo'} title={type ?? undefined}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-on-accent" style={{ background: colour }}>
+        className="mr-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-on-accent" style={{ background: colour }}>
         {spec && <NodeIcon type={spec.type} className="h-4 w-4" />}
       </span>
-      {node.topLoss && <ScenarioStatusChip label={TOP_LOSS} tone="warn" wrap />}
+      <ScenarioStatusChip label={TOP_LOSS} tone="warn" wrap className={node.topLoss ? '' : 'invisible'} />
+      <ScenarioStatusChip label={SATURATED} tone="warn" wrap className={node.capacity.saturated ? '' : 'invisible'} />
     </div>
     <p className="break-words text-sm font-medium text-ink-800">{node.name}</p>
-    <dl className="mt-auto flex min-h-10 flex-col">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <dt className="text-sm text-ink-500">Pérdida</dt>
-        <dd className={`text-sm tabular-nums ${node.lossRate == null ? 'text-ink-500' : 'font-semibold text-ink-800'}`}>{node.loss}</dd>
-      </div>
+    <dl className="mt-auto flex flex-col gap-1">
+      <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} />
+      <Figure label={CAPACITY} value={node.capacity.text} strong={node.capacity.state === 'measured'} />
     </dl>
     {node.partial && <p className="text-sm text-ink-500">{node.partial}</p>}
+  </div>;
+}
+
+/** A label and its value: on one line from a box 11rem wide inside (176px), the value under the label below that. */
+function Figure({ label, value, strong }: { label: string; value: string; strong: boolean }) {
+  return <div className="flex flex-col @min-[11rem]:flex-row @min-[11rem]:items-baseline @min-[11rem]:justify-between @min-[11rem]:gap-x-2">
+    <dt className="whitespace-nowrap text-sm text-ink-500">{label}</dt>
+    <dd className={`whitespace-nowrap text-sm tabular-nums ${strong ? 'font-semibold text-ink-800' : 'text-ink-500'}`}>{value}</dd>
   </div>;
 }

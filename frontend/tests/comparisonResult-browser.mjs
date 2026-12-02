@@ -5,7 +5,9 @@
 // range of each indicator (it replaced «Indicadores clave»), where the value chain loses the most (one row per scenario, one
 // column per stage from 1280px), the evolution year by year with its tabs and the names at the end of its lines, «Más
 // indicadores económicos», «Detalle completo» with only what no other section shows, and «Reportes detallados» (no
-// links yet); «Lo más importante» is gone. With 2, 3 and 8 scenarios, saved and unsaved, at 320,
+// links yet); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Pérdida» and «Capacidad» («No aplica»,
+// «Sin dato» with one line under the scenario, «Sin capacidad») and «Saturado» next to «Mayor pérdida», and the box keeps its
+// size whatever it says. With 2, 3 and 8 scenarios, saved and unsaved, at 320,
 // 768 and 1280px: nothing scrolls sideways, every control of the screen's new top is 44px tall under 768px, the headings
 // keep their order and sizes, nothing is shown twice, and choosing a base changes the differences. Like every *-browser.mjs it is NOT part of `npm test`:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- comparisonResult
@@ -97,18 +99,25 @@ function resultFor(count) {
   metrics.forEach((row) => row.relevant && row.bestEvaluationIds.forEach((id) => scenarios[ids.indexOf(id)].bestIn.push(row.metric)));
   // The chain: two gas pipelines stacked in «Transporte»; the even scenarios liquefy on land, the odd ones on an FLNG unit
   // (each node is in some chains only); nothing compresses (an empty stage); the industrial consumption gets no gas (input 0).
+  // Capacity (phase 2a), the third figure as the use of it: the first pipeline is «Saturado» in the even scenarios only (90 % in
+  // the odd ones), the land plant is «Saturado» and «Mayor pérdida» at once, the treatment plant of the second scenario comes
+  // from a simulation older than the field («Sin dato»), the second pipeline has no capacity in the first one; wells,
+  // terminal, consumption and carriers have none («No aplica»).
   const node = (nodeKey, name, nodeType, flowOf) => ({ nodeKey, name, nodeType, relevant: true, values: ids.map((evaluationId, i) => {
     const f = flowOf(i);
-    return { evaluationId, present: f != null, flows: f && { input: f[0], output: f[0] - f[1], exported: null, losses: f[1], operatingHours: 8000, events: 2 } };
+    const capacity = f?.[2] === undefined ? {} : f[2] === 0 ? { capacity: 0, capacityUse: null }
+      : { capacity: f[2] == null ? null : f[0] / f[2], capacityUse: f[2] };
+    return { evaluationId, present: f != null,
+      flows: f && { input: f[0], output: f[0] - f[1], exported: null, losses: f[1], operatingHours: 8000, events: 2, ...capacity } };
   }) });
   const nodes = [
     node('w', 'Pozos Fortín de Piedra', 'WELL', () => [48_000_000, 190_000]),
-    node('g', 'Red de recolección Añelo', 'GATHERING_NETWORK', () => [47_800_000, 570_000]),
-    node('t', 'Planta de tratamiento Tratayén', 'TREATMENT_PLANT', () => [47_200_000, 990_000]),
-    node('p1', 'Gasoducto Perito Moreno', 'PIPELINE', (i) => [30_000_000, 900_000 + i * 120_000]),
-    node('p2', 'Gasoducto dedicado a San Antonio Este', 'PIPELINE', () => [16_000_000, 350_000]),
-    node('l', 'Planta de licuefacción Bahía Blanca', 'GROUND_LIQUEFACTION_PLANT', (i) => (i % 2 ? null : [40_000_000, 2_400_000])),
-    node('f', 'Unidad FLNG Golfo San Matías', 'FLNG_UNIT', (i) => (i % 2 ? [40_000_000, 2_960_000] : null)),
+    node('g', 'Red de recolección Añelo', 'GATHERING_NETWORK', () => [47_800_000, 570_000, 0.6]),
+    node('t', 'Planta de tratamiento Tratayén', 'TREATMENT_PLANT', (i) => [47_200_000, 990_000, i === 1 ? null : 0.78]),
+    node('p1', 'Gasoducto Perito Moreno', 'PIPELINE', (i) => [30_000_000, 900_000 + i * 120_000, i % 2 ? 0.9 : 0.98]),
+    node('p2', 'Gasoducto dedicado a San Antonio Este', 'PIPELINE', (i) => [16_000_000, 350_000, i === 0 ? 0 : 0.4]),
+    node('l', 'Planta de licuefacción Bahía Blanca', 'GROUND_LIQUEFACTION_PLANT', (i) => (i % 2 ? null : [40_000_000, 2_400_000, 1])),
+    node('f', 'Unidad FLNG Golfo San Matías', 'FLNG_UNIT', (i) => (i % 2 ? [40_000_000, 2_960_000, 0.85] : null)),
     node('s', 'Terminal Puerto Galván', 'SEAPORT_TERMINAL', () => [37_000_000, 400_000]),
     node('i', 'Consumo industrial Bahía Blanca', 'INDUSTRIAL_CONSUMPTION', () => [0, 0]),
     node('b', 'Buques metaneros', 'LNG_CAMER', () => [36_000_000, 210_000]),
@@ -228,15 +237,24 @@ try {
             lanes: [...chain.querySelectorAll(':scope ul > li')].map((li) => {
               const stages = [...li.querySelectorAll('ol > li')];
               const boxes = [...li.querySelectorAll('ol > li > div')];
+              const inner = (b) => { const r = box(b); const cs = getComputedStyle(b); return r.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth); };
               return { name: li.querySelector('h3').textContent, nameSize: parseFloat(getComputedStyle(li.querySelector('h3')).fontSize),
                 summary: clean(li.querySelector('h3 + p').textContent),
+                notes: [...li.querySelectorAll('h3 ~ p')].slice(1).map((p) => clean(p.textContent)),
+                // The parts of a box that must not change with what it says: the chips' row and the figures.
+                chipRows: boxes.map((b) => Math.round(box(b.firstElementChild).height)),
+                figureBlocks: boxes.map((b) => Math.round(box(b.querySelector('dl')).height)),
+                // A value never pokes out of its box (they do not break, so the generic spill check would not see it).
+                figureSpill: Math.max(...boxes.flatMap((b) => [...b.querySelectorAll('dt, dd')].map((el) => box(el).right - inner(b)))),
+                byName: Object.fromEntries(boxes.map((b) => [b.querySelector('p').textContent, { height: Math.round(box(b).height),
+                  text: clean(b.innerText), saturated: [...b.querySelectorAll('span')].some((el) => el.textContent === 'Saturado' && getComputedStyle(el).visibility === 'visible') }])),
                 stages: stages.map((st) => ({ label: st.firstElementChild.textContent, labelVisible: st.firstElementChild.getBoundingClientRect().width > 1,
                   labelSize: parseFloat(getComputedStyle(st.firstElementChild).fontSize), y: Math.round(box(st).y), x: Math.round(box(st).x),
                   dash: st.querySelector('p.border-dashed')?.innerText ?? null,
                   boxes: [...st.querySelectorAll(':scope > div')].map((b) => clean(b.innerText)) })),
                 heights: boxes.map((b) => Math.round(box(b).height)), single: stages.filter((st) => st.querySelectorAll(':scope > div').length === 1)
                   .map((st) => Math.round(box(st.querySelector(':scope > div')).height)),
-                top: [...li.querySelectorAll('[aria-label^="Mayor pérdida"], span')].filter((el) => el.textContent === 'Mayor pérdida').length,
+                top: [...li.querySelectorAll('span')].filter((el) => el.textContent === 'Mayor pérdida' && getComputedStyle(el).visibility === 'visible').length,
                 tiles: boxes.map((b) => b.querySelector('[role="img"]')?.getAttribute('aria-label')) };
             }),
             chainText: clean(chain.innerText),
@@ -464,7 +482,34 @@ try {
           if (count > 1) assert.match(stage('Licuefacción').boxes[0], /Solo en la cadena de «/, `${at}: a node of some chains says which`);
           else assert.doesNotMatch(stage('Licuefacción').boxes[0], /Solo en la cadena/);
         }
-        assert.doesNotMatch(m.chainText, /Capacidad|Saturado/, `${at}: capacity is phase 2`);
+        // Phase 2a: loss and capacity in every box, «Saturado» where the use reaches 95 %, and a box the same size whatever it says.
+        for (const [i, lane] of m.lanes.entries()) {
+          const node = (name) => lane.byName[name];
+          assert.ok(Object.values(lane.byName).every((b) => /Pérdida\s*\S/.test(b.text) && /Capacidad\s*\S/.test(b.text)), `${at}: a box without both figures`);
+          assert.match(node('Pozos Fortín de Piedra').text, /Capacidad\s*No aplica/);
+          assert.match(node('Buques metaneros').text, /Capacidad\s*No aplica/);
+          assert.match(node('Red de recolección Añelo').text, /Capacidad\s*60,00 ?%/);
+          assert.match(node('Gasoducto Perito Moreno').text, i % 2 ? /Capacidad\s*90,00 ?%/ : /Capacidad\s*98,00 ?%/);
+          assert.equal(node('Gasoducto Perito Moreno').saturated, i % 2 === 0, `${at}: lane ${i} «Saturado» from 95 %`);
+          assert.match(node('Planta de tratamiento Tratayén').text, i === 1 ? /Capacidad\s*Sin dato/ : /Capacidad\s*78,00 ?%/);
+          assert.match(node('Gasoducto dedicado a San Antonio Este').text, i === 0 ? /Capacidad\s*Sin capacidad/ : /Capacidad\s*40,00 ?%/);
+          if (i % 2 === 0) assert.ok(node('Planta de licuefacción Bahía Blanca').saturated && /Mayor pérdida/.test(node('Planta de licuefacción Bahía Blanca').text),
+            `${at}: both chips on one box`);
+          assert.deepEqual(lane.notes, i === 1 ? ['«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.'] : [],
+            `${at}: the «Sin dato» help, once and only where it applies`);
+          // Same size whatever the box says: the chips' row and the figures are as tall in every box, and nothing pokes out.
+          assert.equal(new Set(lane.chipRows).size, 1, `${at}: lane ${i} chip rows ${JSON.stringify(lane.chipRows)}`);
+          assert.equal(new Set(lane.figureBlocks).size, 1, `${at}: lane ${i} figures ${JSON.stringify(lane.figureBlocks)}`);
+          assert.ok(lane.figureSpill <= 0.5, `${at}: lane ${i}: a figure pokes out of its box by ${lane.figureSpill}px`);
+        }
+        // Across scenarios too: the same rows and figures everywhere. Below 1280px each box is as tall as what it holds, so the
+        // pipelines keep their height with and without «Saturado» and with «Sin capacidad» (from 1280px the boxes of a row
+        // stretch to the row, which the stage names and notes decide, and the two checks above already cover them).
+        assert.equal(new Set(m.lanes.flatMap((l) => l.chipRows)).size, 1, `${at}: chip rows differ between scenarios`);
+        assert.equal(new Set(m.lanes.flatMap((l) => l.figureBlocks)).size, 1, `${at}: figures differ between scenarios`);
+        if (width < 1280) for (const name of ['Gasoducto Perito Moreno', 'Gasoducto dedicado a San Antonio Este']) {
+          assert.equal(new Set(m.lanes.map((l) => l.byName[name].height)).size, 1, `${at}: «${name}» changes size: ${m.lanes.map((l) => l.byName[name].height)}`);
+        }
         // «Evolución año por año»: four tabs, the legend, the names at the end of the lines (from a wide chart) without overlapping.
         assert.deepEqual(m.evolution.tabs.map((t) => t[0]), ['Recupero de la inversión', 'Flujo de caja anual', 'Volumen producido', 'Volumen exportado']);
         assert.deepEqual(m.evolution.tabs.map((t) => t[1]), ['true', 'false', 'false', 'false']);
@@ -546,7 +591,7 @@ try {
       }
     }
   }
-  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes, the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain, the evolution with its tabs, «Más indicadores económicos», «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 and 8 scenarios.');
+  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes, the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss, capacity and «Saturado» in boxes of one size, the evolution with its tabs, «Más indicadores económicos», «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 and 8 scenarios.');
 } finally {
   await browser.close();
 }

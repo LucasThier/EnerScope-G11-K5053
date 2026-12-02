@@ -6106,3 +6106,64 @@ economicDraft.test.mjs adds one round-trip case for destination eligibility, sea
 - 2026-12-02 — Tanda Q (colores): `scenarioColors.test.mjs` (nueva, unit, 21: paleta A con el puesto 7 en `#523d5c`, contraste ≥ 3:1 contra blanco, página y tinte, texto ≥ 4,5:1 sobre el tinte, ΔE ≥ 25 normal y ≥ 15 deuteranopia/protanopia, lejos del rojo de error, primer puesto libre / conserva / libera / máximo 8, mismo mapa en selección y resultado, señales sin color solo en gráficos), `groupColors.test.mjs` (nueva, unit, 9: cada nodo del catálogo tiene grupo y color, un color por grupo, contraste y ΔE de los 4 grupos) y `colorMath.mjs` (ayudante: contraste, ΔE CIE76, matrices de Machado). `nodeColorContrast.test.mjs` y `comparison.test.mjs` leen ahora `GROUP_COLORS` y el nombre «slot». Navegador: `colors-browser.mjs` (nuevo: 3 escenarios, quitar el segundo, reutilizar el puesto, resultado con los mismos colores a 1280 y 375 px, 8 escenarios y el noveno bloqueado, y 4 grupos de nodos en la cadena de valor).
 - 2026-12-02 — Tanda S14 (nombre de la comparación): `comparison.test.mjs` +1 (`toRequest` recorta el nombre y omite el vacío, `defaultComparisonName`, máximo 120); `comparisonsLayout-browser.mjs`: el texto y los nombres accesibles suman «Nombre de la comparación», y un bloque nuevo cubre placeholder con el nombre por defecto, 44 px, máximo 120, vacío sin `name`, nombre recortado enviado con Enter y título de resultados completo sin «…».
 - 2026-12-02 — `EconomicInputCodecScopeTest` +1 (`thawingAnInputFrozenWithAnotherCalculationVersionExplainsToRunAgain`: una entrada congelada con otra versión de cálculo se rechaza con el mensaje «El cálculo de la simulación cambió…»).
+
+## Comparación, fase 2a: capacidad por nodo y «Saturado» — 2026-12-02
+
+Totals after the change (one `mvn -B verify` against a disposable PostgreSQL 16): Surefire **2,039** tests in 127
+classes (2,026 / 125 before: +13), Failsafe **216** in 20 `*IT` classes (unchanged), frontend `npm test` **929** (927
+before: +2, 1 changed); 0 failures, errors and skips. (Summing `target/surefire-reports/*.txt` gives 28 more: a
+`ScenarioConfigurationPostgreSqlIT` report sits there too; Maven's own summary is the count.)
+
+### `simulator.CapacityMetricsTest` — unit, new (6)
+
+| Case | What it verifies |
+|---|---|
+| capacityIsRecordedOnlyForNodeTypesWithAThroughputLimit | On the 13-node demo chain, every year of gathering, treatment, compression, pipeline, connection, ground and FLNG liquefaction has a positive capacity; wells, terminal, carrier and consumptions have null. |
+| capacityIsTheHourlyCapacityOverTheOperatingHoursAndBoundsTheInput | Capacity = hourly capacity × operating hours each year, and the input never exceeds it. |
+| aBottleneckUsesAllItsCapacity | A 150/h gathering network fed by a 1000/h well takes in exactly its capacity (use 100 %). |
+| maintenanceHoursDoNotCountAsCapacity | With 24-hour stops every 30 days, the capacity counts only the operating hours. |
+| aLimitedNodeOutsideItsCalendarHasZeroCapacityRatherThanNone | A network that starts a year late has capacity 0 (not null) that year and the full year after. |
+| theRoundResultKeepsTheSameMaximumAsTheAnnualCapacity | `ResultPerNode.maxPossibleProduced` (float) still equals the annual capacity: the round result is unchanged. |
+
+### `simulator.AnnualNodeMetricsJsonTest` — unit, new (2)
+
+| Case | What it verifies |
+|---|---|
+| aSnapshotSavedBeforeTheCapacityExistedReadsWithoutCapacity | Saved JSON without `capacity` reads as null and keeps the other flows. |
+| theCapacityRoundTripsAndIsLeftOutWhenTheNodeHasNone | A capacity round-trips; a null one is not written. |
+
+### Added to `comparison.service.ScenarioMetricsExtractorTest` (4; 10 in the class)
+
+| Case | What it verifies |
+|---|---|
+| capacityUseIsInputOverCapacityOnlyForNodesWithALimit | Input 100 over capacity 400 = 0.25 (not output / capacity); the well has neither figure. |
+| probabilisticCapacityUseIsMeanInputOverMeanCapacityLikeTheLossShare | Two rounds: mean input 200 / mean capacity 300, not the mean of the shares. |
+| zeroCapacityKeepsTheCapacityButHasNoUse | Capacity 0 is kept as 0 and the use is null. |
+| aSnapshotSavedBeforeTheCapacityHasNoCapacityDataButKeepsItsFlows | An old snapshot (JSON without the field) gives null capacity and use, and its input. |
+
+### Added to `comparison.service.ScenarioComparisonCalculatorTest` (1; 18 in the class)
+
+| Case | What it verifies |
+|---|---|
+| eachNodeCellCarriesItsCapacityAndUseUnchanged | Each `NodeCell` carries capacity and use as measured; the JSON of `NodeFlowDTO` always names both fields, null included. |
+
+`ComparisonFixtures` gains `raw(well, plant, plantCapacity)` and `limitedNode(...)`; `NodeFlowDTO` keeps a 6-argument
+constructor (no capacity) so the other fixtures did not change.
+
+### `comparison.test.mjs` (2 added, 1 changed)
+
+- *capacity: input over capacity for the types with a throughput limit; «No aplica», «Sin dato» and «Sin capacidad» otherwise* (new): `SATURATION_THRESHOLD` is 0.95 and inclusive, the seven types, «83,00 %», «No aplica» for the other types (and unknown/missing ones), «Sin dato» for null or absent fields, «Sin capacidad» for 0, the «i» text.
+- *the chain carries each node's capacity and says once per lane when a simulation predates it* (new): «Saturado» per lane, `capacityNoData` only on the lane with an old simulation, «Mayor pérdida» unaffected.
+- *the chain box…* (changed; was «…room for capacity»): both chips always rendered and `invisible` when they do not apply, `Pérdida` and `Capacidad` figures, the container query and the non-breaking values, the «Sin dato» line, the new «i» title.
+
+### `comparisonResult-browser.mjs` (extended)
+
+The fixture now has every capacity state: a pipeline «Saturado» (98 %) in the even scenarios and 90 % in the odd ones,
+the land plant «Saturado» and «Mayor pérdida» at once, the treatment plant with «Sin dato» in the second scenario, the
+second pipeline with «Sin capacidad» in the first, «No aplica» on wells, terminal, consumption and carriers. In the 18
+runs (2, 3 and 8 scenarios, saved and unsaved, 320/768/1280px): every box shows both figures with the right value; the
+«Sin dato» line appears only under the second scenario; the chips' row and the figures are equally tall in every box of
+every scenario; no figure pokes out of its box; below 1280px the pipelines are the same height with and without
+«Saturado» and with «Sin capacidad»; «Mayor pérdida» is counted only where visible (still one per scenario). The
+previous check «no capacity» was removed. Headings, sideways scroll and spill checks unchanged.
+
