@@ -1,6 +1,6 @@
 import { DistributionEditor } from './DistributionEditor';
 import { useState } from 'react';
-import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, changeRuleDriver, COMMERCIAL_UNIT_HINT } from '../../utils/economicDraft';
+import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section, ReadinessNode, SectionState } from '../../utils/economicDraft';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -34,7 +34,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   const [replacingRule, setReplacingRule] = useState<string>();
   const [distributionOpen, setDistributionOpen] = useState(!!d.surplusRoutes?.length || d.rules.some(r => r.driver === 'DISTRIBUTED_VOLUME'));
   const [section, setSection] = useState<Section>('General');
-  const [assetNodeFilter, setAssetNodeFilter] = useState('*');
+  const [assetNodeFilterRaw, setAssetNodeFilter] = useState('*');
+  const assetNodeFilter = assetNodeFilterValue(nodes, assetNodeFilterRaw);
   const visibleAssets = d.assets.map((asset, index) => ({ asset, index })).filter(({ asset }) => assetNodeFilter === '*' || asset.nodeId === assetNodeFilter);
   const [attemptedSimulation, setAttemptedSimulation] = useState(false);
   const [attemptedSave, setAttemptedSave] = useState(false);
@@ -92,7 +93,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
               const update = (patch: Partial<AssetDraft>) => onChange({ ...d, assets: d.assets.map(old => old.id === a.id ? { ...a, ...patch } : old) });
               return <div key={a.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className={subHeading}>Activo {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, assets: d.assets.filter(old => old.id !== a.id) })}>Quitar</Button></div>
                 <TextField label="Concepto" maxLength={107} value={a.concept} error={mark('assets.' + a.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
-                <SelectField label="Nodo (opcional)" value={a.nodeId} error={mark('assets.' + a.id + '.nodeId')} onChange={e => update({ nodeId: e.target.value })}><option value="">General del escenario</option>{nodeOptions}</SelectField>
+                <SelectField label="Nodo (opcional)" value={a.nodeId} error={mark('assets.' + a.id + '.nodeId')} onChange={e => update({ nodeId: e.target.value })}><option value="">General del escenario</option>{unlistedAssetNodeId(nodes, a.nodeId) && <option value={a.nodeId} disabled>{MISSING_NODE_OPTION}</option>}{nodeOptions}</SelectField>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <TextField label={'Importe (' + d.currency + ')'} value={a.cost} error={mark('assets.' + a.id + '.cost')} onChange={e => update({ cost: e.target.value })} />
                   <TextField label="Valor residual" value={a.residual} onChange={e => update({ residual: e.target.value })} />

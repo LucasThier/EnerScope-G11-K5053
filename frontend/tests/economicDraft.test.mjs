@@ -8,7 +8,7 @@ async function sourceModule(path) {
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   return import('data:text/javascript;base64,' + Buffer.from(output).toString('base64'));
 }
-const { emptyDraft, toConfiguration, fromConfiguration, validateDraft, nodesForDriver, changeRuleDriver, draftIssues, draftFieldIssues, draftReadinessIssues, issuesReady, sectionState, fieldIssue, missingSummary, NO_INCOME, NO_EXPENSES, NO_ASSETS, DEFAULT_COMMERCIAL_UNIT, fixedOnNode, configurationReady, nodeIssues, configurationSaveNotice, NODE_ISSUES_NOTICE } = await sourceModule('../src/utils/economicDraft.ts');
+const { emptyDraft, toConfiguration, fromConfiguration, validateDraft, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, draftIssues, draftFieldIssues, draftReadinessIssues, issuesReady, sectionState, fieldIssue, missingSummary, NO_INCOME, NO_EXPENSES, NO_ASSETS, DEFAULT_COMMERCIAL_UNIT, fixedOnNode, configurationReady, nodeIssues, configurationSaveNotice, NODE_ISSUES_NOTICE } = await sourceModule('../src/utils/economicDraft.ts');
 const { irrText, money, percent, paybackText } = await sourceModule('../src/utils/economicFormat.ts');
 const nodes = [{ id: 'node-1', name: 'Well', type: 'WELL' }];
 function draft() {
@@ -240,4 +240,34 @@ test('distributed tariffs and plant quotas round trip with inherited and explici
   assert.deepEqual(nodesForDriver([...nodes, {id:'p',type:'WELL'}], 'DISTRIBUTED_VOLUME'), nodes);
   d.rules[0].tariffs[1].normal = '';
   assert.ok(validateDraft(d,nodes).Ingresos.length);
+});
+
+test('an investment on a node outside the version keeps its node; listed nodes and general ones need no extra option', () => {
+  const nodes = [{ id: 'own', name: 'Propio', type: 'WELL' }, { id: 'inherited', name: 'Heredado', type: 'LNG_CAMER' }];
+  assert.equal(unlistedAssetNodeId(nodes, 'own'), '');
+  assert.equal(unlistedAssetNodeId(nodes, 'inherited'), '');
+  assert.equal(unlistedAssetNodeId(nodes, ''), '');
+  // Removed later, or from another version/project: not in the list, but kept.
+  assert.equal(unlistedAssetNodeId(nodes, 'removed'), 'removed');
+  const d = draft(); d.assets[0].nodeId = 'removed';
+  assert.ok(draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
+});
+
+test('the missing-node option has its own text, and the filter falls back to all nodes', () => {
+  const nodes = [{ id: 'own', name: 'Propio', type: 'WELL' }];
+  assert.equal(MISSING_NODE_OPTION, 'Nodo que ya no existe');
+  assert.equal(assetNodeFilterValue(nodes, 'own'), 'own');
+  assert.equal(assetNodeFilterValue(nodes, '*'), '*');
+  assert.equal(assetNodeFilterValue(nodes, ''), '');
+  assert.equal(assetNodeFilterValue(nodes, 'removed'), '*');
+});
+
+test('saving keeps the node of an investment that is no longer in the version', () => {
+  const nodes = [{ id: 'own', name: 'Propio', type: 'WELL' }];
+  const d = draft(); d.assets[0].nodeId = 'removed';
+  // The draft (what is saved) is untouched by the selector; only a real choice replaces it.
+  assert.equal(fromConfiguration(toConfiguration(d)).assets[0].nodeId, 'removed');
+  assert.ok(draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.' && i.severity === 'ERROR'));
+  d.assets[0].nodeId = 'own';
+  assert.ok(!draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
 });

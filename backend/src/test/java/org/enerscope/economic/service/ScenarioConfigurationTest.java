@@ -86,6 +86,30 @@ class ScenarioConfigurationTest {
  }
 
  @Test
+ void scenarioNodesAreOnlyThoseOfTheScenarioVersion() {
+  var parent=em.find(Version.class,versionId);var project=em.find(Project.class,projectId);
+  var dto=new org.enerscope.version.dto.VersionDTO();dto.setName("Child");dto.setParentVersion(versionId);
+  var child=versions.saveVersion(dto);project.addVersion(child);
+  Set<UUID> inherited=new HashSet<>();child.getNodeSnapshot().forEach(n->inherited.add(n.getId()));
+  assertFalse(inherited.isEmpty());
+  // Own node of the child, a removed one, and a node added to the parent after branching.
+  var own=org.enerscope.node.service.NodeCloner.cloneNode(well);own.setIdentityId(UUID.randomUUID());own.setName("Own");em.persist(own);child.getNodeSnapshot().add(own);
+  var removed=org.enerscope.node.service.NodeCloner.cloneNode(well);removed.setIdentityId(UUID.randomUUID());removed.setName("Removed");removed.setState(NodeStateEnum.REMOVED);em.persist(removed);child.getNodeSnapshot().add(removed);
+  var late=org.enerscope.node.service.NodeCloner.cloneNode(well);late.setIdentityId(UUID.randomUUID());late.setName("Late in parent");em.persist(late);parent.getNodeSnapshot().add(late);
+  // Another version of the same project and a version of another project, each with its own node.
+  var sibling=org.enerscope.node.service.NodeCloner.cloneNode(well);sibling.setIdentityId(UUID.randomUUID());sibling.setName("Sibling");em.persist(sibling);
+  var siblingVersion=new Version("Sibling",null,new ArrayList<>(List.of(sibling)),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());em.persist(siblingVersion);project.addVersion(siblingVersion);
+  var foreign=org.enerscope.node.service.NodeCloner.cloneNode(well);foreign.setIdentityId(UUID.randomUUID());foreign.setName("Foreign");em.persist(foreign);
+  var otherVersion=new Version("Other",null,new ArrayList<>(List.of(foreign)),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());em.persist(otherVersion);
+  var otherProject=new Project("Other","Project",em.find(Project.class,projectId).getOrganization());otherProject.addVersion(otherVersion);em.persist(otherProject);em.flush();
+  var ids=scenarios.get(projectId,child.getId()).nodes().stream().map(n->n.id()).toList();
+  var expected=new HashSet<>(inherited);expected.add(own.getId());
+  assertEquals(expected.size(),ids.size());
+  assertEquals(expected,new HashSet<>(ids));
+  for(var excluded:List.of(removed,late,sibling,foreign))assertFalse(ids.contains(excluded.getId()));
+ }
+
+ @Test
  void removingReferencedNodeRequiresEconomicRulesToBeReviewed() {
   well.setState(NodeStateEnum.REMOVED);em.flush();
   assertThrows(IllegalArgumentException.class,()->economics.validateConfiguration(economics.get(projectId,versionId),em.find(Version.class,versionId)));

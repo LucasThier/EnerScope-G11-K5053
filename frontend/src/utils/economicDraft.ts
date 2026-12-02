@@ -27,6 +27,15 @@ export function nodesForDriver(nodes: Scenario['nodes'], driver: Driver) {
   if (driver === 'DISTRIBUTED_VOLUME') return nodes.filter(n => ['INTERNAL_CONSUMPTION', 'INDUSTRIAL_CONSUMPTION'].includes(n.type));
   return driver === 'EXPORTED_VOLUME' ? nodes.filter(n => n.type === 'LNG_CAMER') : nodes;
 }
+/** The node an investment points to when it is no longer one of the version's nodes (removed later, old configuration); '' otherwise. */
+export function unlistedAssetNodeId(nodes: Scenario['nodes'], nodeId: string) {
+  return nodeId && !nodes.some(n => n.id === nodeId) ? nodeId : '';
+}
+/** The investment-by-node filter, or «Todos los nodos» ('*') when the filtered node is no longer one of the version's nodes. '' (no node) always stays. */
+export function assetNodeFilterValue(nodes: Scenario['nodes'], filter: string) {
+  return filter === '*' || filter === '' || nodes.some(n => n.id === filter) ? filter : '*';
+}
+export const MISSING_NODE_OPTION = 'Nodo que ya no existe';
 export function changeRuleDriver(rule: RuleDraft, driver: Driver, nodes: Scenario['nodes']): RuleDraft {
   const compatible = driver !== 'FIXED' && nodesForDriver(nodes, driver).some(n => n.id === rule.nodeId);
   // A volume rule starts with the default unit (Mt); a fixed amount has none (it is in the scenario's currency).

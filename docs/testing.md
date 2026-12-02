@@ -5981,3 +5981,5 @@ The backend unit class FlowAccountingTest adds seven scenarios.
 | seasonalDeliveriesReachTheLedgerAndNpvInFrozenRounds | Normal sales, explicit zero and inherited surplus rates flow into separate ledger entries, cash flow and NPV for two frozen rounds. |
 
 economicDraft.test.mjs adds one round-trip case for destination eligibility, seasonal tariffs, validation, conversion and hourly quotas. Existing node form, connection parity, migration catalog, version JSON and result tests cover the new public fields and delivery semantics.
+
+- 2026-12-02 — AJ-01: `economicDraft.test.mjs` (+2: opción/filtro, nodeId conservado) y `economicsControls.test.mjs` (opción deshabilitada y filtro) en el front; `scenarioNodesAreOnlyThoseOfTheScenarioVersion` en el backend (también corre en `ScenarioConfigurationPostgreSqlIT`). `test:browser` se corre con un envoltorio de Playwright sin `page.screenshot` vía `PLAYWRIGHT_MODULE`.

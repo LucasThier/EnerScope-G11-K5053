@@ -77,3 +77,12 @@ test('the simulation dialog is a Modal and keeps blocking every way out while it
   assert.match(source, /<Modal\b/);
   assert.match(source, /onClose=\{\(\)=>\{if\(!busy\)onClose\(\);\}\}/);
 });
+
+test('the investment node selector offers only the scenario nodes plus the saved one', () => {
+  const editor = files.find(f => f.name === 'components/economics/EconomicEditor.tsx').source;
+  const select = editor.slice(editor.indexOf('label="Nodo (opcional)"'), editor.indexOf('label={\'Importe'));
+  assert.match(select, /unlistedAssetNodeId\(nodes, a\.nodeId\) && <option value=\{a\.nodeId\} disabled>\{MISSING_NODE_OPTION\}<\/option>/);
+  assert.match(editor, /const assetNodeFilter = assetNodeFilterValue\(nodes, assetNodeFilterRaw\)/);
+  assert.match(select, /\{nodeOptions\}/);
+  assert.doesNotMatch(select, /fetch|Api\./);
+});
