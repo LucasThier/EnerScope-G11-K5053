@@ -20,6 +20,7 @@ import {
 import { Alert } from '../ui/Alert';
 import { ComparisonChart } from './ComparisonChart';
 import { ComparisonConclusion } from './ComparisonConclusion';
+import { Bottlenecks } from './Bottlenecks';
 import { DetailedReports } from './DetailedReports';
 import { IndicatorLeaders } from './IndicatorLeaders';
 import { IndicatorRanges } from './IndicatorRanges';
@@ -81,6 +82,8 @@ export function ComparisonResults({ result, slots: carried, saved }: { result: C
     <ScenarioProsCons result={result} names={names} slots={slots} base={base} />
 
     <IndicatorRanges result={result} names={names} slots={slots} base={base} />
+
+    <Bottlenecks result={result} names={names} slots={slots} />
 
     <ValueChain result={result} names={names} slots={slots} />
 

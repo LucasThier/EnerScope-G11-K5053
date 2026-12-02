@@ -6224,3 +6224,8 @@ Frontend `npm test`: **936** de 936, sin casos nuevos: *the chain box…* ahora 
 ### 2026-12-02 — Estados de carga unificados (solo front)
 
 Frontend `npm test`: **941** de 941 (936 antes): `loadingState.test.mjs` +4 (nuevo), `emptyState.test.mjs` 5 → 6; `headingStates`, `activeProjectResolution` y `topBarHeadings-browser` actualizados al nuevo texto/componente. `tsc -b`, `eslint .` y `npm run build` limpios; `test:browser` solo `homeLayout` y `topBarHeadings` (los que fijan textos de carga): 2 de 2. Backend y `test:browser` completo no corridos.
+
+### 2026-12-02 — Potenciales cuellos de botella y cadena contraída (solo front)
+
+Frontend `npm test`: **947** de 947 (941 antes): `comparison.test.mjs` **+6** (`bottlenecks: «Al límite» …`, `… a use that is written 100,0 % …`, `… keeps the 7 highest; «Al límite» has no cap`, `… no node reaches 95 % …` (excluye «No aplica», «Sin capacidad» y «Sin dato»), `… one entry per scenario in the chain's order …`, `… the block sits before the chain, which starts collapsed`); *the chain box…* ahora espera el título dentro del botón de la cadena.
+`comparisonResult-browser.mjs`: las corridas existentes abren la cadena antes de medirla (`open()` hace clic en el botón, salvo con `collapsed: true`); **+9 corridas** (2, 3 y 8 escenarios × 320, 768 y 1280 px): títulos en orden (cuellos de botella justo antes de la cadena), grupos y estados, barra de 4 px, cajas de un alto, una columna a 320 px, sin desborde, cadena contraída por defecto (`aria-expanded="false"`, `aria-controls`, 44 px) y que se abre con Enter y se cierra con Espacio. Total: 42 corridas. Backend y `test:browser` completo no corridos.

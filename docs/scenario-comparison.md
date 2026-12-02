@@ -178,7 +178,14 @@ and content follow proposal A of the redesign mockup; every style comes from the
    in the front) with the leader only when the difference is relevant.
 8. **Ventajas y desventajas**: one column per scenario with what it has a favor and en contra.
 9. **Rango de cada indicador**: the other headline indicators, one range box each.
-10. **Dónde se limita la cadena de valor**: one row per scenario and one column per stage (Producción, Recolección,
+10. **Potenciales cuellos de botella** (just before the chain): per scenario, in the chain's order and with the same colour
+    marker, «Al límite» (every node using 100 % of its capacity or more) and «Cerca del límite» (the 7 with the highest
+    use from 95 % to under 100 %, highest first; none repeats the first group). Each node: name (two lines, full name in
+    the tooltip), stage, use with one decimal and a 4px bar on a 0–100 % scale, and a chip with its state. «No aplica»,
+    «Sin capacidad» and «Sin dato» nodes are in neither group; a scenario with none says «Ningún nodo llega al 95 % de su
+    capacidad», and an old simulation «Sin dato: …». It is a hint, not a verdict (the «i» says so). Data: only what the
+    result already carries (`NodeFlowDTO.capacityUse`, node type; the stage from `NODE_STAGES`).
+11. **Dónde se limita la cadena de valor** (collapsed when the screen opens; the title is the button that shows it): one row per scenario and one column per stage (Producción, Recolección,
     Tratamiento, Transporte, Compresión, Licuefacción, Despacho, Buques; a fixed map from the node type in the front,
     `NODE_STAGES`). Each node is a box with the colour and icon of its group of the value chain (the editor's), its
     name (up to two lines, the full name in the tooltip) and «Pérdida» = losses / input of its `NodeFlowDTO` (both
@@ -210,17 +217,17 @@ and content follow proposal A of the redesign mockup; every style comes from the
     treatment plant's intermediate storage aside, negligible over a year). `capacityUse` is null when either figure is
     missing or the capacity is 0. Snapshots saved before the field read it as null (no migration: snapshots are JSON
     text), so those simulations show «Sin dato» until they run again.
-11. **Evolución año por año**: one chart with tabs — «Recupero de la inversión» (`cumulativeCashFlow`, the running
+12. **Evolución año por año**: one chart with tabs — «Recupero de la inversión» (`cumulativeCashFlow`, the running
     sum of the yearly means), «Flujo de caja anual» (`cashFlow`), «Volumen producido» and «Volumen exportado» —
     with a hover/arrow-key crosshair, the legend, the name of each scenario at the end of its line (moved apart
     when they would overlap; only when the chart is at least 560px wide) and the table of values. Drawn at its real
     width, so its text is 12px. Without yearly data, a plain empty state.
-12. **Más indicadores económicos**: ROI, ROE, discounted payback, OPEX, revenue and net cash flow in one table, one
+13. **Más indicadores económicos**: ROI, ROE, discounted payback, OPEX, revenue and net cash flow in one table, one
     row per scenario.
-13. **Detalle completo** (collapsed): only what no other section shows — taxes and operating hours (value per
+14. **Detalle completo** (collapsed): only what no other section shows — taxes and operating hours (value per
     scenario, no position chip) and the node flows. The node table lists the union of the nodes matched by identity;
     each column header adds «Versión: X · N nodos» (`chainNodeCounts`).
-14. **Reportes detallados**: four cards (all the indicators, flows per node, rounds and seeds, year by year) that
+15. **Reportes detallados**: four cards (all the indicators, flows per node, rounds and seeds, year by year) that
     point to the Reportes module. While it has no route they are plain cards with a «Próximamente» chip and no link.
 
 The backend's `findings` sentences are not shown any more: the conclusion, the VAN box, «Líder por indicador»,

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ComparisonResult } from '../../types/comparison';
 import type { NodeType } from '../../types/diagram';
 import { useTheme } from '../../hooks/useTheme';
@@ -8,6 +9,8 @@ import { specForType, verticalColor } from '../editor/nodeCatalog';
 import { NodeIcon } from '../editor/nodeIcons';
 import { ScenarioStatusChip } from '../scenarios/ScenarioStatusChip';
 import { Card } from '../ui/Card';
+import { focusRing } from '../ui/focusClasses';
+import { ChevronDownIcon } from '../ui/icons';
 import { InfoPopover } from '../ui/InfoPopover';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { SeriesMarker } from './SeriesMarker';
@@ -42,19 +45,30 @@ const MIN_HEIGHT = {
  * that loses the most in its scenario wears «Mayor pérdida» and a darker border; one that uses 95 % or more of its
  * capacity, «Saturado» and the warn border and tint. A stage without nodes keeps its place with a dashed «No tiene …».
  * How to read it is in the «i». The phase 2a decisions are in docs/considerations.md.
+ *
+ * Collapsed when the screen opens (the state is not kept): the title is a button (`aria-expanded`, `aria-controls`, 44px) that
+ * shows it. The body stays in the DOM with `hidden`, so nothing in it changes.
  */
 export function ValueChain({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
   const { resolved } = useTheme();
+  const [open, setOpen] = useState(false);
   const lanes = valueChain(result, names);
   const colourOf = (type: string | null) => verticalColor(resolved, type ? specForType(type as NodeType)?.vertical : undefined);
 
   return <section aria-labelledby="value-chain">
     <Card className="flex flex-col gap-4">
       <div className="relative flex items-start gap-1">
-        <h2 id="value-chain" className={blockHeading}>Dónde se limita la cadena de valor</h2>
+        <h2 id="value-chain" className={'min-w-0 ' + blockHeading}>
+          <button type="button" aria-expanded={open} aria-controls="value-chain-body" onClick={() => setOpen(value => !value)}
+            className={`flex min-h-11 w-full items-start gap-2 rounded-control text-left ${focusRing}`}>
+            <ChevronDownIcon className={`mt-1 h-5 w-5 shrink-0 transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`} />
+            <span className="min-w-0 break-words">Dónde se limita la cadena de valor</span>
+          </button>
+        </h2>
         <InfoPopover title="Cómo se calculan la pérdida y la capacidad">{CHAIN_HELP}</InfoPopover>
       </div>
 
+      <div id="value-chain-body" hidden={!open} className="flex flex-col gap-4">
       {!result.nodes.length ? <p className="text-sm text-ink-500">Las simulaciones no guardan los flujos por nodo.</p> : <>
         {/* The stage names, once above every row, when the stages are columns; each stage also names itself for a screen reader. */}
         <div aria-hidden="true" className={`hidden ${STAGE_GRID} xl:grid`}>
@@ -91,6 +105,7 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
           })}
         </ul>
       </>}
+      </div>
     </Card>
   </section>;
 }

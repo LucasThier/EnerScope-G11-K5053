@@ -1160,7 +1160,8 @@ test('a node of an unknown or missing type is listed apart, never dropped; no no
 test('the chain box: compact cells of one height, chips on the border, label and value on one line, loss with a bar, a dashed empty stage and the «i»', async () => {
   const { readFile } = await import('node:fs/promises');
   const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
-  assert.match(chain, /<h2 id="value-chain" className=\{blockHeading\}>Dónde se limita la cadena de valor<\/h2>/);
+  assert.match(chain, /<h2 id="value-chain" className=\{'min-w-0 ' \+ blockHeading\}>/);
+  assert.match(chain, /<span className="min-w-0 break-words">Dónde se limita la cadena de valor<\/span>/, 'the title is inside the toggle button');
   assert.match(chain, /<InfoPopover title="Cómo se calculan la pérdida y la capacidad">\{CHAIN_HELP\}<\/InfoPopover>/);
   assert.doesNotMatch(chain, /Qué parte de lo que le entra pierde cada nodo/, 'the reading subtitle went to the «i»');
   assert.match(resultApi.CHAIN_HELP, /^Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa\. /);
@@ -1318,4 +1319,78 @@ test('a difference and every figure of the screen write negatives with the minus
   assert.equal(MINUS, '−');
   assert.equal(signedDifference('FRACTION', -0.015), `${MINUS}1,5 p.p.`);
   assert.ok(!nbsp(resultApi.compactMetric('CURRENCY', -2_000_000, 'USD')).includes('-'));
+});
+
+// ---------------------------------------------------------------- potential bottlenecks
+
+const used = (use, input = 100) => ({ ...flows(input, 1), capacity: use == null ? null : input / use, capacityUse: use });
+const bottlenecksOf = (nodes, names = NAMES_ABC) => resultApi.bottlenecks(resultApi.valueChain(chainResult(nodes), names));
+const bottleneckOf = (list, id) => list.find(l => l.evaluationId === id);
+
+test('bottlenecks: «Al límite» lists every node at 100 % or more, «Cerca del límite» the ones from 95 % to under 100 %, highest first, none twice', () => {
+  const list = bottlenecksOf([
+    nodeRow('g', 'GATHERING_NETWORK', { a: used(1.0), b: used(0.5), c: used(0.96) }, 'Recolección'),
+    nodeRow('t', 'TREATMENT_PLANT', { a: used(1.2), b: used(0.95), c: used(0.99) }, 'Tratamiento'),
+    nodeRow('p', 'PIPELINE', { a: used(0.97), b: used(0.9499), c: used(1.0) }, 'Gasoducto'),
+  ]);
+  const a = bottleneckOf(list, 'a');
+  assert.equal(a.state, 'groups');
+  assert.deepEqual(a.atLimit.map(n => n.name), ['Tratamiento', 'Recolección'], 'highest use first');
+  assert.deepEqual(a.nearLimit.map(n => n.name), ['Gasoducto']);
+  assert.deepEqual(a.atLimit.map(n => [n.stage, nbsp(n.text)]), [['Tratamiento', '120,0 %'], ['Recolección', '100,0 %']], 'stage from the type, one decimal');
+  assert.deepEqual(bottleneckOf(list, 'b').nearLimit.map(n => nbsp(n.text)), ['95,0 %'], 'the threshold itself is «Cerca del límite»; 94,99 % is not');
+  assert.deepEqual(bottleneckOf(list, 'b').atLimit, []);
+  const c = bottleneckOf(list, 'c');
+  assert.deepEqual(c.nearLimit.map(n => n.name), ['Tratamiento', 'Recolección'], 'highest first');
+  assert.deepEqual(c.atLimit.map(n => n.name), ['Gasoducto']);
+  assert.ok(a.atLimit.every(n => !a.nearLimit.some(m => m.nodeKey === n.nodeKey)), 'no node in both groups');
+});
+
+test('bottlenecks: a use that is written 100,0 % is «Al límite», never «Cerca del límite»', () => {
+  const [a] = bottlenecksOf([nodeRow('p', 'PIPELINE', { a: used(0.99996) }, 'Gasoducto')]);
+  assert.deepEqual([a.atLimit.length, a.nearLimit.length], [1, 0]);
+  assert.equal(nbsp(a.atLimit[0].text), '100,0 %');
+});
+
+test('bottlenecks: «Cerca del límite» keeps the 7 highest; «Al límite» has no cap', () => {
+  const near = Array.from({ length: 10 }, (_, i) => nodeRow(`n${i}`, 'PIPELINE', { a: used(0.95 + i * 0.004) }, `Tramo ${i}`));
+  const full = Array.from({ length: 9 }, (_, i) => nodeRow(`f${i}`, 'COMPRESSING_PLANT', { a: used(1 + i * 0.1) }, `Compresora ${i}`));
+  const [a] = bottlenecksOf([...near, ...full]);
+  assert.equal(a.nearLimit.length, 7);
+  assert.deepEqual(a.nearLimit.map(n => n.name), ['Tramo 9', 'Tramo 8', 'Tramo 7', 'Tramo 6', 'Tramo 5', 'Tramo 4', 'Tramo 3']);
+  assert.equal(a.atLimit.length, 9);
+  assert.equal(resultApi.NEAR_LIMIT_MAX, 7);
+});
+
+test('bottlenecks: no node reaches 95 % says so; «No aplica», «Sin capacidad» and «Sin dato» nodes never enter a group', () => {
+  const list = bottlenecksOf([
+    nodeRow('w', 'WELL', { a: used(1.5), b: used(0.4), c: used(0.4) }, 'Pozos'),
+    nodeRow('s', 'SEAPORT_TERMINAL', { a: used(2), b: used(0.4), c: used(0.4) }, 'Terminal'),
+    nodeRow('p', 'PIPELINE', { a: { ...flows(100, 1), capacity: 0, capacityUse: null }, b: used(0.4), c: used(null) }, 'Gasoducto'),
+  ]);
+  const a = bottleneckOf(list, 'a');
+  assert.deepEqual([a.state, a.atLimit, a.nearLimit], ['none', [], []], '«No aplica» (a well, a terminal) and «Sin capacidad» are left out');
+  assert.equal(bottleneckOf(list, 'b').state, 'none');
+  assert.equal(bottleneckOf(list, 'c').state, 'noData', 'a simulation from before the figure');
+  assert.equal(resultApi.BOTTLENECKS_NONE, 'Ningún nodo llega al 95 % de su capacidad');
+  assert.equal(resultApi.BOTTLENECKS_NO_DATA, 'Sin dato: esta simulación es anterior a este dato. Volvé a simular para verlo.');
+});
+
+test('bottlenecks: one entry per scenario in the chain\'s order; a scenario without nodes says so; a node in some chains only counts where it is', () => {
+  const list = bottlenecksOf([nodeRow('p', 'PIPELINE', { a: used(1.1), b: undefined, c: used(0.5) }, 'Gasoducto')]);
+  assert.deepEqual(list.map(l => l.evaluationId), ['a', 'b', 'c']);
+  assert.equal(bottleneckOf(list, 'b').state, 'noNodes');
+  assert.equal(bottleneckOf(list, 'a').atLimit.length, 1);
+  const [unknown] = bottlenecksOf([nodeRow('x', 'NEW_TYPE', { a: used(1.0) }, 'Nuevo')]);
+  assert.equal(unknown.state, 'none', 'a type with no capacity is «No aplica»');
+});
+
+test('bottlenecks: the block sits before the chain, which starts collapsed', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const results = await readFile(new URL('../src/components/comparison/ComparisonResults.tsx', import.meta.url), 'utf8');
+  assert.ok(results.indexOf('<Bottlenecks ') < results.indexOf('<ValueChain '));
+  const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
+  assert.match(chain, /useState\(false\)/);
+  assert.match(chain, /aria-expanded=\{open\} aria-controls="value-chain-body"/);
+  assert.match(chain, /id="value-chain-body" hidden=\{!open\}/);
 });

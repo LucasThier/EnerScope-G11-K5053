@@ -34,7 +34,7 @@ const contrast = (a, b) => {
 const HEIGHT = { with: { 320: 124, 768: 112, 1280: 156 }, without: { 320: 104, 768: 92, 1280: 120 } };
 const shot = (page, name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png`, fullPage: true }) : null);
 // The page scrolls inside <main>, so a full-page shot stops at the fold: the boxes of phases 1b-1 and 1b-2 get a shot of their own.
-const SECTIONS = ['npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports'];
+const SECTIONS = ['npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'bottlenecks', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports'];
 const sectionShots = async (page, name, ids = SECTIONS) => {
   if (!process.env.SHOT_DIR || process.env.NO_SECTION_SHOTS) return;
   const size = page.viewportSize();
@@ -194,6 +194,8 @@ async function open(width, count, saved, options = {}) {
   }
   await page.getByRole('heading', { level: 2, name: 'Escenarios comparados' }).waitFor({ state: 'attached' });
   await page.waitForLoadState('networkidle');
+  // «Dónde se limita la cadena de valor» starts collapsed: the tests about the chain open it first, the one about the collapse does not.
+  if (!options.collapsed) await page.getByRole('button', { name: 'Dónde se limita la cadena de valor' }).click();
   return { context, page, errors };
 }
 
@@ -224,6 +226,7 @@ try {
           const ranges = main.querySelector('section[aria-labelledby="indicator-ranges"]');
           const more = main.querySelector('section[aria-labelledby="more-economic"]');
           const chain = main.querySelector('section[aria-labelledby="value-chain"]');
+          const bottlenecks = main.querySelector('section[aria-labelledby="bottlenecks"]');
           const evolution = main.querySelector('section[aria-labelledby="year-evolution"]');
           const reports = main.querySelector('section[aria-labelledby="detailed-reports"]');
           const details = [...main.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.startsWith('Detalle completo'));
@@ -235,7 +238,7 @@ try {
           return {
             overflow: Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth),
             spill: Math.max(0, ...[...main.querySelectorAll(['compared-scenarios', 'comparison-conclusion', 'npv-ranking', 'indicator-leaders',
-              'pros-cons', 'indicator-ranges', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports']
+              'pros-cons', 'indicator-ranges', 'bottlenecks', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports']
               .map((id) => `section[aria-labelledby="${id}"] *`).concat('header *').join(', '))]
               // The sr-only heading and the stage names hidden above 1280px are clipped to 1px on purpose; the tables scroll inside their own region on purpose.
               .filter((el) => el.clientWidth > 0 && !/(^|\s)(xl:)?sr-only(\s|$)/.test(el.className.baseVal ?? el.className) && el.getAttribute('role') !== 'region'
@@ -264,7 +267,7 @@ try {
               name: { column: Math.round(box(li.children[1]).width), longestWord: Math.max(...li.querySelector('.break-words').textContent.split(' ').map((w) => {
                 const probe = document.createElement('span'); probe.className = 'text-sm font-medium'; probe.textContent = w;
                 li.appendChild(probe); const width = probe.getBoundingClientRect().width; probe.remove(); return width; })) } })),
-            npvTop: box(npvBox).top, leadersTop: box(leaders).top, prosTop: box(pros).top, rangesTop: box(ranges).top, moreTop: box(more).top,
+            npvTop: box(npvBox).top, leadersTop: box(leaders).top, prosTop: box(pros).top, rangesTop: box(ranges).top, bottlenecksTop: box(bottlenecks).top, moreTop: box(more).top,
             chainTop: box(chain).top, evolutionTop: box(evolution).top, detailsTop: box(details).top, reportsTop: box(reports).top,
             stageHeader: [...chain.querySelectorAll('div[aria-hidden="true"] > p')].filter((p) => p.getClientRects().length).map((p) => p.textContent),
             lanes: [...chain.querySelectorAll(':scope ul > li')].map((li) => {
@@ -425,7 +428,7 @@ try {
         assert.ok(Math.max(...m.cards.map((c) => c.y + c.height)) < m.select.top && m.select.top < m.order[2], `${at}: the selector is between the cards and the conclusion`);
         assert.doesNotMatch(m.cards.map((c) => c.text).join('\n'), /\nBase\n|^Base$/m, `${at}: no card is the base at first`);
         // Conclusion, VAN box, leaders, pros and cons, the range of each indicator, the other economic indicators, then what was there.
-        const tops = [m.order[2], m.npvTop, m.leadersTop, m.prosTop, m.rangesTop, m.chainTop, m.evolutionTop, m.moreTop, m.detailsTop, m.reportsTop];
+        const tops = [m.order[2], m.npvTop, m.leadersTop, m.prosTop, m.rangesTop, m.bottlenecksTop, m.chainTop, m.evolutionTop, m.moreTop, m.detailsTop, m.reportsTop];
         assert.ok(tops.every((top, i) => !i || top > tops[i - 1]), `${at}: section order ${tops}`);
         // Nothing twice: the ranking card is gone, the VAN has one box and no range of its own, the bars are gone, h2s are unique.
         assert.doesNotMatch(m.text, /Ranking por valor generado/);
@@ -434,7 +437,7 @@ try {
         assert.doesNotMatch(m.text, /flujo no convencional|datos insuficientes|solo está en/i, `${at}: a finding's text`);
         // One minus sign for the whole screen.
         assert.doesNotMatch(m.text, /(^|\s)-\s?(USD|\d)|USD -/m, `${at}: a hyphen as a minus`);
-        for (const title of ['Ventajas y desventajas', 'Rango de cada indicador', 'Dónde se limita la cadena de valor', 'Evolución año por año',
+        for (const title of ['Ventajas y desventajas', 'Rango de cada indicador', 'Potenciales cuellos de botella', 'Dónde se limita la cadena de valor', 'Evolución año por año',
           'Más indicadores económicos', 'Reportes detallados']) {
           assert.deepEqual(m.headings.filter((h) => h.text === title).map((h) => [h.level, h.size]), [[2, 18]], `${at}: ${title}`);
         }
@@ -699,6 +702,91 @@ try {
       }
     }
   }
+  // «Potenciales cuellos de botella» before the chain, and the chain collapsed until it is opened (with the keyboard too).
+  for (const count of [2, 3, 8]) {
+    for (const width of [320, 768, 1280]) {
+      const at = `${width}px, ${count} escenarios, cuellos de botella`;
+      const { context, page, errors } = await open(width, count, true, { collapsed: true });
+      const m = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        const box = (el) => el.getBoundingClientRect();
+        const section = main.querySelector('section[aria-labelledby="bottlenecks"]');
+        const chain = main.querySelector('section[aria-labelledby="value-chain"]');
+        const button = chain.querySelector('h2 > button');
+        const body = document.getElementById(button.getAttribute('aria-controls'));
+        const h2s = [...main.querySelectorAll('h2')].map((el) => el.textContent.trim());
+        return {
+          overflow: Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth),
+          h2s, h2Size: parseFloat(getComputedStyle(section.querySelector('h2')).fontSize),
+          topBefore: box(section).bottom <= box(chain).top + 1,
+          info: !!section.querySelector('h2 + div button, h2 ~ div button, button[aria-label*="información"]') || section.querySelectorAll('button').length,
+          help: section.querySelector('button[aria-expanded]')?.getAttribute('aria-label') ?? null,
+          button: { expanded: button.getAttribute('aria-expanded'), controls: !!body, hidden: body?.hidden, shown: body ? body.getClientRects().length > 0 : null,
+            height: Math.round(box(button).height), tag: button.parentElement.tagName, info: !!chain.querySelector('h2 ~ div button, h2 + * button, button[aria-label*="información"]') },
+          lanes: [...section.querySelectorAll(':scope > div > ul > li')].map((li) => {
+            const groups = [...li.querySelectorAll('ul[aria-label]')].map((ul) => ({
+              label: ul.getAttribute('aria-label'), xs: [...new Set([...ul.children].map((c) => Math.round(box(c).left)))],
+              heights: [...new Set([...ul.children].map((c) => Math.round(box(c).height)))], width: Math.round(box(ul).width),
+              cards: [...ul.children].map((c) => ({ text: c.innerText.replace(/ /g, ' '), title: c.firstElementChild.title, bar: Math.round(box(c.querySelector('[aria-hidden="true"]')).height),
+                fill: Math.round(box(c.querySelector('[aria-hidden="true"] > div')).width / box(c.querySelector('[aria-hidden="true"]')).width * 100),
+                border: getComputedStyle(c.firstElementChild).borderTopColor, bg: getComputedStyle(c.firstElementChild).backgroundColor,
+                width: Math.round(box(c).width), top: Math.round(box(c).top) })) }));
+            return { name: li.querySelector('h3').textContent.trim(), marker: !!li.querySelector('h3 svg'), text: li.innerText.replace(/ /g, ' '), groups,
+              labels: [...li.querySelectorAll('p')].filter((p) => /^(Al límite|Cerca del límite)$/.test(p.textContent)).map((p) => [p.textContent, getComputedStyle(p).textTransform, parseFloat(getComputedStyle(p).fontSize)]) };
+          }),
+          spill: [...section.querySelectorAll('*')].filter((el) => el.clientWidth > 0 && getComputedStyle(el).overflow !== 'visible' && el.scrollWidth > el.clientWidth + 1
+            && !el.className?.toString().includes('line-clamp')).length,
+        };
+      });
+      assert.ok(m.overflow <= 0, `${at}: sideways scroll ${m.overflow}px`);
+      assert.equal(m.spill, 0, `${at}: something is cut or pokes out`);
+      const i = m.h2s.indexOf('Potenciales cuellos de botella');
+      assert.ok(i >= 0 && m.h2s[i + 1] === 'Dónde se limita la cadena de valor', `${at}: titles in order ${m.h2s}`);
+      assert.ok(m.topBefore, `${at}: the bottlenecks sit before the chain`);
+      assert.equal(m.h2Size, 18, `${at}: the title is a 18px h2`);
+      assert.ok(m.help, `${at}: the «i» of the title`);
+      // The chain starts collapsed: a button (not a link) in the title, 44px, with the body it controls hidden.
+      assert.deepEqual([m.button.expanded, m.button.controls, m.button.hidden, m.button.shown, m.button.tag], ['false', true, true, false, 'H2'], `${at}: ${JSON.stringify(m.button)}`);
+      assert.ok(m.button.height >= 44, `${at}: the chain's button is ${m.button.height}px tall`);
+      assert.equal(m.lanes.length, count);
+      assert.deepEqual(m.lanes.map((l) => l.name), NAMES.slice(0, count));
+      assert.ok(m.lanes.every((l) => l.marker), `${at}: a colour marker per scenario`);
+      m.lanes.forEach((lane, k) => {
+        if (k % 2) { // 90 % and 85 %: nothing reaches 95 %
+          assert.match(lane.text, /Ningún nodo llega al 95 % de su capacidad/, `${at}: lane ${k}`);
+          assert.deepEqual(lane.groups, [], `${at}: lane ${k} has no group`);
+          return;
+        }
+        assert.deepEqual(lane.groups.map((g) => g.label), ['Al límite', 'Cerca del límite'], `${at}: lane ${k} groups`);
+        assert.deepEqual(lane.labels.map((l) => l.slice(1)), [['uppercase', 12], ['uppercase', 12]], `${at}: group titles in label-caps`);
+        const [atLimit, near] = lane.groups;
+        assert.equal(atLimit.cards.length, 1);
+        assert.match(atLimit.cards[0].text, /Planta de licuefacción Bahía Blanca\n+Licuefacción\n+Al límite\n+100,0 %/);
+        assert.match(atLimit.cards[0].title, /^Planta de licuefacción Bahía Blanca\nPlanta de licuefacción/);
+        assert.match(near.cards[0].text, /Gasoducto Perito Moreno\n+Transporte\n+Cerca del límite\n+98,0 %/);
+        assert.deepEqual([atLimit.cards[0].bar, atLimit.cards[0].fill, near.cards[0].bar, near.cards[0].fill], [4, 100, 4, 98], `${at}: the bar is 4px on a 0–100 % scale`);
+        assert.notEqual(atLimit.cards[0].border, near.cards[0].border, `${at}: strong and soft tones differ`);
+        assert.notEqual(atLimit.cards[0].bg, near.cards[0].bg);
+        // One column at 320px; the box fills it.
+        if (width === 320) assert.ok([...atLimit.cards, ...near.cards].every((c) => c.width >= atLimit.width - 1), `${at}: one column`);
+        assert.ok([atLimit, near].every((g) => g.heights.length === 1), `${at}: boxes of one height`);
+      });
+      if (m.lanes.length > 1) assert.equal(new Set(m.lanes.filter((_, k) => k % 2 === 0).map((l) => l.groups[0].cards[0].text.length)).size, 1);
+      if (count === 3 && width === 1280) await sectionShots(page, 'cuellos-de-botella-3-1280', ['bottlenecks', 'value-chain']);
+      // The keyboard: Enter opens, Space closes; the chain is the one that was there (its stages show).
+      const toggle = page.getByRole('button', { name: 'Dónde se limita la cadena de valor' });
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true', `${at}: Enter opens the chain`);
+      assert.ok(await page.locator('section[aria-labelledby="value-chain"] ol').first().isVisible(), `${at}: the stages show`);
+      assert.match(await page.locator('section[aria-labelledby="value-chain"]').innerText(), /Pérdida/);
+      await page.keyboard.press('Space');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', `${at}: Space closes the chain`);
+      assert.ok(!(await page.locator('section[aria-labelledby="value-chain"] ol').first().isVisible()));
+      assert.deepEqual(errors, [], at);
+      await context.close();
+    }
+  }
   // A tie at the top (three scenarios, the same VAN; the first two share a name, so their titles carry the version).
   for (const width of [320, 768, 1280]) {
     const at = `${width}px, 3 escenarios con empate`;
@@ -707,7 +795,7 @@ try {
       const main = document.querySelector('main');
       const box = (el) => el.getBoundingClientRect();
       const conclusion = main.querySelector('section[aria-labelledby="comparison-conclusion"]');
-      const ids = ['compared-scenarios', 'comparison-conclusion', 'npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'value-chain',
+      const ids = ['compared-scenarios', 'comparison-conclusion', 'npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'bottlenecks', 'value-chain',
         'year-evolution', 'more-economic', 'detailed-reports'];
       return {
         overflow: Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth),
@@ -780,7 +868,7 @@ try {
       await context.close();
     }
   }
-  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
+  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Potenciales cuellos de botella» before the chain, which starts collapsed and opens with the keyboard, «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
 } finally {
   await browser.close();
 }

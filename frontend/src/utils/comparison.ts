@@ -1566,6 +1566,61 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
   return lanes;
 }
 
+// ---------------------------------------------------------------- potential bottlenecks
+
+/** How many «Cerca del límite» nodes a scenario lists; «Al límite» has no cap. */
+export const NEAR_LIMIT_MAX = 7;
+export const AT_LIMIT = 'Al límite';
+export const NEAR_LIMIT = 'Cerca del límite';
+export const BOTTLENECKS_NONE = `Ningún nodo llega al ${Math.round(SATURATION_THRESHOLD * 100)} % de su capacidad`;
+export const BOTTLENECKS_NO_DATA = 'Sin dato: esta simulación es anterior a este dato. Volvé a simular para verlo.';
+export const BOTTLENECKS_NO_NODES = 'La simulación no guarda los nodos de este escenario.';
+
+export const BOTTLENECKS_HELP = 'El uso de capacidad es lo que procesa un nodo sobre lo máximo que podría procesar. '
+  + `100 % significa que usa todo lo que puede («${AT_LIMIT}»); desde el ${Math.round(SATURATION_THRESHOLD * 100)} % ya queda poco margen («${NEAR_LIMIT}»). `
+  + 'Es un indicio de dónde podría limitarse la cadena, no un resultado definitivo.';
+
+export interface BottleneckNode {
+  nodeKey: string;
+  name: string;
+  nodeType: string | null;
+  /** The stage's name, or «Otros nodos» for a type without a stage. */
+  stage: string;
+  /** Input over capacity (0 or more; can pass 1). */
+  use: number;
+  /** The use as the box shows it: a percent with one decimal. */
+  text: string;
+}
+
+export interface ScenarioBottlenecks {
+  evaluationId: string;
+  /** `groups`: some node is at or near its limit; `none`: no node reaches the threshold; `noData`: a simulation from before the figure; `noNodes`: the lane has no nodes. */
+  state: 'groups' | 'none' | 'noData' | 'noNodes';
+  /** Every node using 100 % or more of its capacity, the highest use first. */
+  atLimit: BottleneckNode[];
+  /** The {@link NEAR_LIMIT_MAX} nodes with the highest use from the threshold up to under 100 %, the highest first; none repeats `atLimit`. */
+  nearLimit: BottleneckNode[];
+}
+
+/**
+ * «Potenciales cuellos de botella»: per scenario (the lanes of the chain, same order), the nodes that use their capacity at
+ * or past the limit and the ones close to it. A node whose use is «No aplica», «Sin dato» or «Sin capacidad» is in neither
+ * group. «Al límite» is decided on the use as shown (one decimal), so a node written «100,0 %» is never «Cerca del límite».
+ */
+export function bottlenecks(lanes: ChainLane[]): ScenarioBottlenecks[] {
+  return lanes.map(lane => {
+    const staged = lane.stages.flatMap(stage => stage.nodes.map(node => ({ node, stage: stage.label })));
+    const all = [...staged, ...lane.unstaged.map(node => ({ node, stage: 'Otros nodos' }))];
+    const measured = all.flatMap(({ node, stage }): BottleneckNode[] => node.capacity.state === 'measured' && node.capacity.use != null
+      ? [{ nodeKey: node.nodeKey, name: node.name, nodeType: node.nodeType, stage, use: node.capacity.use, text: percentOneDecimal(node.capacity.use) }] : []);
+    const byUse = (a: BottleneckNode, b: BottleneckNode) => b.use - a.use;
+    const atLimit = measured.filter(n => Math.round(n.use * 1000) / 1000 >= 1).sort(byUse);
+    const nearLimit = measured.filter(n => Math.round(n.use * 1000) / 1000 < 1 && n.use >= SATURATION_THRESHOLD).sort(byUse).slice(0, NEAR_LIMIT_MAX);
+    const state = !all.length ? 'noNodes' : atLimit.length || nearLimit.length ? 'groups' : !measured.length && lane.capacityNoData ? 'noData' : 'none';
+    return { evaluationId: lane.evaluationId, state, atLimit, nearLimit };
+  });
+}
+
 // ---------------------------------------------------------------- detailed reports
 
 /**
