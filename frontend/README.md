@@ -288,7 +288,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   escenarios", no date; **Nuevo escenario** with a «+») with its scenarios as rows, each with its own date, the default one first; the whole row is the single link to
   the scenario's form, with *Configurar ›* (*Ver configuración ›* for who cannot edit) as its cue in `brand-800`, no
   underline and a decorative chevron; hover and the keyboard ring cover the whole row, «⋯» included. The form is titled
-  *Configuración de escenario: <name>* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
+  *Configuración de escenario* and its *← Configuración de escenarios* comes back. Beside the link, who may edit the version gets a **⋯** menu (`ScenarioRowMenu`) with **Duplicar**,
   **Renombrar** and **Eliminar**: same dialogs and rules as the version's list (below), an unavailable item shows its
   reason, only that block reloads, and it works by keyboard (Enter/Space, arrows, Esc). Each version loads and fails on
   its own; a version without view access says so. *Nuevo escenario* is shown to who

@@ -137,7 +137,7 @@ const FOCUS_RINGS = {
   'components/versionRoles/VersionRolesTab.tsx': { Link: 1 },
   'pages/ComparisonResultPage.tsx': { Link: 2 },
   'pages/LegacyEconomicsRedirect.tsx': { Link: 1 },
-  'pages/ScenarioConfigurationPage.tsx': { Link: 3 },
+  'pages/ScenarioConfigurationPage.tsx': { Link: 1 },
   'pages/VersionScenariosPage.tsx': { Link: 3 },
 };
 /* A ring of its own or one of the shared looks that carries it (see linkAndMenuSystem.test.mjs). */

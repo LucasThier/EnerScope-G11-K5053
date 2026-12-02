@@ -49,8 +49,8 @@ try {
  await screenshot('available-versions');
  await row.getByRole('link').click();
  await page.waitForURL('**/versions/v1/scenarios/s1/configuration');
- await page.getByRole('heading',{level:1,name:'Configuración de escenario: Escenario base',exact:true}).waitFor();
- await page.getByText('Versión (base física): Version A.',{exact:false}).waitFor();
+ await page.getByRole('heading',{level:1,name:'Configuración de escenario',exact:true}).waitFor();
+ await page.getByText('Versión: Version A',{exact:true}).waitFor();
  assert.equal(await page.locator('h1').count(),1,'one h1 on the scenario configuration');
  const sidebarEntry=page.locator('aside').getByRole('link',{name:'Escenarios',exact:true});
  assert.equal(await sidebarEntry.getAttribute('aria-current'),'page');

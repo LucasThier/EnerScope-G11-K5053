@@ -1,5 +1,6 @@
 import { DistributionEditor } from './DistributionEditor';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT, ruleIssues, initialExpandedRules } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section, ReadinessNode, SectionState } from '../../utils/economicDraft';
 import { Card } from '../ui/Card';
@@ -25,7 +26,11 @@ function stateTone(s: SectionState): string {
   return s.blocking ? 'text-danger-700' : 'text-warn-800';
 }
 
-export function EconomicEditor({ draft: d, onChange, nodes, connections = [], disabled, save, busy, dirty, discard, saveOnly = false, highlight = false }: {
+export function EconomicEditor({ draft: d, onChange, nodes, connections = [], disabled, save, busy, dirty, discard, saveOnly = false, highlight = false, actionsSlot, focusSignal = 0 }: {
+  /** Bumps after a save or a discard: the focus goes to the section title (a disabled button cannot keep it). */
+  focusSignal?: number;
+  /** Where the save/discard buttons go (the page header). */
+  actionsSlot?: HTMLElement | null;
   draft: EconomicDraft; onChange: (d: EconomicDraft) => void; nodes: ReadinessNode[];
   connections?: { plantId: string; consumptionId: string }[];
   saveOnly?: boolean;
@@ -40,6 +45,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   const assetNodeFilter = assetNodeFilterValue(nodes, assetNodeFilterRaw);
   const visibleAssets = d.assets.map((asset, index) => ({ asset, index })).filter(({ asset }) => assetNodeFilter === '*' || asset.nodeId === assetNodeFilter);
   const [attemptedSimulation, setAttemptedSimulation] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (focusSignal > 0) titleRef.current?.focus(); }, [focusSignal]);
   const [attemptedSave, setAttemptedSave] = useState(false);
   const issues = draftIssues(d, nodes);
   const valid = issuesReady(issues);
@@ -77,17 +84,23 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
     purchase: d.startYear + '-12-31', service: String(Number(d.startYear) + 1) + '-01-01', life: '',
   }] });
   const nodeOptions = <>{nodes.map(n => <option key={n.id} value={n.id}>{n.name} · {n.type}</option>)}</>;
-  const actionBar = (label: string) => (<div role="group" aria-label={label}><Card padded={false} className="flex flex-wrap items-center justify-between gap-3 p-4">
+  // The buttons live in the page header (`actionsSlot`, a portal): state and handlers stay here. `undefined` = no
+  // slot given (the editor alone): they render in place; `null` = the slot is not mounted yet: nothing for a frame.
+  const actionButtons = (<>
       <Button variant="ghost" disabled={disabled || !dirty || busy} onClick={discard}>Descartar cambios</Button>
-      <div className="flex flex-wrap gap-3"><Button variant="secondary" disabled={disabled || busy} onClick={() => { setAttemptedSave(true); save(false); }}>Guardar</Button>
-        {!saveOnly && <Button loading={busy} disabled={disabled || busy} onClick={() => {
+      <Button variant={saveOnly ? 'primary' : 'secondary'} disabled={disabled || busy || !dirty} onClick={() => { setAttemptedSave(true); save(false); }}>Guardar</Button>
+      {!saveOnly && <Button loading={busy} disabled={disabled || busy} onClick={() => {
           setAttemptedSimulation(true);
           if (!valid) { setAssetNodeFilter('*'); setSection(sections.find(s => states[s].blocking) ?? 'General'); return; }
           save(true);
-        }}>Guardar y simular</Button>}</div>
-    </Card></div>);
+        }}>Guardar y simular</Button>}
+  </>);
+  const actionBar = actionsSlot === undefined
+    ? <div role="group" aria-label="Acciones del formulario" className="flex flex-wrap justify-end gap-3">{actionButtons}</div>
+    : actionsSlot && createPortal(<div role="group" aria-label="Acciones del formulario" className="flex flex-wrap items-center gap-3">{actionButtons}</div>, actionsSlot);
   return <div className="space-y-6">
-    {actionBar('Acciones superiores')}
+    {actionBar}
+    <h2 ref={titleRef} tabIndex={-1} className={`${blockHeading} focus:outline-none`}>Configuración económica del escenario</h2>
     <div className="grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
@@ -190,7 +203,5 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
       </Card>
     </div>
     {attemptedSimulation && !valid && <Card padded={false} className="p-4 text-sm text-ink-700"><p role="alert">No se ejecutó la simulación. Revisá los faltantes del resumen; abrimos la primera sección incompleta. Podés guardar el borrador para continuar después.</p></Card>}
-    {actionBar('Acciones inferiores')}
-    <p className="text-xs leading-5 text-ink-500">{assumptions}</p>
   </div>;
 }

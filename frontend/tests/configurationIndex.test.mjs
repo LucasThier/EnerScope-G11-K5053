@@ -89,7 +89,8 @@ test('the form is titled after its scenario and goes back to the index by name',
   assert.equal(routes.projectVersionsPath('p1'), '/projects/p1/scenario-configurations');
   const form = readFileSync(resolve(root, 'pages/ScenarioConfigurationPage.tsx'), 'utf8');
   assert.match(form, /back=\{\{to:projectVersionsPath\(projectId\),label:'← Escenarios'\}\}/);
-  assert.match(form, /title=\{`Configuración de escenario: \$\{scenario\.name\}`\}/);
+  assert.match(form, /title="Configuración de escenario"\/>/);
+  assert.doesNotMatch(form, /Acá se configura la parte económica/);
 });
 
 // The classes are read from the source: the components are not rendered here (the layout script measures them).
@@ -186,4 +187,17 @@ test('the menu opens under its button, and above it when it would not fit below'
   assert.deepEqual(index.menuPosition({ top: 100, bottom: 132, right: 1240 }, 120, viewport), { top: 136, right: 40 });
   assert.deepEqual(index.menuPosition({ top: 660, bottom: 692, right: 1240 }, 120, viewport), { top: 536, right: 40 });
   assert.deepEqual(index.menuPosition({ top: 40, bottom: 72, right: 1279 }, 700, viewport), { top: 4, right: 4 });
+});
+
+test('the scenario form: «Guardar» waits for changes, «Descartar» asks with the app dialog and the focus goes to the section title', () => {
+  const form = readFileSync(resolve(root, 'pages/ScenarioConfigurationPage.tsx'), 'utf8');
+  const editor = readFileSync(resolve(root, 'components/economics/EconomicEditor.tsx'), 'utf8');
+  assert.doesNotMatch(form, /window\.confirm/);
+  assert.match(form, /<DiscardChangesDialog open=\{discardOpen\}/);
+  assert.match(form, /beforeunload/);
+  assert.match(form, /useBlocker\(/);
+  assert.match(editor, /Descartar cambios<\/Button>/);
+  assert.match(editor, /disabled=\{disabled \|\| !dirty \|\| busy\} onClick=\{discard\}/);
+  assert.match(editor, /variant=\{saveOnly \? 'primary' : 'secondary'\} disabled=\{disabled \|\| busy \|\| !dirty\}/);
+  assert.match(editor, /<h2 ref=\{titleRef\} tabIndex=\{-1\}/);
 });

@@ -172,7 +172,7 @@ const BACK_PROJECTS = ['← Proyectos', '/projects'];
 const NESTED = [
   { name: 'configuración, carga', path: configurationPath, overrides: { '/projects/p1/scenarios/s1/configuration': never }, title: 'Configuración de escenario', status: 'Cargando configuración…', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'configuración, error', path: configurationPath, overrides: { '/projects/p1/scenarios/s1/configuration': broken }, title: 'Configuración de escenario', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
-  { name: 'configuración, cargada', path: configurationPath, title: `Configuración de escenario: ${NAME}`, levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
+  { name: 'configuración, cargada', path: configurationPath, title: 'Configuración de escenario', levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'escenarios de la versión', path: `${base1}/versions/v1/scenarios`, title: `Escenarios de la versión: ${NAME}`, levels: CONFIGURATION_UP, back: BACK_CONFIGURATION },
   { name: 'simulación de la versión', path: `${base1}/versions/v1/simulations`, title: `Simulación de escenarios: ${NAME}`, levels: SIMULATION_UP, back: backTo('← Simulaciones', SIMULATION_UP) },
   { name: 'historial', path: `${scenarioPath}/history`, title: NAME, subtitle: `Versión: ${NAME}`, levels: EVALUATION_UP, back: BACK_EVALUATION },

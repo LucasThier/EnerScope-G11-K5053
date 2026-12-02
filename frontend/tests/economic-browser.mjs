@@ -13,7 +13,7 @@ const { browser, APP } = await startBrowserApp();
 const context=await browser.newContext({viewport:{width:1440,height:1000}});
 const page=await context.newPage(), failures=[];
 page.on('pageerror',e=>failures.push(e.message));
-page.on('dialog',d=>d.accept());
+let nativeDialogs=0;page.on('dialog',d=>{if(d.type()==='confirm')nativeDialogs++;d.accept();});
 const user={id:'u1',mail:'test@example.com',firstName:'Test',lastName:'Admin',platformRole:'ADMIN'};
 await context.addInitScript(user=>{localStorage.setItem('accessToken','test');localStorage.setItem('refreshToken','test');localStorage.setItem('authUser',JSON.stringify(user));},user);
 const project={id:'p1',name:'Project',organizationName:'Org',organizationId:'o1',memberCount:1,lastModified:'2030-01-01T00:00:00Z'};
@@ -22,7 +22,7 @@ const node={id:'n1',identity:'identity',name:'Well',type:'WELL',fields:[{name:'n
 let state={token:'1',sourceToken:'1',configuration:structuredClone(initial),nodes:[structuredClone(node)],draft:null,legacyDraft:null,errors:[]};
 let copyState=null,copyName='',readOnly=false;
 const publishedWrites=[];
-let saves=0,simulations=0,rejectSave=false,lastSave,lastExecution,discardToken;
+let saveDelay=0,saves=0,simulations=0,rejectSave=false,lastSave,lastExecution,discardToken;
 const summary=()=>scenarioSummary('s1','v1','Escenario base',{defaultScenario:true,configured:!!state.configuration,draftPending:!!state.draft});
 function bump(){state.token=String(Number(state.token)+1);state.sourceToken=state.token;}
 await page.route('**/api/v1/**',async route=>{
@@ -48,7 +48,7 @@ await page.route('**/api/v1/**',async route=>{
  if(p==='/projects/p1/scenarios/s1/configuration/draft'&&method==='DELETE'){discardToken=route.request().headers()['if-match'];state.draft=null;state.errors=[];state.missing=[];bump();return ok(state);}
  if(p==='/projects/p1/scenarios/s1/configuration'){
   if(method==='GET')return ok(state);
-  saves++;lastSave=route.request().postDataJSON();publishedWrites.push(lastSave);
+  saves++;if(saveDelay)await new Promise(r=>setTimeout(r,saveDelay));lastSave=route.request().postDataJSON();publishedWrites.push(lastSave);
   if(rejectSave)return route.fulfill({status:500,json:{success:false,message:'Save failed'}});
   if(lastSave.token!==state.token)return route.fulfill({status:409,json:{success:false,message:'Concurrent change'}});
   // Like the backend (2026-11-29): an incomplete save is a 200 draft that lists every missing item in `missing`.
@@ -71,7 +71,10 @@ await page.route('**/api/v1/**',async route=>{
 const base=APP+'/projects/p1/versions/v1/scenarios/s1/configuration';
 const wacc=()=>page.getByLabel('WACC anual (%)',{exact:true});
 const year=()=>page.getByLabel('Año de inversión',{exact:true});
-const save=()=>page.getByRole('button',{name:'Guardar',exact:true}).first();
+const save=()=>page.getByRole('button',{name:'Guardar',exact:true});
+const discard=()=>page.getByRole('group',{name:'Acciones del formulario'}).getByRole('button',{name:'Descartar cambios',exact:true});
+const discardQuestion=()=>page.getByRole('dialog',{name:'Hay cambios sin guardar'});
+const focusedText=()=>page.evaluate(()=>document.activeElement.textContent.trim());
 const waccIs=value=>page.waitForFunction(v=>[...document.querySelectorAll('input')].some(i=>i.value===v),value);
 const focusWindow=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
 /** Sidebar → the index (a card per version) → «Ver detalle de la versión»: the table where a scenario is simulated. */
@@ -89,8 +92,42 @@ const openSimulations=async()=>{
 const simulateButton=()=>page.getByRole('row',{name:/Escenario base/}).getByRole('button',{name:'Simular',exact:true});
 try {
  await page.goto(base);
- await page.getByRole('heading',{level:1,name:'Configuración de escenario: Escenario base',exact:true}).waitFor();
+ await page.getByRole('heading',{level:1,name:'Configuración de escenario',exact:true}).waitFor();
  await year().waitFor();
+ // Header: title alone, no subtitle, three boxes (Versión, Configuración de cadena de valor, Historial y resultados) and no horizontal scroll.
+ assert.equal(await page.getByText('Acá se configura la parte económica',{exact:false}).count(),0);
+ await page.getByText('Versión: Version A',{exact:true}).waitFor();
+ await page.getByText('Escenario: Escenario base',{exact:true}).waitFor();
+ const box=name=>page.locator('section').filter({has:page.getByRole('heading',{level:2,name,exact:true})});
+ await box('Versión').getByRole('heading',{level:2}).waitFor();
+ assert.equal(await box('Versión').locator('> div').evaluate(el=>{const c=getComputedStyle(el);return c.borderTopWidth==='2px'&&c.borderTopColor!==c.borderLeftColor;}),true,'the box has a brand accent on top');
+ await box('Versión').getByText('Nodos:',{exact:false}).waitFor();
+ assert.equal(await page.getByText('(base física)',{exact:false}).count(),0);
+ assert.equal(await box('Versión').getByRole('link',{name:'Versionado',exact:true}).getAttribute('href'),'/projects/p1/versions');
+ assert.equal(await box('Configuración de cadena de valor').getByRole('link',{name:'Editar operación en la versión',exact:true}).getAttribute('href'),'/editor?versionId=v1');
+ assert.equal(await page.getByRole('heading',{level:2,name:'Operación',exact:true}).count(),0);
+ await box('Historial y resultados').getByText('Sin cambios pendientes',{exact:true}).waitFor();
+ await box('Historial y resultados').getByText('Última simulación:',{exact:false}).waitFor();
+ assert.match(await box('Historial y resultados').getByRole('link',{name:'Ver detalle de Historial y resultados',exact:true}).getAttribute('href'),/\/scenarios\/s1\/history$/);
+ await page.getByRole('heading',{level:2,name:'Configuración económica del escenario',exact:true}).waitFor();
+ // Keyboard focus visits box 1, box 2 and box 3 in that order.
+ const focused=()=>page.evaluate(()=>document.activeElement.textContent.trim());
+ // The header buttons sit on the right of the title, on its row, and come first in the focus order.
+ const titleBox=await page.getByRole('heading',{level:1,name:'Configuración de escenario',exact:true}).boundingBox(),saveBox=await save().boundingBox();
+ assert.ok(saveBox.x>titleBox.x+titleBox.width&&saveBox.y<titleBox.y+titleBox.height&&saveBox.y+saveBox.height>titleBox.y,'Guardar is on the title row, to its right');
+ assert.equal(await page.getByRole('button',{name:'Descartar cambios',exact:true}).count(),1);
+ // Clean form: «Guardar» and «Descartar cambios» are both disabled, so the focus goes from the title to the first box.
+ assert.equal(await save().isDisabled(),true);assert.equal(await discard().isDisabled(),true);
+ await page.locator('h1').evaluate(el=>{el.tabIndex=-1;el.focus();});
+ await page.keyboard.press('Tab');assert.equal(await focused(),'Versionado');
+ await box('Versión').getByRole('link',{name:'Versionado',exact:true}).focus();
+ await page.keyboard.press('Tab');assert.equal(await focused(),'Editar operación en la versión');
+ await page.keyboard.press('Tab');assert.equal(await focused(),'Ver detalle');
+ for(const width of [1280,768,375]){
+  await page.setViewportSize({width,height:900});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true,'no horizontal scroll at '+width);
+ }
+ await page.setViewportSize({width:1440,height:1000});
  assert.equal(await page.getByRole('button',{name:'Guardar y simular',exact:true}).count(),0);
  assert.equal(await page.getByLabel('Rondas (1–100)',{exact:true}).count(),0);
  assert.equal(await page.locator('aside').getByRole('link',{name:'Escenarios',exact:true}).getAttribute('aria-current'),'page');
@@ -98,7 +135,28 @@ try {
  assert.equal(await page.getByRole('link',{name:'Editar operación en la versión',exact:true}).getAttribute('href'),'/editor?versionId=v1');
  assert.equal(await page.getByLabel('Capacidad máxima de recolección',{exact:true}).count(),0);
  await screenshot('configuration');
- await wacc().fill('12');await save().click();
+ await wacc().fill('12');
+ assert.equal(await save().isDisabled(),false);assert.equal(await discard().isDisabled(),false);
+ // With changes the header buttons come first in the focus order, before the boxes.
+ await page.locator('h1').evaluate(el=>{el.tabIndex=-1;el.focus();});
+ await page.keyboard.press('Tab');assert.equal(await focused(),'Descartar cambios');
+ await page.keyboard.press('Tab');assert.equal(await focused(),'Guardar');
+ await page.keyboard.press('Tab');assert.equal(await focused(),'Versionado');
+ // A failed save keeps the values, the changes stay pending and «Guardar» is enabled again.
+ rejectSave=true;await save().click();
+ await page.getByText('Save failed',{exact:false}).waitFor();
+ assert.equal(await wacc().inputValue(),'12');assert.equal(await save().isDisabled(),false);assert.equal(await discard().isDisabled(),false);
+ rejectSave=false;
+ // Two quick clicks send one request; the button is disabled while it saves.
+ saveDelay=400;const savesBeforeDouble=saves;
+ await save().click();await save().click({force:true}).catch(()=>{});
+ assert.equal(await save().isDisabled(),true);
+ await page.getByText('Configuración económica guardada.',{exact:false}).waitFor();saveDelay=0;
+ assert.equal(saves-savesBeforeDouble,1,'one save request');
+ // Nothing pending: both disabled again, the status says so and the focus is on the section title, not on <body>.
+ assert.equal(await save().isDisabled(),true);assert.equal(await discard().isDisabled(),true);
+ await page.getByText('Sin cambios pendientes',{exact:true}).waitFor();
+ await page.waitForFunction(()=>document.activeElement?.tagName==='H2'&&document.activeElement.textContent==='Configuración económica del escenario');
  await page.getByText('Configuración económica guardada.',{exact:false}).waitFor();
  assert.equal(lastSave.configuration.wacc,0.12);assert.equal(simulations,0);
  assert.deepEqual(lastSave.operations.n1,node.values,'the node values travel back untouched');
@@ -110,6 +168,7 @@ try {
  assert.equal(await save().isDisabled(),true);
  const tokenBeforeDiscard=state.token;
  await page.getByRole('button',{name:'Descartar y recargar',exact:true}).click();
+ await discardQuestion().getByRole('button',{name:'Descartar cambios',exact:true}).click();
  await waccIs('30');assert.equal(discardToken,tokenBeforeDiscard);
  await year().fill('');await save().click();
  // Missing items are a yellow notice, not a red error; the field is marked.
@@ -122,8 +181,22 @@ try {
  assert.equal(await simulateButton().isDisabled(),true,'a pending draft blocks the simulation');
  await page.getByText('Tiene un borrador pendiente: completalo o descartalo antes de simular.',{exact:true}).waitFor();
  await page.goto(base);
- await page.getByRole('button',{name:'Descartar cambios',exact:true}).first().click();
- await waccIs('30');await page.waitForFunction(()=>[...document.querySelectorAll('input')].some(i=>i.value==='2030'));
+ // A single action bar (above the form): one «Guardar» and one «Descartar cambios».
+ await year().waitFor();
+ assert.equal(await page.getByRole('button',{name:'Guardar',exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'Descartar cambios',exact:true}).count(),1);
+ assert.equal(await page.getByText('Régimen hipotético',{exact:false}).count(),0,'the assumptions footer is no longer shown');
+ // «Descartar cambios» asks with the app's dialog (no native confirm): Escape and «Seguir editando» leave everything as it was
+ // and return the focus to the button; confirming discards and moves the focus to the section title.
+ await discard().click();
+ await discardQuestion().getByText('Los cambios de la configuración del escenario todavía no se guardaron. Si seguís, se pierden.',{exact:true}).waitFor();
+ await page.keyboard.press('Escape');await discardQuestion().waitFor({state:'hidden'});
+ assert.equal(await focusedText(),'Descartar cambios');assert.equal(await discard().isDisabled(),false);
+ await discard().click();await discardQuestion().getByRole('button',{name:'Seguir editando',exact:true}).click();
+ await discardQuestion().waitFor({state:'hidden'});assert.equal(await focusedText(),'Descartar cambios');
+ await discard().click();await discardQuestion().getByRole('button',{name:'Descartar cambios',exact:true}).click();
+ await waccIs('30');await page.waitForFunction(()=>document.activeElement?.tagName==='H2'&&document.activeElement.textContent==='Configuración económica del escenario');
+ await page.waitForFunction(()=>[...document.querySelectorAll('input')].some(i=>i.value==='2030'));
  await year().fill('2031');
  rejectSave=true;await save().click();
  await page.getByText('Save failed',{exact:false}).waitFor();
@@ -148,7 +221,7 @@ try {
  await page.locator('aside').getByRole('link',{name:'Simulaciones',exact:true}).click();
  await page.getByRole('button',{name:'Seguir editando',exact:true}).click();
  assert.equal(await year().inputValue(),'2031');
- await page.getByRole('button',{name:'Descartar cambios',exact:true}).first().click();
+ await discard().click();await discardQuestion().getByRole('button',{name:'Descartar cambios',exact:true}).click();
  await page.getByText('Sin cambios pendientes',{exact:true}).waitFor();
  await openSimulations();
  await simulateButton().click();
@@ -232,6 +305,7 @@ try {
  await page.reload();await save().waitFor();
  await page.getByText('Necesitás permiso para editar esta versión.',{exact:true}).waitFor();
  assert.equal(await save().isDisabled(),true);
+ assert.equal(nativeDialogs,0,'no native confirm: the app dialog is used');
  assert.deepEqual(failures,[]);
  console.log('PASS: separate screens, economic save, refresh/conflict, drafts, navigation, failures, rounds/seed modal, single submission, original preservation and simple copy, read-only permissions and mobile layout.');
 } catch (error) { console.error((await page.locator('body').innerText()).slice(0,6000)); console.error(failures); throw error; } finally {await browser.close();}
