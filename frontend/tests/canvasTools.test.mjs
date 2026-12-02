@@ -200,14 +200,14 @@ test('a tool card has the look of the home cards and receives clicks over a clic
     assert.ok(markup.includes(token), token);
   }
   assert.match(editor, /<div className="@container pointer-events-none absolute inset-x-0 top-0 z-30">\s+<div className=\{`items-start p-3 \$\{TOOL_ROW_GRID\}`\}>/);
-  assert.match(editor, /pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3/);
+  assert.match(editor, /pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center gap-2 p-3/);
 });
 
-test('«Agregar nodo» is a 40px button shown only to who may edit, in the diagram', () => {
-  assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit && mode === 'diagram';/);
-  // Paso 2e: the bottom tool card holds «Agregar nodo» (a menu button, only with permission, in the diagram);
-  // the «?» help has a card of its own at the top right.
-  assert.match(editor, /\) : canAddNode \? \(\s+<ToolCard>\s+<NodeTypeMenu onPick=\{handlePickType\} disabled=\{busy\} \/>\s+<\/ToolCard>/);
+test('«Agregar nodo» is a 40px button shown only to who may edit, in the diagram and on the map', () => {
+  assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit;/);
+  // Paso 2e: the bottom tool card holds «Agregar nodo» (a menu button, only with permission); on the map it sits
+  // beside the 2D/3D switch. The «?» help has a card of its own at the top right.
+  assert.match(editor, /\{canAddNode && \(\s+<ToolCard>\s+<NodeTypeMenu onPick=\{handlePickType\} disabled=\{busy\} iconOnly=\{mode === 'map' && mapToolsNarrow\} \/>\s+<\/ToolCard>/);
   assert.match(source('components/editor/NodeTypeMenu.tsx'), /className=\{buttonClasses\('primary', 'compact'\)\}/);
   assert.doesNotMatch(editor, /\+ Agregar nodo/);
 });

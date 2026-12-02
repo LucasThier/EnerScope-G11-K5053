@@ -459,12 +459,16 @@ export function buildCreatePayload(
   typeFields: Record<string, number>,
   graphX: number,
   graphY: number,
+  /** `[longitude, latitude]` chosen on the map; a node created in the diagram gets a spot near the centre of Argentina. */
+  geo?: [number, number],
 ): Record<string, unknown> {
   return buildNodePayload(spec, base, typeFields, {
     graphPosition: { x: graphX, y: graphY },
-    geographicalPosition: {
-      longitude: -64 + (Math.random() - 0.5) * 6,
-      latitude: -38 + (Math.random() - 0.5) * 6,
-    },
+    geographicalPosition: geo
+      ? { longitude: geo[0], latitude: geo[1] }
+      : {
+          longitude: -64 + (Math.random() - 0.5) * 6,
+          latitude: -38 + (Math.random() - 0.5) * 6,
+        },
   });
 }
