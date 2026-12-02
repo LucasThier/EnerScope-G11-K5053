@@ -1,5 +1,5 @@
 import { Button } from '../ui/Button';
-import { TextField } from '../ui/TextField';
+import { TextField } from './denseFields';
 import type { EconomicDraft, ReadinessNode, RuleDraft } from '../../utils/economicDraft';
 import type { SurplusRoute } from '../../types/economics';
 

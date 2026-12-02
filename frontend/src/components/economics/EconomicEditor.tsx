@@ -7,8 +7,7 @@ import { Card } from '../ui/Card';
 import { CollapsibleBlock } from './CollapsibleBlock';
 import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
-import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
+import { SelectField, TextField } from './denseFields';
 import { blockHeading } from '../ui/headingClasses';
 import { textLinkClasses } from '../ui/linkClasses';
 import { chipClasses } from '../ui/chipClasses';
@@ -26,7 +25,13 @@ function stateText(s: SectionState): string {
 
 /** What sits inside the big box is flat: the box carries the shadow, these only a soft edge. */
 const innerPanelEdge = 'rounded-card border border-ink-100';
-const innerPanel = innerPanelEdge + ' p-6';
+const innerPanel = innerPanelEdge + ' self-start p-5';
+/**
+ * Two columns while each field has at least 13rem of the panel (by the panel's width, not the screen's), one when it
+ * does not: the column minimum is half the row, so it never makes three. On a very wide panel the grid stops at 46rem (to
+ * the left of the panel): the columns fill the box, only the fields do not stretch.
+ */
+const fieldGrid = 'grid max-w-[46rem] gap-x-4 gap-y-3 grid-cols-[repeat(auto-fit,minmax(max(13rem,calc(50%_-_0.5rem)),1fr))]';
 
 export function EconomicEditor({ draft: d, onChange, nodes, connections = [], disabled, save, busy, dirty, discard, saveOnly = false, highlight = false, actionsSlot, focusSignal = 0 }: {
   /** Bumps after a save or a discard: the focus goes to the section title (a disabled button cannot keep it). */
@@ -106,7 +111,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
     <Card padded={false} className="min-w-0 border-t-2 border-t-brand-800 p-5">
     <div className="flex items-center gap-3"><span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-100 text-brand-900"><LayersIcon className="h-5 w-5" /></span>
       <h2 ref={titleRef} tabIndex={-1} className={`${blockHeading} focus:outline-none`}>Configuración económica</h2></div>
-    <div className="mt-4 grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_minmax(15rem,20%)]">
+    <div className="mt-4 grid gap-4 xl:grid-cols-[9rem_minmax(0,5fr)_minmax(18rem,3fr)]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
           className={sectionNavClasses(section === s)}>{sectionLabels[s]}</button>)}</nav>
@@ -114,8 +119,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
         {section === 'Inversion' && <div className="mx-auto w-full min-w-0 sm:w-auto sm:max-w-full"><FilterSelect label="Filtrar inversiones por nodo" value={assetNodeFilter} onChange={setAssetNodeFilter} options={[
           { value: '*', label: 'Todos los nodos' }, { value: '', label: 'General del escenario (sin nodo)' },
           ...nodes.map(n => ({ value: n.id, label: n.name + ' · ' + n.type }))]} /></div>}</div>
-        <fieldset disabled={disabled || busy} className="min-w-0 space-y-6 disabled:opacity-75">
-          {section === 'General' && <><div className="grid gap-4 sm:grid-cols-2">{field('startYear', 'Año de inversión')}{field('years', 'Años operativos')}
+        <fieldset disabled={disabled || busy} className="min-w-0 space-y-4 disabled:opacity-75">
+          {section === 'General' && <><div className={fieldGrid}>{field('startYear', 'Año de inversión')}{field('years', 'Años operativos')}
             <SelectField label="Moneda" value={d.currency} onChange={e => onChange({ ...d, currency: e.target.value })}>{Intl.supportedValuesOf('currency').map(c => <option key={c}>{c}</option>)}</SelectField>
             {field('wacc', 'WACC anual (%)')}</div><p className="text-sm text-ink-500">La inversión corresponde al período 0. La operación comienza el año siguiente y abarca {d.years || '…'} años.</p></>}
           {section === 'Impuestos' && <>{field('entityName', 'Nombre de la entidad')}{field('taxRate', 'Tasa de impuesto (%)')}</>}
@@ -131,7 +136,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                 action={<Button variant="ghost" onClick={() => onChange({ ...d, assets: d.assets.filter(old => old.id !== a.id) })}>Quitar</Button>}>
                 <TextField label="Concepto" maxLength={107} value={a.concept} error={mark('assets.' + a.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
                 <SelectField label="Nodo (opcional)" value={a.nodeId} error={mark('assets.' + a.id + '.nodeId')} onChange={e => update({ nodeId: e.target.value })}><option value="">General del escenario</option>{unlistedAssetNodeId(nodes, a.nodeId) && <option value={a.nodeId} disabled>{MISSING_NODE_OPTION}</option>}{nodeOptions}</SelectField>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className={fieldGrid}>
                   <TextField label={'Importe (' + d.currency + ')'} value={a.cost} error={mark('assets.' + a.id + '.cost')} onChange={e => update({ cost: e.target.value })} />
                   <TextField label="Valor residual" value={a.residual} onChange={e => update({ residual: e.target.value })} />
                   <TextField label="Compra y pago" type="date" value={a.purchase} error={mark('assets.' + a.id + '.purchase')} onChange={e => update({ purchase: e.target.value })} />
@@ -181,7 +186,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                   <TextField label="Unidades comerciales por unidad del simulador" value={r.factor} onChange={e => update({ factor: e.target.value })} />
                   <p className="text-sm text-ink-500">Conversión compartida por todas las reglas de este nodo y volumen. Se utiliza el volumen anual simulado; exportación corresponde a la salida del buque.</p></>}
                 <TextField label={(r.driver === 'FIXED' ? 'Monto anual' : 'Tarifa por unidad') + ' (' + d.currency + ')'} value={r.value} error={mark('rules.' + r.id + '.value')} onChange={e => update({ value: e.target.value })} />
-                <div className="grid gap-4 sm:grid-cols-2"><TextField label="Desde el año" value={r.from} error={mark('rules.' + r.id + '.from')} onChange={e => update({ from: e.target.value })} /><TextField label="Hasta el año" value={r.to} onChange={e => update({ to: e.target.value })} /></div>
+                <div className={fieldGrid}><TextField label="Desde el año" value={r.from} error={mark('rules.' + r.id + '.from')} onChange={e => update({ from: e.target.value })} /><TextField label="Hasta el año" value={r.to} onChange={e => update({ to: e.target.value })} /></div>
                 <p className="text-sm text-ink-500">Reconocimiento y {section === 'Ingresos' ? 'cobro' : 'pago'} al cierre de cada año de aplicación.</p>
               </CollapsibleBlock>;
             })}

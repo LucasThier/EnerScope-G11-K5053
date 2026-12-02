@@ -23,5 +23,5 @@ export function CollapsibleBlock({ id, title, open, onToggle, summary, issues, a
         {!open && issues.length > 0 && <span className={'mt-1 flex items-start gap-1 text-sm font-normal ' + (issues.some(x => x.severity === 'ERROR') ? 'text-danger-700' : 'text-warn-800')}><AlertIcon className="mt-0.5 h-4 w-4 shrink-0" /><span>{issues[0].severity === 'WARNING' ? 'Aviso: ' : ''}{issues[0].message}</span></span>}
       </span></button></h3>
     {action}</div>
-    <div id={bodyId} hidden={!open} className="space-y-4">{children}</div></div>;
+    <div id={bodyId} hidden={!open} className="space-y-3">{children}</div></div>;
 }

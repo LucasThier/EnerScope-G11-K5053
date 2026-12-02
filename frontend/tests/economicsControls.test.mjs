@@ -90,3 +90,14 @@ test('the investment node selector offers only the scenario nodes plus the saved
   assert.match(select, /\{nodeOptions\}/);
   assert.doesNotMatch(select, /fetch|Api\./);
 });
+
+test('only the economic form wears the 44px dense fields; the shared 48px control is untouched', () => {
+  const dense = files.filter(f => /density="dense"/.test(f.source)).map(f => f.name).sort();
+  assert.deepEqual(dense, ['components/economics/denseFields.tsx']);
+  const users = files.filter(f => /from '\.\/denseFields'/.test(f.source)).map(f => f.name).sort();
+  assert.deepEqual(users, ['components/economics/DistributionEditor.tsx', 'components/economics/EconomicEditor.tsx']);
+  const css = readFileSync(path.resolve(root, 'components/ui/controlClasses.ts'), 'utf8');
+  assert.match(css, /export const controlField = `h-control px-3 \$\{shared\}`/);
+  assert.match(css, /export const controlDense = `h-11 px-3 /);
+  assert.doesNotMatch(css, /!\w/);
+});

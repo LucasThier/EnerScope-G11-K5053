@@ -156,6 +156,14 @@ try {
  await page.getByRole('heading',{level:2,name:'Impuestos',exact:true}).waitFor();
  await page.getByRole('button',{name:'General: Completo',exact:true}).click();
  await page.getByRole('heading',{level:2,name:'General',exact:true}).waitFor();
+ // Dense fields: every field of the form is 44px tall (input, select and number alike, equal in a row), and the «General»
+ // panel ends where its content does instead of stretching to the height of the summary.
+ const generalLook=await page.evaluate(()=>{const panel=[...document.querySelectorAll('h2')].find(x=>x.textContent==='General').closest('div.rounded-card');
+  const rows=new Map();for(const el of panel.querySelectorAll('input,select')){const r=el.getBoundingClientRect();const key=Math.round(r.top);rows.set(key,[...(rows.get(key)||[]),Math.round(r.height)]);}
+  return{panelH:Math.round(panel.getBoundingClientRect().height),rows:[...rows.values()],tags:[...panel.querySelectorAll('input,select')].map(x=>x.tagName)};});
+ assert.equal(generalLook.tags.includes('SELECT'),true);
+ for(const row of generalLook.rows){assert.equal(row.every(h=>h===44),true,'fields are 44px: '+row);}
+ assert.equal(generalLook.panelH<400,true,'the General panel is compact: '+generalLook.panelH);
  // The «Configuración» chip of the third box takes its tone from the summary's own section states: danger while a required
  // section is empty, warn when only optional ones are, brand with a tick when everything is complete.
  const configChip=()=>box('Historial y resultados').getByText(/^(Completa|Incompleta)$/);
@@ -181,10 +189,37 @@ try {
  latestEvaluatedAt='not-a-date';await page.goto(base);await year().waitFor();
  assert.doesNotMatch(await lastRow(),/Invalid Date| · /);
  latestEvaluatedAt=null;await page.goto(base);await year().waitFor();
- for(const width of [1280,768,640,375,320]){
-  await page.setViewportSize({width,height:900});
+ for(const width of [1280,1024,768,640,375,320]){
+  await page.setViewportSize({width,height:900});await page.waitForTimeout(250);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true,'no horizontal scroll at '+width);
  }
+ // The columns fill the whole box in proportion (tabs 9rem, form 5fr, summary 3fr with 18rem at least): the summary's right
+ // edge is the box's right inner edge, the same margin as on the left. «General» keeps two columns while each field has
+ // 13rem of the panel and one when it does not, and its fields never stretch past a comfortable width.
+ const layout=()=>page.evaluate(()=>{const nav=document.querySelector('nav[aria-label="Secciones de configuración"]'),grid=nav.parentElement;
+  const panel=[...grid.children].find(c=>c.querySelector('fieldset')),summary=[...grid.children].find(c=>c.textContent.startsWith('Resumen de la configuración'));
+  const w=e=>Math.round(e.getBoundingClientRect().width),lefts=[...panel.querySelectorAll('input,select')].map(x=>Math.round(x.getBoundingClientRect().left));
+  const card=grid.parentElement,cs=getComputedStyle(card),innerLeft=Math.round(grid.getBoundingClientRect().left-card.getBoundingClientRect().left),innerRight=Math.round(card.getBoundingClientRect().right-summary.getBoundingClientRect().right);
+  return{grid:w(grid),panel:w(panel),summary:w(summary),columns:new Set(lefts).size,overflow:panel.scrollWidth>panel.clientWidth+1,innerLeft,innerRight,maxField:Math.max(...[...panel.querySelectorAll('input,select')].map(w))};});
+ // Each width loads the page afresh: a page that went through 320px keeps its narrow-screen menu state.
+ const fresh=async width=>{await page.setViewportSize({width,height:900});await page.goto(base);await year().waitFor();};
+ await fresh(1280);
+ let lay=await layout();
+ assert.equal(lay.panel<534,true,'the form panel is narrower than before at 1280: '+lay.panel);
+ assert.equal(lay.summary>240&&lay.summary>=288,true,'the summary is wider than before and 18rem at least: '+lay.summary);
+ assert.equal(lay.columns,2,'«General» keeps two columns at 1280');
+ assert.equal(Math.abs(lay.innerRight-lay.innerLeft)<=1,true,'1280: no gap to the right of the summary: '+lay.innerLeft+' / '+lay.innerRight);
+ for(const tab of ['Inversión','Ingresos','Costos','Impuestos']){await page.getByRole('button',{name:tab,exact:true}).click();assert.equal((await layout()).overflow,false,tab+' does not overflow');}
+ await page.getByRole('button',{name:'General',exact:true}).click();
+ for(const width of [1536,1920]){
+  await fresh(width);lay=await layout();
+  assert.equal(Math.abs(lay.innerRight-lay.innerLeft)<=1,true,width+': the summary reaches the box edge: '+lay.innerLeft+' / '+lay.innerRight);
+  assert.equal(lay.summary>=288,true,width+': the summary keeps 18rem');
+  assert.equal(lay.panel/lay.summary>1.3&&lay.panel/lay.summary<2.2,true,width+': a reasonable proportion: '+lay.panel+' / '+lay.summary);
+  assert.equal(lay.maxField<=400,true,width+': the fields do not stretch: '+lay.maxField);
+ }
+ await fresh(375);
+ lay=await layout();assert.equal(lay.columns,1,'«General» is one column when the panel is narrow');assert.equal(lay.overflow,false);
  await page.setViewportSize({width:1440,height:1000});
  assert.equal(await page.getByRole('button',{name:'Guardar y simular',exact:true}).count(),0);
  assert.equal(await page.getByLabel('Rondas (1–100)',{exact:true}).count(),0);
@@ -233,6 +268,9 @@ try {
  await page.getByText('Guardado como borrador. Falta completar: General (1).',{exact:true}).waitFor();
  assert.equal(await page.locator('.border-danger-200').count(),0,'no red alert for missing items');
  assert.equal(await year().getAttribute('aria-invalid'),'true');
+ // The marked field keeps its height, its error border and its message.
+ assert.equal(await year().evaluate(el=>Math.round(el.getBoundingClientRect().height)),44);
+ await page.getByText('Ingresá un año de inversión',{exact:false}).first().waitFor();
  await page.reload();await year().waitFor();
  assert.equal(await year().inputValue(),'');
  await openSimulations();
