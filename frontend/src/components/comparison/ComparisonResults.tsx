@@ -16,6 +16,7 @@ import {
   nodeTypeLabel,
   roundsNote,
   scenarioNames,
+  chainNodeCounts,
   seriesColor,
   standingTone,
   staleEvaluationIds,
@@ -113,6 +114,16 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
   const currencyOf = (evaluationId: string) => result.scenarios.find(s => s.evaluationId === evaluationId)?.currency;
   const groups = groupMetrics(result.metrics);
   const nodes = relevantNodesOnly ? result.nodes.filter(n => n.relevant) : result.nodes;
+  const chainCounts = chainNodeCounts(result);
+  const nodeHeader = <tr className="border-y border-ink-200 bg-ink-50">
+    <th scope="col" className="p-3 font-semibold text-ink-700">&nbsp;</th>
+    {result.scenarios.map((s, index) => <th key={s.evaluationId} scope="col" className="p-3 font-semibold text-ink-700">
+      <span className="flex items-center gap-2">
+        <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(index).bg}`} />{names[s.evaluationId]}
+      </span>
+      <span className="block text-xs font-normal text-ink-500">Versión: {s.versionName} · {chainCounts[s.evaluationId]} {chainCounts[s.evaluationId] === 1 ? 'nodo' : 'nodos'}</span>
+    </th>)}
+  </tr>;
   const header = <tr className="border-y border-ink-200 bg-ink-50">
     <th scope="col" className="p-3 font-semibold text-ink-700">&nbsp;</th>
     {result.scenarios.map((s, index) => <th key={s.evaluationId} scope="col" className="p-3 font-semibold text-ink-700">
@@ -167,7 +178,7 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
           {result.nodes.length ? 'Ningún nodo tiene diferencias relevantes.' : 'Las simulaciones no guardan flujos por nodo.'}
         </p> : <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead>{header}</thead>
+            <thead>{nodeHeader}</thead>
             <tbody>{nodes.map(node => <tr key={node.nodeKey} className="border-b border-ink-100 align-top">
               <th scope="row" className="p-3 font-medium text-ink-800">{node.name}
                 {node.nodeType && <span className="block text-xs font-normal text-ink-500">{nodeTypeLabel(node.nodeType)}</span>}</th>

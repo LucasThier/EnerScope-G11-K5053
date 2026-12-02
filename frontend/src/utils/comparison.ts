@@ -271,6 +271,21 @@ export function scenarioNames(result: { scenarios: Pick<ComparedScenario, 'evalu
   }));
 }
 
+/**
+ * How many nodes each scenario's chain has: the rows of the node table where that scenario is present. The table
+ * lists the union of the nodes (matched by identity), so this tells each column apart without another request.
+ */
+export function chainNodeCounts(result: {
+  scenarios: { evaluationId: string }[];
+  nodes: { values: { evaluationId: string; present: boolean }[] }[];
+}): Record<string, number> {
+  const counts: Record<string, number> = Object.fromEntries(result.scenarios.map(s => [s.evaluationId, 0]));
+  result.nodes.forEach(node => node.values.forEach(cell => {
+    if (cell.present && cell.evaluationId in counts) counts[cell.evaluationId] += 1;
+  }));
+  return counts;
+}
+
 /** How many of the compared scenarios were deleted after the comparison was saved. */
 export function deletedCount(result: { scenarios: Pick<ComparedScenario, 'deleted'>[] }): number {
   return result.scenarios.filter(s => s.deleted).length;

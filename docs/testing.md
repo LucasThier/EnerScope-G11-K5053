@@ -5983,3 +5983,7 @@ The backend unit class FlowAccountingTest adds seven scenarios.
 economicDraft.test.mjs adds one round-trip case for destination eligibility, seasonal tariffs, validation, conversion and hourly quotas. Existing node form, connection parity, migration catalog, version JSON and result tests cover the new public fields and delivery semantics.
 
 - 2026-12-02 — AJ-01: `economicDraft.test.mjs` (+2: opción/filtro, nodeId conservado) y `economicsControls.test.mjs` (opción deshabilitada y filtro) en el front; `scenarioNodesAreOnlyThoseOfTheScenarioVersion` en el backend (también corre en `ScenarioConfigurationPostgreSqlIT`). `test:browser` se corre con un envoltorio de Playwright sin `page.screenshot` vía `PLAYWRIGHT_MODULE`.
+
+- 2026-12-02 — Tanda P2: `EconomicInputCodecScopeTest` (nueva, unit, 6: nodos exactos de la versión sin REMOVED ni duplicados, nodos de otras versiones/proyectos fuera, conexión a nodo ajeno rechazada, PROPOSED/PENDING se simulan, nodo sin configuración se simula, nodo repetido rechazado); `ScenarioComparisonCalculatorTest` +1 (`eachScenarioKeepsOnlyItsOwnChainAndSharedNodesAreListedOnce`); `comparison.test.mjs` +1 (`chainNodeCounts`).
+
+- 2026-12-02 — P2b: `ScenarioMigrationIT.v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` aplica exactamente V29 (`target("29")`) y ya no depende de la última migración; sin cambio de conteos.

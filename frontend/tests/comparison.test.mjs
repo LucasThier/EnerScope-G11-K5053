@@ -8,7 +8,7 @@ const {
   formatMetric, cellText, roundsNote, gapText, rankLabel, standingTone, byRank, findingTone, groupMetrics, scenarioNames,
   lineSegments, chartScale, toRequest, nodeTypeLabel, compactMetric, headline, barScale, seriesColor,
   scenarioStatusView, selectionCheck, selectionToQuery, selectionFromQuery, MAX_SCENARIOS,
-  deletedCount, scenarioLabel, DELETED_NOTE, groupByVersion, filterScenarios, resolveSelection, selectionNotice,
+  deletedCount, chainNodeCounts, scenarioLabel, DELETED_NOTE, groupByVersion, filterScenarios, resolveSelection, selectionNotice,
 } = load(fileURLToPath(new URL('../src/utils/comparison.ts', import.meta.url)));
 
 const value = (v, status = 'AVAILABLE', availableRounds = 1, totalRounds = 1) => ({ value: v, status, availableRounds, totalRounds, distribution: null });
@@ -260,4 +260,18 @@ test('a selection that arrives in the URL keeps scenario ids, turns old version 
   // A version with no default marked still resolves (to its first scenario).
   assert.deepEqual(resolveSelection([{ projectId: 'p', scenarioId: 'v9' }], [pick('x1', 'v9')]).refs.map(r => r.scenarioId), ['x1']);
   assert.deepEqual(resolveSelection([], catalog), { refs: [], migrated: 0, discarded: 0 });
+});
+
+test('each scenario chain is told apart by how many nodes it has in the node table', () => {
+  const cell = (evaluationId, present) => ({ evaluationId, present, flows: null });
+  const result = {
+    scenarios: [{ evaluationId: 'a' }, { evaluationId: 'b' }, { evaluationId: 'c' }],
+    nodes: [
+      { values: [cell('a', true), cell('b', true), cell('c', false)] },
+      { values: [cell('a', true), cell('b', false), cell('c', false)] },
+      { values: [cell('a', false), cell('b', true), cell('c', false)] },
+    ],
+  };
+  assert.deepEqual(chainNodeCounts(result), { a: 2, b: 2, c: 0 });
+  assert.deepEqual(chainNodeCounts({ scenarios: [{ evaluationId: 'a' }], nodes: [] }), { a: 0 });
 });

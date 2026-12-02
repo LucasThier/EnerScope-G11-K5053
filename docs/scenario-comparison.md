@@ -166,7 +166,10 @@ to least important, getting denser as it goes down:
 5. **Más indicadores**: ROI, ROE, discounted payback, OPEX, revenue, net cash flow
    and volumes as smaller ranked bar cards.
 6. **Detalle completo** (collapsed): every indicator with each scenario's position
-   and distance to the best, and every node.
+   and distance to the best, and every node. The node table lists the union of the
+   nodes matched by identity (one row per node, never repeated when two scenarios share
+   a version); each column header adds «Versión: X · N nodos» (`chainNodeCounts`); there is
+   no explanatory line above the table. No extra request and no contract change.
 
 Scenario colours are the `--color-series-1…8` tokens (validated categorical
 palette, light and dark), assigned in the order the scenarios were picked, and
