@@ -2634,6 +2634,9 @@ Executes the actual V15 SQL resource against an isolated H2 table in PostgreSQL 
 Frontend total: 26 unit cases (20 economic editor/formatting, 6 operational).
 - economicDraft.test.mjs — unit: NPV display rounds upward without changing cash flow precision: positive/negative/integer VAN, missing values, and unchanged monetary precision.
 - economicDraft.test.mjs — unit: calculated annual IRR displays exactly two percentage decimals: fractional, zero, negative and missing rates.
+- economicDraft.test.mjs — unit (S1, AJ-04): income blocks start collapsed unless they carry an error or notice (`initialExpandedRules`/`ruleIssues`); computing it never alters the draft or its issues.
+- economic-browser.mjs (S1): a new income opens expanded, collapses with Enter, shows modality and its error in the row, re-expands with Space and keeps the typed value.
+- economicsControls.test.mjs / buttonSystem.test.mjs (S1): the income disclosure toggle is a documented hand-written button with a focus ring (EconomicEditor: 4).
 - Existing payback status test now expects capitalized Año.
 - results-browser.mjs — browser acceptance: rounded VAN/TIR and payback label; positive/negative bar tooltip on hover, keyboard focus and dismissal; no backend mutations.
 
@@ -3713,7 +3716,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `csvImport.test.mjs` | 6 | CSV parsing: the `puesto`/`jobTitle` column under its header aliases, a file without it, the job-title length limit, the normalized CSV sent to the server, the template, and the translated backend row-limit message. |
 | `csvImportBatches.test.mjs` | 10 | Limits (500 rows, batches of 50), merging batch results with a single credentials header, failure lines mapped back to the real file line, progress, a failing batch keeping earlier credentials and flagging the uncertain rows, a rejected batch reported as not sent, and cancellation (mid-request, between batches, before the first). |
 | `economicChart.test.mjs` | 2 | Economic chart helpers. |
-| `economicDraft.test.mjs` | 27 (was 20; 2026-11-29 adds 5, then 2 in A2) | Economic configuration draft and formatting; readiness issues, `sectionState` and the `Mt` default. |
+| `economicDraft.test.mjs` | 28 (was 20; 2026-11-29 adds 5, then 2 in A2; S1 adds 1) | Economic configuration draft and formatting; readiness issues, `sectionState` and the `Mt` default. |
 | `economicNavigation.test.mjs` | 3 | Configuration / simulation navigation. |
 | `nodeOperationalEditor.test.mjs` | 10 | Node forms and payloads, and the Spanish labels of the *Cadena de valor* module (every backend value has a label; no English copy). |
 | `operationalResults.test.mjs` | 8 | Operational results. |

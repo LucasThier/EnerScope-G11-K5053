@@ -194,6 +194,20 @@ try {
  state.connections=[{plantId:'plant',consumptionId:'home'}];bump();
  await page.goto(base);
  await page.getByRole('button',{name:'Ingresos',exact:true}).click();
+ // Incomes expand and collapse (AJ-04): a new one opens expanded, collapses by keyboard, shows its error in the row, keeps its value.
+ await page.getByRole('button',{name:'Agregar ingreso',exact:true}).click();
+ const incomeToggle=page.getByRole('button',{name:/^Ingreso 1/});
+ assert.equal(await incomeToggle.getAttribute('aria-expanded'),'true');
+ await page.getByLabel(/^Monto anual/).fill('123');
+ await incomeToggle.focus();await page.keyboard.press('Enter');
+ assert.equal(await incomeToggle.getAttribute('aria-expanded'),'false');
+ assert.equal(await page.getByLabel(/^Monto anual/).isVisible(),false);
+ assert.match(await incomeToggle.innerText(),/Cada concepto debe tener entre 1 y 120 caracteres\./);
+ assert.match(await incomeToggle.innerText(),/Monto anual fijo/);
+ await page.keyboard.press('Space');
+ assert.equal(await incomeToggle.getAttribute('aria-expanded'),'true');
+ assert.equal(await page.getByLabel(/^Monto anual/).inputValue(),'123');
+ await page.getByRole('button',{name:'Quitar',exact:true}).click();
  await page.getByRole('button',{name:'Agregar ingreso',exact:true}).click();
  await page.getByLabel('Modalidad',{exact:true}).selectOption('DISTRIBUTED_VOLUME');
  const home=page.getByRole('group',{name:'Consumo interno',exact:true});

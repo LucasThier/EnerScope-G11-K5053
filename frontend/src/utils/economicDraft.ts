@@ -387,3 +387,13 @@ export function createSimpleCopyDraft(c: EconomicConfiguration, nodeIds: Readonl
   c.contracts.forEach(contract => add(contract.revenueRule,contract.deliveryNodeId));
   return draft;
 }
+
+/** Issues (errors and notices) that belong to one rule, by the `rules.<id>.` path prefix. */
+export function ruleIssues(issues: ReadinessIssue[], ruleId: string): ReadinessIssue[] {
+  return issues.filter(i => i.path.startsWith('rules.' + ruleId + '.'));
+}
+
+/** Which rules start expanded: only those with an error or notice. Everything else starts collapsed. */
+export function initialExpandedRules(rules: { id: string }[], issues: ReadinessIssue[]): Record<string, boolean> {
+  return Object.fromEntries(rules.filter(r => ruleIssues(issues, r.id).length > 0).map(r => [r.id, true]));
+}

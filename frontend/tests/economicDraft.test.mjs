@@ -271,3 +271,17 @@ test('saving keeps the node of an investment that is no longer in the version', 
   d.assets[0].nodeId = 'own';
   assert.ok(!draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
 });
+const { initialExpandedRules, ruleIssues } = await sourceModule('../src/utils/economicDraft.ts');
+test('income blocks start collapsed unless they carry an error or notice; collapsing never touches the draft', () => {
+  const d = draft();
+  d.rules.push({ ...d.rules[0], id: 'r2', concept: '' });
+  const issues = draftIssues(d, nodes);
+  assert.deepEqual(ruleIssues(issues, 'r1'), []);
+  assert.ok(ruleIssues(issues, 'r2').length > 0);
+  assert.deepEqual(initialExpandedRules(d.rules, issues), { r2: true });
+  assert.deepEqual(initialExpandedRules(d.rules, []), {});
+  const before = JSON.stringify(d);
+  initialExpandedRules(d.rules, issues);
+  assert.equal(JSON.stringify(d), before);
+  assert.deepEqual(draftIssues(d, nodes), issues);
+});

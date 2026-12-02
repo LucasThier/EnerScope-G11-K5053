@@ -1,6 +1,6 @@
 import { DistributionEditor } from './DistributionEditor';
-import { useState } from 'react';
-import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT } from '../../utils/economicDraft';
+import { useEffect, useRef, useState } from 'react';
+import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT, ruleIssues, initialExpandedRules } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section, ReadinessNode, SectionState } from '../../utils/economicDraft';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -10,6 +10,8 @@ import { TextField } from '../ui/TextField';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { textLinkClasses } from '../ui/linkClasses';
 import { sectionNavClasses } from '../ui/sectionNavClasses';
+import { focusRing } from '../ui/focusClasses';
+import { AlertIcon, ChevronDownIcon } from '../ui/icons';
 
 export const assumptions = 'Una entidad con participación del 100 %. Régimen hipotético: ingresos gravados, costos deducibles y depreciación lineal. Sin traslado de pérdidas. Cobros, pagos operativos e impuestos al cierre del mismo año. Sin inflación, financiamiento, cambio de moneda ni cobro automático del residual. Los costos físicos existentes no se importan.';
 
@@ -43,6 +45,14 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   const valid = issuesReady(issues);
   const states = Object.fromEntries(sections.map(s => [s, sectionState(s, d, issues)])) as Record<Section, SectionState>;
   // Fields are marked once the person tried to save or simulate, or when the screen asks (a recovered draft).
+  // Which income blocks are expanded. Local only: it is rebuilt from the issues when a save or discard settles.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => initialExpandedRules(d.rules, issues));
+  const wasDirty = useRef(dirty);
+  useEffect(() => {
+    if (wasDirty.current && !dirty) setExpanded(initialExpandedRules(d.rules, issues));
+    wasDirty.current = dirty;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty]);
   const showMarks = highlight || attemptedSave || attemptedSimulation;
   const mark = (path: string) => showMarks ? fieldIssue(issues, path) : undefined;
   const field = (key: 'startYear' | 'years' | 'currency' | 'wacc' | 'entityName' | 'taxRate', label: string) =>
@@ -53,11 +63,15 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
       r.driver !== 'FIXED' && old.nodeId === r.nodeId && old.driver === r.driver
         ? { ...old, unit: r.unit, factor: r.factor } : old) });
   };
-  const addRule = () => onChange({ ...d, rules: [...d.rules, {
-    id: crypto.randomUUID(), concept: '', direction: section === 'Ingresos' ? 'INCOME' : 'EXPENSE',
+  const addRule = () => {
+    const id = crypto.randomUUID();
+    if (section === 'Ingresos') setExpanded(old => ({ ...old, [id]: true }));
+    onChange({ ...d, rules: [...d.rules, {
+    id, concept: '', direction: section === 'Ingresos' ? 'INCOME' : 'EXPENSE',
     driver: 'FIXED', nodeId: '', value: '', unit: '', factor: '',
     from: String(Number(d.startYear) + 1), to: String(Number(d.startYear) + Number(d.years)),
   }] });
+  };
   const addAsset = () => onChange({ ...d, assets: [...d.assets, {
     id: crypto.randomUUID(), concept: '', nodeId: nodes.some(n => n.id === assetNodeFilter) ? assetNodeFilter : '', cost: '', residual: '0',
     purchase: d.startYear + '-12-31', service: String(Number(d.startYear) + 1) + '-01-01', life: '',
@@ -118,7 +132,26 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                 const shared = d.rules.find(old => old.id !== r.id && old.nodeId === next.nodeId && old.driver === next.driver);
                 updateRule(shared ? { ...next, unit: shared.unit, factor: shared.factor } : next);
               };
-              return <div key={r.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className={subHeading}>{section === 'Ingresos' ? 'Ingreso' : 'Costo'} {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button></div>
+              const collapsible = section === 'Ingresos';
+              const isOpen = !collapsible || !!expanded[r.id];
+              const own = ruleIssues(issues, r.id);
+              const bodyId = 'rule-body-' + r.id;
+              const modalityLabel = { FIXED: 'Monto anual fijo', OUTPUT_VOLUME: 'Por volumen producido', EXPORTED_VOLUME: 'Por volumen exportado', DISTRIBUTED_VOLUME: 'Por volumen distribuido' }[r.driver];
+              const valueLabel = (r.driver === 'FIXED' ? 'Monto anual' : 'Tarifa por unidad') + ' (' + d.currency + ')';
+              const title = (section === 'Ingresos' ? 'Ingreso' : 'Costo') + ' ' + (i + 1);
+              return <div key={r.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-start justify-between gap-2">
+                {collapsible
+                  ? <h3 className={'min-w-0 flex-1 ' + subHeading}><button type="button" aria-expanded={isOpen} aria-controls={bodyId}
+                      onClick={() => setExpanded(old => ({ ...old, [r.id]: !isOpen }))}
+                      className={`flex min-h-11 w-full items-start gap-2 rounded-control text-left ${focusRing}`}>
+                      <ChevronDownIcon className={'mt-0.5 h-5 w-5 shrink-0 transition-transform motion-reduce:transition-none ' + (isOpen ? '' : '-rotate-90')} />
+                      <span className="min-w-0 break-words">{title}
+                        {!isOpen && <span className="block text-sm font-normal text-ink-600">{[r.concept, modalityLabel, r.value ? valueLabel + ': ' + r.value : ''].filter(Boolean).join(' · ')}</span>}
+                        {!isOpen && own.length > 0 && <span className={'mt-1 flex items-start gap-1 text-sm font-normal ' + (own.some(x => x.severity === 'ERROR') ? 'text-danger-700' : 'text-warn-800')}><AlertIcon className="mt-0.5 h-4 w-4 shrink-0" /><span>{own[0].severity === 'WARNING' ? 'Aviso: ' : ''}{own[0].message}</span></span>}
+                      </span></button></h3>
+                  : <h3 className={subHeading}>{title}</h3>}
+                <Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button></div>
+              <div id={bodyId} hidden={!isOpen} className="space-y-4">
                 <TextField label="Concepto" maxLength={120} value={r.concept} error={mark('rules.' + r.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
                 <SelectField label="Modalidad" value={r.driver} onChange={e => {
                     if (e.target.value === 'DISTRIBUTED_VOLUME') {
@@ -138,7 +171,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                 <TextField label={(r.driver === 'FIXED' ? 'Monto anual' : 'Tarifa por unidad') + ' (' + d.currency + ')'} value={r.value} error={mark('rules.' + r.id + '.value')} onChange={e => update({ value: e.target.value })} />
                 <div className="grid gap-4 sm:grid-cols-2"><TextField label="Desde el año" value={r.from} error={mark('rules.' + r.id + '.from')} onChange={e => update({ from: e.target.value })} /><TextField label="Hasta el año" value={r.to} onChange={e => update({ to: e.target.value })} /></div>
                 <p className="text-sm text-ink-500">Reconocimiento y {section === 'Ingresos' ? 'cobro' : 'pago'} al cierre de cada año de aplicación.</p>
-              </div>;
+              </div></div>;
             })}
             <Button variant="secondary" onClick={addRule}>Agregar {section === 'Ingresos' ? 'ingreso' : 'costo'}</Button>
           </>}
