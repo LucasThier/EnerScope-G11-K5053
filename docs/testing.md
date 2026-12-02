@@ -1,5 +1,7 @@
 # Test catalog
 
+The simulation v2 cases appear in [Hourly flows and distributed income](#hourly-flows-and-distributed-income).
+
 A registry of the automated tests: what each test class covers and what every
 case verifies. **Keep this in sync with the code** — whenever you add, remove or
 change a test, update the matching entry here (see `AGENTS.md` → Definition of
@@ -11,7 +13,7 @@ twenty `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to b
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
 skips. **Latest run (2026-12-02, [*Rendimiento de lectura*](#rendimiento-de-lectura-listas-búsquedas-e-índices--2026-12-02)):
-Surefire 124 classes / 2009 executions, failsafe 20 classes / 214 executions (one `mvn -B clean verify` on PostgreSQL 16);
+Surefire 126 classes / 2028 executions, failsafe 20 classes / 217 executions (one `mvn -B clean verify` on PostgreSQL 16, after merging master);
 0 failures, errors and skips; frontend unchanged, not run.** Earlier run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
 Surefire 123 classes / 2006 executions, failsafe 20 classes / 213 executions (one `mvn -o -B clean verify`), frontend 847
 tests; 0 failures, errors and skips; browser scripts not run. Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
@@ -84,7 +86,7 @@ the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and
 
 | Case | What it verifies |
 | --- | --- |
-| every light category colour clears 3:1 against the canvas (`page`) | `VERTICAL_COLORS.light` and the fallback. |
+| every light category colour clears 3:1 against the canvas (`page`) | `GROUP_COLORS.light` and the fallback. |
 | every light category colour clears 3:1 against the node card (`surface`) | Same colours. |
 | every light category colour clears 3:1 against its icon (`on-accent`) | Same colours. |
 | each light category keeps its own colour | No two categories share a value. |
@@ -2643,6 +2645,9 @@ Executes the actual V15 SQL resource against an isolated H2 table in PostgreSQL 
 Frontend total: 26 unit cases (20 economic editor/formatting, 6 operational).
 - economicDraft.test.mjs — unit: NPV display rounds upward without changing cash flow precision: positive/negative/integer VAN, missing values, and unchanged monetary precision.
 - economicDraft.test.mjs — unit: calculated annual IRR displays exactly two percentage decimals: fractional, zero, negative and missing rates.
+- economicDraft.test.mjs — unit (S1, AJ-04; S1b adds investments and costs with `assetIssues`/`initialExpandedAssets`/`initialExpandedBlocks`): income blocks start collapsed unless they carry an error or notice (`initialExpandedRules`/`ruleIssues`); computing it never alters the draft or its issues.
+- economic-browser.mjs (S1): a new income opens expanded, collapses with Enter, shows modality and its error in the row, re-expands with Space and keeps the typed value.
+- economicsControls.test.mjs / buttonSystem.test.mjs (S1): the income disclosure toggle is a documented hand-written button with a focus ring (EconomicEditor: 4).
 - Existing payback status test now expects capitalized Año.
 - results-browser.mjs — browser acceptance: rounded VAN/TIR and payback label; positive/negative bar tooltip on hover, keyboard focus and dismissal; no backend mutations.
 
@@ -2658,6 +2663,7 @@ Frontend total: 30 unit cases (20 economic editor/formatting, 8 operational, 2 c
 - economicChart.test.mjs — unit: cash flow scale contains mixed, positive, negative and zero flows with a finite baseline.
 - economicChart.test.mjs — unit: recovery timeline merges coincident recoveries and excludes unavailable or out of horizon markers.
 - results-browser.mjs — browser: grouped summary, collapsible accounting detail and preserved chart animation, tooltip, keyboard and responsive behavior.
+- results-browser.mjs — browser: distributed revenue starts collapsed, opens with Enter and stays visible when annual detail is toggled independently.
 
 - results-browser.mjs — browser: ten-year evaluation has 11 bars; coincident recoveries share a marker; unavailable TIR and payback preserve explanations, negative VAN retains its minus sign, and no recovery marker is invented. Mobile overflow checked for both horizons.
 
@@ -3146,7 +3152,7 @@ Scenarios are compared with each other; there is no reference scenario.
 | `the headline says when two scenarios tie, when every NPV is negative, and when there is none` | Ties, all-negative NPVs, a single NPV and no NPV at all. |
 | `bar scales always include zero so negative values grow to the left` | Shared bar scale with zero inside it; no values → no scale. |
 | `headline numbers are compact but rates and years keep their full form` | "USD 1,3 M" from a million, "USD 1.233" / "USD -418" / "USD 42,5" below; rates and years unchanged. |
-| `scenario colours follow the position and never cycle past the palette` | Position → `series-n` classes; the cap is 8. |
+| `scenario colours follow the slot and never cycle past the palette` | Slot → `series-n` classes; the cap is 8. |
 | `comparing needs two to eight scenarios, all simulated and up to date` | The Compare button's rule and its reason; which pending scenarios can be simulated from the screen and which are blocked. |
 | `scenario status reads in plain words, with progress and failed runs` | Tile labels for up to date / changed / never simulated / simulating (with rounds) and a failed last run. |
 | `the selection round-trips through the URL and the request keeps its order` | `?escenarios=project:version,…` round trip (duplicates and broken parts dropped), the request order, and (E1) scenarios of any other project are dropped when the project is given. |
@@ -3650,6 +3656,16 @@ npm run test:browser -- --bail                      # stop at the first failure
 (set `PLAYWRIGHT_MODULE` in the last two as well). It prints pass/fail per script and exits non-zero if any fails. A
 single script also runs on its own with `node tests/<name>-browser.mjs`.
 
+**Unstable scripts (2026-12-02 review).** `csvImportDuplicates` failed now and then in full runs (passing when repeated
+alone) and `valueChainEditor` once timed out at 470 s in a full run (it takes about 41 s). It could **not be
+reproduced**: `csvImportDuplicates` 10/10 alone, 10/10 with the page CPU 4× and 8× slower (`BROWSER_CPU_THROTTLE`) and
+12/12 with six copies in parallel; `valueChainEditor` 5/5 alone (41–43 s) and 6/6 in parallel (58–63 s);
+`comparisonsLayout` 5/5; full suite 23 of 23. No test was changed. Suspects, **deduced from the code and not
+measured:** `csvImportDuplicates` case 4 drives a fake clock with a real 50 ms pause per 3 s step and then asserts an
+exact read count (22), which a loaded machine can break; `valueChainEditor` has fixed `waitForTimeout` pauses
+(300–800 ms). The 470 s one is far past the 180 s limit of the runner, so it points to a hung machine rather than a
+slow assertion. If either fails again, repeat it alone before treating it as a regression.
+
 - **Requirements:** Playwright (**not** a project dependency; last run with 1.64.1, and `PLAYWRIGHT_MODULE` is only
   needed if `playwright` does not resolve) and an installed Chrome (`PW_CHANNEL=chromium` uses Playwright's own).
 - **Server:** each script starts its own Vite and headless Chrome (`tests/browserHarness.mjs`) and closes both. Do not
@@ -3711,7 +3727,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `csvImport.test.mjs` | 6 | CSV parsing: the `puesto`/`jobTitle` column under its header aliases, a file without it, the job-title length limit, the normalized CSV sent to the server, the template, and the translated backend row-limit message. |
 | `csvImportBatches.test.mjs` | 10 | Limits (500 rows, batches of 50), merging batch results with a single credentials header, failure lines mapped back to the real file line, progress, a failing batch keeping earlier credentials and flagging the uncertain rows, a rejected batch reported as not sent, and cancellation (mid-request, between batches, before the first). |
 | `economicChart.test.mjs` | 2 | Economic chart helpers. |
-| `economicDraft.test.mjs` | 27 (was 20; 2026-11-29 adds 5, then 2 in A2) | Economic configuration draft and formatting; readiness issues, `sectionState` and the `Mt` default. |
+| `economicDraft.test.mjs` | 28 (was 20; 2026-11-29 adds 5, then 2 in A2; S1 adds 1) | Economic configuration draft and formatting; readiness issues, `sectionState` and the `Mt` default. |
 | `economicNavigation.test.mjs` | 3 | Configuration / simulation navigation. |
 | `nodeOperationalEditor.test.mjs` | 10 | Node forms and payloads, and the Spanish labels of the *Cadena de valor* module (every backend value has a label; no English copy). |
 | `operationalResults.test.mjs` | 8 | Operational results. |
@@ -5972,10 +5988,37 @@ Frontend only. Backend not run.
 Run once at the end: `npm test` **847**, `tsc -b`, `eslint` and `build` clean; `npm run test:browser` **22 of 22**
 (`routes-live` excluded; `page.screenshot` replaced by a no-op through `PLAYWRIGHT_MODULE`). 0 failures and skips.
 
+## Hourly flows and distributed income
+
+The acceptance run on 2026-12-01 passed 2,013 backend tests across 124 Surefire classes and 848 frontend tests. The production frontend build and the economic configuration browser script also passed. The browser case selects distribution mode, activates one consumer, enters four seasonal rates and a route quota, and checks the saved values after reload.
+
+The backend unit class FlowAccountingTest adds seven scenarios.
+
+| Case | What it verifies |
+|---|---|
+| maintenanceRestartsOnTimeAndCompoundsAcrossFiveYears | Five annual operating-hour totals, downstream deliveries, two 24-hour stops, compounded capacity and reset. |
+| collectionChargesOnlyFreshGas | A 50-unit opening inventory and 100 new units at 10 percent loss leave 140, including after an idle receiving hour. |
+| treatmentAccountsForAnnualSurplusAndStorage | Quality loss, normal deliveries and the split of 175,200 surplus units between stock and overflow. |
+| suppliersShareResidualDemandAfterNormalQuota | Two plants share one consumer, respect its normal quota and never exceed residual demand. |
+| zeroTankAllowsDirectDispatchAndOnlyBypassAvoidsConversion | Of 100 possible LNG units, 60 ship directly. Full, partial and absent bypass reconcile feed, fuel and spilled LNG. |
+| loadingFromGroundOrFloatingPlantWithNoStorageUsesTheShipsHourlyLimit | A docked ship loads 60 from either plant type, with zero storage, before a departure is recorded. |
+| seasonalDeliveriesReachTheLedgerAndNpvInFrozenRounds | Normal sales, explicit zero and inherited surplus rates flow into separate ledger entries, cash flow and NPV for two frozen rounds. |
+
+economicDraft.test.mjs adds one round-trip case for destination eligibility, seasonal tariffs, validation, conversion and hourly quotas. Existing node form, connection parity, migration catalog, version JSON and result tests cover the new public fields and delivery semantics.
+
+- 2026-12-02 — AJ-01: `economicDraft.test.mjs` (+2: opción/filtro, nodeId conservado) y `economicsControls.test.mjs` (opción deshabilitada y filtro) en el front; `scenarioNodesAreOnlyThoseOfTheScenarioVersion` en el backend (también corre en `ScenarioConfigurationPostgreSqlIT`). `test:browser` se corre con un envoltorio de Playwright sin `page.screenshot` vía `PLAYWRIGHT_MODULE`.
+
+- 2026-12-02 — Tanda P2: `EconomicInputCodecScopeTest` (nueva, unit, 6: nodos exactos de la versión sin REMOVED ni duplicados, nodos de otras versiones/proyectos fuera, conexión a nodo ajeno rechazada, PROPOSED/PENDING se simulan, nodo sin configuración se simula, nodo repetido rechazado); `ScenarioComparisonCalculatorTest` +1 (`eachScenarioKeepsOnlyItsOwnChainAndSharedNodesAreListedOnce`); `comparison.test.mjs` +1 (`chainNodeCounts`).
+
+- 2026-12-02 — P2b: `ScenarioMigrationIT.v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` aplica exactamente V29 (`target("29")`) y ya no depende de la última migración; sin cambio de conteos.
+
+- 2026-12-02 — Tanda Q (colores): `scenarioColors.test.mjs` (nueva, unit, 21: paleta A con el puesto 7 en `#523d5c`, contraste ≥ 3:1 contra blanco, página y tinte, texto ≥ 4,5:1 sobre el tinte, ΔE ≥ 25 normal y ≥ 15 deuteranopia/protanopia, lejos del rojo de error, primer puesto libre / conserva / libera / máximo 8, mismo mapa en selección y resultado, señales sin color solo en gráficos), `groupColors.test.mjs` (nueva, unit, 9: cada nodo del catálogo tiene grupo y color, un color por grupo, contraste y ΔE de los 4 grupos) y `colorMath.mjs` (ayudante: contraste, ΔE CIE76, matrices de Machado). `nodeColorContrast.test.mjs` y `comparison.test.mjs` leen ahora `GROUP_COLORS` y el nombre «slot». Navegador: `colors-browser.mjs` (nuevo: 3 escenarios, quitar el segundo, reutilizar el puesto, resultado con los mismos colores a 1280 y 375 px, 8 escenarios y el noveno bloqueado, y 4 grupos de nodos en la cadena de valor).
+- 2026-12-02 — Tanda S14 (nombre de la comparación): `comparison.test.mjs` +1 (`toRequest` recorta el nombre y omite el vacío, `defaultComparisonName`, máximo 120); `comparisonsLayout-browser.mjs`: el texto y los nombres accesibles suman «Nombre de la comparación», y un bloque nuevo cubre placeholder con el nombre por defecto, 44 px, máximo 120, vacío sin `name`, nombre recortado enviado con Enter y título de resultados completo sin «…».
+
 ## Rendimiento de lectura: listas, búsquedas e índices — 2026-12-02
 
-One `mvn -B clean verify` on a throwaway PostgreSQL 16 (local, port 5433): Surefire **124 classes / 2009 executions**,
-failsafe **20 classes / 214 executions**, 0 failures, errors and skips. No frontend change. Context:
+One `mvn -B clean verify` on a throwaway PostgreSQL 16 (local, port 5433), after merging master: Surefire **126 classes / 2028 executions**,
+failsafe **20 classes / 217 executions**, 0 failures, errors and skips. No frontend change. Context:
 `docs/considerations.md`, 2026-12-02 *Read performance*.
 
 ### New
@@ -5991,8 +6034,8 @@ failsafe **20 classes / 214 executions**, 0 failures, errors and skips. No front
 |---|---|
 | `version.service.VersionQueryServiceTest` | Rewritten for the projection queries (11 cases, was 10): `viewerGetsOnlyActiveVersionsNewestFirst` → `viewerGetsTheVersionsNewestFirst` (filtering inactive versions moved to the query); `anotherProjectDoesNotLeakVersions` removed (now `VersionQueryServiceDatabaseTest`); **+** `theNodesOfAllVersionsAreReadInOneQuery`, `aProjectWithoutVersionsSkipsTheNodeQuery`. |
 | `version.controller.VersionGetJson{OpenInView,WithoutOpenInView}HttpTest` | Golden `version-get.json` regenerated: `parentVersion` (whole object) → `parentVersionId`. |
-| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` migrates to V29 only; **+** `v30AddsOnlyIndexesAndIsRepeatable` (no row changes, 25 new indexes, re-running the script adds none). |
-| `node.migration.MigrationCatalogTest` | 30 migration files (was 29). |
+| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` migrates to V29 only; **+** `v31AddsOnlyIndexesAndIsRepeatable` (migrates to V30, then applies only V31) (no row changes, 25 new indexes, re-running the script adds none). |
+| `node.migration.MigrationCatalogTest` | 31 migration files (with master's V30). |
 | `economic.service.EconomicServiceTest`, `project.service.ProjectServiceTest`, `scenario.service.ScenarioAccessTest`, `comparison.service.ScenarioComparisonServiceTest` | Stub `findActiveVersion` / `EconomicService.activeVersionOf` from the in-memory project (`ProjectVersions`); no case added or removed. |
 
 Query budgets (`VersionEditCost*`) unchanged. They caught a regression while this was being done: `Version.parentVersion`

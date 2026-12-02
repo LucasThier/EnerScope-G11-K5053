@@ -9,6 +9,8 @@ interface FieldProps extends FieldMessages, Omit<FieldWiring, 'controlProps'> {
    * technology, so the control's accessible name is still exactly `label`; the control says it is required itself.
    */
   requiredMark?: boolean;
+  /** The label sits closer to its control (4px instead of 8px), for a dense form. */
+  tight?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -21,6 +23,7 @@ export function Field({
   hintId,
   errorId,
   requiredMark = false,
+  tight = false,
   className = '',
   children,
 }: FieldProps) {
@@ -30,7 +33,7 @@ export function Field({
     </label>
   );
   return (
-    <div className={`flex flex-col gap-2 ${className}`}>
+    <div className={`flex flex-col ${tight ? 'gap-1' : 'gap-2'} ${className}`}>
       {requiredMark ? (
         <div className="flex items-baseline gap-1">
           {labelElement}

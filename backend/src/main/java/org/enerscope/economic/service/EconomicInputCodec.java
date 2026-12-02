@@ -72,7 +72,7 @@ public class EconomicInputCodec {
         // Validate reconstruction and graph before accepting any background work.
         Version rebuilt = thaw(input);
         InvalidSimulationGraphException.translating(
-                () -> new Simulator(rebuilt, configuration.startYear() + 1, Simulator.seedForRound(seed, 0)))
+                () -> new Simulator(rebuilt, configuration.startYear() + 1, Simulator.seedForRound(seed, 0), configuration.surplusRoutes()))
                 .requireTerminalForOperatingCarriers(configuration.years());
         return input;
     }

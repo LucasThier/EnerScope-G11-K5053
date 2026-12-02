@@ -45,7 +45,7 @@ export function VersionsIndexPage() {
     <div>
       <PageHeader
         title="Versionado"
-        description="Elegí un proyecto para ver y gestionar sus versiones."
+        helpText="Elegí un proyecto para ver y gestionar sus versiones."
       />
 
       <Card padded={false} className="overflow-hidden">

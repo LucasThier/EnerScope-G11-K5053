@@ -13,6 +13,12 @@ export const controlField = `h-control px-3 ${shared}`;
 
 export const controlCompact = `h-control-compact px-3 ${shared}`;
 
+/**
+ * The 44px field of a dense form (the economic one): the touch minimum, the same height for an input and a select, and an
+ * 8px radius (the inner blocks') instead of the 12px of the 48px control. Screens that do not ask for it keep theirs.
+ */
+export const controlDense = `h-11 px-3 ${shared.replace('rounded-control', 'rounded-lg')}`;
+
 /** A 40px `<select>`: 44px under 768px, like every other thing one taps. */
 export const selectCompact = `${controlCompact} max-md:h-11`;
 

@@ -26,7 +26,9 @@ const shared = ({ name, level, classes }) => {
   // The compact h2 is only for the canvas help's popover.
   if (name === 'components/editor/CanvasHelp.tsx' && level === '2') return classes === '{popoverHeading}';
   const constant = level === '2' ? 'blockHeading' : 'subHeading';
-  return classes === `{${constant}}` || classes.startsWith(`{\`\${${constant}}`);
+  // The shared class alone, first in a template, or concatenated after layout classes: {'min-w-0 flex-1 ' + subHeading}.
+  return classes === `{${constant}}` || classes.startsWith(`{\`\${${constant}}`)
+    || new RegExp(`^\\{'[^']*' \\+ ${constant}\\}$`).test(classes);
 };
 
 /** Headings with a look of their own, as an exact count per file. */

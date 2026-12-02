@@ -15,5 +15,6 @@ public class TreatmentPlantDTO extends BaseNodeDTO {
     private float maxTreatmentCapacity;
     private float contaminantWaste;
     private float intermediateStorage;
+    private Float treatedGasStorage;
     private float treatmentCost;
 }

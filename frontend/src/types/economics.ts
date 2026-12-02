@@ -6,7 +6,7 @@ export interface ProbabilisticSummary {
   irr: NumericStatistics; irrStatuses: Record<string, number>;
   simplePayback: PaybackStatistics; discountedPayback: PaybackStatistics;
   cashFlows: { period: number; year: number; values: NumericStatistics }[];
-  operational: { nodeId: string; period: number; metric: Exclude<keyof AnnualNodeMetrics, 'nodeId' | 'period'>; values: NumericStatistics }[];
+  operational: { nodeId: string; period: number; metric: Exclude<keyof AnnualNodeMetrics, 'nodeId' | 'period' | 'detail'>; values: NumericStatistics }[];
 }
 export interface EconomicJob {
   id: string; status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'INTERRUPTED';
@@ -21,10 +21,11 @@ export interface Scenario {
   id: string; name: string; lastModified: string;
   nodes: { id: string; name: string; type: string }[];
 }
-export type Driver = 'FIXED' | 'OUTPUT_VOLUME' | 'EXPORTED_VOLUME';
+export type Driver = 'FIXED' | 'OUTPUT_VOLUME' | 'EXPORTED_VOLUME' | 'DISTRIBUTED_VOLUME';
 export interface EconomicRule {
   id: string; concept: string; taxEntityId: string | null; counterpartyId: string | null;
   direction: 'INCOME' | 'EXPENSE'; cashClassification: 'CASH' | 'NON_CASH';
+  distributionTariffs?: { normal: number; surplus: number | null }[];
   driver: string; unitValue: number; unit: string; currency: string;
   validFrom: string; validTo: string;
   occurrences: { recognitionDate: string; cashDate: string | null }[];
@@ -34,7 +35,9 @@ export interface CapitalAsset {
   cost: number; residualValue: number; purchaseDate: string; paymentDate: string;
   serviceDate: string; usefulLifeMonths: number;
 }
+export interface SurplusRoute { plantId: string; consumptionId: string; normalQuota: number }
 export interface EconomicConfiguration {
+  surplusRoutes?: SurplusRoute[];
   startYear: number; years: number; currency: string; wacc: number;
   taxEntities: { id: string; name: string; jurisdiction: string; taxRate: number; carryLosses: boolean;
     openingLoss: number; lossExpiryYears: number | null; lossOffsetLimit: number; taxPaymentLagYears: number }[];
@@ -63,6 +66,7 @@ export interface EconomicPeriod {
   cashTimingAdjustment: number; cashFlow: number; discountedCashFlow: number;
 }
 export interface AnnualNodeMetrics {
+  detail?: Record<string, number> | null;
   nodeId: string; period: number;
   input: number | null; output: number | null; exported: number | null;
   losses: number | null; operatingHours: number | null; events: number | null;
@@ -73,6 +77,6 @@ export interface Evaluation {
   /** Only in a scenario's list: it still matches the scenario and its version's nodes. */
   upToDate?: boolean;
   snapshot: { simulation?: SimulationMetadata | null; summary?: ProbabilisticSummary | null; schemaVersion: number; rawMetrics?: AnnualNodeMetrics[] | null; physicalNodes?: PhysicalNodeSnapshot[] | null; configuration: EconomicConfiguration | null;
-    result: { npv: number | null; indicators: Indicators | null; periods: EconomicPeriod[] | null;
+    result: { entries?: { id: string; nodeId: string; sourceRuleId: string; concept: string; recognitionDate: string; amount: number }[]; npv: number | null; indicators: Indicators | null; periods: EconomicPeriod[] | null;
       pendingBalances: unknown[] | null } | null };
 }

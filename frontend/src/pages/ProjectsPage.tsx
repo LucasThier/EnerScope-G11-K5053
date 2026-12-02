@@ -66,7 +66,7 @@ export function ProjectsPage() {
     <div>
       <PageHeader
         title="Proyectos"
-        description="Los proyectos de los que formás parte, con su organización y su equipo."
+        helpText="Los proyectos de los que formás parte, con su organización y su equipo."
         actions={
           <Button onClick={() => setIsModalOpen(true)}>
             <PlusIcon className="h-4 w-4" />

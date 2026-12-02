@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ComparisonResult } from '../../types/comparison';
-import { SERIES_FIELDS, chartScale, compactMetric, formatMetric, lineSegments, seriesColor, type SeriesField } from '../../utils/comparison';
+import { SeriesMarker } from './SeriesMarker';
+import { SERIES_FIELDS, seriesShapePath, chartScale, compactMetric, formatMetric, lineSegments, seriesColor, type SeriesField } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 import { blockHeading } from '../ui/headingClasses';
 import { segmentClasses, segmentGroupClasses } from '../ui/segmentClasses';
@@ -18,7 +19,8 @@ const BOTTOM = 34;
  * a zero baseline, a crosshair with every scenario's value on hover or arrow keys, and
  * the exact values in a table underneath. Missing years break the line.
  */
-export function ComparisonChart({ result, names }: { result: ComparisonResult; names: Record<string, string> }) {
+export function ComparisonChart({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
+  const slotOf = (index: number) => slots[index] ?? index;
   const [field, setField] = useState<SeriesField>('cumulativeCashFlow');
   const [year, setYear] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -68,7 +70,13 @@ export function ComparisonChart({ result, names }: { result: ComparisonResult; n
     {!scale ? <p className="text-sm text-ink-500">Las simulaciones no guardan datos para esta serie.</p> : <>
       <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-700" aria-label="Referencias">
         {result.annual.map((series, index) => <li key={series.evaluationId} className="flex items-center gap-2">
-          <span aria-hidden="true" className={`h-0.5 w-6 rounded-full ${seriesColor(index).bg}`} />
+          <span aria-hidden="true" className="relative flex w-10 shrink-0 items-center">
+            <svg width="40" height="12" viewBox="0 0 40 12" className="shrink-0">
+              <line x1="1" x2="39" y1="6" y2="6" strokeWidth={2} strokeLinecap="round" strokeDasharray={seriesColor(slotOf(index)).dash}
+                className={seriesColor(slotOf(index)).stroke} />
+            </svg>
+            <SeriesMarker slot={slotOf(index)} size={10} className="absolute left-3.5 stroke-surface" />
+          </span>
           {names[series.evaluationId]}
         </li>)}
       </ul>
@@ -86,12 +94,15 @@ export function ComparisonChart({ result, names }: { result: ComparisonResult; n
             <text key={at} x={x(at)} y={HEIGHT - 10} textAnchor="middle" className="fill-ink-500 text-xs">{at}</text>)}
           {year != null && <line x1={x(year)} x2={x(year)} y1={TOP} y2={HEIGHT - BOTTOM} className="stroke-ink-300" strokeWidth={1} />}
           {result.annual.map((series, index) => {
-            const color = seriesColor(index);
+            const color = seriesColor(slotOf(index));
             return <g key={series.evaluationId}>
               {lineSegments(series.points, field).map((segment, s) => segment.length === 1
                 ? <circle key={s} cx={x(segment[0].year)} cy={y(segment[0].value)} r={4} className={color.fill} />
                 : <polyline key={s} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className={color.stroke}
-                    points={segment.map(p => `${x(p.year)},${y(p.value)}`).join(' ')} />)}
+                    strokeDasharray={color.dash} points={segment.map(p => `${x(p.year)},${y(p.value)}`).join(' ')} />)}
+              {series.points.filter(p => p[field] != null && (p.year - (scale.minYear ?? 0) + index) % 4 === 0).map(p =>
+                <path key={p.year} d={seriesShapePath(slotOf(index))} transform={`translate(${x(p.year) - 6} ${y(p[field]!) - 6})`}
+                  strokeWidth={1} className={`${color.fill} stroke-surface`} />)}
               {year != null && valueAt(index, year) != null &&
                 <circle cx={x(year)} cy={y(valueAt(index, year)!)} r={5} strokeWidth={2} className={`${color.fill} stroke-surface`} />}
             </g>;
@@ -103,7 +114,7 @@ export function ComparisonChart({ result, names }: { result: ComparisonResult; n
           <ul className="flex flex-col gap-1">
             {result.annual.map((series, index) => <li key={series.evaluationId} className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-2">
-                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${seriesColor(index).bg}`} />
+                <SeriesMarker slot={slotOf(index)} size={10} />
                 <span className="truncate text-ink-600">{names[series.evaluationId]}</span>
               </span>
               <span className="shrink-0 font-medium text-ink-800 tabular-nums">{compactMetric(definition.unit, valueAt(index, year), currency)}</span>

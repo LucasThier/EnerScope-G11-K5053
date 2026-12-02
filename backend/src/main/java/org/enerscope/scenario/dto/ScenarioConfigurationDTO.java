@@ -12,7 +12,12 @@ import org.enerscope.economic.model.configuration.EconomicConfiguration;
 public record ScenarioConfigurationDTO(String token, String sourceToken,
                                        EconomicConfiguration configuration, List<OperationalNode> nodes, SaveRequest draft,
                                        EconomicDraftDTO legacyDraft, List<String> errors,
-                                       boolean draftOperationsIgnored, List<ReadinessIssue> missing) {
+                                       boolean draftOperationsIgnored, List<ReadinessIssue> missing, List<Connection> connections) {
+ public record Connection(UUID plantId, UUID consumptionId) {}
+ public ScenarioConfigurationDTO(String token,String sourceToken,EconomicConfiguration configuration,List<OperationalNode> nodes,
+        SaveRequest draft,EconomicDraftDTO legacyDraft,List<String> errors,boolean ignored,List<ReadinessIssue> missing) {
+  this(token,sourceToken,configuration,nodes,draft,legacyDraft,errors,ignored,missing,List.of());
+ }
  /** Compatibility constructor for callers that predate {@code missing}. */
  public ScenarioConfigurationDTO(String token,String sourceToken,EconomicConfiguration configuration,List<OperationalNode> nodes,
                                  SaveRequest draft,EconomicDraftDTO legacyDraft,List<String> errors,boolean draftOperationsIgnored) {

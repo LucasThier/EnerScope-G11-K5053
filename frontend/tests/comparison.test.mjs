@@ -8,7 +8,7 @@ const {
   formatMetric, cellText, roundsNote, gapText, rankLabel, standingTone, byRank, findingTone, groupMetrics, scenarioNames,
   lineSegments, chartScale, toRequest, nodeTypeLabel, compactMetric, headline, barScale, seriesColor,
   scenarioStatusView, selectionCheck, selectionToQuery, selectionFromQuery, MAX_SCENARIOS,
-  deletedCount, scenarioLabel, DELETED_NOTE, groupByVersion, filterScenarios, resolveSelection, selectionNotice,
+  deletedCount, chainNodeCounts, scenarioLabel, DELETED_NOTE, COMPARISON_NAME_MAX, defaultComparisonName, groupByVersion, inScreenOrder, filterScenarios, resolveSelection, selectionNotice,
 } = load(fileURLToPath(new URL('../src/utils/comparison.ts', import.meta.url)));
 
 const value = (v, status = 'AVAILABLE', availableRounds = 1, totalRounds = 1) => ({ value: v, status, availableRounds, totalRounds, distribution: null });
@@ -188,7 +188,7 @@ test('headline numbers are compact but rates and years keep their full form', ()
   assert.equal(compactMetric('CURRENCY', null, 'USD'), 'No disponible');
 });
 
-test('scenario colours follow the position and never cycle past the palette', () => {
+test('scenario colours follow the slot and never cycle past the palette', () => {
   assert.equal(seriesColor(0).bg, 'bg-series-1');
   assert.equal(seriesColor(7).stroke, 'stroke-series-8');
   assert.equal(seriesColor(12).bg, 'bg-series-8');
@@ -260,4 +260,40 @@ test('a selection that arrives in the URL keeps scenario ids, turns old version 
   // A version with no default marked still resolves (to its first scenario).
   assert.deepEqual(resolveSelection([{ projectId: 'p', scenarioId: 'v9' }], [pick('x1', 'v9')]).refs.map(r => r.scenarioId), ['x1']);
   assert.deepEqual(resolveSelection([], catalog), { refs: [], migrated: 0, discarded: 0 });
+});
+
+test('each scenario chain is told apart by how many nodes it has in the node table', () => {
+  const cell = (evaluationId, present) => ({ evaluationId, present, flows: null });
+  const result = {
+    scenarios: [{ evaluationId: 'a' }, { evaluationId: 'b' }, { evaluationId: 'c' }],
+    nodes: [
+      { values: [cell('a', true), cell('b', true), cell('c', false)] },
+      { values: [cell('a', true), cell('b', false), cell('c', false)] },
+      { values: [cell('a', false), cell('b', true), cell('c', false)] },
+    ],
+  };
+  assert.deepEqual(chainNodeCounts(result), { a: 2, b: 2, c: 0 });
+  assert.deepEqual(chainNodeCounts({ scenarios: [{ evaluationId: 'a' }], nodes: [] }), { a: 0 });
+});
+
+test('the comparison name is trimmed, left out when blank and defaults to the scenario names joined by vs', () => {
+  assert.equal(COMPARISON_NAME_MAX, 120);
+  assert.deepEqual(toRequest(['a', 'b'], {}, '  Mi comparación  '), { name: 'Mi comparación', items: [{ scenarioId: 'a' }, { scenarioId: 'b' }] });
+  assert.deepEqual(toRequest(['a'], {}, '   '), { items: [{ scenarioId: 'a' }] });
+  assert.deepEqual(toRequest(['a']), { items: [{ scenarioId: 'a' }] });
+  assert.equal(defaultComparisonName([{ scenarioName: 'Base', versionName: 'V1' }, { scenarioName: null, versionName: 'V2' }]), 'V1 · Base vs V2');
+  assert.equal(defaultComparisonName([{ scenarioName: 'Escenario base', versionName: 'Version_A' }, { scenarioName: 'Escenario base', versionName: 'Version_B' }]),
+    'Version_A · Escenario base vs Version_B · Escenario base');
+  const long = Array.from({ length: 8 }, (_, i) => ({ scenarioName: 'Escenario base', versionName: `Version_${i}` }));
+  assert.equal(defaultComparisonName(long).length, COMPARISON_NAME_MAX, 'cut to 120, no «…»');
+  assert.ok(!defaultComparisonName(long).includes('…'));
+});
+
+test('the chosen scenarios read in the order of the boxes, whatever the order of choosing', () => {
+  const sc = (versionId, scenarioId) => ({ versionId, versionName: versionId, scenarioId, scenarioName: 'Escenario base' });
+  const catalog = [sc('Version_A', 'a'), sc('Version_B', 'b'), sc('Version_C', 'c'), sc('Version_C', 'c2')];
+  const chosen = inScreenOrder(catalog, ['c', 'a', 'b']);
+  assert.deepEqual(chosen.map(s => s.scenarioId), ['a', 'b', 'c']);
+  assert.equal(defaultComparisonName(chosen), 'Version_A · Escenario base vs Version_B · Escenario base vs Version_C · Escenario base');
+  assert.deepEqual(inScreenOrder(catalog, ['c', 'a']).map(s => s.scenarioId), ['a', 'c'], 'removing one keeps the relative order');
 });

@@ -61,7 +61,7 @@ function VersionsWorkspace({ projectId }: { projectId: string }) {
     <PageHeader
       spaced={false}
       title="Simulación de escenarios"
-      description="Simulá un escenario o abrí sus resultados. Cada versión es la base física de la red de sus escenarios."
+      helpText="Simulá un escenario o abrí sus resultados. Cada versión es la base física de la red de sus escenarios."
     />
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {error ? (

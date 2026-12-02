@@ -23,7 +23,7 @@ test('the scenario form calls the section «Inversión» in the menu, the summar
   const markup = renderToStaticMarkup(React.createElement(EconomicEditor,
     { draft, onChange: noop, nodes: [], disabled: false, save: noop, busy: false, dirty: false, discard: noop }));
   assert.match(markup, />Inversión<\/button>/);
-  assert.match(markup, />Inversión: Incompleto · \d+ faltantes<\/button>/);
+  assert.match(markup, /aria-label="Inversión: Incompleto · \d+ faltantes"/);
   assert.match(markup, /aria-label="Revisar Inversión"[^>]*>Inversión<\/button>/);
   assert.doesNotMatch(markup, /Inversion\b/);
 });
@@ -33,14 +33,15 @@ test('the summary shows Vacío, Incompleto and Completo per section, and an empt
   const markup = renderToStaticMarkup(React.createElement(EconomicEditor,
     { draft: { ...emptyDraft(), wacc: '7', entityName: 'Operadora', taxRate: '30' }, onChange: noop, nodes: [], disabled: false, save: noop, busy: false, dirty: false, discard: noop }));
   assert.match(markup, /Resumen de la configuración/);
-  assert.match(markup, />General: Completo<\/button>/);
-  assert.match(markup, />Impuestos: Completo<\/button>/);
-  assert.match(markup, />Ingresos: Vacío · obligatorio<\/button>/);
-  assert.match(markup, />Inversión: Vacío · opcional<\/button>/);
-  assert.match(markup, />Costos: Vacío · opcional<\/button>/);
+  assert.match(markup, /aria-label="General: Completo"/);
+  assert.match(markup, /aria-label="Impuestos: Completo"/);
+  assert.match(markup, /aria-label="Ingresos: Vacío · obligatorio"/);
+  assert.match(markup, /aria-label="Inversión: Vacío · opcional"/);
+  assert.match(markup, /aria-label="Costos: Vacío · opcional"/);
   assert.match(markup, /Agregá al menos un ingreso/);
   assert.match(markup, /Aviso: No cargaste costos/);
   assert.doesNotMatch(markup, /Ingresos: Completo/, 'zero income is never «Completo»');
+  assert.doesNotMatch(markup, /aria-label="General: Completo"[^>]*underline/, 'the summary rows are not underlined links');
 });
 
 test('a recovered draft marks its missing fields', () => {

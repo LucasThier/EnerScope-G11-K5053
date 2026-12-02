@@ -337,16 +337,16 @@ class ScenarioMigrationIT {
         assertEquals(before, rowsPerTable());
     }
 
-    // ------------------------------------------------------------------ V30
+    // ------------------------------------------------------------------ V31
 
     @Test
-    void v30AddsOnlyIndexesAndIsRepeatable() throws Exception {
-        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("29").load().migrate();
+    void v31AddsOnlyIndexesAndIsRepeatable() throws Exception {
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("30").load().migrate();
         Map<String, Long> before = rowsPerTable();
         long indexesBefore = count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'");
         Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
 
-        assertEquals(1, all.migrate().migrationsExecuted, "only V30 is left to apply");
+        assertEquals(1, all.migrate().migrationsExecuted, "only V31 is left to apply");
 
         assertEquals(before, rowsPerTable(), "no row may be lost or added");
         assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"));
@@ -355,7 +355,7 @@ class ScenarioMigrationIT {
             assertEquals(1, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema
                     + "' AND indexname = '" + index + "'"), index);
         }
-        String script = Files.readString(Path.of("src/main/resources/db/migration/V30__add_missing_indexes.sql"), StandardCharsets.UTF_8);
+        String script = Files.readString(Path.of("src/main/resources/db/migration/V31__add_missing_indexes.sql"), StandardCharsets.UTF_8);
         statement.execute(script);
         assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"),
                 "running it again adds nothing");

@@ -7,7 +7,7 @@ import { Alert } from '../components/ui/Alert';
 import { ButtonLink } from '../components/ui/ButtonLink';
 import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
-import { PREVIEW_ID, reselectQuery, scenarioNames } from '../utils/comparison';
+import { PREVIEW_ID, reselectQuery, scenarioNames, type ScenarioSlots } from '../utils/comparison';
 import { actionLinkClasses } from '../components/ui/linkClasses';
 
 /** The title while there is no comparison whose name or scenarios could be it. */
@@ -18,15 +18,17 @@ type State = { status: 'loading' } | { status: 'error'; message: string } | { st
 export function ComparisonResultPage() {
   const { projectId = '', comparisonId = '' } = useParams();
   const location = useLocation();
+  // The colour slots the selection screen carried over (absent when the result is opened from a link or the history).
+  const slots = (location.state as { slots?: ScenarioSlots } | null)?.slots ?? null;
   if (comparisonId === PREVIEW_ID) {
     const result = (location.state as { result?: ComparisonResult } | null)?.result ?? null;
-    return <UnsavedResultView projectId={projectId} result={result} />;
+    return <UnsavedResultView projectId={projectId} result={result} slots={slots} />;
   }
-  return <ComparisonResultView key={projectId + comparisonId} projectId={projectId} comparisonId={comparisonId} />;
+  return <ComparisonResultView key={projectId + comparisonId} projectId={projectId} comparisonId={comparisonId} slots={slots} />;
 }
 
 /** A result compared by a read-only member: shown from navigation state, never saved. */
-function UnsavedResultView({ projectId, result }: { projectId: string; result: ComparisonResult | null }) {
+function UnsavedResultView({ projectId, result, slots }: { projectId: string; result: ComparisonResult | null; slots: ScenarioSlots | null }) {
   const back = `/projects/${projectId}/comparisons`;
   if (!result) return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />
@@ -47,12 +49,12 @@ function UnsavedResultView({ projectId, result }: { projectId: string; result: C
         </ButtonLink>
       }
     />
-    <ComparisonResults result={result} />
+    <ComparisonResults result={result} slots={slots} />
   </div>;
 }
 
 /** Step 2: the result of one comparison run, with the simulations it was made with. */
-function ComparisonResultView({ projectId, comparisonId }: { projectId: string; comparisonId: string }) {
+function ComparisonResultView({ projectId, comparisonId, slots }: { projectId: string; comparisonId: string; slots: ScenarioSlots | null }) {
   const [state, setState] = useState<State>({ status: 'loading' });
 
   useEffect(() => {
@@ -93,6 +95,6 @@ function ComparisonResultView({ projectId, comparisonId }: { projectId: string; 
         </ButtonLink>
       }
     />
-    <ComparisonResults result={comparison.result} />
+    <ComparisonResults result={comparison.result} slots={slots} />
   </div>;
 }

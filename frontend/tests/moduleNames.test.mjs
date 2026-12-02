@@ -57,7 +57,7 @@ const FAMILIES = [
     nested: ['/projects/p/comparisons/c'],
     // Its «volver» names the action, not the module.
     backIn: ['pages/ComparisonResultPage.tsx', "label: '← Comparar otros escenarios'"],
-    h1: ['pages/ComparisonsPage.tsx', 'title="Comparar escenarios"'],
+    h1: ['pages/ComparisonsPage.tsx', 'title="Comparaciones de escenarios"'],
   },
   {
     name: 'Proyectos',

@@ -86,6 +86,117 @@ class ScenarioConfigurationTest {
  }
 
  @Test
+ void scenarioNodesAreOnlyThoseOfTheScenarioVersion() {
+  var parent=em.find(Version.class,versionId);var project=em.find(Project.class,projectId);
+  var dto=new org.enerscope.version.dto.VersionDTO();dto.setName("Child");dto.setParentVersion(versionId);
+  var child=versions.saveVersion(dto);project.addVersion(child);
+  Set<UUID> inherited=new HashSet<>();child.getNodeSnapshot().forEach(n->inherited.add(n.getId()));
+  assertFalse(inherited.isEmpty());
+  // Own node of the child, a removed one, and a node added to the parent after branching.
+  var own=org.enerscope.node.service.NodeCloner.cloneNode(well);own.setIdentityId(UUID.randomUUID());own.setName("Own");em.persist(own);child.getNodeSnapshot().add(own);
+  var removed=org.enerscope.node.service.NodeCloner.cloneNode(well);removed.setIdentityId(UUID.randomUUID());removed.setName("Removed");removed.setState(NodeStateEnum.REMOVED);em.persist(removed);child.getNodeSnapshot().add(removed);
+  var late=org.enerscope.node.service.NodeCloner.cloneNode(well);late.setIdentityId(UUID.randomUUID());late.setName("Late in parent");em.persist(late);parent.getNodeSnapshot().add(late);
+  // Another version of the same project and a version of another project, each with its own node.
+  var sibling=org.enerscope.node.service.NodeCloner.cloneNode(well);sibling.setIdentityId(UUID.randomUUID());sibling.setName("Sibling");em.persist(sibling);
+  var siblingVersion=new Version("Sibling",null,new ArrayList<>(List.of(sibling)),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());em.persist(siblingVersion);project.addVersion(siblingVersion);
+  var foreign=org.enerscope.node.service.NodeCloner.cloneNode(well);foreign.setIdentityId(UUID.randomUUID());foreign.setName("Foreign");em.persist(foreign);
+  var otherVersion=new Version("Other",null,new ArrayList<>(List.of(foreign)),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());em.persist(otherVersion);
+  var otherProject=new Project("Other","Project",em.find(Project.class,projectId).getOrganization());otherProject.addVersion(otherVersion);em.persist(otherProject);em.flush();
+  var ids=scenarios.get(projectId,child.getId()).nodes().stream().map(n->n.id()).toList();
+  var expected=new HashSet<>(inherited);expected.add(own.getId());
+  assertEquals(expected.size(),ids.size());
+  assertEquals(expected,new HashSet<>(ids));
+  for(var excluded:List.of(removed,late,sibling,foreign))assertFalse(ids.contains(excluded.getId()));
+ }
+
+ // ---- AJ-03 at the level of the queued simulation: only the nodes of the scenario version are frozen and simulated
+
+ @Autowired EconomicSimulationAdapter adapter;
+ @Autowired EconomicEngine engine;
+ @Autowired EconomicStatisticsCalculator statistics;
+ @Autowired org.enerscope.logging.AppLogger logger;
+ @Autowired org.enerscope.scenario.service.ScenarioDefaults scenarioDefaults;
+
+ /** A child version (inherited + own + removed nodes), a sibling version and a version of another project, each with nodes. */
+ private record Scope(Version child,Set<UUID> expected,Set<UUID> excluded,BaseNode foreign,BaseNode own){}
+
+ private BaseNode extraNode(String name) {
+  var n=org.enerscope.node.service.NodeCloner.cloneNode(well);n.setIdentityId(UUID.randomUUID());n.setName(name);em.persist(n);return n;
+ }
+
+ private Scope scopeFixture() throws Exception {
+  var parent=em.find(Version.class,versionId);var project=em.find(Project.class,projectId);
+  var dto=new org.enerscope.version.dto.VersionDTO();dto.setName("Child");dto.setParentVersion(versionId);
+  var child=versions.saveVersion(dto);project.addVersion(child);
+  Set<UUID> inherited=new HashSet<>();child.getNodeSnapshot().forEach(n->inherited.add(n.getId()));
+  assertFalse(inherited.isEmpty());
+  // The inherited nodes are the child's own copies: the parent's economic rules are re-pointed at them by identity.
+  String json=mapper.writeValueAsString(economics.get(projectId,versionId));
+  for(var original:parent.getNodeSnapshot()) {
+   var copy=child.getNodeSnapshot().stream().filter(c->c.getIdentityId().equals(original.getIdentityId())).findFirst().orElseThrow();
+   json=json.replace(original.getId().toString(),copy.getId().toString());
+  }
+  economics.save(projectId,child.getId(),mapper.readValue(json,EconomicConfiguration.class));
+  var own=extraNode("Own");child.getNodeSnapshot().add(own);
+  var removed=extraNode("Removed");removed.setState(NodeStateEnum.REMOVED);child.getNodeSnapshot().add(removed);
+  var late=extraNode("Late in parent");parent.getNodeSnapshot().add(late);
+  var sibling=extraNode("Sibling");
+  var siblingVersion=new Version("Sibling",null,new ArrayList<>(List.of(sibling)),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());em.persist(siblingVersion);project.addVersion(siblingVersion);
+  var foreign=extraNode("Foreign");
+  var otherVersion=new Version("Other",null,new ArrayList<>(List.of(foreign)),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());em.persist(otherVersion);
+  var otherProject=new Project("Other","Project",project.getOrganization());otherProject.addVersion(otherVersion);em.persist(otherProject);em.flush();
+  var expected=new HashSet<>(inherited);expected.add(own.getId());
+  return new Scope(child,expected,Set.of(removed.getId(),late.getId(),sibling.getId(),foreign.getId()),foreign,own);
+ }
+
+ private static Set<UUID> idsOf(com.fasterxml.jackson.databind.JsonNode nodes) {
+  Set<UUID> ids=new HashSet<>();nodes.forEach(n->ids.add(UUID.fromString(n.path("id").asText())));return ids;
+ }
+
+ @Test
+ void aQueuedSimulationFreezesAndSimulatesOnlyTheScenarioVersionNodes() throws Exception {
+  var scope=scopeFixture();var childId=scope.child().getId();
+  var queued=jobs.submit(projectId,childId,new EconomicJobRequest(1,"42"));
+  em.flush();em.clear();
+  var job=em.find(org.enerscope.economic.model.EconomicJob.class,queued.id());
+  var frozen=mapper.readValue(job.getInputJson(),org.enerscope.economic.dto.FrozenEconomicInput.class);
+  var frozenIds=frozen.nodes().stream().map(n->UUID.fromString(n.data().path("id").asText())).toList();
+  assertEquals(scope.expected().size(),frozenIds.size(),"one row per node");
+  assertEquals(scope.expected(),new HashSet<>(frozenIds),"inherited + own nodes of the version, nothing else");
+  assertTrue(scope.expected().contains(scope.own().getId()));
+  for(var excluded:scope.excluded()) assertFalse(frozenIds.contains(excluded));
+  // The queued job is simulated by the worker: the result only talks about those nodes.
+  var claimed=jobs.claimNext();assertEquals(queued.id(),claimed.id());
+  new EconomicJobWorker(jobs,new EconomicInputCodec(mapper),adapter,engine,statistics,logger).process(claimed);
+  em.flush();em.clear();
+  var finished=em.find(org.enerscope.economic.model.EconomicJob.class,queued.id());
+  assertEquals(org.enerscope.economic.model.enums.EconomicJobStatus.COMPLETED,finished.getStatus(),finished.getErrorMessage());
+  var evaluation=mapper.readTree(em.find(org.enerscope.economic.model.EconomicEvaluation.class,finished.getEvaluationId()).getSnapshotJson());
+  assertEquals(scope.expected(),idsOf(evaluation.path("physicalNodes")),"the stored evaluation lists only the version nodes");
+  var round=jobs.roundOf(scenarioDefaults.forVersion(em.find(Version.class,childId)),finished.getEvaluationId(),1);
+  var simulated=new HashSet<UUID>();round.rawMetrics().forEach(m->simulated.add(m.nodeId()));
+  assertFalse(simulated.isEmpty());
+  assertTrue(scope.expected().containsAll(simulated),"simulated nodes outside the version: "+simulated);
+  for(var excluded:scope.excluded()) assertFalse(simulated.contains(excluded));
+ }
+
+ @Test
+ void aConnectionToANodeOutsideTheVersionRefusesTheSimulation() throws Exception {
+  var scope=scopeFixture();var child=scope.child();var inside=scope.own();
+  for(boolean outgoing:List.of(true,false)) {
+   var edge=outgoing ? new NodeConnection(UUID.randomUUID(),inside.getId(),scope.foreign().getId())
+     : new NodeConnection(UUID.randomUUID(),scope.foreign().getId(),inside.getId());
+   em.persist(edge);child.getConnectionSnapshot().add(edge);em.flush();
+   var error=assertThrows(IllegalArgumentException.class,()->jobs.submit(projectId,child.getId(),new EconomicJobRequest(1,"42")));
+   assertEquals("Invalid or duplicate connection",error.getMessage());
+   assertTrue(jobs.list(projectId,child.getId()).isEmpty(),"no job is left behind (outgoing="+outgoing+")");
+   assertNull(jobs.claimNext(),"nothing was queued");
+   child.getConnectionSnapshot().remove(edge);em.flush();
+  }
+  assertTrue(em.createQuery("select e from EconomicEvaluation e where e.version.id=:v").setParameter("v",child.getId()).getResultList().isEmpty(),"no partial result");
+ }
+
+ @Test
  void removingReferencedNodeRequiresEconomicRulesToBeReviewed() {
   well.setState(NodeStateEnum.REMOVED);em.flush();
   assertThrows(IllegalArgumentException.class,()->economics.validateConfiguration(economics.get(projectId,versionId),em.find(Version.class,versionId)));

@@ -1,10 +1,19 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { InfoPopover } from './InfoPopover';
 import { actionLinkClasses } from './linkClasses';
 
 interface PageHeaderProps {
   /** The page's only `h1`. */
   title: ReactNode;
+  /** Next to the title, on its row (an `InfoPopover`). The header becomes its positioning context. */
+  titleAccessory?: ReactNode;
+  /**
+   * A longer explanation of the screen, in an «i» box next to the title (`InfoPopover`) instead of a paragraph under
+   * it. The box is named after the title (its text, or `titleId` when the title is not a string). Not with
+   * `titleAccessory`, which wins.
+   */
+  helpText?: ReactNode;
   /** The `h1`'s id, for a landmark that the title names (`aria-labelledby`). */
   titleId?: string;
   /** One line under the title (`text-sm text-ink-500`). */
@@ -34,6 +43,8 @@ interface PageHeaderProps {
 export function PageHeader({
   title,
   titleId,
+  titleAccessory: accessory,
+  helpText,
   description,
   back,
   eyebrow,
@@ -42,12 +53,19 @@ export function PageHeader({
   spaced = true,
   className = '',
 }: PageHeaderProps) {
+  const titleAccessory =
+    accessory ??
+    (helpText ? (
+      <InfoPopover title={typeof title === 'string' ? title : undefined} labelledBy={titleId}>
+        {helpText}
+      </InfoPopover>
+    ) : undefined);
   // The gaps under the «volver» go away with it from `md`.
   const titleGap = eyebrow ? 'mt-1' : back ? 'mt-2 md:mt-0' : '';
   return (
     <header
       className={
-        `flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between ` +
+        `${titleAccessory ? 'relative ' : ''}flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between ` +
         `${spaced ? 'mb-6' : ''} ${className}`
       }
     >
@@ -61,7 +79,14 @@ export function PageHeader({
           <p className={`${back ? 'mt-3 md:mt-0' : ''} text-sm font-semibold text-brand-800`}>{eyebrow}</p>
         )}
         {/* Names are free text: one without spaces breaks instead of overflowing the column (`min-w-0` above). */}
-        <h1 id={titleId} className={`${titleGap} break-words text-2xl font-semibold text-ink-800`}>{title}</h1>
+        {titleAccessory ? (
+          <div className={`flex items-center gap-1 ${titleGap}`}>
+            <h1 id={titleId} className="min-w-0 break-words text-2xl font-semibold text-ink-800">{title}</h1>
+            {titleAccessory}
+          </div>
+        ) : (
+          <h1 id={titleId} className={`${titleGap} break-words text-2xl font-semibold text-ink-800`}>{title}</h1>
+        )}
         {description && <p className="mt-1 break-words text-sm text-ink-500">{description}</p>}
         {children}
       </div>

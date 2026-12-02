@@ -35,13 +35,16 @@ public final class SimulationParameters {
     public static void requireProcessable(BaseNode node) {
         if (node instanceof Well n) {
             nonNegative(n, "maxCollectionCapacity", n.getMaxCollectionCapacity());
-            percent(n, "gasRichness", n.getGasRichness());
+            if (!(n.getGasRichness() >= 0 && n.getGasRichness() <= 1))
+                throw new InvalidSimulationGraphException(message(n, "gasRichness", n.getGasRichness(), "between 0 and 1"));
+            percent(n, "maintenanceDeclinePercent", n.getMaintenanceDeclinePercent());
         } else if (node instanceof GatheringNetwork n) {
             nonNegative(n, "maxTransportCapacity", n.getMaxTransportCapacity());
             nonNegative(n, "length", n.getLength());
             nonNegative(n, "lossPerMeter", n.getLossPerMeter());
             percent(n, "lossPerMeter*length", n.getLossPerMeter() * n.getLength());
         } else if (node instanceof TreatmentPlant n) {
+            nonNegative(n, "treatedGasStorage", n.getTreatedGasStorage());
             nonNegative(n, "maxTreatmentCapacity", n.getMaxTreatmentCapacity());
             nonNegative(n, "intermediateStorage", n.getIntermediateStorage());
         } else if (node instanceof Pipeline n) {

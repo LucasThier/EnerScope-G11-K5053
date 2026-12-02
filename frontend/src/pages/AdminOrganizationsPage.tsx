@@ -52,7 +52,7 @@ export function AdminOrganizationsPage() {
     <div>
       <PageHeader
         title="Gestión de organizaciones"
-        description="Las organizaciones de la plataforma y quiénes las integran."
+        helpText="Las organizaciones de la plataforma y quiénes las integran."
         actions={
           <Button onClick={() => setIsModalOpen(true)}>
             <PlusIcon className="h-4 w-4" />

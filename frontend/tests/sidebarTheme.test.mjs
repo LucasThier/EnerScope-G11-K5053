@@ -188,12 +188,12 @@ test('the plain white cut is why the sidebar cut exists: its greens fail on the 
   assert.ok(below > 0);
 });
 
-test('the logo cell is the top bar height, with a 36px mark 20px below the top edge', () => {
+test('the logo is 128px wide in a cell with 12px above and below, and the nav keeps its size', () => {
   const read = (path) => readFileSync(new URL(path, src), 'utf8');
   const sidebar = read('components/layout/Sidebar.tsx');
-  assert.match(sidebar, /className="flex h-16 shrink-0 items-start justify-center px-3 pt-5"/);
+  assert.match(sidebar, /className="flex shrink-0 items-center justify-center px-3 py-3"/);
   assert.doesNotMatch(sidebar, /translate-y-1\.5/);
-  assert.match(sidebar, /<Logo variant="mark" size="md" tone="sidebar" \/>/);
-  assert.match(read('components/ui/Logo.tsx'), /mark: \{ sm: 'h-8', md: 'h-9', lg: 'h-12' \}/);
+  assert.match(sidebar, /<Logo variant="mark" size="xl" tone="sidebar" \/>/);
+  assert.match(read('components/ui/Logo.tsx'), /mark: \{ sm: 'h-8 w-auto', md: 'h-9 w-auto', lg: 'h-12 w-auto', xl: 'w-32 h-auto' \}/);
   assert.match(read('components/layout/TopBar.tsx'), /lg:h-16/);
 });

@@ -16,13 +16,16 @@ import org.enerscope.version.model.Version;
 public class Simulator {
     public static final int HOURS_PER_YEAR = 8760;
     public static final String ALGORITHM = "JAVA_RANDOM_V1";
-    public static final int CALCULATION_VERSION = 1;
+    public static final int CALCULATION_VERSION = 2;
     private static final String[] METRIC_NAMES = { "input", "output", "exported", "losses", "operatingHours", "events" };
     private final List<SimBaseNode> executionOrder;
     private final Map<UUID, BaseNode> physicalNodes = new HashMap<>();
     private final List<AnnualNodeMetrics> annualMetrics = new ArrayList<>();
     private final Map<UUID, double[]> previousMetrics = new HashMap<>();
     private final Integer operatingStartYear;
+    private final List<SimDispatchPlant> plants;
+    private final List<SimSeaportTerminal> terminals;
+    private final Map<SimDispatchPlant,List<SimConsumption>> surplusDestinations = new LinkedHashMap<>();
     private boolean executed;
     private ResultPerRound result;
 
@@ -35,6 +38,11 @@ public class Simulator {
     }
 
     public Simulator(Version version, Integer operatingStartYear, long roundSeed) {
+        this(version, operatingStartYear, roundSeed, List.of());
+    }
+
+    public Simulator(Version version, Integer operatingStartYear, long roundSeed,
+            List<org.enerscope.economic.model.configuration.EconomicConfiguration.SurplusRoute> routes) {
         this.operatingStartYear = operatingStartYear;
         Map<UUID, SimBaseNode> nodes = new HashMap<>();
         for (BaseNode physical : Objects.requireNonNull(version.getNodeSnapshot(), "Node snapshot required")) {
@@ -67,7 +75,39 @@ public class Simulator {
             UUID id = ready.remove(); executionOrder.add(nodes.get(id));
             for (UUID next : successors.get(id)) if (degrees.merge(next, -1, Integer::sum) == 0) ready.add(next);
         }
+        terminals = executionOrder.stream().filter(SimSeaportTerminal.class::isInstance).map(SimSeaportTerminal.class::cast).toList();
+        if (!routes.isEmpty()) validateSurplusRoutes(routes, version.getNodeSnapshot(), version.getConnectionSnapshot());
+        plants = executionOrder.stream().filter(SimDispatchPlant.class::isInstance).map(SimDispatchPlant.class::cast).toList();
+        for (var route : routes) {
+            var plant = (SimDispatchPlant) nodes.get(route.plantId());
+            var consumption = (SimConsumption) nodes.get(route.consumptionId());
+            var targets = surplusDestinations.computeIfAbsent(plant, ignored -> new ArrayList<>());
+            targets.add(consumption);
+            consumption.setNormalQuota(plant, route.normalQuota());
+        }
         if (executionOrder.size() != nodes.size()) throw new IllegalArgumentException("Simulation graph contains a cycle");
+    }
+
+    public static void validateSurplusRoutes(List<org.enerscope.economic.model.configuration.EconomicConfiguration.SurplusRoute> routes,
+            List<BaseNode> nodes, List<NodeConnection> connections) {
+        var byId = new HashMap<UUID, BaseNode>();
+        nodes.forEach(n -> byId.put(n.getId(), n));
+        record Pair(UUID plant, UUID receiver) {}
+        var edges = new HashSet<Pair>();
+        connections.forEach(edge -> edges.add(new Pair(edge.getFromNodeId(), edge.getToNodeId())));
+        var enabled = new HashSet<Pair>();
+        for (var route : routes) {
+            var source = byId.get(route.plantId());
+            var receiver = byId.get(route.consumptionId());
+            var pair = new Pair(route.plantId(), route.consumptionId());
+            boolean liquefaction = source instanceof GroundBasedLiquefactionPlant || source instanceof FLNGUnit;
+            if (!(source instanceof TreatmentPlant || liquefaction)
+                    || !(receiver instanceof InternalConsumption || receiver instanceof IndustrialConsumption)
+                    || !edges.contains(pair) || !enabled.add(pair))
+                throw new IllegalArgumentException("El desvío requiere una conexión única de planta a consumo.");
+            if (!Float.isFinite(route.normalQuota()) || route.normalQuota() < 0 || (liquefaction && route.normalQuota() != 0))
+                throw new IllegalArgumentException("Revisá el cupo horario. En licuefacción debe ser cero.");
+        }
     }
 
     public static long seedForRound(long seed, int round) {
@@ -91,11 +131,51 @@ public class Simulator {
         for (int hour = 0; hour < years * HOURS_PER_YEAR; hour++) {
             if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Simulation interrupted");
             for (SimBaseNode node : executionOrder) step(node, hour);
+            for (var terminal : terminals) terminal.refillAfterLoading(hour);
+            distributeSurplus(hour);
+            for (var plant : plants) plant.closeHour();
             if ((hour + 1) % HOURS_PER_YEAR == 0) captureYear((hour + 1) / HOURS_PER_YEAR);
         }
         result = new ResultPerRound();
         result.setYear(years);
         result.addAllResultPerNodes(executionOrder.stream().map(SimBaseNode::createResult).toList());
+    }
+
+    private record Offer(SimDispatchPlant plant, SimConsumption receiver, double gas) {}
+
+    private void distributeSurplus(int hour) {
+        if (surplusDestinations.isEmpty()) return;
+        // All plants propose at once. Scale rejected offers by each receiver's remaining demand.
+        // Each pass exhausts at least one source or destination, up to float rounding.
+        for (int pass = 0; pass <= executionOrder.size(); pass++) {
+            var offers = new ArrayList<Offer>();
+            var totals = new HashMap<SimConsumption, Double>();
+            for (var entry : surplusDestinations.entrySet()) {
+                double gas = entry.getKey().availableSurplusGas();
+                if (gas <= 0) continue;
+                double demand = entry.getValue().stream().mapToDouble(n -> n.unmet(hour)).sum();
+                if (demand <= 0) continue;
+                for (var receiver : entry.getValue()) {
+                    double share = Math.min(1, gas / demand) * receiver.unmet(hour);
+                    if (share <= 0) continue;
+                    offers.add(new Offer(entry.getKey(), receiver, share));
+                    totals.merge(receiver, share, Double::sum);
+                }
+            }
+            if (offers.isEmpty()) break;
+            var scales = new HashMap<SimConsumption, Double>();
+            totals.forEach((node, total) -> scales.put(node, Math.min(1, node.unmet(hour) / total)));
+            boolean transferred = false;
+            for (var offer : offers) {
+                float gas = Math.min((float) (offer.gas * scales.get(offer.receiver)),
+                        Math.min(offer.plant.availableSurplusGas(), offer.receiver.unmet(hour)));
+                if (gas <= 0) continue;
+                offer.plant.divert(gas);
+                offer.receiver.acceptSurplus(hour, gas);
+                transferred = true;
+            }
+            if (!transferred) break;
+        }
     }
 
     public List<AnnualNodeMetrics> getAnnualMetrics() {
@@ -169,7 +249,8 @@ public class Simulator {
                             + previous[i] + " to " + current[i] + " in year " + period + ")");
                 delta[i] = BigDecimal.valueOf(current[i] - previous[i]);
             }
-            annualMetrics.add(new AnnualNodeMetrics(node.getId(), period, delta[0], delta[1], delta[2], delta[3], delta[4], delta[5]));
+            annualMetrics.add(new AnnualNodeMetrics(node.getId(), period, delta[0], delta[1], delta[2], delta[3], delta[4], delta[5],
+                    node instanceof SimConsumption c ? c.closePeriod() : node instanceof SimDispatchPlant p ? p.closePeriod() : null));
             previousMetrics.put(node.getId(), current);
         }
     }

@@ -92,7 +92,10 @@ public class ScenarioChangeScope {
  private Map<UUID,JsonNode> bundles(JsonNode root,Map<String,String> references) {
   var result=new HashMap<UUID,ObjectNode>();
   if(root==null || !root.isObject()) return Map.of();
-  for(var reference:references.entrySet()) {
+  var fields = new ArrayList<>(references.entrySet());
+  fields.add(Map.entry("surplusRoutes", "plantId"));
+  fields.add(Map.entry("surplusRoutes", "consumptionId"));
+  for(var reference:fields) {
    var rows=root.path(reference.getKey());
    if(!rows.isArray()) continue;
    for(var row:rows) {

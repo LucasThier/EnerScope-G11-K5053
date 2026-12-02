@@ -115,6 +115,16 @@ public class EconomicValidator {
         nonnegative(r.unitValue()); identifier(r.unit()); dates(r.validFrom(), r.validTo());
         require(c.currency().equals(r.currency()), "Mixed currencies are not supported");
         require(r.driver() == Driver.FIXED || node != null, "Variable rules need a node");
+        if (r.driver() == Driver.DISTRIBUTED_VOLUME) {
+            var tariffs = r.distributionTariffs();
+            require(r.direction() == Direction.INCOME && tariffs != null && (tariffs.size() == 1 || tariffs.size() == 4),
+                    "Distribution requires one industrial tariff or four seasonal tariffs");
+            for (var tariff : tariffs) {
+                require(tariff != null, "Missing distribution tariff");
+                nonnegative(tariff.normal());
+                if (tariff.surplus() != null) nonnegative(tariff.surplus());
+            }
+        }
         if (r.driver() != Driver.FIXED) {
             require(c.conversions().stream().anyMatch(m -> m != null && node.equals(m.nodeId())
                     && r.driver() == m.metric() && r.unit().equals(m.unit())), "Missing compatible metric conversion: " + r.id());
@@ -131,7 +141,7 @@ public class EconomicValidator {
         }
     }
     public static boolean observed(Driver d) {
-        return Set.of(Driver.INPUT_VOLUME, Driver.OUTPUT_VOLUME, Driver.EXPORTED_VOLUME, Driver.OPERATING_HOURS, Driver.EVENT_COUNT).contains(d);
+        return Set.of(Driver.DISTRIBUTED_VOLUME, Driver.INPUT_VOLUME, Driver.OUTPUT_VOLUME, Driver.EXPORTED_VOLUME, Driver.OPERATING_HOURS, Driver.EVENT_COUNT).contains(d);
     }
     public static void require(boolean condition, String message) { if (!condition) throw new IllegalArgumentException(message); }
     private void identifier(String s) { require(s != null && !s.isBlank() && s.length() <= 120, "Nonblank identifier (max 120 characters) required"); }

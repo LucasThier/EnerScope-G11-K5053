@@ -1,4 +1,4 @@
--- V30: indexes on foreign keys and lookup columns that had none.
+-- V31: indexes on foreign keys and lookup columns that had none.
 --
 -- PostgreSQL does not index a foreign key by itself. Each column below is either filtered on by a query the front end
 -- runs often (the versions of a project, a version's history, the latest job of a scenario) or scanned by a

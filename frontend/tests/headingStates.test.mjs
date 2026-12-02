@@ -58,6 +58,7 @@ const hooks = {
   useGuardedProjectAccess: access,
   useProjectAccess: access,
   useAuth: () => ({ user: { id: 'u1', platformRole: 'USER' } }),
+  useTheme: () => ({ resolved: 'light' }),
   useOwnedOrganizations: () => ({ owned: [], loading: false }),
   useCsvUserImport: () => ({ reset() {} }),
   useVersions: () => ({ versions: [], loading: world.loading, error: world.error, errorStatus: null, reload() {}, deleteVersion() {}, mergeVersion() {} }),
@@ -200,13 +201,13 @@ test('a failed project team keeps the same h1 and subtitle', async () => {
   }
 });
 
-test('a loaded project team keeps the explanation under the project name, and has no fallback title', async () => {
+test('a loaded project team keeps the explanation in the «Más información» box next to the title, and has no fallback title', async () => {
   for (const [projects, name] of [[[], undefined], [named, 'Cuenca']]) {
     const screen = mount(page('ProjectTeamPage'), {}, { params: { projectId: 'p1' }, projects, api: async () => ({ data: { data: [] } }) });
     screen.render();
     const loaded = await screen.settle();
     const props = teamHeader(loaded, name);
-    assert.match(text(props.children), /Quiénes integran el proyecto y qué puede hacer cada persona en cada versión\./);
+    assert.match(props.helpText, /^Quiénes integran el proyecto y qué puede hacer cada persona en cada versión\. Los Administradores del proyecto gestionan el equipo/);
     assert.doesNotMatch(text(loaded), /Integrantes del proyecto/);
   }
 });

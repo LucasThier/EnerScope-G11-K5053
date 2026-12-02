@@ -5,5 +5,6 @@ public interface ISeaTerminal {
     void restBoat();
     boolean shipAbleToDock();
     ToDeliver getToDeliver();
+    default float availableForLoading(int hour) { return getToDeliver().getAmount(); }
     ToDeliver deliver(float amount);
 }
