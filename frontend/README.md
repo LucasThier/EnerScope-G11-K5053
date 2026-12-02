@@ -67,6 +67,13 @@ The Pages project needs a single environment variable, `BACKEND_URL` — the
 Lightsail container service's public URL (origin only). Project settings and
 the backend side are in [docs/deploy.md](../docs/deploy.md).
 
+## User guide
+
+The user guide is one self-contained HTML file (styles, scripts and logo inline, no external requests) at
+`public/guia/index.html`; Vite and Cloudflare Pages serve it as a static file at `/guia/index.html`, and the question
+mark in the top bar opens it in a new tab. To update it, replace that file with the new version of the guide, without
+editing it by hand, and run `npm run test:browser -- guide`.
+
 ## Folder structure
 
 ```
