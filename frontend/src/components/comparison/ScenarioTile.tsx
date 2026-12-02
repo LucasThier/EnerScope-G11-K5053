@@ -52,12 +52,12 @@ export function ScenarioTile({ scenario, slot, disabled, starting, error, missin
         <span className="flex items-start justify-between gap-2">
           {/* Names are free text: they wrap instead of being cut, also without a space to break at. */}
           <span className="block min-w-0 break-words text-base font-semibold leading-6 text-ink-800">{scenario.scenarioName}</span>
-          {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-700">
+          {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 py-0.5 text-sm font-medium text-ink-700">
             <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.bg}`} />
             Elegido
           </span>}
         </span>
-        <span className="block break-words text-xs text-ink-500">Versión: {scenario.versionName}{scenario.defaultScenario ? ' · escenario por defecto' : ''}</span>
+        <span className="mt-0.5 block break-words text-sm leading-5 text-ink-600">Versión: {scenario.versionName}</span>
       </span>
     </label>
 
@@ -78,10 +78,10 @@ export function ScenarioTile({ scenario, slot, disabled, starting, error, missin
     </div>}
 
     {/* The foot: the state and, beside it, the way to simulate. A long state sends the button to a second line. */}
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
       {/* A second label of the checkbox: a click on the state still selects the card. */}
       <label htmlFor={checkboxId} className={`flex min-w-0 flex-col gap-1 ${pointer}`}>
-        <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+        <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-semibold ${
           TONE_CLASSES[simulating ? 'neutral' : view.tone]}`}>
           {simulating ? <Spinner className="h-3.5 w-3.5 shrink-0" /> : <Icon className="h-3.5 w-3.5 shrink-0" />}
           {starting && scenario.status !== 'SIMULATING' ? 'Iniciando simulación…' : view.label}

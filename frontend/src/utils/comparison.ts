@@ -395,6 +395,15 @@ export function groupByVersion(scenarios: ComparableScenario[]): VersionGroup[] 
   return [...groups.values()];
 }
 
+/**
+ * The chosen scenarios in the order the picker shows them (version, then scenario), not the order they were chosen in.
+ * Colours do not depend on it (they live in the slots), so «Tu comparación», the default name and the request all follow the screen.
+ */
+export function inScreenOrder(catalog: ComparableScenario[], chosenIds: string[]): ComparableScenario[] {
+  const chosen = new Set(chosenIds);
+  return groupByVersion(catalog).flatMap(group => group.scenarios).filter(s => chosen.has(s.scenarioId));
+}
+
 /** The picker's search: matches the scenario name or its version's name. */
 export function filterScenarios(scenarios: ComparableScenario[], query: string): ComparableScenario[] {
   const text = query.trim().toLocaleLowerCase('es');
@@ -635,9 +644,13 @@ export function selectionCheck(selected: ComparableScenario[], choices: Simulati
 /** Longest comparison name the backend accepts (`scenario_comparison.name`, 120). */
 export const COMPARISON_NAME_MAX = 120;
 
-/** The name the backend gives a comparison without one: its scenario names joined ("Base vs Ampliación"). */
+/**
+ * The name a comparison gets when none is typed: the labels of «Tu comparación» («Version_A · Escenario base») joined with
+ * « vs », cut to the 120 characters the name allows (no «…»). Every scenario is often called «Escenario base», so the
+ * scenario name alone would not tell them apart.
+ */
 export function defaultComparisonName(scenarios: { scenarioName?: string | null; versionName: string }[]): string {
-  return scenarios.map(s => s.scenarioName || s.versionName).join(' vs ');
+  return scenarios.map(scenarioLabel).join(' vs ').slice(0, COMPARISON_NAME_MAX);
 }
 
 /** The request for the selected scenarios; their order only decides their colours. A blank name is left out (the backend names it). */

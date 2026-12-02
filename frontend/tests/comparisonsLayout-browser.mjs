@@ -30,10 +30,10 @@ const MIXED = [
 ];
 
 /** The visible text of `main` for ONE_EACH (the old intro paragraph now lives in the «Más información» box), without its «Paso 1 de 2». */
-const card = (version) => [`Versión (base física): ${version}`, 'Escenario base', `Versión: ${version} · escenario por defecto`, 'Sin simular', 'Simular ahora'];
+const card = (version) => ['Escenario base', `Versión: ${version}`, 'Sin simular', 'Simular ahora'];
 const TEXT_BEFORE = [
-  'Comparar escenarios',
-  'Buscar escenario', 'Escenarios de este proyecto', ...card('demo'), ...card('Cami'), ...card('cami'),
+  'Comparaciones de escenarios',
+  'Buscar escenario', 'Escenarios de este proyecto', 'Versión: demo', 'Versión: Cami', 'Versión: cami', ...card('demo'), ...card('Cami'), ...card('cami'),
   'Tu comparación', 'Elegí entre 2 y 8 escenarios de la lista.', 'Nombre de la comparación', 'Comparar escenarios', 'Elegí al menos 2 escenarios para comparar.',
   'Comparaciones anteriores', 'Todavía no se hizo ninguna comparación en este proyecto.',
 ];
@@ -72,6 +72,9 @@ const measure = (page) => page.evaluate(() => {
   const cards = [...main.querySelectorAll('section[aria-labelledby="scenario-catalog"] ul > li')].map((li) => li.getBoundingClientRect());
   return {
     h1: [Math.round(h1.x), Math.round(h1.y)],
+    // Cards of one row share their height.
+    unevenRows: [...cards.reduce((rows, r) => rows.set(Math.round(r.y), [...(rows.get(Math.round(r.y)) ?? []), Math.round(r.height)]), new Map()).values()]
+      .filter((heights) => new Set(heights).size > 1).length,
     columns: new Set(cards.map((r) => Math.round(r.x))).size,
     narrowest: Math.min(...cards.map((r) => r.width)),
     fully: cards.filter((r) => r.bottom <= innerHeight).length,
@@ -92,6 +95,15 @@ try {
     const here = await measure(page);
     assert.deepEqual(here.h1, [264, 96]);
     assert.equal(await page.getByText(/Paso \d de \d/).count(), 0);
+    assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Comparaciones de escenarios');
+    assert.equal(await page.getByRole('heading', { level: 3 }).count(), 0, 'no visible group titles');
+    assert.equal(await page.getByText('(base física)', { exact: false }).count(), 0);
+    assert.equal(await page.getByText('escenario por defecto', { exact: false }).count(), 0, 'no «escenario por defecto» in the boxes');
+    for (const version of ['demo', 'Cami', 'cami']) {
+      const line = page.locator('main section[aria-labelledby="scenario-catalog"] li span.block', { hasText: new RegExp(`^Versión: ${version}$`) }).first();
+      assert.equal((await line.innerText()).trim(), `Versión: ${version}`);
+    }
+    assert.equal(await page.getByRole('group', { name: 'Versión: demo' }).count(), 1, 'the group keeps its accessible name');
 
     // No new and no lost text, and the same accessible names in the same order.
     const text = (await page.locator('main').innerText()).split('\n').map((line) => line.trim()).filter(Boolean);
@@ -121,15 +133,16 @@ try {
   }
 
   // The grid, with one scenario per version and with several.
-  for (const [width, columns] of [[320, 1], [375, 1], [1280, 2], [1920, 3]]) {
+  for (const [width, columns] of [[320, 1], [375, 1], [1280, 2], [1536, 2], [1920, 4]]) {
     for (const [label, list, fits] of [['uno por versión', ONE_EACH, 3], ['varios', SEVERAL, 4]]) {
       const { context, page, errors } = await open(width, list);
       await page.getByRole('checkbox').first().waitFor();
       const m = await measure(page);
       const at = `${width}px, ${label}`;
-      assert.equal(m.columns, columns, `${at}: columns`);
+      assert.equal(m.columns, Math.min(columns, list.length), `${at}: columns`);
+      assert.equal(m.unevenRows, 0, `${at}: cards of a row differ in height`);
       assert.ok(m.overflow <= 0 && m.spill <= 0, `${at}: overflow ${m.overflow}, spill ${m.spill}`);
-      if (width >= 1280) assert.ok(m.narrowest >= 300, `${at}: a card is ${m.narrowest}px`);
+      if (width >= 1280) assert.ok(m.narrowest >= 288, `${at}: a card is ${m.narrowest}px`);
       if (width === 1280) assert.ok(m.fully >= fits, `${at}: ${m.fully} cards fit`);
       console.log(`  ${at}: ${m.columns} columnas, ${m.fully} tarjetas enteras sin desplazarse`);
       assert.deepEqual(errors, [], at);
@@ -207,6 +220,33 @@ try {
     await context.close();
   }
 
+  // Order and colours: boxes A, B, C chosen as C, A, B read A, B, C in the panel and the default name; each keeps its colour.
+  {
+    const ready = many(['A', 1, { status: 'UP_TO_DATE', latestEvaluatedAt: when }], ['B', 1, { status: 'UP_TO_DATE', latestEvaluatedAt: when }], ['C', 1, { status: 'UP_TO_DATE', latestEvaluatedAt: when }]);
+    const { context, page, errors } = await open(1280, ready);
+    const boxes = page.getByRole('checkbox');
+    await boxes.first().waitFor();
+    for (const i of [2, 0, 1]) await boxes.nth(i).check();
+    const panel = page.locator('main aside ol > li');
+    const names = () => panel.locator('span.block').evaluateAll((all) => all.map((el) => el.textContent).filter((t) => t.includes(' · ')));
+    assert.deepEqual(await names(), ['A · Escenario base', 'B · Escenario base', 'C · Escenario base']);
+    assert.equal(await page.getByLabel('Nombre de la comparación').getAttribute('placeholder'), 'A · Escenario base vs B · Escenario base vs C · Escenario base');
+    const colours = async () => ({
+      tiles: await page.locator('main section[aria-labelledby="scenario-catalog"] li').evaluateAll((all) =>
+        all.map((li) => { const dot = li.querySelector('span.rounded-full[aria-hidden="true"]'); return dot ? getComputedStyle(dot).backgroundColor : null; })),
+      panel: await panel.evaluateAll((all) => all.map((li) => getComputedStyle(li.querySelector('span[aria-hidden="true"]')).backgroundColor)),
+    });
+    const before = await colours();
+    assert.deepEqual(before.panel, before.tiles, 'the dot of the box is the dot of the panel');
+    assert.equal(new Set(before.panel).size, 3);
+    await page.getByRole('button', { name: 'Quitar A · Escenario base' }).click();
+    const after = await colours();
+    assert.deepEqual(after.panel, before.panel.slice(1), 'the others keep their colour and order');
+    assert.deepEqual(await names(), ['B · Escenario base', 'C · Escenario base']);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
   // The comparison's name (AJ-08): the placeholder is the default name, the typed one is trimmed and sent, a blank one is not
   // sent, the field stops at 120, and the result shows the whole name as its title.
   {
@@ -221,7 +261,7 @@ try {
       const path = new URL(request.url()).pathname.replace('/api/v1', '');
       if (request.method() === 'POST' && path === '/projects/p1/comparisons') {
         const body = request.postDataJSON(); sent.push(body);
-        saved = { id: 'c9', name: body.name ?? 'Escenario base vs Escenario 1', createdAt: when, result };
+        saved = { id: 'c9', name: body.name, createdAt: when, result };
         return route.fulfill({ json: { success: true, data: saved, message: 'OK' } });
       }
       if (path === '/projects/p1/comparisons/c9') return route.fulfill({ json: { success: true, data: saved, message: 'OK' } });
@@ -232,14 +272,14 @@ try {
     assert.equal((await field.boundingBox()).height, 44);
     await page.getByRole('checkbox').nth(0).check();
     await page.getByRole('checkbox').nth(1).check();
-    assert.equal(await field.getAttribute('placeholder'), 'Escenario base vs Escenario 1');
+    assert.equal(await field.getAttribute('placeholder'), 'demo · Escenario base vs demo · Escenario 1');
     assert.equal(await field.getAttribute('maxlength'), '120');
     await field.fill('x'.repeat(130));
     assert.equal((await field.inputValue()).length, 120, 'the field stops at the backend maximum');
     await field.fill('');
     await page.getByRole('button', { name: 'Comparar escenarios' }).click();
-    await page.getByRole('heading', { level: 1, name: 'Escenario base vs Escenario 1' }).waitFor();
-    assert.deepEqual(sent[0], { items: [{ scenarioId: 'demo-0' }, { scenarioId: 'demo-1' }] }, 'blank: no name is sent');
+    await page.getByRole('heading', { level: 1, name: 'demo · Escenario base vs demo · Escenario 1' }).waitFor();
+    assert.deepEqual(sent[0], { name: 'demo · Escenario base vs demo · Escenario 1', items: [{ scenarioId: 'demo-0' }, { scenarioId: 'demo-1' }] }, 'blank: the default name is sent');
 
     await page.goBack();
     await page.getByRole('checkbox').nth(0).check();
@@ -263,7 +303,7 @@ try {
     const { context, page, errors } = await open(width, ONE_EACH);
     const at = `at ${width}px`;
     const button = page.getByRole('button', { name: 'Más información', exact: true });
-    const box = page.getByRole('region', { name: 'Comparar escenarios' });
+    const box = page.getByRole('region', { name: 'Comparaciones de escenarios' });
     assert.equal(await page.getByText('Elegí qué escenarios querés poner lado a lado').count(), 0, `the old paragraph is gone ${at}`);
     assert.equal(await button.getAttribute('aria-expanded'), 'false', at);
     const size = await button.boundingBox();

@@ -194,7 +194,7 @@ const NESTED = [
 const FIRST_LEVEL = [
   ['/app', null], ['/projects', 'Proyectos'], ['/versions', 'Versionado'], ['/profile', 'Mi perfil'],
   ['/organizations', 'Mis organizaciones'], [`${base1}/scenario-configurations`, 'Configuración de escenarios'],
-  [`${base1}/simulations`, null], [`${base1}/comparisons`, 'Comparar escenarios'],
+  [`${base1}/simulations`, null], [`${base1}/comparisons`, 'Comparaciones de escenarios'],
 ];
 
 /** The links of the trail that are drawn: the levels (the switcher's menu is closed). */

@@ -17,23 +17,12 @@ import { useGuardedProjectAccess } from '../hooks/useGuardedProjectAccess';
 import type { ComparableScenario, ComparisonSummary } from '../types/comparison';
 import {
   MAX_SCENARIOS, PREVIEW_ID, assignSlot, releaseSlot, slotsInOrder, type ScenarioSlots, filterScenarios, groupByVersion, resolveSelection, restoredChoices, selectionFromQuery, selectionNotice,
-  simulationsFromQuery, toRequest, type SelectionRef, type SimulationChoices,
+  simulationsFromQuery, toRequest, defaultComparisonName, inScreenOrder, type SelectionRef, type SimulationChoices,
 } from '../utils/comparison';
-import { subHeading } from '../components/ui/headingClasses';
 
 /** Rounds used when a scenario is simulated from the comparison screen. */
 const ROUNDS = 10;
 const POLL_MS = 2500;
-
-/**
- * The picker is one grid of one, two or three columns (a card is never under 300px; the breakpoints are the width of
- * the list itself). A version takes as many columns as it has scenarios, so versions with few of them sit side by side.
- */
-function groupLayout(count: number) {
-  if (count < 2) return { span: '', columns: '' };
-  if (count === 2) return { span: '@[38.25rem]:col-span-2', columns: '@[38.25rem]:grid-cols-2' };
-  return { span: '@[38.25rem]:col-span-2 @[57.75rem]:col-span-3', columns: '@[38.25rem]:grid-cols-2 @[57.75rem]:grid-cols-3' };
-}
 
 type Catalog = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; scenarios: ComparableScenario[] };
 
@@ -100,7 +89,9 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
     Object.values(catalogs).forEach(catalog => { if (catalog.status === 'ready') catalog.scenarios.forEach(s => map.set(s.scenarioId, s)); });
     return map;
   }, [catalogs]);
-  const selected = selection.map(ref => known.get(ref.scenarioId)).filter((s): s is ComparableScenario => !!s);
+  // In the order of the boxes on screen (not the order of choosing): the panel and the default name read like the grid.
+  const projectCatalog = catalogs[projectId];
+  const selected = projectCatalog?.status === 'ready' ? inScreenOrder(projectCatalog.scenarios, selection.map(ref => ref.scenarioId)) : [];
 
   // The selection that arrives in the URL is checked once against the project's scenarios: an old link that names a version
   // means that version's default scenario, and an id that no longer exists is dropped, saying so.
@@ -174,7 +165,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
   async function compare() {
     setComparing(true); setCompareError('');
     try {
-      const request = toRequest(selection.map(s => s.scenarioId), choices, canEdit ? name : '');
+      const request = toRequest(selected.map(s => s.scenarioId), choices, canEdit ? (name.trim() ? name : defaultComparisonName(selected)) : '');
       if (canEdit) {
         const run = await comparisonsApi.save(projectId, request);
         navigate(`/projects/${projectId}/comparisons/${run.id}`, { state: { slots } });
@@ -194,19 +185,19 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
   const visible = catalog?.status === 'ready' ? filterScenarios(catalog.scenarios, filter) : [];
   const groups = groupByVersion(visible);
 
-  return <div className="relative space-y-6">
+  return <div className="relative space-y-8">
     <PageHeader
       spaced={false}
       className="max-w-3xl"
-      title="Comparar escenarios"
+      title="Comparaciones de escenarios"
       helpText={COMPARISONS_HELP}
     />
 
     {selectionNote && <Alert tone="info">{selectionNote}</Alert>}
 
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-      <section aria-labelledby="scenario-catalog" className="flex min-w-0 flex-col gap-4">
-        <SearchField label="Buscar escenario" value={filter} onChange={event => setFilter(event.target.value)} />
+      <section aria-labelledby="scenario-catalog" className="flex min-w-0 flex-col gap-6">
+        <SearchField label="Buscar escenario" className="h-11" value={filter} onChange={event => setFilter(event.target.value)} />
         <h2 id="scenario-catalog" className="sr-only">Escenarios de este proyecto</h2>
 
         {!catalog || catalog.status === 'loading' ? <p role="status" className="text-sm text-ink-500">Cargando escenarios…</p>
@@ -214,29 +205,25 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
               <Button variant="secondary" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
           : !catalog.scenarios.length ? <Card><p className="text-sm text-ink-500">Este proyecto todavía no tiene escenarios.</p></Card>
           : !visible.length ? <p className="text-sm text-ink-500">Ningún escenario coincide con la búsqueda.</p>
-          : <div className="@container">
-            <div className="grid grid-cols-1 gap-x-3 gap-y-4 @[38.25rem]:grid-cols-2 @[57.75rem]:grid-cols-3">
-              {groups.map(group => {
-                const layout = groupLayout(group.scenarios.length);
-                return <div key={group.versionId} className={`flex min-w-0 flex-col gap-2 ${layout.span}`}>
-                  <h3 className={`${subHeading} break-words`}>Versión (base física): {group.versionName}</h3>
-                  <ul className={`grid flex-1 grid-cols-1 gap-3 ${layout.columns}`}>
-                    {group.scenarios.map(scenario => {
-                      const position = selection.findIndex(s => s.scenarioId === scenario.scenarioId);
-                      return <ScenarioTile key={scenario.scenarioId} scenario={scenario} slot={position >= 0 ? slots[scenario.scenarioId] ?? position : -1}
-                        disabled={selection.length >= MAX_SCENARIOS} starting={!!starting[scenario.scenarioId]}
-                        error={simulationErrors[scenario.scenarioId] ?? null} missing={refusals[scenario.scenarioId] ?? null}
-                        choice={position >= 0 && scenario.latestEvaluationId && <SimulationChoice projectId={scenario.projectId}
-                          scenarioId={scenario.scenarioId} scenarioName={scenario.scenarioName}
-                          refreshKey={`${scenario.latestEvaluationId} ${scenario.status}`}
-                          value={choices[scenario.scenarioId]} onChange={id => choose(scenario.scenarioId, id)} />}
-                        onToggle={() => toggle(scenario)} onSimulate={() => simulate(scenario)} />;
-                    })}
-                  </ul>
-                </div>;
-              })}
-            </div>
-          </div>}
+          : <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] items-stretch gap-4">
+              {/* One group per version, contiguous, named for a screen reader only: the grid has no visible group titles. */}
+              {groups.map(group => <div key={group.versionId} role="group" aria-labelledby={`version-${group.versionId}`} className="contents">
+                <span id={`version-${group.versionId}`} className="sr-only">Versión: {group.versionName}</span>
+                <ul className="contents">
+                  {group.scenarios.map(scenario => {
+                    const position = selection.findIndex(s => s.scenarioId === scenario.scenarioId);
+                    return <ScenarioTile key={scenario.scenarioId} scenario={scenario} slot={position >= 0 ? slots[scenario.scenarioId] ?? position : -1}
+                      disabled={selection.length >= MAX_SCENARIOS} starting={!!starting[scenario.scenarioId]}
+                      error={simulationErrors[scenario.scenarioId] ?? null} missing={refusals[scenario.scenarioId] ?? null}
+                      choice={position >= 0 && scenario.latestEvaluationId && <SimulationChoice projectId={scenario.projectId}
+                        scenarioId={scenario.scenarioId} scenarioName={scenario.scenarioName}
+                        refreshKey={`${scenario.latestEvaluationId} ${scenario.status}`}
+                        value={choices[scenario.scenarioId]} onChange={id => choose(scenario.scenarioId, id)} />}
+                      onToggle={() => toggle(scenario)} onSimulate={() => simulate(scenario)} />;
+                  })}
+                </ul>
+              </div>)}
+            </div>}
       </section>
 
       <aside className="lg:sticky lg:top-4">

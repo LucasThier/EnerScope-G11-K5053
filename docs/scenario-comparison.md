@@ -61,8 +61,8 @@ Package: `org.enerscope.comparison` (`controller`, `service`, `repository`,
 
 ## What is compared
 
-Every scenario is measured against the others. The order they were picked in only
-decides their colour on screen.
+Every scenario is measured against the others. The order they were picked in has no meaning: «Tu comparación», the default name and the request follow
+the order of the boxes (version, then scenario); each scenario's colour lives in its slot and does not change.
 
 | Category | Indicator | Definition | Better |
 | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ and which ones have incomplete data.
 
 **Comparison name (S14, front only).** «Tu comparación» has an optional «Nombre de la comparación» field (max 120, trimmed, placeholder = the default «A vs B» once two scenarios are chosen; shown only to members who can save). It goes in `ComparisonRequestDTO.name`; blank is not sent and the backend names the comparison after its scenarios. The result page titles itself with the saved name, and «Comparaciones anteriores» lists comparisons by it. The backend has no rename endpoint yet.
 
-**Step 1 — choose** (`/projects/:projectId/comparisons`). A search over the project's scenarios (by scenario or version name), shown **grouped by version** ("Versión (base física): …") as tiles with the status of each scenario ("Simulación
+**Step 1 — choose** (`/projects/:projectId/comparisons`). A search over the project's scenarios (by scenario or version name), shown as tiles **ordered by version** (no visible group titles: each version is a `role="group"` named «Versión: …» for screen readers; each tile has the scenario name as title and «Versión: <name>» below, with no «escenario por defecto»; a grid of `minmax(18rem, 1fr)` columns with equal heights per row) as tiles with the status of each scenario ("Simulación
 al día", "Cambió desde la última simulación", "Sin simular", "Simulando… 4 de 10
 rondas"). A tile can be simulated from there (10 rounds) when it needs it and the
 user may; otherwise it says why (incomplete configuration with a link to complete
