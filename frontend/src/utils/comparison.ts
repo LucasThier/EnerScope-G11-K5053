@@ -1511,6 +1511,11 @@ export interface ChainLane {
   summary: string;
   /** Some node of a type with capacity has no figure: the simulation predates it (the lane says how to get it). */
   capacityNoData: boolean;
+  /**
+   * No node of the lane has a capacity figure and some are «Sin dato» (a simulation from before the figure): the boxes leave
+   * the «Capacidad» line out instead of repeating «Sin dato», and the note of the lane says it once.
+   */
+  capacityHidden: boolean;
 }
 
 /**
@@ -1551,6 +1556,7 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       unstaged: nodes.filter(n => !stageOf(n)),
       summary,
       capacityNoData: nodes.some(n => n.capacity.state === 'noData'),
+      capacityHidden: nodes.some(n => n.capacity.state === 'noData') && nodes.every(n => n.capacity.state === 'noData' || n.capacity.state === 'notApplicable'),
     };
   });
   // One scale for every bar of the comparison: the largest loss of all the scenarios fills it.

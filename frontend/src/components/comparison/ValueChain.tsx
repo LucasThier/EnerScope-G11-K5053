@@ -22,12 +22,17 @@ const GROUP_LABEL = 'text-xs font-medium uppercase tracking-wide text-ink-500';
 const STAGE_GRID = 'grid grid-cols-1 items-start gap-2 md:grid-cols-2 xl:grid-cols-8';
 
 /**
- * The one minimum height of a node box and of an empty stage, fixed per layout: below 1280px the box is wide and its
- * figures sit beside their labels (178px measured, 180px); from 1280px, a column of eight, the chips, the figures and
- * the caption take two lines each (274px measured at 1280px, 276px). Every box and every empty stage of a layout is this tall.
+ * The minimum height of a node box and of an empty stage, fixed per layout and per scenario from what its fullest box holds
+ * (name on two lines, loss with its bar, capacity if the scenario has it, caption): all the boxes and empty stages of a scenario
+ * are as tall as that, and a scenario without the «Capacidad» line is lower than one with it. Fullest box measured with
+ * no minimum: with capacity 122px under 768px (a 320px box), 110px from 768px and 154px from 1280px; without it 102, 90 and 118px;
+ * the minimum is the next step of 4px: 124, 112 and 156px; 104, 92 and 120px.
  * tests/comparisonResult-browser.mjs checks it.
  */
-const NODE_MIN_HEIGHT = 'min-h-45 xl:min-h-69';
+const MIN_HEIGHT = {
+  withCapacity: 'min-h-31 md:min-h-28 xl:min-h-39',
+  withoutCapacity: 'min-h-26 md:min-h-23 xl:min-h-30',
+};
 
 /**
  * «Dónde se limita la cadena de valor»: one row per scenario and one column per stage. Each node is a box with the
@@ -58,7 +63,8 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
         <ul className="flex flex-col divide-y divide-ink-100 border-t border-ink-100 xl:border-t-0">
           {lanes.map((lane, index) => {
             const name = names[lane.evaluationId];
-            const nodeBox = (node: ChainNode) => <NodeBox key={node.nodeKey} node={node} colour={colourOf(node.nodeType)} />;
+            const minHeight = lane.capacityHidden ? MIN_HEIGHT.withoutCapacity : MIN_HEIGHT.withCapacity;
+            const nodeBox = (node: ChainNode) => <NodeBox key={node.nodeKey} node={node} colour={colourOf(node.nodeType)} showCapacity={!lane.capacityHidden} minHeight={minHeight} />;
             return <li key={lane.evaluationId} className="flex flex-col gap-3 py-4 xl:first:pt-0">
               <div>
                 <h3 className={`${subHeading} flex min-w-0 items-start gap-2 break-words`}>
@@ -69,10 +75,10 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
                 {lane.capacityNoData && <p className="mt-1 text-sm text-ink-500">{CAPACITY_NO_DATA_HELP}</p>}
               </div>
               <ol aria-label={`Etapas de ${name}`} className={STAGE_GRID}>
-                {lane.stages.map(stage => <li key={stage.id} className="flex min-w-0 flex-col gap-2">
+                {lane.stages.map(stage => <li key={stage.id} className="flex min-w-0 flex-col gap-5">
                   <p className={`${GROUP_LABEL} xl:sr-only`}>{stage.label}</p>
                   {stage.nodes.length ? stage.nodes.map(nodeBox)
-                    : <p className={`${NODE_MIN_HEIGHT} flex items-center justify-center rounded-control border border-dashed border-ink-200 p-3 text-center text-sm text-ink-500`}>
+                    : <p className={`${minHeight} flex items-center justify-center rounded-control border border-dashed border-ink-200 p-3 text-center text-sm text-ink-500`}>
                       {emptyStageText(stage.label)}
                     </p>}
                 </li>)}
@@ -91,48 +97,53 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
 
 /**
  * One node: its group's colour and icon (never the only signal: its type is the icon's accessible name and, with the full
- * name and which scenarios have it, the box's tooltip), its name on up to two lines, its loss with a bar and its capacity,
- * and, when it is in some chains only, a short caption.
+ * name and which scenarios have it, the box's tooltip), its name on up to two lines, its loss with a bar, its capacity
+ * and, when it is in some chains only, a short caption right after the last figure.
  *
- * The box is the same size whatever its figures say: both chips always take their place (the one that does not apply
- * is invisible, so it is neither seen nor read), the name keeps two lines, the caption one, and the figures sit beside
- * their label or under it depending only on the width of the box (a container query), never on the length of the value.
+ * «Mayor pérdida» and «Saturado» sit on the box's border, out of the flow (the pattern of «Elegido» in the selection
+ * cards), so a box with a chip is as tall as one without. In a box too narrow for both side by side (the column of eight)
+ * «Mayor pérdida» takes the top border and «Saturado» the bottom one; from 14rem wide both are on the top border. A chip
+ * that still does not fit is cut with an ellipsis and says its whole name in its tooltip. They are real text, so the
+ * box's accessible name includes them.
+ *
+ * The box is as tall as its scenario's minimum whatever its figures say; a label and its value share a line when they fit.
  */
-function NodeBox({ node, colour }: { node: ChainNode; colour: string }) {
+function NodeBox({ node, colour, showCapacity, minHeight }: { node: ChainNode; colour: string; showCapacity: boolean; minHeight: string }) {
   const type = nodeTypeLabel(node.nodeType);
   const spec = node.nodeType ? specForType(node.nodeType as NodeType) : undefined;
   const tooltip = [node.name, type, node.partial].filter(Boolean).join('\n');
   // «Saturado» wears the warn border and tint; «Mayor pérdida» alone, the darker border. With both, the warn one (both chips show).
   const state = node.capacity.saturated ? 'border-warn-700 bg-warn-50' : node.topLoss ? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface';
-  return <div title={tooltip} className={`@container ${NODE_MIN_HEIGHT} flex min-w-0 flex-col gap-2 rounded-control border p-3 ${state}`}>
-    <div className="flex flex-wrap items-start gap-1">
-      <ScenarioStatusChip label={TOP_LOSS} tone="neutral" wrap className={node.topLoss ? '' : 'invisible'} />
-      <ScenarioStatusChip label={SATURATED} tone="warn" wrap className={node.capacity.saturated ? '' : 'invisible'} />
-    </div>
+  return <div title={tooltip} className={`@container relative ${minHeight} flex min-w-0 flex-col gap-1 rounded-control border px-2 py-2.5 ${state}`}>
+    {node.topLoss && <ScenarioStatusChip label={TOP_LOSS} tone="neutral"
+      className="absolute -top-2.5 left-1 max-w-[calc(100%-0.5rem)] truncate @max-[11rem]:px-1.5" />}
+    {node.capacity.saturated && <ScenarioStatusChip label={SATURATED} tone="warn"
+      className="absolute -bottom-2.5 right-1 max-w-[calc(100%-0.5rem)] truncate @max-[11rem]:px-1.5 @min-[14rem]:-top-2.5 @min-[14rem]:bottom-auto" />}
     <div className="flex min-w-0 items-start gap-2">
       <span role="img" aria-label={type ?? 'Nodo'}
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-on-accent" style={{ background: colour }}>
         {spec && <NodeIcon type={spec.type} className="h-3.5 w-3.5" />}
       </span>
-      <p className="line-clamp-2 min-h-10 min-w-0 break-words text-sm font-medium text-ink-800">{node.name}</p>
+      <p className="line-clamp-2 min-w-0 break-words text-xs font-medium text-ink-800 xl:min-h-8">{node.name}</p>
     </div>
     <dl className="flex flex-col gap-1">
       <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} bar={node.lossBar ?? 0} />
-      <Figure label={CAPACITY} value={node.capacity.text} strong={node.capacity.state === 'measured'} />
+      {showCapacity && <Figure label={CAPACITY} value={node.capacity.text} strong={node.capacity.state === 'measured'} />}
     </dl>
-    <p className="mt-auto min-h-4 break-words text-xs text-ink-500 xl:min-h-8">{node.presence}</p>
+    {node.presence && <p className="break-words text-xs text-ink-500">{node.presence}</p>}
   </div>;
 }
 
 /**
- * A label and its value: on one line from a box 11rem wide inside (176px), the value under the label below that. The loss
- * also has a 4px bar under it (decorative: the value is written), on the comparison's common scale.
+ * A label on the left and its value on the right of one line; when both do not fit in the box (the column of eight) the
+ * value goes to the next line, still on the right. The loss also has a 4px bar under it (decorative: the value is
+ * written), on the comparison's common scale.
  */
 function Figure({ label, value, strong, bar }: { label: string; value: string; strong: boolean; bar?: number }) {
-  return <div className="flex flex-col @min-[11rem]:flex-row @min-[11rem]:flex-wrap @min-[11rem]:items-baseline @min-[11rem]:justify-between @min-[11rem]:gap-x-2">
-    <dt className="whitespace-nowrap text-sm text-ink-500">{label}</dt>
-    <dd className={`whitespace-nowrap text-sm tabular-nums ${strong ? 'font-semibold text-ink-800' : 'text-ink-500'}`}>{value}</dd>
-    {bar != null && <dd aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100 @min-[11rem]:basis-full">
+  return <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+    <dt className="whitespace-nowrap text-xs text-ink-500">{label}</dt>
+    <dd className={`ml-auto whitespace-nowrap text-xs tabular-nums ${strong ? 'font-semibold text-ink-800' : 'text-ink-500'}`}>{value}</dd>
+    {bar != null && <dd aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100">
       <div className="h-full rounded-full bg-ink-500" style={{ width: `${Math.max(0, Math.min(1, bar)) * 100}%` }} />
     </dd>}
   </div>;

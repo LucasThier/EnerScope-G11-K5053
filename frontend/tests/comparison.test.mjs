@@ -1157,7 +1157,7 @@ test('a node of an unknown or missing type is listed apart, never dropped; no no
   assert.equal(empty.summary, 'La simulación no guarda los nodos de este escenario.');
 });
 
-test('the chain box: compact cells of one height, chips reserved, loss with a bar, a dashed empty stage and the «i»', async () => {
+test('the chain box: compact cells of one height, chips on the border, label and value on one line, loss with a bar, a dashed empty stage and the «i»', async () => {
   const { readFile } = await import('node:fs/promises');
   const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
   assert.match(chain, /<h2 id="value-chain" className=\{blockHeading\}>Dónde se limita la cadena de valor<\/h2>/);
@@ -1176,23 +1176,31 @@ test('the chain box: compact cells of one height, chips reserved, loss with a ba
   assert.doesNotMatch(chain, /items-stretch|flex-1/, 'no cell stretches');
   assert.equal(chain.match(/h-full/g).length, 1, 'only the fill of the bar is as tall as its track');
   assert.match(chain, /xl:sr-only/, 'each stage names itself when the columns do not');
-  // One minimum height for a box and an empty stage; the name on up to two lines, the caption on one.
-  assert.match(chain, /const NODE_MIN_HEIGHT = 'min-h-45 xl:min-h-69';/);
-  assert.match(chain, /\$\{NODE_MIN_HEIGHT\} flex items-center justify-center rounded-control border border-dashed border-ink-200/);
+  // One minimum height for a box and an empty stage, per layout; the name on up to two lines; the caption right after the last figure.
+  assert.match(chain, /withCapacity: 'min-h-31 md:min-h-28 xl:min-h-39',\s+withoutCapacity: 'min-h-26 md:min-h-23 xl:min-h-30',/, 'a minimum per scenario: with and without the «Capacidad» line');
+  assert.match(chain, /const minHeight = lane\.capacityHidden \? MIN_HEIGHT\.withoutCapacity : MIN_HEIGHT\.withCapacity;/);
+  assert.doesNotMatch(chain, /NODE_MIN_HEIGHT/, 'no minimum shared by every scenario');
+  assert.match(chain, /\$\{minHeight\} flex items-center justify-center rounded-control border border-dashed border-ink-200/);
   assert.match(chain, /\{emptyStageText\(stage\.label\)\}/);
-  assert.match(chain, /line-clamp-2 min-h-10/);
-  assert.match(chain, /mt-auto min-h-4 break-words text-xs text-ink-500 xl:min-h-8">\{node\.presence\}/, 'one line, two in a column of eight');
-  // Both chips always take their place, invisible when they do not apply; «Saturado» in warn, «Mayor pérdida» neutral.
-  assert.match(chain, /<ScenarioStatusChip label=\{TOP_LOSS\} tone="neutral" wrap className=\{node\.topLoss \? '' : 'invisible'\} \/>/);
-  assert.match(chain, /<ScenarioStatusChip label=\{SATURATED\} tone="warn" wrap className=\{node\.capacity\.saturated \? '' : 'invisible'\} \/>/);
+  assert.match(chain, /line-clamp-2 min-w-0 break-words text-xs font-medium text-ink-800 xl:min-h-8/);
+  assert.match(chain, /\{node\.presence && <p className="break-words text-xs text-ink-500">\{node\.presence\}<\/p>\}/, 'the caption follows the figures');
+  assert.doesNotMatch(chain, /mt-auto|flex-grow|grow\b/, 'nothing pushes the caption to the bottom');
+  assert.doesNotMatch(chain, /invisible/, 'no band reserved for the chips');
+  // The chips sit on the border, out of the flow, only when they apply; «Saturado» on the bottom border of a narrow box.
+  assert.match(chain, /\{node\.topLoss && <ScenarioStatusChip label=\{TOP_LOSS\} tone="neutral"\s+className="absolute -top-2\.5 left-1 /);
+  assert.match(chain, /\{node\.capacity\.saturated && <ScenarioStatusChip label=\{SATURATED\} tone="warn"\s+className="absolute -bottom-2\.5 right-1 [^"]*@min-\[14rem\]:-top-2\.5 @min-\[14rem\]:bottom-auto"/);
+  assert.match(chain, /max-w-\[calc\(100%-0\.5rem\)\] truncate/, 'a chip that does not fit is cut, never overflows');
   assert.match(chain, /node\.capacity\.saturated \? 'border-warn-700 bg-warn-50' : node\.topLoss \? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface'/);
-  // The figures, and a 4px decorative bar under the loss.
+  assert.match(chain, /rounded-control border px-2 py-2\.5/, 'smaller padding');
+  assert.match(chain, /li key=\{stage\.id\} className="flex min-w-0 flex-col gap-5"/, 'the chips of stacked boxes do not touch');
+  // The figures, and a 4px decorative bar under the loss; the capacity left out of a lane without any capacity figure.
   assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\} strong=\{node\.lossRate != null\} bar=\{node\.lossBar \?\? 0\} \/>/);
-  assert.match(chain, /<Figure label=\{CAPACITY\} value=\{node\.capacity\.text\}/);
+  assert.match(chain, /\{showCapacity && <Figure label=\{CAPACITY\} value=\{node\.capacity\.text\}/);
+  assert.match(chain, /showCapacity=\{!lane\.capacityHidden\}/);
   assert.match(chain, /aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100/);
-  assert.match(chain, /@container /);
-  assert.match(chain, /@min-\[11rem\]:flex-row/);
-  assert.match(chain, /<dd className=\{`whitespace-nowrap /, 'a value never breaks');
+  assert.match(chain, /flex flex-wrap items-baseline justify-between gap-x-2/, 'label left, value right, one line when it fits');
+  assert.match(chain, /@container relative /);
+  assert.match(chain, /<dd className=\{`ml-auto whitespace-nowrap /, 'a value never breaks');
   assert.match(chain, /\{lane\.capacityNoData && <p className="mt-1 text-sm text-ink-500">\{CAPACITY_NO_DATA_HELP\}<\/p>\}/);
   assert.match(chain, /Otros nodos/);
   assert.doesNotMatch(chain, /text-\[(10|11|13|15|17)px\]|text-(xl|2xl)/, 'sizes outside the scale');
@@ -1235,6 +1243,12 @@ test('the chain carries each node\'s capacity and says once per lane when a simu
   assert.deepEqual([pipe('a').saturated, pipe('b').saturated, pipe('c').state], [true, false, 'noData']);
   assert.equal(stageNodes(laneOf(lanes, 'a'), 'production')[0].capacity.text, 'No aplica');
   assert.deepEqual(lanes.map(l => l.capacityNoData), [false, false, true]);
+  // The «Capacidad» line is left out only where no node has a figure and some are «Sin dato» (here «c»: the well is «No aplica»).
+  assert.deepEqual(lanes.map(l => l.capacityHidden), [false, false, true]);
+  const old = resultApi.valueChain(chainResult([nodeRow('p', 'PIPELINE', { a: flows(100, 1), b: flows(100, 1), c: flows(100, 1) }, 'Gasoducto')]), NAMES_ABC);
+  assert.deepEqual(old.map(l => l.capacityHidden), [true, true, true]);
+  const fresh = resultApi.valueChain(chainResult([nodeRow('w', 'WELL', { a: flows(100, 1), b: flows(100, 1), c: flows(100, 1) }, 'Pozos')]), NAMES_ABC);
+  assert.deepEqual(fresh.map(l => [l.capacityNoData, l.capacityHidden]), [[false, false], [false, false], [false, false]], 'only «No aplica»: nothing to explain');
   assert.equal(resultApi.CAPACITY_NO_DATA_HELP, '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.');
   // «Saturado» does not touch «Mayor pérdida» nor the line under the name.
   assert.deepEqual(lanes.map(l => l.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name)), [['Gasoducto'], ['Gasoducto'], ['Gasoducto']]);

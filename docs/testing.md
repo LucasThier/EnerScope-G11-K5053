@@ -6209,3 +6209,13 @@ Frontend `npm test`: **935** (934 before: +1 in `scenarioReadiness.test.mjs`, no
 ## Default scenario named after its version — 2026-12-02
 
 Surefire **2,042** tests (3 new: `ScenarioDefaultsTest` 4→5, `VersionDefaultScenarioTest` 9→11; `VersionDefaultScenarioPostgreSqlIT` inherits them: 9→11). Changed expectations: `VersionDefaultScenarioTest`, `ScenarioDefaultsTest`, `ScenarioLifecycleTest` (3), `ScenarioComparisonHttpTest`, `VersionNodeCsvImportTemplatesTest` now expect «Escenario <versión>». `ScenarioMigrationIT` keeps «Escenario base» on purpose (V26 data).
+
+### Cadena de valor: cajas compactas (2026-12-02)
+
+Frontend `npm test`: **936** de 936, sin casos nuevos (los mismos 936 que antes): se reescribieron *the chain box…* (estructura: chips fuera del flujo y solo si aplican, sin `invisible`, sin `mt-auto`, caption tras las cifras, `NODE_MIN_HEIGHT` `min-h-35 md:min-h-30 xl:min-h-43`, `px-2 py-2.5`, etiqueta a la izquierda y valor a la derecha) y *the chain carries each node's capacity…* (suma `capacityHidden`: solo cuando ningún nodo tiene cifra y alguno es «Sin dato»).
+`comparisonResult-browser.mjs` (mismas 18 + 6 corridas): alto único 140 / 120 / 172 px a 320 / 768 / 1280 px en todas las cajas y celdas vacías; una caja con chip mide igual que una sin chip; los chips son `absolute`, están sobre el borde, no se cortan ni se salen de la caja; «Pérdida» comparte línea con su valor (y «Capacidad» también por debajo de 1280 px); el caption queda a ≤ 8 px de las cifras; sin desborde lateral con 2, 3 y 8 escenarios.
+
+### Cadena de valor: letra de 12 px y alto por escenario (2026-12-02)
+
+Frontend `npm test`: **936** de 936, sin casos nuevos: *the chain box…* ahora exige `MIN_HEIGHT` con y sin capacidad (sin `NODE_MIN_HEIGHT`) y el nombre en `text-xs xl:min-h-8`.
+`comparisonResult-browser.mjs`: las 18 + 6 corridas existentes miden 124 / 112 / 156 px (320 / 768 / 1280 px); **+9 corridas** (2, 3 y 8 escenarios × 3 anchos, el último escenario sin dato de capacidad): cada escenario con un solo alto (cajas y celdas vacías, ninguna estirada), el último sin línea «Capacidad» y más bajo (104 / 92 / 120 px), con su nota, sin desborde lateral. Total: 33 corridas.
