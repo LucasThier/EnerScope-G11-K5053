@@ -127,6 +127,8 @@ class ScenarioComparisonServiceTest {
         expansionEvaluation = latest(expansion, "1500");
         alternativeEvaluation = latest(alternative, "800");
         when(economics.authorizeProject(eq(projectId), any())).thenReturn(project);
+        when(economics.activeVersionOf(eq(projectId), any())).thenAnswer(call ->
+                org.enerscope.testsupport.ProjectVersions.activeVersionIn(project, call.getArgument(1)));
         when(status.isUpToDate(any(), any(Scenario.class), any())).thenReturn(true);
     }
 

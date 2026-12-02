@@ -10,9 +10,11 @@ twenty `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to b
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. **Latest run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
+skips. **Latest run (2026-12-02, [*Rendimiento de lectura*](#rendimiento-de-lectura-listas-búsquedas-e-índices--2026-12-02)):
+Surefire 124 classes / 2009 executions, failsafe 20 classes / 214 executions (one `mvn -B clean verify` on PostgreSQL 16);
+0 failures, errors and skips; frontend unchanged, not run.** Earlier run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
 Surefire 123 classes / 2006 executions, failsafe 20 classes / 213 executions (one `mvn -o -B clean verify`), frontend 847
-tests; 0 failures, errors and skips; browser scripts not run.** Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
+tests; 0 failures, errors and skips; browser scripts not run. Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
 Surefire 122 classes / 1981 executions, failsafe 19 classes / 190 executions, frontend 804 tests in 72 files, browser
 scripts 17 of 17; 0 failures, errors and skips.** Earlier run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
 Surefire 122 classes / 1973 executions (`mvn -B clean test`), failsafe 19 classes / 182 executions (`mvn -B verify`),
@@ -903,7 +905,8 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionNodeCsvImportServiceTest` | Unit | 41 | 53 |
 | `version.service.VersionNodeCsvImportTemplatesTest` | Integration | 3 | 3 |
 | `version.service.VersionNodeEditAndDeleteTest` | Integration | 4 | 4 |
-| `version.service.VersionQueryServiceTest` | Unit | 10 | 10 |
+| `version.service.VersionQueryServiceDatabaseTest` | Integration | 2 | 2 |
+| `version.service.VersionQueryServiceTest` | Unit | 11 | 11 |
 | `version.service.VersionServiceTest` | Unit | 70 | 70 |
 | **Total (110 classes)** | | **1533** | **1830** |
 
@@ -1034,7 +1037,7 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `economic.service.ScenarioConfigurationPostgreSqlIT` | 1 own + 24 inherited from `ScenarioConfigurationTest` | 25 |
 | `project.repository.ProjectRepositoryPostgreSqlIT` | 7 | 7 |
 | `project.service.ProjectVersionCreationPostgreSqlIT` | 10 | 10 |
-| `scenario.repository.ScenarioMigrationIT` | 13 | 13 |
+| `scenario.repository.ScenarioMigrationIT` | 15 | 15 |
 | `scenario.service.ScenarioLifecyclePostgreSqlIT` | 26 inherited from `ScenarioLifecycleTest` | 26 |
 | `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 9 inherited from `VersionDefaultScenarioTest` | 9 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
@@ -2548,23 +2551,31 @@ Additional cases reconciled during the 2026-10-08 merge:
 
 ## `version.service.VersionQueryServiceTest` — Unit
 
-| Case | Verifies |
-| --- | --- |
-
-Additional cases reconciled during the 2026-10-08 merge:
+Authorization and mapping of `GET /projects/{id}/versions` with mocked repositories (rewritten 2026-12-02 for the
+projection queries; what the queries filter is in `VersionQueryServiceDatabaseTest`).
 
 | Case | Verifies |
 | --- | --- |
-| `anonymousCannotListVersions` | anonymous Cannot List Versions. |
-| `viewerGetsOnlyActiveVersionsNewestFirst` | viewer Gets Only Active Versions Newest First. |
-| `inactiveRoleCannotListVersions` | inactive Role Cannot List Versions. |
-| `anotherProjectDoesNotLeakVersions` | another Project Does Not Leak Versions. |
-| `summaryIncludesDiagramMetadataAndEconomicNodesTogether` | summary Includes Diagram Metadata And Economic Nodes Together. |
-| `editPermissionAloneDoesNotGrantView` | edit Permission Alone Does Not Grant View. |
-| `adminCanListWithoutMembershipAndReceivesNodeSummary` | admin Can List Without Membership And Receives Node Summary. |
-| `outsiderCannotListVersions` | outsider Cannot List Versions. |
-| `missingProjectReturnsNotFound` | missing Project Returns Not Found. |
-| `inactiveMembershipCannotListVersions` | inactive Membership Cannot List Versions. |
+| `anonymousCannotListVersions` | No session → `UnauthorizedException`; the project is not even looked up. |
+| `outsiderCannotListVersions` | No membership → `ForbiddenException`. |
+| `editPermissionAloneDoesNotGrantView` | `EDIT_PROJECT` without `VIEW_PROJECT` → `ForbiddenException`. |
+| `inactiveMembershipCannotListVersions` | A deactivated membership grants nothing. |
+| `inactiveRoleCannotListVersions` | A membership whose roles are deactivated grants nothing. |
+| `viewerGetsTheVersionsNewestFirst` | Versions sorted by `lastModified` descending; a version without node rows has an empty `nodes`. |
+| `adminCanListWithoutMembershipAndReceivesNodeSummary` | A platform admin needs no membership (not even read); node rows map to `{id, name, type}`, a missing type to `UNKNOWN`. |
+| `summaryIncludesDiagramMetadataAndEconomicNodesTogether` | `parentVersionId`, `createdAt`, `lastModified` and the nodes of the row come through. |
+| `theNodesOfAllVersionsAreReadInOneQuery` | Three versions → `findCurrentNodeRows` called once. |
+| `aProjectWithoutVersionsSkipsTheNodeQuery` | No versions → empty list, no node query. |
+| `missingProjectReturnsNotFound` | Unknown project → `EntityNotFoundException`. |
+
+## `version.service.VersionQueryServiceDatabaseTest` — Integration, H2, own database
+
+`GET /projects/{id}/versions` over HTTP against the schema Hibernate builds (2026-12-02).
+
+| Case | Verifies |
+| --- | --- |
+| `listsOnlyTheProjectsActiveVersionsWithTheirCurrentNodesAndParent` | Only the project's active versions (not an inactive one, not another project's); the child's `parentVersionId`; a `REMOVED` node is left out; node types come from `node_type_data`. |
+| `theNumberOfStatementsDoesNotGrowWithTheVersions` | Hibernate statistics: the same number of SQL statements for 2 versions and for 7 versions with nodes. |
 
 ## Frontend merge verification
 
@@ -5960,3 +5971,30 @@ Frontend only. Backend not run.
 
 Run once at the end: `npm test` **847**, `tsc -b`, `eslint` and `build` clean; `npm run test:browser` **22 of 22**
 (`routes-live` excluded; `page.screenshot` replaced by a no-op through `PLAYWRIGHT_MODULE`). 0 failures and skips.
+
+## Rendimiento de lectura: listas, búsquedas e índices — 2026-12-02
+
+One `mvn -B clean verify` on a throwaway PostgreSQL 16 (local, port 5433): Surefire **124 classes / 2009 executions**,
+failsafe **20 classes / 214 executions**, 0 failures, errors and skips. No frontend change. Context:
+`docs/considerations.md`, 2026-12-02 *Read performance*.
+
+### New
+
+| Class | Cases |
+|---|---|
+| `version.service.VersionQueryServiceDatabaseTest` | **2** (Integration, H2, own database): see its section above. |
+| `testsupport.ProjectVersions` | Not a test: answers `ProjectRepository.findActiveVersion` from an in-memory project for unit tests. |
+
+### Changed
+
+| Class | Change |
+|---|---|
+| `version.service.VersionQueryServiceTest` | Rewritten for the projection queries (11 cases, was 10): `viewerGetsOnlyActiveVersionsNewestFirst` → `viewerGetsTheVersionsNewestFirst` (filtering inactive versions moved to the query); `anotherProjectDoesNotLeakVersions` removed (now `VersionQueryServiceDatabaseTest`); **+** `theNodesOfAllVersionsAreReadInOneQuery`, `aProjectWithoutVersionsSkipsTheNodeQuery`. |
+| `version.controller.VersionGetJson{OpenInView,WithoutOpenInView}HttpTest` | Golden `version-get.json` regenerated: `parentVersion` (whole object) → `parentVersionId`. |
+| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` migrates to V29 only; **+** `v30AddsOnlyIndexesAndIsRepeatable` (no row changes, 25 new indexes, re-running the script adds none). |
+| `node.migration.MigrationCatalogTest` | 30 migration files (was 29). |
+| `economic.service.EconomicServiceTest`, `project.service.ProjectServiceTest`, `scenario.service.ScenarioAccessTest`, `comparison.service.ScenarioComparisonServiceTest` | Stub `findActiveVersion` / `EconomicService.activeVersionOf` from the in-memory project (`ProjectVersions`); no case added or removed. |
+
+Query budgets (`VersionEditCost*`) unchanged. They caught a regression while this was being done: `Version.parentVersion`
+lazy took editing a node on PostgreSQL from 10 to 67 statements, so that change was reverted (see considerations).
+

@@ -138,6 +138,9 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   run against real data. Entry *E1*; usage in `docs/scenario-comparison.md`.
 - **Other endpoints that return entities** still fail with `spring.jpa.open-in-view=false`; the flag stays at its
   default `true` until they return DTOs (see the "Debts still open" and `GET /version/{id}` entries of 2026-11-15).
+  `GET /version/{id}` itself returns a DTO since 2026-12-02 (*Read performance*).
+- **Scenario status is recomputed on every listing** (and polled every 2.5 s while simulating): the largest read cost
+  left after 2026-12-02 (*Read performance*, last point).
 
 ## Log
 
@@ -4269,3 +4272,47 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   clic siga seleccionando, como cuando estaba dentro del primero. (4) El enlace del aviso mide 44 px solo bajo 768 px;
   desde ahí queda en la línea del texto. (5) **Pendiente:** *Comparaciones anteriores* sigue cortando con «…» la línea de
   escenarios; quitarlo pide reacomodar la fila en móvil (la columna de texto queda angosta junto a los botones).
+- 2026-12-02 — **Read performance: lists and lookups that loaded whole graphs, missing indexes.** Found by reading the
+  code, not by profiling production; nothing was measured on real data. (1) **`GET /projects/{id}/versions`**
+  (`VersionQueryService.list`, used by five screens of the front, often only for a version's name) walked
+  `project.getVersions()` and each `getNodeSnapshot()`: every node entity of every version, one version at a time, with
+  the ~13 subtype tables of `BaseNode` (`JOINED`). It now runs two projection queries —
+  `ProjectRepository.findActiveVersionRows` and `VersionRepository.findCurrentNodeRows` (all versions at once, `REMOVED`
+  nodes left out in SQL) — and reads the caller's membership with `findByProjectIdAndUserId` instead of loading every
+  member. The response is unchanged. `VersionQueryServiceDatabaseTest` pins that the number of statements does not grow
+  with the number of versions. (2) **Looking up one version of a project** (`EconomicService.authorize`, so every
+  economic/scenario endpoint behind it, `ScenarioAccess`, `ScenarioComparisonService`, `ProjectService.saveVersion`) no
+  longer filters `project.getVersions()` in memory: `ProjectRepository.findActiveVersion(projectId, versionId)` /
+  `EconomicService.activeVersionOf`. Same answers (inactive or foreign version: not found). Still loading every version,
+  because they need them all: `ScenarioStatusService.list`, `ScenarioConfigurationService.readiness`,
+  `VersionAccessService.resolveForProject`. (3) **Lazy where eager was wasteful:** the three `Version` references of `VersionConflict` (listing conflicts loaded
+  three versions per row). **Tried and reverted, both caught by the tests:** (a) `Version.parentVersion` lazy. On
+  PostgreSQL, `VersionService.lockScenario` / `EconomicService.lock` (`refresh(version, PESSIMISTIC_WRITE)`) then took
+  follow-on locks row by row over the cascaded history (`select id … for update` per `connection_change` and
+  `node_connection`): editing a node went from 10 to 67 statements (`VersionEditCostPostgreSqlIT`; H2 does not show it).
+  Making it lazy needs the row lock redone first (e.g. `lock` the row, then a plain `refresh`), measured on PostgreSQL.
+  Its cost today: loading one version loads its ancestors, one select per level; the hot lists no longer load `Version`
+  entities (points 1 and 2). (b) `ConnectionChange.changedConnection/resultConnection` lazy. The proxies it creates are
+  the same instances the version's `connectionSnapshot` then holds in that session, and `EconomicInputCodec.freeze`
+  serializes the snapshot with its own `ObjectMapper`: simulations failed (`No serializer found for
+  ByteBuddyInterceptor`, `BrokenGraphScenarioTest`), and even with the proxy fields ignored a frozen snapshot could stop
+  matching a stored one. **Rule: an entity that ends up in a node or connection snapshot must not be reachable through a
+  lazy to-one.** **Deliberately left eager:** `NodeChange.changedNode/resultNode` — `BaseNode` is an
+  abstract `JOINED` hierarchy, so a lazy proxy is a `BaseNode` and not a `Well`: merges put those nodes into snapshots
+  and the simulator, the investment-cost strategies and `VersionService` branch on the concrete class (`instanceof`), so a proxy there would be a
+  silent wrong answer; and `BaseNode.type/investmentCost/graphData` and `Well.declineCurve`, which every reader of a node
+  needs (diagram, simulation, economics) and which Hibernate joins in the same statement, so lazy would turn one query
+  into N. (4) **`GET /version/{id}` returns `VersionResponseDTO`**, built inside the read transaction: same shape as
+  before except that `parentVersion` (the whole parent, with its snapshots, history and own parent up to the root) is
+  now `parentVersionId`. No screen of the front calls it (checked); `version-get.json` (golden) was regenerated.
+  `PATCH /version/{id}`, `PATCH /version/merge/{id}` and `POST /version/createtest` still return the entity (the front
+  ignores their bodies). (5) **`V30__add_missing_indexes.sql`**: 25 indexes on foreign keys and lookup columns that had
+  none — notably `version(versions_id)` (the project's versions), `version(parent_version_id)`, `node_change` /
+  `connection_change` by version, the reverse side of `versionXNode` / `versionXConnection`,
+  `investment_cost_component(components_id)`, `base_node(identity_id)`, the ends and identity of `node_connection`, and
+  `economic_job(scenario_id, status)`. Only `CREATE INDEX IF NOT EXISTS`, inside Flyway's transaction (not
+  `CONCURRENTLY`: it locks writes on each table while it builds; fine at the current sizes, plan a quiet moment on a big
+  database). Checked on PostgreSQL 16 from V1 to V30 and re-run. **Not done here (biggest remaining cost):** the status
+  of every scenario is recomputed on each listing, and the Escenarios and Comparar screens poll every 2.5 s while
+  something simulates — per scenario it reads *every* evaluation and job (with their JSON) to keep the newest, and
+  freezes and canonicalizes the version's nodes twice (`ScenarioService.dtos`, `ScenarioStatusService.list`).

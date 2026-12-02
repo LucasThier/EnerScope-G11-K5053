@@ -272,9 +272,17 @@ public class EconomicService {
 
     //TODO: revisar alcance
     public Version authorize(UUID projectId, UUID versionId, ProjectMemberPermission permission) {
-        var project=authorizeProject(projectId,permission);
-        return project.getVersions().stream().filter(v -> v.getId().equals(versionId) && v.isActive()).findFirst()
+        authorizeProject(projectId,permission);
+        return activeVersionOf(projectId, versionId)
                 .orElseThrow(() -> new EntityNotFoundException("Version does not belong to project"));
+    }
+
+    /**
+     * The version when it is an active version of the project; empty otherwise. One query: it does not load the
+     * project's other versions. Callers authorize the project first.
+     */
+    public java.util.Optional<Version> activeVersionOf(UUID projectId, UUID versionId) {
+        return projects.findActiveVersion(projectId, versionId);
     }
 
     public Version authorizeSimulation(UUID projectId, UUID versionId) {

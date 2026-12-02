@@ -360,7 +360,7 @@ public class ProjectService {
                 } else {
                         accessGuard.assertCanEditProject(projectId);
                         versionAccessGuard.assertCanEditVersion(parentId);
-                        if (project.getVersions().stream().noneMatch(v -> v.isActive() && parentId.equals(v.getId()))) {
+                        if (projectRepository.findActiveVersion(projectId, parentId).isEmpty()) {
                                 throw new IllegalArgumentException("Parent version must belong to the selected project");
                         }
                 }
