@@ -859,7 +859,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `tests/iconButtons-browser.mjs` measures it.
 - **Brand mark.** `<Logo variant="mark">` is the monogram for tight spots (the
   top bar); `<Logo variant="full">` adds the wordmark, for sign-in. Both are
-  sized by height only (`size="sm" | "md" | "lg"`; `md` — 36px for the mark — is the green sidebar's logo cell), never by width. `tone` names the
+  sized by one side only (`size="sm" | "md" | "lg"` by height; `xl` by width, `w-32 h-auto`, 128px ≈ 53% of the 240px rail, 66px high, is the green sidebar's logo, in a cell with `py-3`), never both. `tone` names the
   **artwork**, not the surface: the default `dark` is the charcoal original for
   light backgrounds, `tone="light"` is the white cut for `ink-900` ones, and
   `tone="sidebar"` is the white cut with its dark greens lifted to clear 3:1 on
