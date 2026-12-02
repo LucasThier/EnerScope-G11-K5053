@@ -1,18 +1,18 @@
 import { DistributionEditor } from './DistributionEditor';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT, ruleIssues, initialExpandedRules } from '../../utils/economicDraft';
+import { LayersIcon } from '../ui/icons';
+import { sections, sectionLabels, draftIssues, issuesReady, configurationReady, sectionState, fieldIssue, nodesForDriver, unlistedAssetNodeId, assetNodeFilterValue, MISSING_NODE_OPTION, changeRuleDriver, COMMERCIAL_UNIT_HINT, ruleIssues, assetIssues, initialExpandedBlocks } from '../../utils/economicDraft';
 import type { EconomicDraft, RuleDraft, AssetDraft, Section, ReadinessNode, SectionState } from '../../utils/economicDraft';
 import { Card } from '../ui/Card';
+import { CollapsibleBlock } from './CollapsibleBlock';
 import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
-import { blockHeading, subHeading } from '../ui/headingClasses';
+import { blockHeading } from '../ui/headingClasses';
 import { textLinkClasses } from '../ui/linkClasses';
 import { sectionNavClasses } from '../ui/sectionNavClasses';
-import { focusRing } from '../ui/focusClasses';
-import { AlertIcon, ChevronDownIcon } from '../ui/icons';
 
 export const assumptions = 'Una entidad con participación del 100 %. Régimen hipotético: ingresos gravados, costos deducibles y depreciación lineal. Sin traslado de pérdidas. Cobros, pagos operativos e impuestos al cierre del mismo año. Sin inflación, financiamiento, cambio de moneda ni cobro automático del residual. Los costos físicos existentes no se importan.';
 
@@ -25,6 +25,10 @@ function stateTone(s: SectionState): string {
   if (s.state === 'Completo') return 'text-brand-800';
   return s.blocking ? 'text-danger-700' : 'text-warn-800';
 }
+
+/** What sits inside the big box is flat: the box carries the shadow, these only a soft edge. */
+const innerPanelEdge = 'rounded-card border border-ink-100';
+const innerPanel = innerPanelEdge + ' p-6';
 
 export function EconomicEditor({ draft: d, onChange, nodes, connections = [], disabled, save, busy, dirty, discard, saveOnly = false, highlight = false, actionsSlot, focusSignal = 0 }: {
   /** Bumps after a save or a discard: the focus goes to the section title (a disabled button cannot keep it). */
@@ -52,11 +56,11 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   const valid = issuesReady(issues);
   const states = Object.fromEntries(sections.map(s => [s, sectionState(s, d, issues)])) as Record<Section, SectionState>;
   // Fields are marked once the person tried to save or simulate, or when the screen asks (a recovered draft).
-  // Which income blocks are expanded. Local only: it is rebuilt from the issues when a save or discard settles.
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => initialExpandedRules(d.rules, issues));
+  // Which income, investment and cost blocks are expanded. Local only: it is rebuilt from the issues when a save or discard settles.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => initialExpandedBlocks(d, issues));
   const wasDirty = useRef(dirty);
   useEffect(() => {
-    if (wasDirty.current && !dirty) setExpanded(initialExpandedRules(d.rules, issues));
+    if (wasDirty.current && !dirty) setExpanded(initialExpandedBlocks(d, issues));
     wasDirty.current = dirty;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty]);
@@ -72,17 +76,17 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   };
   const addRule = () => {
     const id = crypto.randomUUID();
-    if (section === 'Ingresos') setExpanded(old => ({ ...old, [id]: true }));
+    setExpanded(old => ({ ...old, [id]: true }));
     onChange({ ...d, rules: [...d.rules, {
     id, concept: '', direction: section === 'Ingresos' ? 'INCOME' : 'EXPENSE',
     driver: 'FIXED', nodeId: '', value: '', unit: '', factor: '',
     from: String(Number(d.startYear) + 1), to: String(Number(d.startYear) + Number(d.years)),
   }] });
   };
-  const addAsset = () => onChange({ ...d, assets: [...d.assets, {
-    id: crypto.randomUUID(), concept: '', nodeId: nodes.some(n => n.id === assetNodeFilter) ? assetNodeFilter : '', cost: '', residual: '0',
+  const addAsset = () => { const id = crypto.randomUUID(); setExpanded(old => ({ ...old, [id]: true })); onChange({ ...d, assets: [...d.assets, {
+    id, concept: '', nodeId: nodes.some(n => n.id === assetNodeFilter) ? assetNodeFilter : '', cost: '', residual: '0',
     purchase: d.startYear + '-12-31', service: String(Number(d.startYear) + 1) + '-01-01', life: '',
-  }] });
+  }] }); };
   const nodeOptions = <>{nodes.map(n => <option key={n.id} value={n.id}>{n.name} · {n.type}</option>)}</>;
   // The buttons live in the page header (`actionsSlot`, a portal): state and handlers stay here. `undefined` = no
   // slot given (the editor alone): they render in place; `null` = the slot is not mounted yet: nothing for a frame.
@@ -100,12 +104,15 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
     : actionsSlot && createPortal(<div role="group" aria-label="Acciones del formulario" className="flex flex-wrap items-center gap-3">{actionButtons}</div>, actionsSlot);
   return <div className="space-y-6">
     {actionBar}
-    <h2 ref={titleRef} tabIndex={-1} className={`${blockHeading} focus:outline-none`}>Configuración económica del escenario</h2>
-    <div className="grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
+    {/* The fourth box, the main one: same Card, accent and title as the three above it. What it holds is flat (no shadow, soft border). */}
+    <Card padded={false} className="min-w-0 border-t-2 border-t-brand-800 p-5">
+    <div className="flex items-center gap-3"><span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-100 text-brand-900"><LayersIcon className="h-5 w-5" /></span>
+      <h2 ref={titleRef} tabIndex={-1} className={`${blockHeading} focus:outline-none`}>Configuración económica del escenario</h2></div>
+    <div className="mt-4 grid gap-4 xl:grid-cols-[9rem_minmax(0,1fr)_13rem]">
       <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-2 xl:flex-col">{sections.map(s =>
         <button key={s} type="button" onClick={() => setSection(s)} aria-current={section === s ? 'page' : undefined}
           className={sectionNavClasses(section === s)}>{sectionLabels[s]}</button>)}</nav>
-      <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>{sectionLabels[section]}</h2>
+      <div className={innerPanel}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>{sectionLabels[section]}</h2>
         {section === 'Inversion' && <div className="mx-auto w-full min-w-0 sm:w-auto sm:max-w-full"><FilterSelect label="Filtrar inversiones por nodo" value={assetNodeFilter} onChange={setAssetNodeFilter} options={[
           { value: '*', label: 'Todos los nodos' }, { value: '', label: 'General del escenario (sin nodo)' },
           ...nodes.map(n => ({ value: n.id, label: n.name + ' · ' + n.type }))]} /></div>}</div>
@@ -118,7 +125,12 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
             <p className="text-sm text-ink-500">La compra y el pago se registran en la misma fecha. La depreciación comienza al poner el activo en servicio.</p>
             {visibleAssets.map(({ asset: a, index: i }) => {
               const update = (patch: Partial<AssetDraft>) => onChange({ ...d, assets: d.assets.map(old => old.id === a.id ? { ...a, ...patch } : old) });
-              return <div key={a.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-center justify-between"><h3 className={subHeading}>Activo {i + 1}</h3><Button variant="ghost" onClick={() => onChange({ ...d, assets: d.assets.filter(old => old.id !== a.id) })}>Quitar</Button></div>
+              const own = assetIssues(issues, a.id);
+              const nodeLabel = !a.nodeId ? 'General del escenario' : unlistedAssetNodeId(nodes, a.nodeId) ? MISSING_NODE_OPTION : (nodes.find(n => n.id === a.nodeId)?.name ?? '');
+              return <CollapsibleBlock key={a.id} id={a.id} title={'Activo ' + (i + 1)} open={!!expanded[a.id]} issues={own}
+                onToggle={() => setExpanded(old => ({ ...old, [a.id]: !expanded[a.id] }))}
+                summary={[a.concept, nodeLabel, a.cost ? 'Importe (' + d.currency + '): ' + a.cost : ''].filter(Boolean).join(' · ')}
+                action={<Button variant="ghost" onClick={() => onChange({ ...d, assets: d.assets.filter(old => old.id !== a.id) })}>Quitar</Button>}>
                 <TextField label="Concepto" maxLength={107} value={a.concept} error={mark('assets.' + a.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
                 <SelectField label="Nodo (opcional)" value={a.nodeId} error={mark('assets.' + a.id + '.nodeId')} onChange={e => update({ nodeId: e.target.value })}><option value="">General del escenario</option>{unlistedAssetNodeId(nodes, a.nodeId) && <option value={a.nodeId} disabled>{MISSING_NODE_OPTION}</option>}{nodeOptions}</SelectField>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -127,7 +139,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                   <TextField label="Compra y pago" type="date" value={a.purchase} error={mark('assets.' + a.id + '.purchase')} onChange={e => update({ purchase: e.target.value })} />
                   <TextField label="Puesta en servicio" type="date" value={a.service} error={mark('assets.' + a.id + '.service')} onChange={e => update({ service: e.target.value })} />
                   <TextField label="Vida útil (meses)" value={a.life} error={mark('assets.' + a.id + '.life')} onChange={e => update({ life: e.target.value })} />
-                </div></div>;
+                </div></CollapsibleBlock>;
             })}
             {!!d.assets.length && !visibleAssets.length && <p className="text-sm text-ink-500">No hay inversiones asociadas a este nodo.</p>}
             {!d.assets.length && <p className="text-sm text-ink-500">No agregaste activos. Sin inversión inicial neta, el recupero puede no aplicar.</p>}
@@ -145,26 +157,15 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                 const shared = d.rules.find(old => old.id !== r.id && old.nodeId === next.nodeId && old.driver === next.driver);
                 updateRule(shared ? { ...next, unit: shared.unit, factor: shared.factor } : next);
               };
-              const collapsible = section === 'Ingresos';
-              const isOpen = !collapsible || !!expanded[r.id];
+              const isOpen = !!expanded[r.id];
               const own = ruleIssues(issues, r.id);
-              const bodyId = 'rule-body-' + r.id;
               const modalityLabel = { FIXED: 'Monto anual fijo', OUTPUT_VOLUME: 'Por volumen producido', EXPORTED_VOLUME: 'Por volumen exportado', DISTRIBUTED_VOLUME: 'Por volumen distribuido' }[r.driver];
               const valueLabel = (r.driver === 'FIXED' ? 'Monto anual' : 'Tarifa por unidad') + ' (' + d.currency + ')';
               const title = (section === 'Ingresos' ? 'Ingreso' : 'Costo') + ' ' + (i + 1);
-              return <div key={r.id} className="space-y-4 rounded-lg border border-ink-200 p-4"><div className="flex items-start justify-between gap-2">
-                {collapsible
-                  ? <h3 className={'min-w-0 flex-1 ' + subHeading}><button type="button" aria-expanded={isOpen} aria-controls={bodyId}
-                      onClick={() => setExpanded(old => ({ ...old, [r.id]: !isOpen }))}
-                      className={`flex min-h-11 w-full items-start gap-2 rounded-control text-left ${focusRing}`}>
-                      <ChevronDownIcon className={'mt-0.5 h-5 w-5 shrink-0 transition-transform motion-reduce:transition-none ' + (isOpen ? '' : '-rotate-90')} />
-                      <span className="min-w-0 break-words">{title}
-                        {!isOpen && <span className="block text-sm font-normal text-ink-600">{[r.concept, modalityLabel, r.value ? valueLabel + ': ' + r.value : ''].filter(Boolean).join(' · ')}</span>}
-                        {!isOpen && own.length > 0 && <span className={'mt-1 flex items-start gap-1 text-sm font-normal ' + (own.some(x => x.severity === 'ERROR') ? 'text-danger-700' : 'text-warn-800')}><AlertIcon className="mt-0.5 h-4 w-4 shrink-0" /><span>{own[0].severity === 'WARNING' ? 'Aviso: ' : ''}{own[0].message}</span></span>}
-                      </span></button></h3>
-                  : <h3 className={subHeading}>{title}</h3>}
-                <Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button></div>
-              <div id={bodyId} hidden={!isOpen} className="space-y-4">
+              return <CollapsibleBlock key={r.id} id={r.id} title={title} open={isOpen} issues={own}
+                onToggle={() => setExpanded(old => ({ ...old, [r.id]: !isOpen }))}
+                summary={[r.concept, modalityLabel, r.value ? valueLabel + ': ' + r.value : ''].filter(Boolean).join(' · ')}
+                action={<Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button>}>
                 <TextField label="Concepto" maxLength={120} value={r.concept} error={mark('rules.' + r.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
                 <SelectField label="Modalidad" value={r.driver} onChange={e => {
                     if (e.target.value === 'DISTRIBUTED_VOLUME') {
@@ -184,13 +185,13 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                 <TextField label={(r.driver === 'FIXED' ? 'Monto anual' : 'Tarifa por unidad') + ' (' + d.currency + ')'} value={r.value} error={mark('rules.' + r.id + '.value')} onChange={e => update({ value: e.target.value })} />
                 <div className="grid gap-4 sm:grid-cols-2"><TextField label="Desde el año" value={r.from} error={mark('rules.' + r.id + '.from')} onChange={e => update({ from: e.target.value })} /><TextField label="Hasta el año" value={r.to} onChange={e => update({ to: e.target.value })} /></div>
                 <p className="text-sm text-ink-500">Reconocimiento y {section === 'Ingresos' ? 'cobro' : 'pago'} al cierre de cada año de aplicación.</p>
-              </div></div>;
+              </CollapsibleBlock>;
             })}
             <Button variant="secondary" onClick={addRule}>Agregar {section === 'Ingresos' ? 'ingreso' : 'costo'}</Button>
           </>}
         </fieldset>
-      </Card>
-      <Card><h2 className={blockHeading}>Resumen de la configuración</h2>
+      </div>
+      <div className={innerPanel}><h2 className={blockHeading}>Resumen de la configuración</h2>
         <ul className="mt-4 space-y-3 text-sm">{sections.map(s => <li key={s}>
           <button className={`text-left ${stateTone(states[s])} ${textLinkClasses('inherit', true)}`} onClick={() => setSection(s)}>{sectionLabels[s]}: {stateText(states[s])}</button></li>)}</ul>
         <div className="mt-4 space-y-3 text-sm text-ink-600">{sections.filter(s => issues.some(i => i.section === s)).map(s => <div key={s}>
@@ -200,8 +201,9 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
         {!valid && <p className="mt-4 text-sm text-ink-500">{configurationReady(issues)
           ? 'Podés guardar la configuración. Para simular, corregí los nodos señalados en Cadena de valor (se corrigen en el nodo, no acá).'
           : 'Podés guardar el borrador. Para simular, completá los datos faltantes.'}</p>}
-      </Card>
+      </div>
     </div>
-    {attemptedSimulation && !valid && <Card padded={false} className="p-4 text-sm text-ink-700"><p role="alert">No se ejecutó la simulación. Revisá los faltantes del resumen; abrimos la primera sección incompleta. Podés guardar el borrador para continuar después.</p></Card>}
+    {attemptedSimulation && !valid && <div className={'mt-4 p-4 text-sm text-ink-700 ' + innerPanelEdge}><p role="alert">No se ejecutó la simulación. Revisá los faltantes del resumen; abrimos la primera sección incompleta. Podés guardar el borrador para continuar después.</p></div>}
+    </Card>
   </div>;
 }

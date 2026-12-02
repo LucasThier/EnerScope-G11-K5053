@@ -271,7 +271,7 @@ test('saving keeps the node of an investment that is no longer in the version', 
   d.assets[0].nodeId = 'own';
   assert.ok(!draftIssues(d, nodes).some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
 });
-const { initialExpandedRules, ruleIssues } = await sourceModule('../src/utils/economicDraft.ts');
+const { initialExpandedRules, ruleIssues, assetIssues, initialExpandedAssets, initialExpandedBlocks } = await sourceModule('../src/utils/economicDraft.ts');
 test('income blocks start collapsed unless they carry an error or notice; collapsing never touches the draft', () => {
   const d = draft();
   d.rules.push({ ...d.rules[0], id: 'r2', concept: '' });
@@ -282,6 +282,22 @@ test('income blocks start collapsed unless they carry an error or notice; collap
   assert.deepEqual(initialExpandedRules(d.rules, []), {});
   const before = JSON.stringify(d);
   initialExpandedRules(d.rules, issues);
+  assert.equal(JSON.stringify(d), before);
+  assert.deepEqual(draftIssues(d, nodes), issues);
+});
+
+test('investment blocks start collapsed unless they carry an error or notice, in the same map as incomes and costs; collapsing never touches the draft', () => {
+  const d = draft();
+  d.assets.push({ ...d.assets[0], id: 'a2', concept: 'Planta B', nodeId: 'gone' });
+  const issues = draftIssues(d, nodes);
+  assert.ok(assetIssues(issues, 'a2').some(i => i.message === 'Un activo referencia un nodo que ya no existe.'));
+  assert.deepEqual(initialExpandedAssets(d.assets, []), {});
+  const expanded = initialExpandedAssets(d.assets, issues);
+  assert.equal(expanded.a2, true);
+  assert.deepEqual(initialExpandedBlocks(d, []), {});
+  assert.deepEqual(initialExpandedBlocks(d, issues), { ...initialExpandedRules(d.rules, issues), ...expanded });
+  const before = JSON.stringify(d);
+  initialExpandedBlocks(d, issues);
   assert.equal(JSON.stringify(d), before);
   assert.deepEqual(draftIssues(d, nodes), issues);
 });

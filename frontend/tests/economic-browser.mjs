@@ -123,7 +123,14 @@ try {
  await box('Versión').getByRole('link',{name:'Versionado',exact:true}).focus();
  await page.keyboard.press('Tab');assert.equal(await focused(),'Editar operación en la versión');
  await page.keyboard.press('Tab');assert.equal(await focused(),'Ver detalle');
- for(const width of [1280,768,375]){
+ // The form is the fourth, main box: one Card as wide as the three above, with their accent; what it holds is flat.
+ const mainBox=page.getByRole('heading',{level:2,name:'Configuración económica del escenario',exact:true}).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]');
+ const mainLook=await mainBox.evaluate(el=>{const c=getComputedStyle(el),r=el.getBoundingClientRect(),sections=[...document.querySelectorAll('section[aria-labelledby]')].map(x=>x.getBoundingClientRect());return{top:c.borderTopWidth,shadow:c.boxShadow!=='none',left:Math.round(r.left),right:Math.round(r.right),boxesLeft:Math.round(Math.min(...sections.map(x=>x.left))),boxesRight:Math.round(Math.max(...sections.map(x=>x.right)))};});
+ assert.equal(mainLook.top,'2px');assert.equal(mainLook.shadow,true);
+ assert.equal(mainLook.left,mainLook.boxesLeft);assert.equal(mainLook.right,mainLook.boxesRight);
+ assert.equal(await page.getByRole('heading',{level:2,name:'Resumen de la configuración',exact:true}).locator('xpath=..').evaluate(el=>getComputedStyle(el).boxShadow),'none','inner panels have no shadow');
+ assert.equal(await page.getByRole('status').count(),1,'one status region');
+ for(const width of [1280,768,640,375,320]){
   await page.setViewportSize({width,height:900});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true,'no horizontal scroll at '+width);
  }
@@ -266,6 +273,40 @@ try {
    {...node,id:'industry',name:'Consumo industrial',type:'INDUSTRIAL_CONSUMPTION'}];
  state.connections=[{plantId:'plant',consumptionId:'home'}];bump();
  await page.goto(base);
+ // Investments and costs expand and collapse like incomes: a new one opens expanded, collapses by keyboard, shows its
+ // error in the row, keeps its value and leaves the draft as it was.
+ await page.getByRole('button',{name:'Inversión',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar activo',exact:true}).click();
+ const assetToggle=page.getByRole('button',{name:/^Activo 1/});
+ assert.equal(await assetToggle.getAttribute('aria-expanded'),'true');
+ await page.getByLabel('Concepto',{exact:true}).fill('Planta X');
+ await page.getByLabel(/^Importe/).fill('500');
+ await assetToggle.focus();await page.keyboard.press('Enter');
+ assert.equal(await assetToggle.getAttribute('aria-expanded'),'false');
+ assert.equal(await page.getByLabel(/^Importe/).isVisible(),false);
+ assert.equal(await page.locator('#'+await assetToggle.getAttribute('aria-controls')).getAttribute('hidden')!==null,true,'the body stays in the DOM, hidden');
+ assert.match(await assetToggle.innerText(),/Planta X · General del escenario · Importe \(.*\): 500/);
+ assert.match(await assetToggle.innerText(),/vida útil/);
+ assert.equal((await assetToggle.boundingBox()).height>=44,true,'the toggle is 44px tall');
+ await page.keyboard.press('Space');
+ assert.equal(await assetToggle.getAttribute('aria-expanded'),'true');
+ assert.equal(await page.getByLabel(/^Importe/).inputValue(),'500');
+ await page.getByRole('button',{name:'Quitar',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:/^Activo 1/}).count(),0);
+ await page.getByRole('button',{name:'Costos',exact:true}).click();
+ await page.getByRole('button',{name:'Agregar costo',exact:true}).click();
+ const costToggle=page.getByRole('button',{name:/^Costo 1/});
+ assert.equal(await costToggle.getAttribute('aria-expanded'),'true');
+ await page.getByLabel(/^Monto anual/).fill('77');
+ await costToggle.focus();await page.keyboard.press('Enter');
+ assert.equal(await costToggle.getAttribute('aria-expanded'),'false');
+ assert.equal(await page.getByLabel(/^Monto anual/).isVisible(),false);
+ assert.match(await costToggle.innerText(),/Cada concepto debe tener entre 1 y 120 caracteres\./);
+ assert.match(await costToggle.innerText(),/Monto anual fijo/);
+ await page.keyboard.press('Space');
+ assert.equal(await costToggle.getAttribute('aria-expanded'),'true');
+ assert.equal(await page.getByLabel(/^Monto anual/).inputValue(),'77');
+ await page.getByRole('button',{name:'Quitar',exact:true}).click();
  await page.getByRole('button',{name:'Ingresos',exact:true}).click();
  // Incomes expand and collapse (AJ-04): a new one opens expanded, collapses by keyboard, shows its error in the row, keeps its value.
  await page.getByRole('button',{name:'Agregar ingreso',exact:true}).click();

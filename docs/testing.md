@@ -2634,7 +2634,7 @@ Executes the actual V15 SQL resource against an isolated H2 table in PostgreSQL 
 Frontend total: 26 unit cases (20 economic editor/formatting, 6 operational).
 - economicDraft.test.mjs — unit: NPV display rounds upward without changing cash flow precision: positive/negative/integer VAN, missing values, and unchanged monetary precision.
 - economicDraft.test.mjs — unit: calculated annual IRR displays exactly two percentage decimals: fractional, zero, negative and missing rates.
-- economicDraft.test.mjs — unit (S1, AJ-04): income blocks start collapsed unless they carry an error or notice (`initialExpandedRules`/`ruleIssues`); computing it never alters the draft or its issues.
+- economicDraft.test.mjs — unit (S1, AJ-04; S1b adds investments and costs with `assetIssues`/`initialExpandedAssets`/`initialExpandedBlocks`): income blocks start collapsed unless they carry an error or notice (`initialExpandedRules`/`ruleIssues`); computing it never alters the draft or its issues.
 - economic-browser.mjs (S1): a new income opens expanded, collapses with Enter, shows modality and its error in the row, re-expands with Space and keeps the typed value.
 - economicsControls.test.mjs / buttonSystem.test.mjs (S1): the income disclosure toggle is a documented hand-written button with a focus ring (EconomicEditor: 4).
 - Existing payback status test now expects capitalized Año.

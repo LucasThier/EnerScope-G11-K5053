@@ -30,15 +30,17 @@ const economics = files.filter((file) => file.name.startsWith('components/econom
  * count is exact: removing one without updating this list fails too.
  * - EconomicEditor: the vertical section menu (aria-current, brand-50 fill on
  *   the current one — Button has no "selected" state, and Tabs is a horizontal
- *   tablist with panels), the two in-text "go to section" links of the summary and
- *   the income block's disclosure toggle (one multi-line button with a summary row,
- *   aria-expanded and aria-controls — Button is a single-line label).
+ *   tablist with panels), the two in-text "go to section" links of the summary.
+ * - CollapsibleBlock: the disclosure toggle of an income, investment or cost (one
+ *   multi-line button with a summary row, aria-expanded and aria-controls —
+ *   Button is a single-line label).
  * - AdvancedEconomicEditor: the same section menu.
  * - ScenarioResults: the Operación / Económico segmented tablist with Home and
  *   End keys and both panels kept mounted — Tabs would change that behaviour.
  */
 const BUTTON_EXCEPTIONS = {
-  'components/economics/EconomicEditor.tsx': 4,
+  'components/economics/CollapsibleBlock.tsx': 1,
+  'components/economics/EconomicEditor.tsx': 3,
   'components/economics/AdvancedEconomicEditor.tsx': 1,
   'components/economics/ScenarioResults.tsx': 1,
 };

@@ -36,7 +36,7 @@ export function DistributionEditor({ draft, nodes, connections, onChange, replac
     {!consumers.length && <p>El escenario no tiene nodos de consumo.</p>}
     {consumers.map(node => {
       const rules = draft.rules.filter(r => r.driver === 'DISTRIBUTED_VOLUME' && r.nodeId === node.id);
-      return <fieldset key={node.id} className="space-y-3 rounded-lg border border-ink-200 p-4">
+      return <fieldset key={node.id} className="space-y-3 rounded-lg border border-ink-100 p-4">
         <legend className="font-semibold">{node.name}</legend>
         <label><input type="checkbox" checked={!!rules.length} onChange={e => e.target.checked ? enable(node) :
           onChange({ ...draft, rules: draft.rules.filter(r => !rules.includes(r)) })}/> Facturar volumen distribuido</label>

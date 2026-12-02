@@ -388,12 +388,27 @@ export function createSimpleCopyDraft(c: EconomicConfiguration, nodeIds: Readonl
   return draft;
 }
 
-/** Issues (errors and notices) that belong to one rule, by the `rules.<id>.` path prefix. */
+/** Issues (errors and notices) that belong to one rule or investment, by the `rules.<id>.` / `assets.<id>.` path prefix. */
+function elementIssues(issues: ReadinessIssue[], kind: 'rules' | 'assets', id: string): ReadinessIssue[] {
+  return issues.filter(i => i.path.startsWith(kind + '.' + id + '.'));
+}
 export function ruleIssues(issues: ReadinessIssue[], ruleId: string): ReadinessIssue[] {
-  return issues.filter(i => i.path.startsWith('rules.' + ruleId + '.'));
+  return elementIssues(issues, 'rules', ruleId);
+}
+/** The issues of one investment (`assets.<id>.…`). */
+export function assetIssues(issues: ReadinessIssue[], assetId: string): ReadinessIssue[] {
+  return elementIssues(issues, 'assets', assetId);
 }
 
 /** Which rules start expanded: only those with an error or notice. Everything else starts collapsed. */
 export function initialExpandedRules(rules: { id: string }[], issues: ReadinessIssue[]): Record<string, boolean> {
   return Object.fromEntries(rules.filter(r => ruleIssues(issues, r.id).length > 0).map(r => [r.id, true]));
+}
+/** The same for investments. */
+export function initialExpandedAssets(assets: { id: string }[], issues: ReadinessIssue[]): Record<string, boolean> {
+  return Object.fromEntries(assets.filter(a => assetIssues(issues, a.id).length > 0).map(a => [a.id, true]));
+}
+/** Incomes, costs and investments share one map (their ids never collide): the ones with an issue start expanded. */
+export function initialExpandedBlocks(d: { rules: { id: string }[]; assets: { id: string }[] }, issues: ReadinessIssue[]): Record<string, boolean> {
+  return { ...initialExpandedRules(d.rules, issues), ...initialExpandedAssets(d.assets, issues) };
 }
