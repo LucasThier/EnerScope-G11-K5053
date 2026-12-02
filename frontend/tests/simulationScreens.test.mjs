@@ -117,7 +117,7 @@ test('the comparison texts write one round in singular', () => {
 test('no screen writes a round count with a fixed plural', async () => {
   const { readFile } = await import('node:fs/promises');
   for (const file of ['components/economics/EconomicJobs.tsx', 'components/economics/ProbabilisticResults.tsx',
-    'components/comparison/ExecutiveSummary.tsx', 'utils/comparison.ts']) {
+    'components/comparison/NpvRanking.tsx', 'components/comparison/IndicatorLeaders.tsx', 'utils/comparison.ts']) {
     assert.doesNotMatch(await readFile(resolve(root, file), 'utf8'), /(rounds|Rounds|denominator)\} rondas/, file);
   }
 });

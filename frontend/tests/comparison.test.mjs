@@ -476,3 +476,261 @@ test('the «Diferencias contra» state starts at the best of each indicator, cha
   assert.equal(runtime.result.base, 'best');
   assert.equal(runtime.result.options.length, 3);
 });
+
+// ---- Result screen, phase 1b-1: «Diferencias contra» mounted, the VAN box with its range, «Líder por indicador»
+
+const dist = (p10, p50, p90, mean) => ({ count: 10, mean, min: p10, max: p90, p10, p50, p90 });
+const probCell = (evaluationId, mean, rank, standing, d) => ({ ...cellOf(evaluationId, mean, rank, standing),
+  value: { value: mean, status: mean == null ? 'NOT_AVAILABLE' : 'AVAILABLE', availableRounds: 10, totalRounds: 10, distribution: d } });
+const thresholds = { relevanceThreshold: 0.05, rateThreshold: 0.01 };
+
+test('a gap is relevant by the backend rule: 5 % of the reference, 1 p.p. in rates, 1 year in paybacks, any gap from zero', () => {
+  const { gapRelevant, relevanceRuleText } = resultApi;
+  assert.equal(gapRelevant('CURRENCY', 50, 1000, thresholds), true);
+  assert.equal(gapRelevant('CURRENCY', 49, 1000, thresholds), false);
+  assert.equal(gapRelevant('CURRENCY', -60, -1000, thresholds), true, 'a negative reference is measured by its size');
+  assert.equal(gapRelevant('SIMULATOR_UNIT', 1, 0, thresholds), true);
+  assert.equal(gapRelevant('SIMULATOR_UNIT', 0, 0, thresholds), false);
+  assert.equal(gapRelevant('FRACTION', 0.01, 0.2, thresholds), true);
+  assert.equal(gapRelevant('FRACTION', 0.009, 0.2, thresholds), false);
+  assert.equal(gapRelevant('YEARS', 1, 4, thresholds), true);
+  assert.equal(gapRelevant('YEARS', 0.9, 4, thresholds), false);
+  assert.equal(relevanceRuleText(thresholds),
+    'Una diferencia es relevante desde el 5 % en montos y volúmenes, 1 p.p. en tasas y 1 año en el recupero. Las diferencias menores se muestran, pero no cuentan.');
+  assert.match(relevanceRuleText({ relevanceThreshold: 0.1, rateThreshold: 0.005 }), /desde el 10 % .* 0,5 p\.p\. en tasas/);
+});
+
+test('a difference reads with its sign and unit; rates in percentage points; zero reads «Igual»', () => {
+  const { signedDifference } = resultApi;
+  assert.equal(nbsp(signedDifference('CURRENCY', 210_000_000, 'USD')), '+USD 210 M');
+  assert.equal(nbsp(signedDifference('CURRENCY', -300, 'USD')), '−USD 300');
+  assert.equal(signedDifference('FRACTION', -0.015), '−1,5 p.p.');
+  assert.equal(signedDifference('YEARS', 2), '+2 años');
+  assert.equal(signedDifference('YEARS', -1), '−1 año');
+  assert.equal(nbsp(signedDifference('SIMULATOR_UNIT', -12_300_000)), '−12,3 M u.');
+  assert.equal(signedDifference('COUNT', 3), '+3');
+  assert.equal(signedDifference('CURRENCY', 0, 'USD'), 'Igual');
+});
+
+test('«Mejor en N» counts only the indicators where the scenario is the best with a relevant difference', () => {
+  const { relevantBestCount, bestCountText } = resultApi;
+  const notRelevant = (row) => ({ ...row, relevant: false });
+  const result = {
+    scenarios: [sc('a', { bestIn: ['NPV', 'IRR', 'LOSSES'] }), sc('b', { bestIn: ['CAPEX', 'LOSSES'] }), sc('c')],
+    metrics: [
+      rowOf('NPV', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 800, 2, 'MIDDLE'), cellOf('c', 500, 3, 'WORST')]),
+      // The best in IRR, but by less than 1 p.p.: it does not count.
+      notRelevant(rowOf('IRR', 'FRACTION', [cellOf('a', 0.205, 1, 'BEST'), cellOf('b', 0.2, 2, 'WORST'), cellOf('c', 0.2, 2, 'WORST')])),
+      rowOf('CAPEX', 'CURRENCY', [cellOf('a', 900, 3, 'WORST'), cellOf('b', 500, 1, 'BEST'), cellOf('c', 700, 2, 'MIDDLE')], 'LOWER_IS_BETTER'),
+      // Shared first place with a relevant gap to the third: both are the best.
+      rowOf('LOSSES', 'SIMULATOR_UNIT', [cellOf('a', 10, 1, 'BEST'), cellOf('b', 10, 1, 'BEST'), cellOf('c', 40, 3, 'WORST')], 'LOWER_IS_BETTER'),
+      // All equal: nobody is the best, whatever a stale `bestIn` says.
+      { ...rowOf('EVENTS', 'COUNT', [cellOf('a', 2, 1, 'TIED'), cellOf('b', 2, 1, 'TIED')], 'LOWER_IS_BETTER'), bestEvaluationIds: [] },
+    ],
+  };
+  result.scenarios[2].bestIn = ['EVENTS'];
+  assert.equal(relevantBestCount(result, 'a'), 2);
+  assert.equal(relevantBestCount(result, 'b'), 2);
+  assert.equal(relevantBestCount(result, 'c'), 0);
+  assert.equal(relevantBestCount(result, 'gone'), 0);
+  assert.equal(bestCountText(0), 'No es el mejor en ningún indicador');
+  assert.equal(bestCountText(1), 'Mejor en 1 indicador');
+  assert.equal(bestCountText(3), 'Mejor en 3 indicadores');
+});
+
+test('the range keeps the band, the median and the mean; a deterministic simulation is a single point; the scale always holds zero', () => {
+  const { npvRange, rangeScale } = resultApi;
+  assert.deepEqual(npvRange(probCell('a', 120, 1, 'BEST', dist(80, 115, 160, 120))), { low: 80, median: 115, high: 160, mean: 120 });
+  assert.deepEqual(npvRange(cellOf('a', 120, 1, 'BEST')), { low: null, median: null, high: null, mean: 120 }, 'no distribution: one round');
+  assert.equal(npvRange(cellOf('a', null, null, 'UNRANKED', 'NO_SIGN_CHANGE')), null);
+
+  // Negative and positive values on one scale: zero sits where it belongs.
+  const mixed = rangeScale([{ low: -100, median: 0, high: 300, mean: 50 }, { low: null, median: null, high: null, mean: -50 }, null]);
+  assert.deepEqual([mixed.min, mixed.max, mixed.zero], [-100, 300, 0.25]);
+  assert.equal(mixed.position(300), 1);
+  assert.equal(mixed.position(-100), 0);
+  // Only positive values: zero is still drawn, at the left end.
+  const positive = rangeScale([{ low: 200, median: 250, high: 300, mean: 260 }]);
+  assert.deepEqual([positive.min, positive.zero], [0, 0]);
+  // Only negative values: zero at the right end.
+  assert.equal(rangeScale([{ low: null, median: null, high: null, mean: -10 }]).zero, 1);
+  // A single zero still makes a scale; nothing at all makes none.
+  assert.equal(rangeScale([{ low: null, median: null, high: null, mean: 0 }]).position(0), 0);
+  assert.equal(rangeScale([null, null]), null);
+});
+
+test('the VAN box orders by mean VAN with shared positions, the relevant count and the difference against the best or the base', () => {
+  const { npvRanking, BEST_OF_EACH, npvRangeLabel } = resultApi;
+  const result = { ...thresholds,
+    scenarios: [sc('a'), sc('b', { bestIn: ['NPV'] }), sc('c', { bestIn: ['NPV'] }), sc('d', { mode: 'DETERMINISTIC', rounds: 1 }), sc('e')],
+    metrics: [{ ...rowOf('NPV', 'CURRENCY', [
+      probCell('a', 960, 3, 'MIDDLE', dist(-200, 900, 2000, 960)),
+      probCell('b', 1000, 1, 'BEST', dist(500, 990, 1500, 1000)),
+      probCell('c', 1000, 1, 'BEST', dist(600, 1000, 1400, 1000)),
+      cellOf('d', -400, 4, 'WORST'),
+      cellOf('e', null, null, 'UNRANKED', 'NON_CONVENTIONAL'),
+    ]) }],
+  };
+  const best = npvRanking(result, BEST_OF_EACH);
+  assert.deepEqual(best.rows.map(r => [r.evaluationId, r.position]), [['b', '1.º'], ['c', '1.º'], ['a', '3.º'], ['d', '4.º'], ['e', null]]);
+  assert.deepEqual(best.rows.map(r => r.bestCount), [1, 1, 0, 0, 0]);
+  assert.deepEqual(best.rows.map(r => r.chip && [nbsp(r.chip.text), r.chip.tone]),
+    // a is 40 under the best: 4 %, not relevant, grey. d is far below: red. e has no value: no chip.
+    [['El mejor', 'good'], ['El mejor', 'good'], ['−USD 40', 'muted'], ['−USD 1.400', 'bad'], null]);
+  assert.deepEqual(best.rows.map(r => r.singleRound), [false, false, false, true, false]);
+  assert.equal(best.rows[4].status, 'NON_CONVENTIONAL');
+  assert.deepEqual([best.scale.min, best.scale.max], [-400, 2000]);
+  assert.equal(best.comparable, true);
+  assert.equal(best.anyBand, true);
+
+  // Against the deterministic one: the others are above it (green); it is the base.
+  const againstD = npvRanking(result, 'd');
+  assert.deepEqual(againstD.rows.map(r => r.chip && nbsp(r.chip.text)), ['+USD 1.400', '+USD 1.400', '+USD 1.360', 'Base', null]);
+  assert.deepEqual(againstD.rows.slice(0, 3).map(r => r.chip.tone), ['good', 'good', 'good']);
+
+  assert.equal(nbsp(npvRangeLabel('A', best.rows[2].range, 'USD')),
+    'A: media USD 960,00; 8 de cada 10 rondas entre -USD 200,00 y USD 2.000,00; mediana USD 900,00');
+  assert.equal(nbsp(npvRangeLabel('D', best.rows[3].range, 'USD')), 'D: -USD 400,00, sin variación (una sola ronda)');
+  assert.equal(npvRangeLabel('E', null, 'USD'), 'E: sin valor');
+});
+
+test('the VAN box with one scenario with a value, only deterministic simulations, all ties and different currencies', () => {
+  const { npvRanking, BEST_OF_EACH } = resultApi;
+  const alone = { ...thresholds, scenarios: [sc('a'), sc('b')], metrics: [{ ...rowOf('NPV', 'CURRENCY', [cellOf('a', 100, null, 'UNRANKED'), cellOf('b', null, null, 'UNRANKED')]), bestEvaluationIds: [], relevant: false }] };
+  const one = npvRanking(alone, BEST_OF_EACH);
+  assert.equal(one.rows.length, 2);
+  assert.deepEqual(one.rows.map(r => r.chip), [null, null], 'nothing to measure against');
+  assert.equal(one.anyBand, false);
+  assert.deepEqual([one.scale.min, one.scale.max], [0, 100]);
+
+  const tied = { ...thresholds, scenarios: [sc('a'), sc('b')], metrics: [{ ...rowOf('NPV', 'CURRENCY', [cellOf('a', 5, 1, 'TIED'), cellOf('b', 5, 1, 'TIED')]), bestEvaluationIds: [] }] };
+  assert.deepEqual(npvRanking(tied, BEST_OF_EACH).rows.map(r => r.chip.text), ['Igual en todos', 'Igual en todos']);
+
+  const currencies = { ...thresholds, scenarios: [sc('a'), sc('b', { currency: 'ARS' })],
+    metrics: [{ ...rowOf('NPV', 'CURRENCY', [cellOf('a', 5, null, 'NOT_COMPARABLE'), cellOf('b', 7, null, 'NOT_COMPARABLE')]), bestEvaluationIds: [] }] };
+  const mixed = npvRanking(currencies, 'a');
+  assert.equal(mixed.comparable, false);
+  assert.equal(mixed.scale, null, 'no common scale across currencies');
+  assert.deepEqual(mixed.rows.map(r => [r.position, r.chip]), [[null, null], [null, null]]);
+
+  assert.deepEqual(npvRanking({ ...thresholds, scenarios: [sc('a')], metrics: [] }, BEST_OF_EACH), { rows: [], scale: null, comparable: true, anyBand: false });
+});
+
+test('the VAN P10 is ranked in the front with the backend rule; deterministic simulations have none', () => {
+  const { npvP10Row } = resultApi;
+  const npv = (cells) => ({ ...thresholds, metrics: [rowOf('NPV', 'CURRENCY', cells)] });
+  const row = npvP10Row(npv([probCell('a', 900, 2, 'MIDDLE', dist(100, 800, 1500, 900)), probCell('b', 1000, 1, 'BEST', dist(-50, 900, 2100, 1000)),
+    cellOf('c', 700, 3, 'WORST')]));
+  assert.deepEqual(row.values.map(c => [c.evaluationId, c.value.value, c.rank, c.standing]), [['a', 100, 1, 'BEST'], ['b', -50, 2, 'WORST'], ['c', null, null, 'UNRANKED']]);
+  assert.deepEqual(row.bestEvaluationIds, ['a']);
+  assert.equal(row.relevant, true);
+  assert.equal(row.preference, 'HIGHER_IS_BETTER');
+  // 104 against 100: a gap of under 5 % of the highest is not relevant.
+  assert.equal(npvP10Row(npv([probCell('a', 9, 1, 'BEST', dist(104, 0, 0, 9)), probCell('b', 9, 1, 'BEST', dist(100, 0, 0, 9))])).relevant, false);
+  // Fewer than two with a P10: nothing is ranked.
+  const single = npvP10Row(npv([probCell('a', 9, 1, 'BEST', dist(5, 6, 7, 9)), cellOf('b', 7, 2, 'WORST')]));
+  assert.deepEqual([single.relevant, single.bestEvaluationIds], [false, []]);
+  // Equal P10s: a tie with no winner.
+  const tie = npvP10Row(npv([probCell('a', 9, 1, 'BEST', dist(5, 6, 7, 9)), probCell('b', 8, 2, 'WORST', dist(5, 6, 7, 8))]));
+  assert.deepEqual([tie.relevant, tie.bestEvaluationIds, tie.values.map(c => c.standing)], [false, [], ['TIED', 'TIED']]);
+  assert.equal(npvP10Row({ ...thresholds, metrics: [] }), null);
+});
+
+test('«Líder por indicador» names the winner only with a relevant difference, every winner in a tie, and its lead', () => {
+  const { leaderRows, LEADER_INDICATORS, NPV_P10, BEST_OF_EACH } = resultApi;
+  const notRelevant = (row) => ({ ...row, relevant: false });
+  const result = { ...thresholds,
+    scenarios: [sc('a'), sc('b'), sc('c')],
+    metrics: [
+      rowOf('NPV', 'CURRENCY', [probCell('a', 1000, 1, 'BEST', dist(300, 950, 1700, 1000)), probCell('b', 800, 2, 'MIDDLE', dist(200, 790, 1400, 800)),
+        probCell('c', 500, 3, 'WORST', dist(-100, 480, 1100, 500))]),
+      notRelevant(rowOf('IRR', 'FRACTION', [cellOf('a', 0.205, 1, 'BEST'), cellOf('b', 0.2, 2, 'MIDDLE'), cellOf('c', 0.199, 3, 'WORST')])),
+      rowOf('SIMPLE_PAYBACK', 'YEARS', ['a', 'b', 'c'].map(id => cellOf(id, null, null, 'UNRANKED', 'NOT_RECOVERED_WITHIN_HORIZON')), 'LOWER_IS_BETTER'),
+      rowOf('CAPEX', 'CURRENCY', [cellOf('a', 900, 3, 'WORST'), cellOf('b', 500, 1, 'BEST'), cellOf('c', 500, 1, 'BEST')], 'LOWER_IS_BETTER'),
+      rowOf('PRODUCED_VOLUME', 'SIMULATOR_UNIT', [cellOf('a', 12_000_000, 1, 'BEST'), cellOf('b', 10_000_000, 2, 'WORST'), cellOf('c', 11_000_000, 2, 'MIDDLE')]),
+      notRelevant({ ...rowOf('EXPORTED_VOLUME', 'SIMULATOR_UNIT', [cellOf('a', 7, 1, 'TIED'), cellOf('b', 7, 1, 'TIED'), cellOf('c', 7, 1, 'TIED')]), bestEvaluationIds: [] }),
+      rowOf('LOSSES', 'SIMULATOR_UNIT', [cellOf('a', 50, 2, 'MIDDLE'), cellOf('b', 80, 3, 'WORST'), cellOf('c', 20, 1, 'BEST')], 'LOWER_IS_BETTER'),
+      rowOf('EVENTS', 'COUNT', ['a', 'b', 'c'].map(id => cellOf(id, null, null, 'UNRANKED', 'NON_CONVENTIONAL')), 'LOWER_IS_BETTER'),
+    ],
+  };
+  // The order, and neutral names: no «más» or «menos».
+  assert.deepEqual(LEADER_INDICATORS.map(i => i.key),
+    ['NPV', 'IRR', 'SIMPLE_PAYBACK', 'CAPEX', NPV_P10, 'PRODUCED_VOLUME', 'EXPORTED_VOLUME', 'LOSSES', 'EVENTS']);
+  assert.ok(LEADER_INDICATORS.every(i => !/\b(más|menos|mayor|menor|mejor|peor)\b/i.test(i.label)), 'a label that judges');
+  assert.equal(LEADER_INDICATORS.find(i => i.key === NPV_P10).label, 'VAN en rondas adversas (P10)');
+  assert.doesNotMatch(resultApi.NPV_P10_HELP, /probabilidad de|%\s*de probabilidad/);
+  assert.match(resultApi.NPV_P10_HELP, /no una probabilidad/);
+  assert.match(resultApi.SIMULATOR_UNIT_HELP, /unidades del simulador/);
+
+  const rows = Object.fromEntries(leaderRows(result, BEST_OF_EACH).map(r => [r.key, r]));
+  assert.deepEqual(Object.keys(rows), LEADER_INDICATORS.map(i => i.key));
+  // A winner, its value and its lead over the second.
+  assert.deepEqual([rows.NPV.kind, rows.NPV.leaders, nbsp(rows.NPV.value), nbsp(rows.NPV.valueTitle)], ['leader', ['a'], 'USD 1.000', 'USD 1.000,00']);
+  assert.deepEqual([nbsp(rows.NPV.advantage.text), rows.NPV.advantage.tone, rows.NPV.advantage.against], ['+USD 200', 'good', 'contra el segundo']);
+  // Not relevant: no leader is invented.
+  assert.deepEqual([rows.IRR.kind, rows.IRR.text, rows.IRR.leaders, rows.IRR.value], ['none', 'Sin diferencia relevante', [], null]);
+  assert.deepEqual([rows.EXPORTED_VOLUME.kind, rows.EXPORTED_VOLUME.text], ['none', 'Sin diferencia relevante']);
+  // No value at all: why, in plain words.
+  assert.deepEqual([rows.SIMPLE_PAYBACK.kind, rows.SIMPLE_PAYBACK.text], ['missing', 'No se recupera en el horizonte']);
+  assert.deepEqual([rows.EVENTS.kind, rows.EVENTS.text], ['missing', 'No se puede calcular']);
+  // A tie at the top names both, in the result's order; the lead is over the next value (lower is better: a lead is negative).
+  assert.deepEqual([rows.CAPEX.leaders, nbsp(rows.CAPEX.advantage.text), rows.CAPEX.advantage.tone], [['b', 'c'], '−USD 400', 'good']);
+  // The P10: a leader from the distribution, in money, never a percent.
+  assert.deepEqual([rows[NPV_P10].kind, rows[NPV_P10].leaders, nbsp(rows[NPV_P10].value), rows[NPV_P10].unit], ['leader', ['a'], 'USD 300', 'CURRENCY']);
+  assert.doesNotMatch(rows[NPV_P10].value, /%/);
+  // Volumes in simulator units.
+  assert.deepEqual([nbsp(rows.PRODUCED_VOLUME.value), nbsp(rows.PRODUCED_VOLUME.advantage.text)], ['12 M u.', '+1 M u.']);
+  assert.deepEqual([rows.LOSSES.leaders, rows.LOSSES.advantage.text], [['c'], '−30 u.']);
+
+  // Against a chosen base: the lead over it; the base itself leading says so; a base without a value says why.
+  const vsB = Object.fromEntries(leaderRows(result, 'b').map(r => [r.key, r]));
+  assert.deepEqual([nbsp(vsB.NPV.advantage.text), vsB.NPV.advantage.against], ['+USD 200', 'contra la base']);
+  assert.deepEqual([vsB.CAPEX.advantage.text, vsB.CAPEX.advantage.tone], ['La base es la mejor', 'muted']);
+  assert.deepEqual([nbsp(vsB.LOSSES.advantage.text), vsB.LOSSES.advantage.tone], ['−60 u.', 'good']);
+  const vsC = Object.fromEntries(leaderRows(result, 'c').map(r => [r.key, r]));
+  assert.equal(nbsp(vsC.PRODUCED_VOLUME.advantage.text), '+1 M u.');
+  assert.equal(vsC.PRODUCED_VOLUME.advantage.tone, 'good', '12 M against 11 M is 9 %: relevant');
+  // A small lead over the base is grey.
+  const close = { ...result, metrics: [rowOf('NPV', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 980, 2, 'WORST')])], scenarios: [sc('a'), sc('b')] };
+  assert.equal(leaderRows(close, 'b')[0].advantage.tone, 'muted');
+  // A base that is gone reads as the best of each indicator.
+  assert.equal(leaderRows(result, 'gone')[0].advantage.against, 'contra el segundo');
+  const noBaseValue = { ...result, metrics: [rowOf('NPV', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 100, 2, 'WORST'), cellOf('c', null, null, 'UNRANKED', 'NOT_AVAILABLE')])] };
+  assert.equal(leaderRows(noBaseValue, 'c')[0].advantage.text, 'Base: Sin datos');
+});
+
+test('«Líder por indicador» with deterministic simulations, a single scenario with a value and different currencies', () => {
+  const { leaderRows, NPV_P10, BEST_OF_EACH } = resultApi;
+  const deterministic = { ...thresholds, scenarios: [sc('a'), sc('b')],
+    metrics: [rowOf('NPV', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 500, 2, 'WORST')])] };
+  const p10 = leaderRows(deterministic, BEST_OF_EACH).find(r => r.key === NPV_P10);
+  assert.deepEqual([p10.kind, p10.text], ['missing', 'Sin variación: simulaciones de una sola ronda']);
+
+  // One value and one missing for no reason: the backend ranks nothing, so no leader.
+  const alone = { ...thresholds, scenarios: [sc('a'), sc('b')],
+    metrics: [{ ...rowOf('IRR', 'FRACTION', [cellOf('a', 0.2, null, 'UNRANKED'), cellOf('b', null, null, 'UNRANKED', 'NOT_AVAILABLE')]), bestEvaluationIds: [], relevant: false }] };
+  assert.deepEqual(leaderRows(alone, BEST_OF_EACH).map(r => [r.key, r.kind]), [['IRR', 'none']]);
+
+  const currencies = { ...thresholds, scenarios: [sc('a'), sc('b', { currency: 'ARS' })],
+    metrics: [{ ...rowOf('NPV', 'CURRENCY', [cellOf('a', 5, null, 'NOT_COMPARABLE'), cellOf('b', 7, null, 'NOT_COMPARABLE')]), bestEvaluationIds: [], relevant: false }] };
+  assert.deepEqual(leaderRows(currencies, BEST_OF_EACH).map(r => [r.key, r.kind]), [['NPV', 'notComparable'], [NPV_P10, 'notComparable']]);
+});
+
+test('the result screen mounts «Diferencias contra» as screen state, before the conclusion, and the VAN box replaces the ranking card', async () => {
+  const { readFile, access } = await import('node:fs/promises');
+  const dir = new URL('../src/components/comparison/', import.meta.url);
+  const results = await readFile(new URL('ComparisonResults.tsx', dir), 'utf8');
+  assert.match(results, /useDifferenceBase\(result\)/);
+  assert.match(results, /<SelectField label="Diferencias contra" density="compact"/);
+  assert.match(results, /differenceBaseOptions\(result\)/);
+  assert.doesNotMatch(results, /useSearchParams|localStorage|sessionStorage|navigate\(/, 'the base is never saved nor put in the address');
+  const order = ['<ScenarioCards', 'label="Diferencias contra"', '<ComparisonConclusion', '<NpvRanking', '<IndicatorLeaders', 'id="key-indicators"']
+    .map(mark => results.indexOf(mark));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `order ${order}`);
+  // The VAN bars leave «Indicadores clave»: the VAN box shows it with its range.
+  assert.match(results, /KEY_METRICS\.filter\(metric => metric !== 'NPV'\)/);
+  await assert.rejects(access(new URL('ExecutiveSummary.tsx', dir)), 'the ranking card was replaced');
+  assert.doesNotMatch(results, /ExecutiveSummary/);
+  // The scenario chosen as base wears a neutral chip on its card.
+  assert.match(await readFile(new URL('ScenarioCards.tsx', dir), 'utf8'), /base === s\.evaluationId && <span className=\{`[^`]*\$\{TONE_CLASSES\.muted\}`\}>Base<\/span>/);
+});

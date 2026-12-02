@@ -12,8 +12,8 @@ import {
 
 /**
  * «Diferencias contra» of a comparison result: screen state, never saved. It starts at the best of each indicator; a base
- * that is not one of the result's scenarios reads as that start. Not mounted yet: the selector arrives with the ranking
- * and the indicators that use it.
+ * that is not one of the result's scenarios reads as that start. `ComparisonResults` mounts it: its selector feeds the VAN
+ * box and «Líder por indicador».
  */
 export function useDifferenceBase(result: Pick<ComparisonResult, 'scenarios' | 'metrics'>) {
   const [chosen, setBase] = useState<DifferenceBase>(BEST_OF_EACH);

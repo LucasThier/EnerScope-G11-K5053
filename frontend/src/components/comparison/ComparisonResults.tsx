@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ComparisonResult, MetricCell, MetricRow, NodeCell } from '../../types/comparison';
 import {
   KEY_METRICS,
+  differenceBaseOptions,
   SECONDARY_METRICS,
   STANDING_LABELS,
   TONE_CLASSES,
@@ -26,18 +27,26 @@ import {
 import { Alert } from '../ui/Alert';
 import { ComparisonChart } from './ComparisonChart';
 import { ComparisonConclusion } from './ComparisonConclusion';
-import { ExecutiveSummary } from './ExecutiveSummary';
+import { IndicatorLeaders } from './IndicatorLeaders';
 import { KeyFindings } from './KeyFindings';
 import { MetricBars } from './MetricBars';
+import { NpvRanking } from './NpvRanking';
 import { ScenarioCards } from './ScenarioCards';
+import { SelectField } from '../ui/SelectField';
+import { useDifferenceBase } from '../../hooks/useDifferenceBase';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { disclosureClasses } from '../ui/disclosureClasses';
 
+/** «Indicadores clave» keeps its bars until phase 1b-2 replaces it; the VAN has its own box with its range above. */
+const KEY_BAR_METRICS = KEY_METRICS.filter(metric => metric !== 'NPV');
+
 /**
- * A comparison result, densest at the bottom: the compared scenarios, what to read with care, the conclusion, the ranking
- * by value, the four headline indicators, what matters most in words, the yearly evolution, the second layer of
- * indicators, and finally every number in tables. Scenarios are compared with each other; none is a reference.
- * `saved`: the result belongs to a saved comparison (its simulations' state is the one it had when saved).
+ * A comparison result, densest at the bottom: the compared scenarios, «Diferencias contra», what to read with care, the
+ * conclusion, the VAN of each scenario with its range, the leader of each indicator, the other headline indicators, what
+ * matters most in words, the yearly evolution, the second layer of indicators, and finally every number in tables.
+ * Scenarios are compared with each other; «Diferencias contra» only changes what the differences are measured against
+ * (screen state: never saved, never in the address). `saved`: the result belongs to a saved comparison (its simulations'
+ * state is the one it had when saved).
  */
 export function ComparisonResults({ result, slots: carried, saved }: { result: ComparisonResult; slots?: ScenarioSlots | null; saved: boolean }) {
   const names = scenarioNames(result);
@@ -46,13 +55,20 @@ export function ComparisonResults({ result, slots: carried, saved }: { result: C
   const gone = deletedCount(result);
   // The stale simulation is said on its scenario's card, not here.
   const warnings = readingWarnings(result.warnings);
+  const { base, setBase } = useDifferenceBase(result);
   return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
       <p className="font-semibold">{gone === 1 ? '1 escenario eliminado' : `${gone} escenarios eliminados`}</p>
       <p className="mt-1">Se {DELETED_NOTE} Los marcados «(eliminado)» ya no existen, pero la comparación conserva su simulación.</p>
     </Alert>}
 
-    <ScenarioCards result={result} names={names} slots={slots} saved={saved} />
+    <ScenarioCards result={result} names={names} slots={slots} saved={saved} base={base} />
+
+    <div className="sm:max-w-xs">
+      <SelectField label="Diferencias contra" density="compact" value={base} onChange={event => setBase(event.target.value)}>
+        {differenceBaseOptions(result).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </SelectField>
+    </div>
 
     {warnings.length > 0 && <Alert tone="warning">
       <p className="font-semibold">Para leer con cuidado</p>
@@ -63,12 +79,14 @@ export function ComparisonResults({ result, slots: carried, saved }: { result: C
 
     <ComparisonConclusion result={result} names={names} slots={slots} />
 
-    <ExecutiveSummary result={result} names={names} slots={slots} />
+    <NpvRanking result={result} names={names} slots={slots} base={base} />
+
+    <IndicatorLeaders result={result} names={names} slots={slots} base={base} />
 
     <section aria-labelledby="key-indicators" className="space-y-4">
       <h2 id="key-indicators" className={blockHeading}>Indicadores clave</h2>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {KEY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} slots={slots} />)}
+        {KEY_BAR_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} slots={slots} />)}
       </div>
     </section>
 

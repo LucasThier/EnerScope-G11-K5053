@@ -1,5 +1,5 @@
 import type { ComparisonResult } from '../../types/comparison';
-import { scenarioCardLines, simulationStatusLabel, staleEvaluationIds } from '../../utils/comparison';
+import { TONE_CLASSES, scenarioCardLines, simulationStatusLabel, staleEvaluationIds, type DifferenceBase } from '../../utils/comparison';
 import { ScenarioStatusChip } from '../scenarios/ScenarioStatusChip';
 import { Card } from '../ui/Card';
 import { blockHeading, subHeading } from '../ui/headingClasses';
@@ -8,10 +8,11 @@ import { SeriesMarker } from './SeriesMarker';
 /**
  * One card per compared scenario, sharing the width in equal parts (the picker's grid: up to four a row, one under the
  * other on a phone): its colour and shape, its name, the version and simulation it was compared through, and whether that
- * simulation was up to date. A saved comparison says what was true when it was saved.
+ * simulation was up to date. A saved comparison says what was true when it was saved. The scenario chosen in «Diferencias
+ * contra» wears a neutral «Base» chip.
  */
-export function ScenarioCards({ result, names, slots, saved }: {
-  result: ComparisonResult; names: Record<string, string>; slots: number[]; saved: boolean;
+export function ScenarioCards({ result, names, slots, saved, base }: {
+  result: ComparisonResult; names: Record<string, string>; slots: number[]; saved: boolean; base?: DifferenceBase;
 }) {
   const stale = staleEvaluationIds(result);
   return <section aria-labelledby="compared-scenarios">
@@ -23,10 +24,13 @@ export function ScenarioCards({ result, names, slots, saved }: {
         return <li key={s.evaluationId} className="flex min-w-0">
           <Card className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="min-w-0">
-              <h3 className={`${subHeading} flex items-start gap-2 break-words`}>
-                <SeriesMarker slot={slot} size={12} className="mt-1.5" />
-                <span className="min-w-0">{names[s.evaluationId]}</span>
-              </h3>
+              <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                <h3 className={`${subHeading} flex min-w-0 items-start gap-2 break-words`}>
+                  <SeriesMarker slot={slot} size={12} className="mt-1.5" />
+                  <span className="min-w-0">{names[s.evaluationId]}</span>
+                </h3>
+                {base === s.evaluationId && <span className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${TONE_CLASSES.muted}`}>Base</span>}
+              </div>
               <ul className="mt-1 text-sm text-ink-700">
                 {scenarioCardLines(s).map(line => <li key={line} className="break-words">{line}</li>)}
               </ul>
