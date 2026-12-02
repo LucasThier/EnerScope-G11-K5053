@@ -51,7 +51,7 @@ const NON_NEGATIVE_KEYS = new Set([
   'consumptionSpring',
 ]);
 /** Percentages of the gas that passes. */
-const PERCENT_KEYS = new Set(['processWaste', 'gasConsumption', 'maintenanceDeclinePercent']);
+const PERCENT_KEYS = new Set(['processWaste', 'gasConsumption']);
 
 /** Whether an empty input is accepted; anything typed has to be a finite number. */
 export function isNotANumber({ text, badInput }: NumberText): boolean {

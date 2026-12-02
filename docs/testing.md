@@ -2149,7 +2149,7 @@ separate `SCENARIO` row.
 | --- | --- |
 | `importsEveryNodeKindIntoVersion` | Each of the 12 supported `nodeKind` values is converted to its matching DTO and added to the target version. |
 | `importsMixedKindsAndIgnoresEmptyColumnsForOtherKinds` | A mixed CSV creates multiple node DTO types, while blank columns belonging to other types are ignored. |
-| `mapsNestedJsonDtoFields` | Nested graph, type, investment-cost and probability-distribution JSON cells map to the Well DTO. |
+| `mapsNestedJsonDtoFields` | Nested graph, type, investment-cost and probability-distribution JSON cells map to the Well DTO even when an older CSV includes the retired well maintenance percentage. |
 | `importsConnectionsByResolvingProvidedNodeIdsAfterNodeCreation` | Creates nodes with file-local external IDs, then imports a connection whose endpoints resolve to the backend-generated node IDs. |
 | `rejectsConnectionReferencesToUnknownNodeIdsBeforePersisting` | A connection that references a missing external node ID rejects the file before any node or connection is saved. |
 | `rejectsDuplicateExternalNodeIdsBeforePersisting` | Duplicate file-local node IDs are rejected before persistence. |
@@ -6040,7 +6040,7 @@ The backend unit class FlowAccountingTest adds seven scenarios.
 
 | Case | What it verifies |
 |---|---|
-| maintenanceRestartsOnTimeAndCompoundsAcrossFiveYears | Five annual operating-hour totals, downstream deliveries, two 24-hour stops, compounded capacity and reset. |
+| maintenanceRestartsAtTheNaturalFlowAcrossFiveYears | Annual operating hours and downstream volumes follow the natural decline curve over five years. Two 24-hour stops preserve the restart flow and a new run starts at initial capacity. |
 | collectionChargesOnlyFreshGas | A 50-unit opening inventory and 100 new units at 10 percent loss leave 140, including after an idle receiving hour. |
 | treatmentAccountsForAnnualSurplusAndStorage | Quality loss, normal deliveries and the split of 175,200 surplus units between stock and overflow. |
 | suppliersShareResidualDemandAfterNormalQuota | Two plants share one consumer, respect its normal quota and never exceed residual demand. |

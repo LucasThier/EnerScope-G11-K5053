@@ -100,11 +100,8 @@ public abstract class  SimBaseNode {
             active = true;
             flagOfInactivity = null;
             timeSinceLastMaintenance = 0;
-            maintenanceCompleted();
         }
     }
-
-    protected void maintenanceCompleted() {}
 
     protected void activeAction(int time){}
     protected void inactiveAction(int time){

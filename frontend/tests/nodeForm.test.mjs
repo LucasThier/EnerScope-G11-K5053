@@ -78,7 +78,7 @@ test('required fields show an asterisk outside the label, so their accessible na
 
 test('long type labels take the whole row; short ones share it', () => {
   const wide = (type) => NODE_TYPE_SPECS.find((s) => s.type === type).fields.filter((f) => f.wide).map((f) => f.label);
-  assert.deepEqual(wide('WELL'), ['Capacidad máxima de recolección', 'Caída de producción por mantenimiento (%)']);
+  assert.deepEqual(wide('WELL'), ['Capacidad máxima de recolección']);
   assert.deepEqual(wide('INTERNAL_CONSUMPTION'), ['Consumo de verano', 'Consumo de otoño', 'Consumo de invierno', 'Consumo de primavera']);
   assert.deepEqual(wide('GATHERING_NETWORK'), ['Capacidad máxima de transporte']);
   assert.match(render('create', 'WELL'), /<div class="col-span-2"><div[^>]*><div class="flex[^"]*"><label[^>]*>Capacidad máxima de recolección</);

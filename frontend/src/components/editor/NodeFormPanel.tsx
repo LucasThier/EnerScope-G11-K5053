@@ -109,7 +109,7 @@ export function NodeFormPanel({
   const [startupDay, setStartupDay] = useState(initial?.base.startupDate?.slice(0, 10) ?? '');
   const [typeFields, setTypeFields] = useState<Record<string, string>>(
     // A value the node does not have arrives as null: the input stays empty.
-    Object.fromEntries(Object.entries({ maintenanceDeclinePercent: 0.2, ...initial?.typeFields }).filter(([, value]) => value != null)
+    Object.fromEntries(Object.entries(initial?.typeFields ?? {}).filter(([, value]) => value != null)
       .map(([key,value]) => [key,String(value)])),
   );
   const { resolved } = useTheme();

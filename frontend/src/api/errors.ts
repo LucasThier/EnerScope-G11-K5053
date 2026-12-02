@@ -353,7 +353,6 @@ export function describeCsvImportError(message: string): CsvImportErrorDescripti
 const SIMULATION_PARAMETER_LABELS: Record<string, string> = {
   maxCollectionCapacity: 'la capacidad máxima de recolección',
   gasRichness: 'la riqueza del gas',
-  maintenanceDeclinePercent: 'la caída de producción por mantenimiento',
   treatedGasStorage: 'la capacidad de almacenamiento de gas tratado',
   maxTransportCapacity: 'la capacidad máxima de transporte',
   length: 'la longitud',

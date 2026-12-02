@@ -673,7 +673,7 @@ a soft delete. See [`scenario-comparison.md`](scenario-comparison.md).
 
 ## Gas delivery and consumption
 
-A well's gas richness is the recoverable fraction in the range 0–1. Gas streams carry their volume-weighted composition until cleaning. Gathering charges its transport loss on each new receipt. A well multiplies its naturally declining production by the remaining-capacity factor after each completed maintenance interval. V30 defaults the loss to 0.2 percent per service and the treated-gas tank capacity to zero.
+A well's gas richness is the recoverable fraction in the range 0–1. Gas streams carry their volume-weighted composition until cleaning. Gathering charges its transport loss on each new receipt. After maintenance a well resumes at the flow determined by its natural decline curve. Treated-gas tank capacity defaults to zero.
 
 Treatment keeps raw and clean gas separately. Normal deliveries use opening clean stock and the current hour's production. Remaining product fills the treated-gas tank. Overflow can supply directly connected consumers, up to their residual hourly demand. Each enabled treatment route has its own normal hourly quota. Existing treatment connections continue serving normal demand by default.
 
