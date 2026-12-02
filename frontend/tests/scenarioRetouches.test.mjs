@@ -240,7 +240,7 @@ test('two roots are two branches of the tree, oldest first, and only the first i
   })(list);
   const badge = (line) => text(all(line).find((node) => node.type === 'span' && /rounded-full/.test(node.props.className ?? '')) ?? '');
   assert.deepEqual(rows.map((row) => [row.name, badge(row.line)]),
-    [['base', 'Base'], ['child', ''], ['empty', 'Sin versión padre'], ['grandchild', '']]);
+    [['base', 'Base'], ['child', ''], ['empty', 'Base'], ['grandchild', '']]);
   // No root offers to merge; every branch does.
   assert.deepEqual(rows.map((row) => all(row.line).some((node) => /^Mergear /.test(node.props.label ?? ''))), [false, true, false, true]);
 });

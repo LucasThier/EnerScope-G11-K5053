@@ -242,11 +242,11 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   (versión vacía)* as the last parent choice, with *Empieza sin nodos ni escenarios
   heredados.* The suggestion does not change: the requested version, else the
   project's oldest root (`utils/newVersion.ts`). The tree shows the roots oldest
-  first; the first one is labelled *Base* and any other *Sin versión padre*.
+  first; every one of them (a version with no parent) is labelled *Base*.
   **Layout** (`components/versions/VersionTree`): one card per family (a root and
   its descendants), the children as nested lists with connector lines, and a green
-  accent on the base's row. A row has the name and its labels (*Base* / *Sin
-  versión padre*, conflicts) and a secondary line: *Creada {fecha}*, the number of
+  accent on the row of every base (a version with no parent). A row has the name and its labels (*Base*,
+  conflicts) and a secondary line: *Creada {fecha}*, the number of
   nodes (`nodes` of the list answer) and, when there are any, of direct child
   versions. **No** scenario count (it would take one request per version) and
   **no** *Última modificación*: `lastModified` does not follow content changes

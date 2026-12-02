@@ -5666,7 +5666,7 @@ Components run on a minimal hook runtime with a stubbed API; layout is not measu
 | the modal still suggests the parent… | Default unchanged; the new option, its hint, kept when the list reloads; sends `parentVersion: null`. |
 | who cannot create a root is not offered… | Only the versions; sends the parent. |
 | closing the modal forgets «Sin versión padre» | Reopening suggests the parent. |
-| two roots are two branches of the tree… | Order, *Base* / *Sin versión padre*, no merge on a root. |
+| two roots are two branches of the tree… | Order, *Base* on both roots, no merge on a root. |
 | deleting a root says the project runs out of versions only when it does | `rootDeletionNote` and the dialog with other roots left. |
 | «Modificar la selección» takes the scenarios that still exist… | `reselectQuery`, `simulationsFromQuery`. |
 | a simulation from the history stays chosen… | `restoredChoices`: latest and up to date is «Última»; latest of an outdated one stays chosen. |
@@ -5889,7 +5889,7 @@ Frontend only. `npm test`: **846 tests, 0 failures and skips**; `tsc -b`, `eslin
 
 | File | Change |
 |---|---|
-| `versionTreeLayout` | **New, 6 cases:** one card per family and nested lists four levels deep; accent and *Base* only on the base; the secondary line (date, nodes, direct children; no count without `nodes`; no scenarios and no `lastModified`); the tree's whole text; accessible names, tooltips, 44px and the red trash; a blocked *Mergear* says why and does nothing. |
+| `versionTreeLayout` | **New, 6 cases:** one card per family and nested lists four levels deep; accent and *Base* on every version without a parent (none on the nested ones, no shadow); the secondary line (date, nodes, direct children; no count without `nodes`; no scenarios and no `lastModified`); the tree's whole text; accessible names, tooltips, 44px and the red trash; a blocked *Mergear* says why and does nothing. |
 | `versionAccessRules`, `scenarioRetouches` | The new accessible names; the labels case walks the tree's new components. |
 | `uiLegibility` | `RowButton` has no `tight` variant any more; the version tree has no negative margins. |
 | `buttonSystem` | 14 `IconButton` uses (three in the version tree). |
@@ -5900,7 +5900,7 @@ No «Última modificación» formatting test: the date is not shown (`docs/consi
 
 **New `versionTree`**, at 320, 375, 767, 768 and 1280px, with eight levels, a long name, a long name without spaces and
 a version with conflicts: the exact visible text of every row and none outside the rows, two cards, nested lists, the
-accent only on the base, no sideways scroll, nothing outside its card or cut (the long names wrap at 320 and 375px),
+accent on every root (three roots, same height and same text x at 1280px), no sideways scroll, nothing outside its card or cut (the long names wrap at 320 and 375px),
 the 20 actions 44×44 and uncovered, tab order and visible focus, a blocked *Mergear* opens nothing, no request for
 scenarios. `iconButtons`, `menus` and `csvImportDuplicates` use the new accessible names.
 
@@ -6184,3 +6184,9 @@ Frontend `npm test`: **934** (929 before: +5, all in `comparison.test.mjs`, now 
 ### `comparisonResult-browser.mjs` (extended)
 
 In the 18 runs: «Mejor por VAN» with its check beside «CONCLUSIÓN»; the VAN box's 1px border in the winner's colour (≥ 3:1 on white) and the other two and the card neutral, no shadow or gradient; cards of one height; the reading subtitles are gone from the page and the base is read in the «i» of the VAN box, leaders, pros and cons and ranges after choosing one; the chain's empty stage reads «No tiene compresión»; losses with one decimal; the partial node's caption («Solo en este escenario», «En 2 de 3», «En 4 de 8») with who has it in the tooltip; every node box and every empty stage 180px (276px from 1280px); at 1280px the two-pipeline stage is taller than a one-box stage (nothing stretched). New: a tie of 3 scenarios (saved) at 320/768/1280px: «Empate en el primer lugar por VAN» without marker or chip, three equal neutral boxes at 24/600, the VAN detail naming the three, TIR and recupero with the best of the tied, no «Versión» line on the two cards whose titles carry it, cards of one height, sections in order, headings without skips, chain cells of one height, no sideways scroll.
+
+### Versionado: «Base» en toda versión sin padre (2026-12-02)
+
+`versionTreeLayout` keeps its 6 cases (the accent case now expects every root); `scenarioRetouches` keeps its 13 (the
+labels case expects *Base* on the second root). `versionTree` (browser) has a third root and a 1280px alignment check
+(same box height, same box x and same text x for the three roots), and no row has a shadow.
