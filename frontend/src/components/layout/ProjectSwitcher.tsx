@@ -197,7 +197,7 @@ export function ProjectSwitcher() {
             const headingId = `${menuId}-${group.organizationId}`;
             return (
               <li key={group.organizationId} role="none" className="border-t border-ink-100 first:border-t-0">
-                <p id={headingId} className="break-words px-3 pb-1 pt-2 text-sm font-semibold text-ink-500">
+                <p id={headingId} className="break-words px-3 pb-1 pt-2 text-sm font-medium text-ink-500">
                   {group.organizationName}
                 </p>
                 <ul role="group" aria-labelledby={headingId}>

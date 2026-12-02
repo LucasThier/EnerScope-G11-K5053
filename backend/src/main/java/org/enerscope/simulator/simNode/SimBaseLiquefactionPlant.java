@@ -38,8 +38,10 @@ public abstract class SimBaseLiquefactionPlant extends SimDispatchPlant{
         contaminantFraction = batch.getContaminant() / 100;
         yield = (1 - gasConsumption / 100) * (1 - contaminantFraction) * MTPARatio / 100;
         amountInIntermediateStorage.mix(new ToDeliver(feed * yield, 0));
-        maxPossibleProduced += maxProcessingCapacity;
+        addCapacity(maxProcessingCapacity);
     }
+
+    @Override public boolean capacityBound() { return true; }
 
     @Override public ToDeliver getToDeliver() { return amountInIntermediateStorage; }
     @Override protected String product() { return "Lng"; }

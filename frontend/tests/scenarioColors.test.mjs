@@ -14,7 +14,7 @@ import { closestPair, contrast, deltaE, mix } from './colorMath.mjs';
  */
 const root = fileURLToPath(new URL('../src/', import.meta.url));
 const {
-  assignSlot, releaseSlot, slotsInOrder, resultSlots, firstFreeSlot, seriesColor, seriesBarBackground, DASHES, PATTERNS, MAX_SCENARIOS,
+  assignSlot, releaseSlot, slotsInOrder, resultSlots, firstFreeSlot, seriesColor, DASHES, MAX_SCENARIOS,
 } = createLoader()(resolve(root, 'utils/comparison.ts'));
 const css = readFileSync(resolve(root, 'index.css'), 'utf8');
 
@@ -66,16 +66,15 @@ for (const [vision, minimum] of [['normal', 25], ['deuteranopia', 15], ['protano
   });
 }
 
-test('each slot has its own colour classes, stroke pattern and bar fill (a second signal besides colour)', () => {
+test('each slot has its own colour classes and stroke pattern (a second signal besides colour)', () => {
   assert.equal(MAX_SCENARIOS, 8);
   assert.equal(seriesColor(0).bg, 'bg-series-1');
   assert.equal(seriesColor(0).tint, 'bg-series-1-tint');
   assert.equal(seriesColor(7).stroke, 'stroke-series-8');
   assert.equal(seriesColor(12).bg, 'bg-series-8', 'never cycles past the palette');
   assert.equal(new Set(DASHES).size, 8);
-  assert.equal(new Set(PATTERNS).size, 8);
-  assert.equal(seriesBarBackground(0), undefined);
-  assert.match(seriesBarBackground(3), /var\(--color-series-4\)$/);
+  // The bars and their fills left with phase 1b-2: no pattern is left on the palette.
+  assert.equal('pattern' in seriesColor(0), false);
 });
 
 /* ---- the assignment of slots ---- */
@@ -146,11 +145,15 @@ test('the selection screen and the result colour their scenarios from slots, not
   assert.doesNotMatch(read('components/comparison/ScenarioTile.tsx'), /seriesColor\(position\)/);
 });
 
-test('charts and legends carry a stroke pattern, a marker shape and a bar fill; headers, chip and panel carry the colour only', () => {
+test('charts and legends carry a stroke pattern and a marker shape; headers, chip and panel carry the colour only', () => {
   const chart = read('components/comparison/ComparisonChart.tsx');
   assert.match(chart, /strokeDasharray=\{color\.dash\}/);
   assert.match(chart, /<SeriesMarker slot=/);
-  assert.match(read('components/comparison/MetricBars.tsx'), /seriesBarBackground\(/);
+  // The ranges (they replaced the bars) draw each scenario's mean with its shape, and name it with its marker.
+  assert.match(read('components/comparison/RangePlot.tsx'), /<path d=\{seriesShapePath\(slot\)\}/);
+  for (const file of ['IndicatorRanges', 'ScenarioProsCons', 'MoreIndicators', 'NpvRanking']) {
+    assert.match(read(`components/comparison/${file}.tsx`), /<SeriesMarker slot=/, file);
+  }
   assert.doesNotMatch(read('components/comparison/SelectionPanel.tsx'), /SeriesMarker/);
   assert.doesNotMatch(read('components/comparison/ScenarioTile.tsx'), /SeriesMarker/);
   assert.doesNotMatch(read('components/comparison/ComparisonResults.tsx'), /SeriesMarker/);

@@ -3663,7 +3663,7 @@ slow assertion. If either fails again, repeat it alone before treating it as a r
 - **No backend, database or seed:** each script mocks the API with its own fixtures, and the `/api` proxy points at a
   dead port, so an unmocked request fails instead of reaching the local backend.
 - **Other variables:** `BROWSER_TIMEOUT_MS` (limit per script, default 180000), `BROWSER_CPU_THROTTLE=4` (CPU four
-  times slower), `SHOT_DIR` (`homeLayout`, `configurationLayout`, `topBarHeadings`), `RESULTS_SCREENSHOTS` (`results`).
+  times slower), `SHOT_DIR` (`homeLayout`, `configurationLayout`, `topBarHeadings`, `comparisonResult`), `RESULTS_SCREENSHOTS` (`results`).
 
 State on **2026-11-29**: *before* is each script as it was, one run; *now* is three full runs in a row plus one with
 `BROWSER_CPU_THROTTLE=4`. Times are from a local, unthrottled run. After tanda E (same day): one full run, 16 of 16
@@ -3689,6 +3689,7 @@ with `BROWSER_CPU_THROTTLE=4` (their times below are from the full run).
 | `topBarHeadings` | new (tanda 1 of the top bar) | pass 1/1 | 57 s | Top bar with very long names (320 and 640px); one h1 on every screen; upper levels in the bar at 768 and 1280px, «volver» under 768px; the editor's h1 and a comparison with a very long name (tandas 1 to 4). |
 | `summaryVisuals` | fail (version-level API) | pass 4/4 | 4 s | Probabilistic summary: charts, missing values, CSV. |
 | `valueChainEditor` | pass | pass 4/4 | 40 s | Editor: delete, keyboard, focus, add menu, panel, name limit, unsaved changes (closing the session too), expired session notice, read-only. |
+| `comparisonResult` | — | pass 1/1 (2026-12-02, phase 1c) | 48 s | The comparison result with 2, 3 and 8 scenarios, saved and unsaved, at 320, 768 and 1280px: see [*Comparación: rediseño … fases 1a, 1b y 1c*](#comparación-rediseño-de-la-pantalla-de-resultados-fases-1a-1b-y-1c--2026-12-02). |
 | `routes-live` | not run | **not run**, excluded from the command | — | Read-only against a **real** API: needs `APP_URL`, `TEST_EMAIL`, `TEST_PASSWORD`. Only its port rule changed. |
 
 When a screen changes, update its script in the same change. The dated *Browser scripts* notes further down are the
@@ -3742,7 +3743,7 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `uiLegibility.test.mjs` | 8 | New 2026-11-23. Static scan of `src/`: the scan reaches the app; `text-ink-300` / `text-ink-400` is not a text colour except in an exact list of decorative uses (two chevron icons, the search icon, an `aria-hidden` separator); the tabs are 44px tall (padding 2×8 + `text-sm` 20 + `::after` 2×4) and the area does not widen; a `RowButton` is 24px with a 24×44 area (`after:-inset-y-2.5`, `after:inset-x-0`) that stays inside a standard row (extension 10px ≤ the 12px of cell padding); no `<Button>` carries a colour, border or radius its variant already sets (only `!` overrides); arbitrary pixel font sizes appear only in the six documented places; no `space-y-5` or `space-y-10`; and no `h2` is `text-xl`. |
 | `versionAccessApi.test.mjs` | 4 | `versionAccessApi`: `GET /projects/{id}/access`, list members, grant a role (with the vertical when there is one), revoke by member and role id. |
 | `importVersionCsvModal.test.mjs` | 24 (was 9; duplicate-node confirmation 6, the 409 flow 1, import warnings 3 and the default scenario name 5, 2026-11-29) | Import window markup: Spanish file picker, templates and their help, collapsed help, economic permission, confirm button; the «Importar igual» step, the checking state and the note after an uncertain result. |
-| `scenarioReadiness.test.mjs` | 11 (was 6; 2026-11-29 adds 2, then 3 for the configuration readiness) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
+| `scenarioReadiness.test.mjs` | 13 (was 6; 2026-11-29 adds 2, then 3 for the configuration readiness) | Reasons a scenario cannot be simulated, and the comparison tile; operating values out of range and the simulator's invalid-quantity failure, in Spanish. |
 | `versionCsvImport.test.mjs` | 79 (was 27; separator and import warnings 8; connection identity messages 2; the `type` check added 17, the `INDUSTRIAL_CONSUMPTION` fix 2, templates and confirm button 6; nodes the version already has 10 and the server's 409 7, 2026-11-29) | New file. Node CSV import into a version: the identity messages (exists / repeated, with uuid, upper-case uuid, without a record number, malformed uuid) and the other importer messages translated by regex, previous translations unchanged; the CSV parser (quotes, BOM, CRLF, blank lines) and the analysis (line numbering, identity, file-level problems, kinds, connections, scenario row); both example files clean and without an `identity` column; the identity help text; permissions (deny by default, verticals, connections, economics); confirmation warnings; start conditions; failure classification (rejected vs uncertain); result messages and destinations. Type / role / vertical coherence of each `NODE` row against a hand-written `NodeTypeEnum` matrix (the `type.nodeType` enum spelling included): every kind clean, every wrong role and every wrong vertical for every kind with its expected value and line, the "line 9" message, several errors in one file in order with the header as line 1, empty / non-JSON / non-object / missing-key `type`, case-insensitive kind, no check without a `type` column or on non-`NODE` rows, the 50-problem cap with the remaining count, no import with problems, the help text, the templates agreeing with the rules; `NODE_KIND_VERTICAL` (the edit-permission vertical) equal to the `NodeTypeEnum` vertical for every kind, and an `INDUSTRIAL_CONSUMPTION` file needing *Consumo interno*, not *Exportación*; and the backend `Node role/vertical does not match its type` messages translated (wrapped with a record number or not, unknown shape left alone). |
 | `versionAccessRules.test.mjs` | 14 (was catalogued as 5; this change adds 1) | `utils/versionAccessRules.ts`: merging needs to manage the parent (`canMergeIntoParent`), branching needs to edit the chosen parent (`canBranchFromParent`), `uneditableVerticals` lists the scenario verticals the caller cannot edit, a node of an unknown type blocks that check, and `VersionTree` shows *Mergear* only where the parent can be managed and *Importar CSV* only on the versions the caller can import into. |
 | `versionRoleErrors.test.mjs` | 9 | The Spanish translation of the version endpoints' `403`/`400`/`404` messages, including "ask a project administrator" for managing roles and the cascading-delete `403` that names no version; and, new, the branch / merge / vertical `403`s (*edit this version*, *this vertical's nodes*, *simulate*, *manage this project*) and the `400`/`404` ones (*Resource not found*, *Node vertical does not match its type* (now translated with the type and the expected vertical), versions of different projects, parent of another project, a version as its own ancestor, a cycle in the simulation graph). |
@@ -5665,7 +5666,7 @@ Components run on a minimal hook runtime with a stubbed API; layout is not measu
 | the modal still suggests the parent… | Default unchanged; the new option, its hint, kept when the list reloads; sends `parentVersion: null`. |
 | who cannot create a root is not offered… | Only the versions; sends the parent. |
 | closing the modal forgets «Sin versión padre» | Reopening suggests the parent. |
-| two roots are two branches of the tree… | Order, *Base* / *Sin versión padre*, no merge on a root. |
+| two roots are two branches of the tree… | Order, *Base* on both roots, no merge on a root. |
 | deleting a root says the project runs out of versions only when it does | `rootDeletionNote` and the dialog with other roots left. |
 | «Modificar la selección» takes the scenarios that still exist… | `reselectQuery`, `simulationsFromQuery`. |
 | a simulation from the history stays chosen… | `restoredChoices`: latest and up to date is «Última»; latest of an outdated one stays chosen. |
@@ -5888,7 +5889,7 @@ Frontend only. `npm test`: **846 tests, 0 failures and skips**; `tsc -b`, `eslin
 
 | File | Change |
 |---|---|
-| `versionTreeLayout` | **New, 6 cases:** one card per family and nested lists four levels deep; accent and *Base* only on the base; the secondary line (date, nodes, direct children; no count without `nodes`; no scenarios and no `lastModified`); the tree's whole text; accessible names, tooltips, 44px and the red trash; a blocked *Mergear* says why and does nothing. |
+| `versionTreeLayout` | **New, 6 cases:** one card per family and nested lists four levels deep; accent and *Base* on every version without a parent (none on the nested ones, no shadow); the secondary line (date, nodes, direct children; no count without `nodes`; no scenarios and no `lastModified`); the tree's whole text; accessible names, tooltips, 44px and the red trash; a blocked *Mergear* says why and does nothing. |
 | `versionAccessRules`, `scenarioRetouches` | The new accessible names; the labels case walks the tree's new components. |
 | `uiLegibility` | `RowButton` has no `tight` variant any more; the version tree has no negative margins. |
 | `buttonSystem` | 14 `IconButton` uses (three in the version tree). |
@@ -5899,7 +5900,7 @@ No «Última modificación» formatting test: the date is not shown (`docs/consi
 
 **New `versionTree`**, at 320, 375, 767, 768 and 1280px, with eight levels, a long name, a long name without spaces and
 a version with conflicts: the exact visible text of every row and none outside the rows, two cards, nested lists, the
-accent only on the base, no sideways scroll, nothing outside its card or cut (the long names wrap at 320 and 375px),
+accent on every root (three roots, same height and same text x at 1280px), no sideways scroll, nothing outside its card or cut (the long names wrap at 320 and 375px),
 the 20 actions 44×44 and uncovered, tab order and visible focus, a blocked *Mergear* opens nothing, no request for
 scenarios. `iconButtons`, `menus` and `csvImportDuplicates` use the new accessible names.
 
@@ -5977,6 +5978,107 @@ Frontend only. Backend not run.
 Run once at the end: `npm test` **847**, `tsc -b`, `eslint` and `build` clean; `npm run test:browser` **22 of 22**
 (`routes-live` excluded; `page.screenshot` replaced by a no-op through `PLAYWRIGHT_MODULE`). 0 failures and skips.
 
+## Comparación: rediseño de la pantalla de resultados, fases 1a, 1b y 1c — 2026-12-02
+
+Frontend only (decisions in `docs/considerations.md`, screen in `docs/scenario-comparison.md` → *Step 2 — result*).
+Phases 1a (`4629071`), 1b-1 (`cab0fe8`) and 1b-2 (`161c970`) were committed without updating this catalog; this
+section records the three and phase 1c. **`comparison.test.mjs`: 58 cases** (25 before 1a → 34 → 44 → 50 → 58).
+**Run on 2026-12-02 after phase 1c:** `npm test` 927 of 927 in 78 files (919 before), `tsc -b`, `eslint .` and `npm run
+build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend not touched or run.
+
+### `comparison.test.mjs` — added in phase 1a (9)
+
+| Case | What it verifies |
+| --- | --- |
+| `the header is the saved name with its date, or the scenarios joined with «vs» and «Sin guardar»; then scenarios, versions and project` | `resultHeader`: title and attribute chips, saved and unsaved. |
+| `a scenario card says whether its simulation was up to date: when saved for a saved comparison, now for the unsaved one` | `simulationStatusLabel` and the card lines. |
+| `the stale simulation leaves «Para leer con cuidado» for its card; the other warnings stay` | `readingWarnings`. |
+| `a TIR or a payback that cannot be worked out reads «No se puede calcular»; not recovering stays a result of its own` | `statusText` / `statusDetail`: one wording for the technical statuses, «No se recupera en el horizonte» kept. |
+| `the position reads in plain words, with ties, a single value and scenarios without one` | `positionText`. |
+| `the conclusion names the highest VAN, its margin over the second, and the TIR and payback with their position` | `conclusion`. |
+| `equal VANs at the top are a tie with no winner; all-negative VANs say who loses least; no VAN means no conclusion` | `conclusion` edge cases. |
+| `«Diferencias contra» starts at the best of each indicator and measures against a chosen scenario` | `differenceBaseOptions`, `differencesAgainst`. |
+| `the «Diferencias contra» state starts at the best of each indicator, changes with the choice and is not saved anywhere` | `useDifferenceBase` is screen state only. |
+
+### `comparison.test.mjs` — added in phase 1b-1 (10)
+
+| Case | What it verifies |
+| --- | --- |
+| `a gap is relevant by the backend rule: 5 % of the reference, 1 p.p. in rates, 1 year in paybacks, any gap from zero` | `gapRelevant`, `relevanceRuleText`. |
+| `a difference reads with its sign and unit; rates in percentage points; zero reads «Igual»` | `signedDifference` (with `−`, U+2212). |
+| `«Mejor en N» counts only the indicators where the scenario is the best with a relevant difference` | `relevantBestCount`, `bestCountText`. |
+| `the range keeps the band, the median and the mean; a deterministic simulation is a single point; the scale always holds zero` | `npvRange`, `rangeScale`. |
+| `the VAN box orders by mean VAN with shared positions, the relevant count and the difference against the best or the base` | `npvRanking`, `npvRangeLabel` (negatives with `−` since 1c). |
+| `the VAN box with one scenario with a value, only deterministic simulations, all ties and different currencies` | `npvRanking` edge cases. |
+| `the VAN P10 is ranked in the front with the backend rule; deterministic simulations have none` | `npvP10Row`: a P10 computed in the front, an amount and never a probability. |
+| `«Líder por indicador» names the winner only with a relevant difference, every winner in a tie, and its lead` | `leaderRows`. |
+| `«Líder por indicador» with deterministic simulations, a single scenario with a value and different currencies` | `leaderRows` edge cases. |
+| `the result screen mounts «Diferencias contra» as screen state and the sections in the order of the mockup` | Static scan of `ComparisonResults.tsx` (renamed in 1c from `… before the conclusion, and the VAN box replaces the ranking card`): base never saved, section order through `<ValueChain>`, `<ComparisonChart>`, `<MoreIndicators>`, `<ComparisonDetails>` and `<DetailedReports>`; the old bars, ranking card and findings card are gone; «Detalle completo» keeps only `TAXES` and `OPERATING_HOURS` and no «que el mejor». |
+
+### `comparison.test.mjs` — added in phase 1b-2 (6)
+
+| Case | What it verifies |
+| --- | --- |
+| `«Ventajas y desventajas» without a base: the best (against the last) and the last (against the best), only with a relevant gap` | `prosConsByScenario` without a base. |
+| `«Ventajas y desventajas» against a chosen base: relevant differences against its value; the base has no list` | With a base. |
+| `«Ventajas y desventajas» with two deterministic scenarios, all ties and different currencies` | Edge cases. |
+| `the range of each indicator: every indicator of the leaders but the VAN, best first, its scale with zero and its difference` | `indicatorRanges`. |
+| `the range of an amount in different currencies has no common scale and no differences` | `indicatorRanges` with mixed currencies. |
+| `«Más indicadores económicos»: ROI, ROE, recupero descontado, OPEX, ingresos y flujo neto, one row per scenario` | `moreIndicators`. |
+
+### `comparison.test.mjs` — phase 1c (12 added, 4 removed, 2 changed)
+
+| Case | What it verifies |
+| --- | --- |
+| `every node type of the catalogue has a chain stage, in the order the gas goes through them` | `CHAIN_STAGES` and `NODE_STAGES` cover the 12 types of `NodeType` (read from `types/diagram.ts`). |
+| `a node loses its losses over its input; no input, no flows or no losses read «No hay dato», never zero` | `lossRate`; input 0. |
+| `the chain: one lane per scenario, every stage kept (empty ones too), nodes of a stage stacked in the result order` | `valueChain`: empty stage, stacked nodes, one «Mayor pérdida», the lane summary. |
+| `«Mayor pérdida»: every node in a tie at the top, none when nothing is lost` | Tie and loss 0. |
+| `a node in some chains only appears in those lanes, says which in plain words and never counts as zero` | `NODE_PARTIAL` and `NodeCell.present`; `partialNodeNote`. |
+| `a node of an unknown or missing type is listed apart, never dropped; no nodes at all is said plainly` | `unstaged`; no nodes. |
+| `the chain box: the group colour and icon with the stage and type in words, «Mayor pérdida» as a chip, the «i», room for capacity` | Static scan of `ValueChain.tsx` (palette B, `NodeIcon`, `ScenarioStatusChip`, `InfoPopover`, `xl:grid-cols-8`, no capacity yet, no sizes off the scale). |
+| `«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data` | `SERIES_FIELDS`, `hasAnnualData`. |
+| `the names at the end of the lines never overlap, stay near their line and inside the chart` | `placeEndLabels` with eight names at the same value; `wrapName`. |
+| `the evolution chart: one card with its tabs, names at the end of the lines in 12px ink, the legend and the table of values` | Static scan of `ComparisonChart.tsx`. |
+| `«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route` | `DETAILED_REPORTS`, `DetailedReports.tsx`, Reportes still `availability: 'soon'`. |
+| `a difference and every figure of the screen write negatives with the minus sign, never a hyphen` | `MINUS`, `signedDifference`, `compactMetric`. |
+
+Removed with their helpers: `the distance to the best reads in plain words and in the indicator unit` (`gapText`),
+`positions and findings map to tones` (`standingTone`, `findingTone`), `indicators are grouped in a fixed category
+order and can be limited to relevant ones` (`groupMetrics`) and `bar scales always include zero so negative values grow
+to the left` (`barScale`). Changed: `values are formatted by unit and missing values are never shown as zero` (negatives
+with `−`) and `headline numbers are compact but rates and years keep their full form` («−USD 418» instead of «USD -418»).
+
+### Other files
+
+- `scenarioColors.test.mjs` (16, count kept): `each slot has its own colour classes and stroke pattern (a second signal
+  besides colour)` (renamed from `… stroke pattern and bar fill …`): `PATTERNS` and `seriesBarBackground` were removed.
+  Phase 1b-2 had renamed `charts and legends carry a stroke pattern and a marker shape; …` (no bar fill).
+- `buttonSystem.test.mjs` (11, count kept): the focus-ring table drops `KeyFindings.tsx` and adds
+  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route).
+- `scenarioRetouches.test.mjs` (phase 1a, count kept): `a link to the picker names the simulation of each scenario in
+  «simulaciones»; broken entries are left out` replaced `«Modificar la selección» takes the scenarios that still exist
+  and the simulation of each` (the button and `reselectQuery` left the result screen).
+- Phases 1a–1b also touched `buttonLink`, `linkAndMenuSystem`, `simulationScreens` (counts kept) and the browser
+  scripts `colors` and `topBarHeadings`. In 1c: `colors-browser.mjs` gives its result a taxes row, because «Detalle
+  completo» only appears with data no other section shows, and opens that disclosure by name to read the coloured
+  column headers; `topBarHeadings-browser.mjs` waits for «Reportes detallados» instead of the removed «Lo más importante».
+
+### `comparisonResult-browser.mjs`
+
+With 2, 3 and 8 scenarios, saved and unsaved, at 320, 768 and 1280px (18 runs): no sideways scroll of the page and no
+box that spills; one `h1`, no heading level skipped and none bigger than it; the order conclusion → VAN → leaders →
+pros and cons → ranges → **chain** → **evolution** → «Más indicadores económicos» → «Detalle completo» → **reports**;
+no «Lo más importante», no finding text («flujo no convencional», «datos insuficientes», «solo está en») and no hyphen
+used as a minus. The chain: one row per scenario, the eight stages in order, one row of columns aligned between
+scenarios with their names above at 1280px (equal box heights), each stage named under it, two pipelines stacked, an
+empty stage with a dash, «No hay dato» for an input of 0, exactly one «Mayor pérdida» per scenario, the partial-node
+note and no capacity. The evolution: four tabs (44px under 768px), the legend, 12px axis text, the names at the end of
+the lines at 1280px without overlapping and inside the chart, none at 320px, a tab changes the description and the
+chart's name, the units «i» on the volumes. «Detalle completo» holds only taxes, operating hours and the flows per node;
+«Reportes detallados» has four 16px cards with «Próximamente» and nothing to click. With `SHOT_DIR`, section shots of
+every section (saved) and of the chain and the evolution (unsaved, 3 and 8 scenarios).
+
 ## Hourly flows and distributed income
 
 The acceptance run on 2026-12-01 passed 2,013 backend tests across 124 Surefire classes and 848 frontend tests. The production frontend build and the economic configuration browser script also passed. The browser case selects distribution mode, activates one consumer, enters four seasonal rates and a route quota, and checks the saved values after reload.
@@ -6003,3 +6105,94 @@ economicDraft.test.mjs adds one round-trip case for destination eligibility, sea
 
 - 2026-12-02 — Tanda Q (colores): `scenarioColors.test.mjs` (nueva, unit, 21: paleta A con el puesto 7 en `#523d5c`, contraste ≥ 3:1 contra blanco, página y tinte, texto ≥ 4,5:1 sobre el tinte, ΔE ≥ 25 normal y ≥ 15 deuteranopia/protanopia, lejos del rojo de error, primer puesto libre / conserva / libera / máximo 8, mismo mapa en selección y resultado, señales sin color solo en gráficos), `groupColors.test.mjs` (nueva, unit, 9: cada nodo del catálogo tiene grupo y color, un color por grupo, contraste y ΔE de los 4 grupos) y `colorMath.mjs` (ayudante: contraste, ΔE CIE76, matrices de Machado). `nodeColorContrast.test.mjs` y `comparison.test.mjs` leen ahora `GROUP_COLORS` y el nombre «slot». Navegador: `colors-browser.mjs` (nuevo: 3 escenarios, quitar el segundo, reutilizar el puesto, resultado con los mismos colores a 1280 y 375 px, 8 escenarios y el noveno bloqueado, y 4 grupos de nodos en la cadena de valor).
 - 2026-12-02 — Tanda S14 (nombre de la comparación): `comparison.test.mjs` +1 (`toRequest` recorta el nombre y omite el vacío, `defaultComparisonName`, máximo 120); `comparisonsLayout-browser.mjs`: el texto y los nombres accesibles suman «Nombre de la comparación», y un bloque nuevo cubre placeholder con el nombre por defecto, 44 px, máximo 120, vacío sin `name`, nombre recortado enviado con Enter y título de resultados completo sin «…».
+- 2026-12-02 — `EconomicInputCodecScopeTest` +1 (`thawingAnInputFrozenWithAnotherCalculationVersionExplainsToRunAgain`: una entrada congelada con otra versión de cálculo se rechaza con el mensaje «El cálculo de la simulación cambió…»).
+
+## Comparación, fase 2a: capacidad por nodo y «Saturado» — 2026-12-02
+
+Totals after the change (one `mvn -B verify` against a disposable PostgreSQL 16): Surefire **2,039** tests in 127
+classes (2,026 / 125 before: +13), Failsafe **216** in 20 `*IT` classes (unchanged), frontend `npm test` **929** (927
+before: +2, 1 changed); 0 failures, errors and skips. (Summing `target/surefire-reports/*.txt` gives 28 more: a
+`ScenarioConfigurationPostgreSqlIT` report sits there too; Maven's own summary is the count.)
+
+### `simulator.CapacityMetricsTest` — unit, new (6)
+
+| Case | What it verifies |
+|---|---|
+| capacityIsRecordedOnlyForNodeTypesWithAThroughputLimit | On the 13-node demo chain, every year of gathering, treatment, compression, pipeline, connection, ground and FLNG liquefaction has a positive capacity; wells, terminal, carrier and consumptions have null. |
+| capacityIsTheHourlyCapacityOverTheOperatingHoursAndBoundsTheInput | Capacity = hourly capacity × operating hours each year, and the input never exceeds it. |
+| aBottleneckUsesAllItsCapacity | A 150/h gathering network fed by a 1000/h well takes in exactly its capacity (use 100 %). |
+| maintenanceHoursDoNotCountAsCapacity | With 24-hour stops every 30 days, the capacity counts only the operating hours. |
+| aLimitedNodeOutsideItsCalendarHasZeroCapacityRatherThanNone | A network that starts a year late has capacity 0 (not null) that year and the full year after. |
+| theRoundResultKeepsTheSameMaximumAsTheAnnualCapacity | `ResultPerNode.maxPossibleProduced` (float) still equals the annual capacity: the round result is unchanged. |
+
+### `simulator.AnnualNodeMetricsJsonTest` — unit, new (2)
+
+| Case | What it verifies |
+|---|---|
+| aSnapshotSavedBeforeTheCapacityExistedReadsWithoutCapacity | Saved JSON without `capacity` reads as null and keeps the other flows. |
+| theCapacityRoundTripsAndIsLeftOutWhenTheNodeHasNone | A capacity round-trips; a null one is not written. |
+
+### Added to `comparison.service.ScenarioMetricsExtractorTest` (4; 10 in the class)
+
+| Case | What it verifies |
+|---|---|
+| capacityUseIsInputOverCapacityOnlyForNodesWithALimit | Input 100 over capacity 400 = 0.25 (not output / capacity); the well has neither figure. |
+| probabilisticCapacityUseIsMeanInputOverMeanCapacityLikeTheLossShare | Two rounds: mean input 200 / mean capacity 300, not the mean of the shares. |
+| zeroCapacityKeepsTheCapacityButHasNoUse | Capacity 0 is kept as 0 and the use is null. |
+| aSnapshotSavedBeforeTheCapacityHasNoCapacityDataButKeepsItsFlows | An old snapshot (JSON without the field) gives null capacity and use, and its input. |
+
+### Added to `comparison.service.ScenarioComparisonCalculatorTest` (1; 18 in the class)
+
+| Case | What it verifies |
+|---|---|
+| eachNodeCellCarriesItsCapacityAndUseUnchanged | Each `NodeCell` carries capacity and use as measured; the JSON of `NodeFlowDTO` always names both fields, null included. |
+
+`ComparisonFixtures` gains `raw(well, plant, plantCapacity)` and `limitedNode(...)`; `NodeFlowDTO` keeps a 6-argument
+constructor (no capacity) so the other fixtures did not change.
+
+### `comparison.test.mjs` (2 added, 1 changed)
+
+- *capacity: input over capacity for the types with a throughput limit; «No aplica», «Sin dato» and «Sin capacidad» otherwise* (new): `SATURATION_THRESHOLD` is 0.95 and inclusive, the seven types, «83,00 %», «No aplica» for the other types (and unknown/missing ones), «Sin dato» for null or absent fields, «Sin capacidad» for 0, the «i» text.
+- *the chain carries each node's capacity and says once per lane when a simulation predates it* (new): «Saturado» per lane, `capacityNoData` only on the lane with an old simulation, «Mayor pérdida» unaffected.
+- *the chain box…* (changed; was «…room for capacity»): both chips always rendered and `invisible` when they do not apply, `Pérdida` and `Capacidad` figures, the container query and the non-breaking values, the «Sin dato» line, the new «i» title.
+
+### `comparisonResult-browser.mjs` (extended)
+
+The fixture now has every capacity state: a pipeline «Saturado» (98 %) in the even scenarios and 90 % in the odd ones,
+the land plant «Saturado» and «Mayor pérdida» at once, the treatment plant with «Sin dato» in the second scenario, the
+second pipeline with «Sin capacidad» in the first, «No aplica» on wells, terminal, consumption and carriers. In the 18
+runs (2, 3 and 8 scenarios, saved and unsaved, 320/768/1280px): every box shows both figures with the right value; the
+«Sin dato» line appears only under the second scenario; the chips' row and the figures are equally tall in every box of
+every scenario; no figure pokes out of its box; below 1280px the pipelines are the same height with and without
+«Saturado» and with «Sin capacidad»; «Mayor pérdida» is counted only where visible (still one per scenario). The
+previous check «no capacity» was removed. Headings, sideways scroll and spill checks unchanged.
+
+
+## 2026-12-02 — Comparación, tanda 1d + cadena (solo front)
+
+Frontend `npm test`: **934** (929 before: +5, all in `comparison.test.mjs`, now 65). No backend test changed.
+
+### `comparison.test.mjs` (5 added, 6 changed)
+
+- *a scenario card leaves out «Versión» when its title already says the version* (new): `scenarioCardLines(scenario, name)` and `nameShowsVersion` with «V1 · Base», the version alone, «#2», «(eliminado)», a version that only starts alike («V10») and no name.
+- *a tie keeps the three boxes…* (new): `conclusion()` with 3 tied scenarios (same TIR and recupero: «Igual en los 3 escenarios»), with 2 (different TIR: «B: el mejor de 2 escenarios»; a recupero only one has: «A: el único escenario con valor»), neither recovering («No se recupera en el horizonte») and 2 tied of 3 («Empata en el primer lugar de 3 escenarios»).
+- *the conclusion source…* (new): «Mejor por VAN» with `CheckIcon`, `seriesColor(…).border` on the VAN box, no tint, gradient, side stripe or 2px border, 24/600 figures, a neutral card.
+- *the presence caption, the empty stage and the loss of a node that never receives gas* (new): «En N de M escenarios», «Solo en este escenario», null when in all (or one scenario); «No tiene …» for the eight stages; `NO_INPUT_NODE_TYPES` equals the catalogue types no connection ends at (`ALLOWED_CONNECTIONS`: only `WELL`); a well without input «No aplica», with input its loss; a treatment plant and an unknown type «No hay dato».
+- *a loss reads with one decimal and a no-break space, and its bar uses one scale…* (new): `percentOneDecimal` («6,8 %», «0,0 %», «−1,5 %»); the bar is the loss over the largest of the comparison (1, 0.5, 0.2 across scenarios; null without a figure; 0 when nothing is lost).
+- Changed: the winner's conclusion (a missing row reads «No se puede calcular», not «Sin datos»); the old tie case (the TIR and recupero boxes stay); the loss without input (now a consumption, «No hay dato»); the chain (one decimal: «3,3 %», «2,0 %»); the partial node (adds the caption); *the chain box…* rewritten (grid `items-start`, nothing stretched, `NODE_MIN_HEIGHT` `min-h-45 xl:min-h-69` on boxes and empty stages, name `line-clamp-2`, caption, neutral «Mayor pérdida» and warn «Saturado» chips, the state borders, the 4px bar, the subtitle moved into the «i»).
+
+### `comparisonResult-browser.mjs` (extended)
+
+In the 18 runs: «Mejor por VAN» with its check beside «CONCLUSIÓN»; the VAN box's 1px border in the winner's colour (≥ 3:1 on white) and the other two and the card neutral, no shadow or gradient; cards of one height; the reading subtitles are gone from the page and the base is read in the «i» of the VAN box, leaders, pros and cons and ranges after choosing one; the chain's empty stage reads «No tiene compresión»; losses with one decimal; the partial node's caption («Solo en este escenario», «En 2 de 3», «En 4 de 8») with who has it in the tooltip; every node box and every empty stage 180px (276px from 1280px); at 1280px the two-pipeline stage is taller than a one-box stage (nothing stretched). New: a tie of 3 scenarios (saved) at 320/768/1280px: «Empate en el primer lugar por VAN» without marker or chip, three equal neutral boxes at 24/600, the VAN detail naming the three, TIR and recupero with the best of the tied, no «Versión» line on the two cards whose titles carry it, cards of one height, sections in order, headings without skips, chain cells of one height, no sideways scroll.
+
+### Versionado: «Base» en toda versión sin padre (2026-12-02)
+
+`versionTreeLayout` keeps its 6 cases (the accent case now expects every root); `scenarioRetouches` keeps its 13 (the
+labels case expects *Base* on the second root). `versionTree` (browser) has a third root and a 1280px alignment check
+(same box height, same box x and same text x for the three roots), and no row has a shadow.
+
+### Comparar escenarios: tarjeta compacta (2026-12-02)
+
+Frontend `npm test`: **935** (934 before: +1 in `scenarioReadiness.test.mjs`, now 13 cases: the checkbox is on the title row with a
+44px zone, the title is the scenario's own name with no version in it, «Versión: …» stays under it, and two scenarios with the same name differ only in that line).
+`comparisonsLayout-browser.mjs` keeps its 5 checks; the first adds an assertion that the checkbox zone is 44×44 and on the title's row.

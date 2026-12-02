@@ -67,6 +67,14 @@ export interface MetricValue {
 export interface NodeFlow {
   input: number | null; output: number | null; exported: number | null;
   losses: number | null; operatingHours: number | null; events: number | null;
+  /**
+   * The most the node could have taken in over the horizon (its hourly capacity over the hours it operated), and
+   * `capacityUse` = input / capacity; both means over the rounds. Null for node types without a throughput limit, for
+   * simulations saved before the field existed (absent in older saved results, hence optional) and, for `capacityUse`,
+   * when `capacity` is 0. Informative only: no economic result reads them.
+   */
+  capacity?: number | null;
+  capacityUse?: number | null;
 }
 
 export interface ComparedScenario {

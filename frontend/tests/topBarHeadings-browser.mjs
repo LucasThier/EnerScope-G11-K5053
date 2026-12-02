@@ -4,8 +4,8 @@
 // screen has exactly one h1 inside the screen; and a nested screen has its «volver» as the page's first line. At 768px
 // and 1280px the bar links to the levels above, and the «volver» is gone; 767px is still the narrow side. From 320px to
 // 1920px, with everyday names and with long ones: the organization gives way first, then the trail takes a second line.
-// The switcher is a pill (resting, hover, open, with no project), and the three decorative icons beside the user menu are
-// drawn from 768px, out of the tab order.
+// The switcher is a pill (resting, hover, open, with no project), and, beside the user menu, the magnifier and the bell (decoration, out of the tab order) and the
+// question mark (a link to the user guide, 44px, a stop of the tab order) are drawn from 768px.
 // Like every *-browser.mjs it is NOT part of `npm test`; it starts its own Vite (browserHarness.mjs) and mocks the API
 // here:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- topBarHeadings
@@ -91,13 +91,13 @@ const measureBar = (page) => page.evaluate(() => {
     switcher: box(list.firstElementChild.firstElementChild),
     user: box(header.querySelector('button[aria-label$="Menú de usuario"]')),
     fit: nav.dataset.fit,
-    // The decorative icons (null where they are not drawn), the folder of the switcher and how its pill sits in the bar.
-    icons: [...header.querySelectorAll('[data-topbar-decorations] > svg')].filter((el) => el.getClientRects().length).map(box),
+    // The two decorative icons and the guide link (none where they are not drawn), the folder of the switcher and how its pill sits in the bar.
+    icons: [...header.querySelectorAll('[data-topbar-decorations] > svg, [data-topbar-guide]')].filter((el) => el.getClientRects().length).map(box),
     folder: [...list.querySelectorAll(':scope > li:first-child svg.max-\\[400px\\]\\:group-data-\\[fit\\=wrap\\]\\/trail\\:hidden')].some((el) => el.getClientRects().length > 0),
     offCentre: (() => {
       const middle = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
       const pill = list.firstElementChild.firstElementChild;
-      return [pill, header.querySelector('button[aria-label$="Menú de usuario"]'), ...[...header.querySelectorAll('[data-topbar-decorations] > svg')].filter((el) => el.getClientRects().length)]
+      return [pill, header.querySelector('button[aria-label$="Menú de usuario"]'), ...[...header.querySelectorAll('[data-topbar-decorations] > svg, [data-topbar-guide]')].filter((el) => el.getClientRects().length)]
         .map((el) => Math.abs(middle(el) - middle(nav)));
     })(),
     list: { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight },
@@ -329,7 +329,7 @@ try {
       // The app's theme is the stored preference, not the system's.
       await context.addInitScript((theme) => localStorage.setItem('theme', JSON.stringify(theme)), colorScheme);
       await page.goto(`${base}${base1}/comparisons/c1`);
-      await page.getByRole('heading', { level: 2, name: 'Indicadores clave', exact: true }).waitFor();
+      await page.getByRole('heading', { level: 2, name: 'Reportes detallados', exact: true }).waitFor();
       const sizes = await page.locator('main').evaluate((main) => [...main.querySelectorAll('h1, h2, h3')].map((el) => ({
         tag: el.tagName, text: el.textContent, size: parseFloat(getComputedStyle(el).fontSize), color: getComputedStyle(el).color,
       })));
@@ -431,7 +431,7 @@ try {
     await context.close();
   }
 
-  // The pill and the three decorative icons: not controls, not in the tab order, and the pill's states.
+  // The pill, the two decorative icons and the guide link: not controls, not in the tab order, and the pill's states.
   for (const width of [320, 375, 768, 1280, 1440, 1920]) {
     const { context, page, errors } = await open(width, demo);
     const at = `${width}px, pastilla e íconos`;
@@ -447,7 +447,15 @@ try {
     // Under md the menu and the logo come first; the trail's only stop is the switcher either way.
     await trigger.focus();
     await page.keyboard.press('Tab');
-    assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /Menú de usuario$/, `${at}: Tab goes from the switcher to the user menu`);
+    // Changed with the guide link: from 768px it is the stop between the switcher and the user menu; under it, the link is not drawn.
+    const guide = header.locator('[data-topbar-guide]');
+    if (width >= 768) {
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Guía de uso', `${at}: Tab goes from the switcher to the guide link`);
+      assert.match(await guide.evaluate((el) => getComputedStyle(el).boxShadow), /0px 0px 0px 2px/, `${at}: the guide link has a focus ring`);
+      await page.keyboard.press('Tab');
+    }
+    assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /Menú de usuario$/, `${at}: Tab goes on to the user menu`);
+    if (width >= 768) await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     assert.ok(await trigger.evaluate((el) => el === document.activeElement), `${at}: and back`);
     assert.match(await trigger.evaluate((el) => getComputedStyle(el).boxShadow), /0px 0px 0px 2px/, `${at}: focus ring`);
@@ -457,6 +465,12 @@ try {
       cursors: [...new Set([el, ...el.querySelectorAll('*')].map((node) => getComputedStyle(node).cursor))],
     }));
     assert.deepEqual(decorations, { hidden: 'true', controls: 0, cursors: ['auto'] }, `${at}: decoration only`);
+    // The question mark is the one real control among the icons: a link to the guide, 44px, in the DOM at every width but
+    // drawn only from 768px, where the bar has room for it (under it the trail keeps the room).
+    assert.deepEqual(await guide.evaluate((el) => ({ href: el.getAttribute('href'), target: el.target, rel: el.rel.split(' ').sort(), name: el.getAttribute('aria-label') })),
+      { href: '/guia/index.html', target: '_blank', rel: ['noopener', 'noreferrer'], name: 'Guía de uso' }, `${at}: the guide link`);
+    assert.equal(await guide.evaluate((el) => el.getClientRects().length > 0), width >= 768, `${at}: the guide link is drawn from 768px`);
+    if (width >= 768) assert.deepEqual(await guide.evaluate((el) => [el.offsetWidth, el.offsetHeight]), [44, 44], `${at}: the guide link is 44px`);
     assert.equal(await header.getByRole('button').count(), width < 1280 ? 3 : 2, `${at}: no button besides the menu, the switcher and the user`);
     await trigger.evaluate((el) => el.blur());
     await page.mouse.move(0, 700);
@@ -560,33 +574,29 @@ try {
     if (width === 1280) assert.deepEqual([editor.x, editor.y], [264, 96]);
   }
 
-  // A comparison whose name is 100 characters without a space: the name wraps inside its column and «Modificar la
-  // selección» keeps its size, on one line. With a short name the button measures the same.
+  // A comparison whose name is 100 characters without a space: the name wraps inside its column, and the chips under it
+  // (date, scenarios, versions, project) stay inside the screen. «Modificar la selección» is gone from the header.
   const unbroken = 'ComparacionConUnNombreLarguisimoSinEspacios'.repeat(3).slice(0, 100);
   for (const width of [320, 1280]) {
-    const measures = [];
     for (const name of ['Base vs alternativa', unbroken]) {
       const { context, page, errors } = await open(width, { overrides: { '/projects/p1/comparisons/c1': { ...comparison, name } } });
       const at = `${width}px, comparación «${name.slice(0, 20)}»`;
       await page.goto(`${base}${base1}/comparisons/c1`);
       await checkHeading(page, width, name, at);
-      const button = page.getByRole('link', { name: 'Modificar la selección', exact: true });
-      const measure = await button.evaluate((el) => {
-        const box = el.getBoundingClientRect();
+      assert.equal(await page.getByRole('link', { name: 'Modificar la selección' }).count(), 0, `${at}: no «Modificar la selección»`);
+      const chips = await page.getByRole('list', { name: 'Datos de la comparación' }).evaluate((list) => {
         const h1 = document.querySelector('h1').getBoundingClientRect();
-        return {
-          width: box.width, height: box.height, left: box.left, right: box.right, spill: el.scrollWidth - el.clientWidth,
-          overlap: !(h1.right <= box.left || h1.bottom <= box.top || box.bottom <= h1.top),
-        };
+        return [...list.querySelectorAll('li')].map((li) => {
+          const box = li.getBoundingClientRect();
+          return { text: li.textContent, left: box.left, right: box.right, top: box.top, below: box.top >= h1.bottom };
+        });
       });
-      assert.ok(measure.left >= 0 && measure.right <= width, `${at}: the button is off screen ${JSON.stringify(measure)}`);
-      assert.ok(measure.spill <= 0 && measure.height === 48 && !measure.overlap, `${at}: the button is squeezed ${JSON.stringify(measure)}`);
+      assert.ok(chips.length >= 1 && chips[0].text.startsWith('Hecha el '), `${at}: the date chip ${JSON.stringify(chips)}`);
+      assert.ok(chips.every((chip) => chip.left >= 0 && chip.right <= width && chip.below), `${at}: a chip is off screen ${JSON.stringify(chips)}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${at}: the document scrolls sideways`);
-      measures.push(measure.width);
       assert.deepEqual(errors, [], at);
       await context.close();
     }
-    assert.equal(measures[1], measures[0], `${width}px: the long name changes the button's width`);
   }
 
   for (const width of [320, 640, 1280]) {

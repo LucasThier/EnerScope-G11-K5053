@@ -4,11 +4,10 @@ import type {
   ComparisonRequest,
   ComparisonResult,
   ComparedScenario,
-  FindingType,
-  MetricCategory,
   MetricCell,
   MetricRow,
   MetricUnit,
+  NodeFlow,
   EvaluationMode,
   SeriesPoint,
   Standing,
@@ -28,14 +27,6 @@ export const PREVIEW_ID = 'sin-guardar';
 /** The categorical palette identifies eight scenarios; the backend enforces the same cap. */
 export const MAX_SCENARIOS = 8;
 
-export const CATEGORY_LABELS: Record<MetricCategory, string> = {
-  FINANCIAL: 'Indicadores financieros',
-  COST: 'Costos (CAPEX / OPEX)',
-  CASH_FLOW: 'Flujo de caja',
-  PHYSICAL: 'Resultados físicos',
-};
-const CATEGORY_ORDER: MetricCategory[] = ['FINANCIAL', 'COST', 'CASH_FLOW', 'PHYSICAL'];
-
 export const STANDING_LABELS: Record<Standing, string> = {
   BEST: 'El mejor',
   MIDDLE: 'Intermedio',
@@ -44,13 +35,6 @@ export const STANDING_LABELS: Record<Standing, string> = {
   UNRANKED: 'Sin posición',
   NOT_COMPARABLE: 'No comparable',
 };
-
-/** The four numbers a decision starts from, shown first and biggest. */
-export const KEY_METRICS: ComparisonMetric[] = ['NPV', 'IRR', 'SIMPLE_PAYBACK', 'CAPEX'];
-/** The next layer: still visual, smaller. Everything else lives in the detail table. */
-export const SECONDARY_METRICS: ComparisonMetric[] = [
-  'ROI', 'ROE', 'DISCOUNTED_PAYBACK', 'OPEX', 'REVENUE', 'NET_CASH_FLOW', 'PRODUCED_VOLUME', 'EXPORTED_VOLUME',
-];
 
 /** Plain-language titles and one-line meanings for readers without a finance background. */
 export const METRIC_COPY: Partial<Record<ComparisonMetric, { title: string; meaning: string }>> = {
@@ -68,15 +52,27 @@ export const METRIC_COPY: Partial<Record<ComparisonMetric, { title: string; mean
   EXPORTED_VOLUME: { title: 'Volumen exportado', meaning: 'Volumen total exportado (unidades del simulador).' },
 };
 
+/** What the result screen says when an indicator (TIR, recupero) could not be worked out; the reason goes to `statusDetail`. */
+export const NOT_COMPUTABLE = 'No se puede calcular';
+
 const STATUS_LABELS: Record<string, string> = {
   NOT_AVAILABLE: 'Sin datos',
+  // A real outcome, not a failure: it keeps its own words.
   NOT_RECOVERED_WITHIN_HORIZON: 'No se recupera en el horizonte',
   NOT_APPLICABLE: 'No aplica',
   NO_INVESTMENT: 'Sin inversión',
-  NO_SIGN_CHANGE: 'Sin cambio de signo',
-  NON_CONVENTIONAL: 'Flujo no convencional',
-  NUMERICAL_FAILURE: 'Falla numérica',
-  INSUFFICIENT_DATA: 'Datos insuficientes',
+  NO_SIGN_CHANGE: NOT_COMPUTABLE,
+  NON_CONVENTIONAL: NOT_COMPUTABLE,
+  NUMERICAL_FAILURE: NOT_COMPUTABLE,
+  INSUFFICIENT_DATA: NOT_COMPUTABLE,
+};
+
+/** Why an indicator reads «No se puede calcular», for a tooltip or an «i» box; never the main text. */
+const STATUS_DETAILS: Record<string, string> = {
+  NO_SIGN_CHANGE: 'El flujo de caja no cambia de signo: ninguna tasa lo lleva a cero.',
+  NON_CONVENTIONAL: 'El flujo de caja cambia de signo más de una vez: no hay una única tasa.',
+  NUMERICAL_FAILURE: 'El cálculo numérico no llegó a un resultado.',
+  INSUFFICIENT_DATA: 'Faltan datos de la simulación para calcularlo.',
 };
 
 const NODE_TYPE_LABELS: Record<string, string> = {
@@ -110,8 +106,25 @@ export function statusText(status: string): string {
   return STATUS_LABELS[status] ?? 'No disponible';
 }
 
+/** The technical reason behind «No se puede calcular»; null for every other status. */
+export function statusDetail(status: string | null | undefined): string | null {
+  return (status && STATUS_DETAILS[status]) || null;
+}
+
+/** The minus sign of the result screen: U+2212, never the hyphen Intl writes («−USD 500 M», «−1,5 p.p.», «−3,40 %»). */
+export const MINUS = '\u2212';
+
+/** Intl writes a negative number with a hyphen; the screen writes every negative with {@link MINUS}. */
+function withMinus(text: string): string {
+  return text.replace('-', MINUS);
+}
+
 export function formatMetric(unit: MetricUnit, value: number | null | undefined, currency?: string | null): string {
   if (!finite(value)) return 'No disponible';
+  return withMinus(formatFinite(unit, value, currency));
+}
+
+function formatFinite(unit: MetricUnit, value: number, currency?: string | null): string {
   switch (unit) {
     case 'CURRENCY':
       if (currency) {
@@ -136,21 +149,33 @@ export function formatMetric(unit: MetricUnit, value: number | null | undefined,
 }
 
 /**
- * Short form for headline numbers and bars: whole units with separators below a million
+ * A share with one decimal and a no-break space before the sign, the same in every browser: «6,8 %», «0,0 %», «−1,5 %».
+ * Intl's own percent style writes the space in some runtimes and not in others, so it is not used here.
+ */
+export function percentOneDecimal(value: number | null | undefined): string {
+  if (!finite(value)) return 'No disponible';
+  return withMinus(new Intl.NumberFormat('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value * 100)) + '\u00a0%';
+}
+
+/**
+ * Short form for headline numbers and axes: whole units with separators below a million
  * ("USD 1.233", "USD 815"; cents only under 100) and "M" from a million up ("USD 1,3 M",
  * "45,6 M u."). Spanish has no natural short form for thousands, so "1,2 K" is avoided.
+ * A negative one starts with the minus sign, before the currency: "−USD 418".
  */
 export function compactMetric(unit: MetricUnit, value: number | null | undefined, currency?: string | null): string {
   if (!finite(value)) return 'No disponible';
   if (unit === 'FRACTION' || unit === 'YEARS') return formatMetric(unit, value, currency);
+  // The sign goes first, before the currency too, as in formatMetric and signedDifference: «−USD 500 M».
+  const sign = value < 0 ? MINUS : '';
   const size = Math.abs(value);
   const compact = size >= 1_000_000
-    ? new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
-    : NUMBER(size >= 100 ? 0 : 2).format(value);
-  if (unit === 'CURRENCY') return (currency ? currency + ' ' : '') + compact;
-  if (unit === 'HOURS') return compact + ' h';
-  if (unit === 'COUNT') return compact;
-  return compact + ' u.';
+    ? new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 }).format(size)
+    : NUMBER(size >= 100 ? 0 : 2).format(size);
+  if (unit === 'CURRENCY') return sign + (currency ? currency + ' ' : '') + compact;
+  if (unit === 'HOURS') return sign + compact + ' h';
+  if (unit === 'COUNT') return sign + compact;
+  return sign + compact + ' u.';
 }
 
 /** The cell's value, or why there is none. */
@@ -165,43 +190,12 @@ export function roundsNote(cell: Pick<MetricCell, 'value'>): string | null {
   return availableRounds === totalRounds ? `Media de ${roundsLabel(totalRounds)}` : `Media de ${availableRounds} de ${roundsLabel(totalRounds)}`;
 }
 
-/**
- * How far a value is from the best one, in plain words and in the indicator's unit:
- * "USD 514 menos que el mejor", "1 año más que el mejor", "8,73 p.p. menos que el mejor".
- * The best one reads "El mejor"; unranked values have no text.
- */
-export function gapText(row: Pick<MetricRow, 'unit' | 'preference'>, cell: Pick<MetricCell, 'standing' | 'gapToBest'>,
-                        currency?: string | null): string | null {
-  if (cell.standing === 'BEST') return 'El mejor';
-  if (cell.standing === 'TIED') return 'Igual en todos';
-  if ((cell.standing !== 'MIDDLE' && cell.standing !== 'WORST') || !finite(cell.gapToBest)) return null;
-  const gap = cell.gapToBest;
-  const direction = row.preference === 'LOWER_IS_BETTER' ? 'más' : 'menos';
-  const amount = row.unit === 'FRACTION' ? NUMBER(2).format(gap * 100) + ' p.p.'
-    : row.unit === 'YEARS' ? NUMBER(1).format(gap) + (gap === 1 ? ' año' : ' años')
-    : compactMetric(row.unit, gap, currency);
-  return `${amount} ${direction} que el mejor`;
-}
-
 /** "1.º", "2.º"… for ranked values. */
 export function rankLabel(rank: number | null | undefined): string | null {
   return rank == null ? null : `${rank}.º`;
 }
 
 export type Tone = 'good' | 'bad' | 'neutral' | 'muted';
-
-export function standingTone(standing: Standing): Tone {
-  if (standing === 'BEST') return 'good';
-  if (standing === 'WORST') return 'bad';
-  return 'muted';
-}
-
-/** Losing value or never recovering the investment is a warning; other gaps are information. */
-export function findingTone(type: FindingType): Tone {
-  if (type === 'NPV_SIGN_SPLIT' || type === 'AVAILABILITY_SPLIT') return 'bad';
-  if (type === 'LARGE_GAP') return 'neutral';
-  return 'muted';
-}
 
 export const TONE_CLASSES: Record<Tone, string> = {
   good: 'border-brand-200 bg-brand-50 text-brand-800',
@@ -213,32 +207,19 @@ export const TONE_CLASSES: Record<Tone, string> = {
 /** Stroke pattern per slot (SVG `stroke-dasharray`): the line charts do not tell scenarios by colour alone. */
 export const DASHES: (string | undefined)[] = [undefined, '7 4', '2 3', '9 3 2 3', '12 5', '4 2', '1 4', '6 2 2 2 2 2'];
 
-const STRIPE = 'rgba(255,255,255,.62)';
-/** Bar fill per slot (a CSS `background-image` laid over the slot's colour); slot 1 is solid. */
-export const PATTERNS: (string | undefined)[] = [
-  undefined,
-  `repeating-linear-gradient(45deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `radial-gradient(${STRIPE} 1.3px,transparent 1.6px) 0 0/5px 5px`,
-  `repeating-linear-gradient(0deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `repeating-linear-gradient(45deg,${STRIPE} 0 1.5px,transparent 1.5px 5px),repeating-linear-gradient(-45deg,${STRIPE} 0 1.5px,transparent 1.5px 5px)`,
-  `repeating-linear-gradient(90deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `repeating-linear-gradient(-45deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `conic-gradient(${STRIPE} 25%,transparent 0 50%,${STRIPE} 0 75%,transparent 0) 0 0/6px 6px`,
-];
-
 /**
  * Scenario identity colours, one per slot (0–7). Spelled out in full so Tailwind generates them. Identity only: text stays in
- * ink tokens. `tint` is the chosen card's ground, `dash` and `pattern` are the non-colour signals of the charts.
+ * ink tokens. `tint` is the chosen card's ground, `dash` is the non-colour signal of the line charts.
  */
 const SERIES = [
-  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0], pattern: PATTERNS[0] },
-  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1], pattern: PATTERNS[1] },
-  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2], pattern: PATTERNS[2] },
-  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3], pattern: PATTERNS[3] },
-  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4], pattern: PATTERNS[4] },
-  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5], pattern: PATTERNS[5] },
-  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6], pattern: PATTERNS[6] },
-  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7], pattern: PATTERNS[7] },
+  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0] },
+  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1] },
+  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2] },
+  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3] },
+  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4] },
+  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5] },
+  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6] },
+  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7] },
 ];
 
 /** The colour (and chart signals) of the scenario in `slot` (0–7). Never cycled: the cap is eight. */
@@ -246,14 +227,6 @@ export function seriesColor(slot: number) {
   return SERIES[Math.min(Math.max(slot, 0), SERIES.length - 1)];
 }
 
-/** CSS `background` of a chart bar in `slot`: its pattern over its colour (slot 1 is a solid colour). */
-export function seriesBarBackground(slot: number): string | undefined {
-  const index = Math.min(Math.max(slot, 0), SERIES.length - 1);
-  const pattern = PATTERNS[index];
-  return pattern ? `${pattern},var(--color-series-${index + 1})` : undefined;
-}
-
-/** One shape per slot (circle, square, triangle, diamond, cross, star, inverted triangle, hexagon), in a 12×12 box. */
 const SHAPES: string[] = [
   'M6 .5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z',
   'M.5 .5h11v11h-11Z',
@@ -319,17 +292,6 @@ export function resultSlots(scenarios: { scenarioId: string | null }[], carried?
     used.add(next);
     return next;
   });
-}
-
-export interface MetricGroup { category: MetricCategory; label: string; rows: MetricRow[] }
-
-/** Rows grouped by category in a fixed order; empty groups are dropped. */
-export function groupMetrics(rows: MetricRow[], relevantOnly = false): MetricGroup[] {
-  return CATEGORY_ORDER.map(category => ({
-    category,
-    label: CATEGORY_LABELS[category],
-    rows: rows.filter(row => row.category === category && (!relevantOnly || row.relevant)),
-  })).filter(group => group.rows.length > 0);
 }
 
 /** The label of a deleted scenario in a saved comparison. */
@@ -457,35 +419,67 @@ export function byRank<T extends Pick<MetricCell, 'rank'>>(cells: T[]): T[] {
     .map(entry => entry.cell);
 }
 
-// ---------------------------------------------------------------- bars
-
-export interface BarScale {
-  /** Where zero sits, 0..1 from the left. */
-  zero: number;
-  /** Position of a value, 0..1 from the left. */
-  position: (value: number) => number;
-}
-
-/** A shared horizontal scale for bars of one metric: always includes zero, so negatives grow left. */
-export function barScale(values: (number | null | undefined)[]): BarScale | null {
-  const present = values.filter(finite);
-  if (!present.length) return null;
-  const min = Math.min(0, ...present);
-  const max = Math.max(0, ...present);
-  const span = max - min || 1;
-  return { zero: (0 - min) / span, position: value => (value - min) / span };
-}
-
 // ---------------------------------------------------------------- chart
 
 export type SeriesField = 'cumulativeCashFlow' | 'cashFlow' | 'producedVolume' | 'exportedVolume';
 
-export const SERIES_FIELDS: { field: SeriesField; label: string; unit: MetricUnit; question: string }[] = [
-  { field: 'cumulativeCashFlow', label: 'Flujo de caja acumulado', unit: 'CURRENCY', question: '¿Cuándo se recupera la inversión?' },
-  { field: 'cashFlow', label: 'Flujo de caja anual', unit: 'CURRENCY', question: '¿Cuánto deja cada año?' },
-  { field: 'producedVolume', label: 'Volumen producido', unit: 'SIMULATOR_UNIT', question: '¿Cuánto se produce cada año?' },
-  { field: 'exportedVolume', label: 'Volumen exportado', unit: 'SIMULATOR_UNIT', question: '¿Cuánto se exporta cada año?' },
+/**
+ * The tabs of «Evolución año por año»: the tab's name, the series it draws (for the chart's accessible name and the
+ * table), its unit and the line under the title. The cumulative cash flow is the running sum of the yearly one.
+ */
+export const SERIES_FIELDS: { field: SeriesField; tab: string; label: string; unit: MetricUnit; description: string }[] = [
+  { field: 'cumulativeCashFlow', tab: 'Recupero de la inversión', label: 'Flujo de caja acumulado', unit: 'CURRENCY',
+    description: 'Flujo de caja acumulado, media de las rondas. Donde la línea cruza el cero, se recuperó lo invertido.' },
+  { field: 'cashFlow', tab: 'Flujo de caja anual', label: 'Flujo de caja anual', unit: 'CURRENCY',
+    description: 'Lo que entra o sale de caja cada año. Negativo: se invierte o se pierde; positivo: se gana.' },
+  { field: 'producedVolume', tab: 'Volumen producido', label: 'Volumen producido', unit: 'SIMULATOR_UNIT',
+    description: 'Gas que produce el escenario cada año, en unidades del simulador.' },
+  { field: 'exportedVolume', tab: 'Volumen exportado', label: 'Volumen exportado', unit: 'SIMULATOR_UNIT',
+    description: 'Gas que se exporta cada año, en unidades del simulador.' },
 ];
+
+/** Whether any scenario has at least one year with a value in any series: without one, the evolution is an empty state. */
+export function hasAnnualData(annual: { points: SeriesPoint[] }[]): boolean {
+  return annual.some(series => series.points.some(point => SERIES_FIELDS.some(({ field }) => finite(point[field]))));
+}
+
+/** One label at the end of a line: its anchor (the line's last value, in px) and how many text lines the name takes. */
+export interface EndLabel { id: string; y: number; lines: number }
+
+/**
+ * Where the name at the end of each line goes: as close to its line as it can, without two names overlapping. Names
+ * are placed top to bottom; one that would overlap the one above moves down, and when the last one would leave the
+ * chart they all move up together (never above `top`). `lineHeight` is the height of one text line, in px.
+ */
+export function placeEndLabels(labels: EndLabel[], top: number, bottom: number, lineHeight: number): Record<string, number> {
+  const sorted = [...labels].sort((a, b) => a.y - b.y || a.id.localeCompare(b.id));
+  const placed: { id: string; y: number; height: number }[] = [];
+  for (const label of sorted) {
+    const height = label.lines * lineHeight;
+    const above = placed[placed.length - 1];
+    const y = Math.max(top, label.y - height / 2, above ? above.y + above.height + 2 : top);
+    placed.push({ id: label.id, y, height });
+  }
+  const last = placed[placed.length - 1];
+  const excess = last ? last.y + last.height - bottom : 0;
+  if (excess > 0) {
+    // Move every name up by the excess, but none above `top`; the stack keeps its order and gaps.
+    const shift = Math.min(excess, placed[0].y - top);
+    placed.forEach(label => { label.y -= shift; });
+  }
+  return Object.fromEntries(placed.map(label => [label.id, label.y]));
+}
+
+/** A name broken into lines of at most `width` characters, between words; a word is never cut. */
+export function wrapName(name: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of name.split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (last != null && (last + ' ' + word).length <= width) lines[lines.length - 1] = last + ' ' + word;
+    else lines.push(word);
+  }
+  return lines.length ? lines : [name];
+}
 
 export interface ChartPoint { year: number; value: number }
 
@@ -576,17 +570,1007 @@ export function simulationOptions(evaluations: Pick<Evaluation, 'id' | 'createdA
   });
 }
 
-/** The simulation a result compared a scenario through: «29/11/2026, 14:30 · 5 rondas». */
-export function usedSimulationText(scenario: Pick<ComparedScenario, 'evaluatedAt' | 'mode' | 'rounds'>): string {
-  const when = new Date(scenario.evaluatedAt).toLocaleString('es-AR',
-    { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  return `${when} · ${simulationKind(scenario.mode, scenario.rounds)}`;
-}
-
 /** The evaluations a result flags as older than a change of their scenario. */
 export function staleEvaluationIds(result: Pick<ComparisonResult, 'warnings'>): Set<string> {
   return new Set(result.warnings.filter(w => w.code === 'STALE_EVALUATION').flatMap(w => w.evaluationIds));
 }
+
+// ---------------------------------------------------------------- result screen
+
+/** Saved comparisons and the unsaved one (a read-only member's) show the same result under a different header. */
+export interface SavedHeaderSource { name: string; createdAt: string }
+
+export interface ResultHeader {
+  /** The page's `h1`: the comparison's name, or the scenarios joined with « vs » when it was not saved. */
+  title: string;
+  /** The attributes under the title, in order: when (or «Sin guardar»), how many scenarios, how many versions, the project. */
+  chips: string[];
+}
+
+/** «1 de dic de 2026», as the picker writes a simulation's day (`scenarioStatusView`). */
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export const UNSAVED_CHIP = 'Sin guardar';
+
+/** The header of a result: `saved` is null for the unsaved view. */
+export function resultHeader(result: { scenarios: Pick<ComparedScenario, 'evaluationId' | 'versionId' | 'versionName' | 'scenarioName' | 'deleted' | 'projectName'>[] },
+                             saved: SavedHeaderSource | null): ResultHeader {
+  const names = scenarioNames(result);
+  const scenarios = result.scenarios.length;
+  const versions = new Set(result.scenarios.map(s => s.versionId)).size;
+  const projects = [...new Set(result.scenarios.map(s => s.projectName).filter(Boolean))];
+  return {
+    title: saved ? saved.name : result.scenarios.map(s => names[s.evaluationId]).join(' vs '),
+    chips: [
+      saved ? `Hecha el ${shortDate(saved.createdAt)}` : UNSAVED_CHIP,
+      ...(scenarios ? [`${scenarios} ${scenarios === 1 ? 'escenario' : 'escenarios'}`] : []),
+      ...(versions ? [`${versions} ${versions === 1 ? 'versión' : 'versiones'}`] : []),
+      ...projects,
+    ],
+  };
+}
+
+export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; hint: string }
+
+/**
+ * The state of the simulation a scenario was compared through. A saved comparison says what was true when it was saved
+ * (the flag is frozen then: `stale_when_saved`); the unsaved one says what is true now.
+ */
+export function simulationStatusLabel(stale: boolean, saved: boolean): SimulationStatusLabel {
+  if (saved) return stale
+    ? { label: 'Anterior a un cambio al guardar', tone: 'warn', hint: 'Cuando se guardó la comparación, el escenario ya había cambiado después de esta simulación.' }
+    : { label: 'Al día al guardar', tone: 'good', hint: 'Cuando se guardó la comparación, era la simulación vigente del escenario.' };
+  return stale
+    ? { label: 'Anterior a un cambio del escenario', tone: 'warn', hint: STALE_EVALUATION_NOTICE }
+    : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.' };
+}
+
+/** Whether the name a result shows (`scenarioNames`) already carries the version: «V1 · Base», or the version alone. */
+export function nameShowsVersion(versionName: string, name: string | null | undefined): boolean {
+  if (!name) return false;
+  return name === versionName || name.startsWith(`${versionName} · `) || name.startsWith(`${versionName} #`)
+    || name.startsWith(`${versionName}${DELETED_SUFFIX}`);
+}
+
+/**
+ * «Versión: …», «Simulación del 29/11/2026» and «5 rondas» (or «determinista»): the detail of a scenario card. When the
+ * card's title (`name`, from `scenarioNames`) already says the version, the «Versión» line is left out.
+ */
+export function scenarioCardLines(scenario: Pick<ComparedScenario, 'versionName' | 'evaluatedAt' | 'mode' | 'rounds'>, name?: string): string[] {
+  const day = new Date(scenario.evaluatedAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const kind = simulationKind(scenario.mode, scenario.rounds);
+  const version = nameShowsVersion(scenario.versionName, name) ? [] : [`Versión: ${scenario.versionName}`];
+  return [...version, `Simulación del ${day}`, kind.charAt(0).toUpperCase() + kind.slice(1)];
+}
+
+/** The warnings of the «Para leer con cuidado» alert: all but the stale simulation, which its scenario card shows. */
+export function readingWarnings<T extends Pick<ComparisonResult['warnings'][number], 'code'>>(warnings: T[]): T[] {
+  return warnings.filter(w => w.code !== 'STALE_EVALUATION');
+}
+
+function ranked(row: Pick<MetricRow, 'values'>) {
+  return row.values.filter(cell => finite(cell.value.value) && cell.standing !== 'NOT_COMPARABLE' && cell.rank != null);
+}
+
+/**
+ * Where a scenario stands in one indicator, in plain words: «El mejor de 3 escenarios», «2.º de 3 escenarios»,
+ * «Empata en el primer lugar de 3 escenarios», «Igual en los 3 escenarios», «El único escenario con valor». The count is
+ * of the scenarios that have a value; when some have none it says so («… de 2 escenarios con valor»). Null when the
+ * scenario has no value, or the row is missing.
+ */
+export function positionText(row: Pick<MetricRow, 'values'> | undefined, evaluationId: string): string | null {
+  if (!row) return null;
+  const cell = row.values.find(c => c.evaluationId === evaluationId);
+  const withValue = ranked(row);
+  if (!cell || !withValue.includes(cell)) return null;
+  const n = withValue.length;
+  if (n === 1) return row.values.length > 1 ? 'El único escenario con valor' : null;
+  const of = `${n} escenarios${n < row.values.length ? ' con valor' : ''}`;
+  if (withValue.every(c => c.value.value === withValue[0].value.value)) return `Igual en los ${of}`;
+  const shared = withValue.filter(c => c.rank === cell.rank).length > 1;
+  if (cell.rank === 1) return shared ? `Empata en el primer lugar de ${of}` : `El mejor de ${of}`;
+  return shared ? `Empata en el ${rankLabel(cell.rank)} lugar de ${of}` : `${rankLabel(cell.rank)} de ${of}`;
+}
+
+export interface ConclusionFigure {
+  /** The figure, or why there is none («No se puede calcular», «No se recupera en el horizonte»). */
+  value: string;
+  /** The full figure, or the technical reason it is missing: the tooltip. */
+  title: string | null;
+  /** Under the figure: the margin over the second (VAN) or the position (TIR, recupero). */
+  detail: string | null;
+}
+
+export interface Conclusion {
+  /** `tie`: two or more scenarios share the highest NPV and none is named the winner; `none`: no comparable NPV. */
+  kind: 'winner' | 'tie' | 'none';
+  /** The winner, or the scenarios that share the first place, in the result's order. */
+  evaluationIds: string[];
+  npv: ConclusionFigure | null;
+  /** The winner's; in a tie, the tied scenarios' shared figure, or the best of them with who has it. */
+  irr: ConclusionFigure | null;
+  payback: ConclusionFigure | null;
+}
+
+export const NO_OVERALL_WINNER = 'No hay un ganador general: el sistema no pondera un indicador contra otro.';
+
+/** Why a conclusion box has no figure: «No se recupera en el horizonte» (and every other real outcome) keeps its words; a missing one cannot be worked out. */
+function missingText(status: string): string {
+  return status === 'NOT_AVAILABLE' || !(status in STATUS_LABELS) ? NOT_COMPUTABLE : statusText(status);
+}
+
+function figure(row: MetricRow | undefined, evaluationId: string, unit: MetricUnit, currency?: string | null): ConclusionFigure {
+  const cell = row?.values.find(c => c.evaluationId === evaluationId);
+  const value = cell?.value.value;
+  if (!finite(value)) {
+    const status = cell?.value.status ?? 'NOT_AVAILABLE';
+    return { value: missingText(status), title: statusDetail(status), detail: null };
+  }
+  return { value: formatMetric(unit, value, currency), title: null, detail: positionText(row, evaluationId) };
+}
+
+/**
+ * The TIR or recupero box of a tie, which names no winner. When the tied scenarios share the figure (or the reason there
+ * is none), the box shows it with its usual position («Igual en los 3 escenarios» when every scenario has it). When they
+ * differ, it shows the best of them, with who has it and its usual position («B: el mejor de 3 escenarios»).
+ */
+function tieFigure(row: MetricRow | undefined, tied: string[], names: Record<string, string>, unit: MetricUnit, currency?: string | null): ConclusionFigure {
+  const figures = tied.map(id => ({ id, figure: figure(row, id, unit, currency), cell: row?.values.find(c => c.evaluationId === id) }));
+  const same = figures.every(f => f.cell?.value.value === figures[0].cell?.value.value && f.figure.value === figures[0].figure.value);
+  if (same) return figures[0].figure;
+  const withValue = figures.filter(f => f.cell && finite(f.cell.value.value) && f.cell.rank != null)
+    .sort((a, b) => (a.cell!.rank ?? 0) - (b.cell!.rank ?? 0));
+  const best = withValue[0] ?? figures[0];
+  const position = best.figure.detail;
+  return { ...best.figure, detail: position ? `${names[best.id]}: ${position.charAt(0).toLowerCase()}${position.slice(1)}` : names[best.id] };
+}
+
+/**
+ * The conclusion of a result: the scenario with the highest VAN, by how much it leads the second one, and its TIR and
+ * recupero with their position. Equal VANs at the top are a tie, with no winner. `names` are those of `scenarioNames`.
+ */
+export function conclusion(result: Pick<ComparisonResult, 'metrics' | 'scenarios'>, names: Record<string, string>): Conclusion {
+  const best = headline(result);
+  if (!best) return { kind: 'none', evaluationIds: [], npv: null, irr: null, payback: null };
+  const npvRow = metricRow(result, 'NPV')!;
+  const currency = result.scenarios.find(s => s.evaluationId === best.evaluationId)?.currency;
+  const top = npvRow.values.filter(c => finite(c.value.value) && c.standing !== 'NOT_COMPARABLE' && c.value.value === best.npv)
+    .map(c => c.evaluationId);
+  const npvValue = { value: compactMetric('CURRENCY', best.npv, currency), title: formatMetric('CURRENCY', best.npv, currency) };
+  if (top.length > 1) {
+    const order = result.scenarios.map(s => s.evaluationId).filter(id => top.includes(id));
+    const list = order.map(id => names[id]);
+    const together = list.length === 2 ? list.join(' y ') : `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}`;
+    return { kind: 'tie', evaluationIds: order,
+      npv: { ...npvValue, detail: `${together} generan el mismo valor.` },
+      irr: tieFigure(metricRow(result, 'IRR'), order, names, 'FRACTION'),
+      payback: tieFigure(metricRow(result, 'SIMPLE_PAYBACK'), order, names, 'YEARS') };
+  }
+  let detail: string | null = null;
+  if (best.runnerUpId && best.margin != null) {
+    const margin = formatMetric('CURRENCY', best.margin, currency);
+    const percent = best.relative != null && best.relative > 0 && !best.allNegative
+      ? ` (${new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 0 }).format(best.relative)} más)` : '';
+    detail = best.allNegative
+      ? `Es el que menos valor pierde: ${margin} menos que el segundo, ${names[best.runnerUpId]}.`
+      : `${margin} más que el segundo, ${names[best.runnerUpId]}${percent}.`;
+  } else if (npvRow.values.length > 1) detail = 'El único escenario con valor';
+  return {
+    kind: 'winner', evaluationIds: [best.evaluationId],
+    npv: { ...npvValue, detail },
+    irr: figure(metricRow(result, 'IRR'), best.evaluationId, 'FRACTION'),
+    payback: figure(metricRow(result, 'SIMPLE_PAYBACK'), best.evaluationId, 'YEARS'),
+  };
+}
+
+// ---------------------------------------------------------------- differences against a base
+
+/** «Diferencias contra»: the best of each indicator (the start), or one of the compared scenarios by its evaluation id. */
+export const BEST_OF_EACH = 'best';
+export type DifferenceBase = typeof BEST_OF_EACH | string;
+
+export interface Difference {
+  evaluationId: string;
+  /** Value minus the reference, in the indicator's unit; null when either is missing. */
+  difference: number | null;
+  /** `difference` over the size of the reference; null when the reference is zero or missing. */
+  relative: number | null;
+  /** It is the reference itself (the base, or the best of the indicator). */
+  reference: boolean;
+  /** The difference favours this scenario (by the indicator's preference); null when there is none or no preference. */
+  better: boolean | null;
+}
+
+/** The options of «Diferencias contra», the best of each indicator first. */
+export function differenceBaseOptions(result: { scenarios: Pick<ComparedScenario, 'evaluationId' | 'versionName' | 'scenarioName' | 'deleted'>[] }): { value: DifferenceBase; label: string }[] {
+  const names = scenarioNames(result);
+  return [{ value: BEST_OF_EACH, label: 'El mejor de cada indicador' }, ...result.scenarios.map(s => ({ value: s.evaluationId, label: names[s.evaluationId] }))];
+}
+
+/** A base that is not one of the result's scenarios falls back to the best of each indicator. */
+export function resolveDifferenceBase(result: { scenarios: Pick<ComparedScenario, 'evaluationId'>[] }, base: DifferenceBase): DifferenceBase {
+  return base !== BEST_OF_EACH && result.scenarios.some(s => s.evaluationId === base) ? base : BEST_OF_EACH;
+}
+
+/**
+ * Each scenario against the chosen base in one indicator. Against the best of each indicator the reference is the best
+ * value (an indicator with no preference has none, so no difference); against a scenario it is that scenario's value.
+ */
+export function differencesAgainst(row: Pick<MetricRow, 'values' | 'preference' | 'bestEvaluationIds'>, base: DifferenceBase): Difference[] {
+  const valueOf = (id: string) => row.values.find(c => c.evaluationId === id)?.value.value;
+  const refId = base === BEST_OF_EACH
+    ? (row.preference === 'NEUTRAL' ? undefined : row.bestEvaluationIds.find(id => finite(valueOf(id))))
+    : base;
+  const reference = refId == null ? null : valueOf(refId);
+  return row.values.map(cell => {
+    const value = cell.value.value;
+    const isReference = refId != null && (cell.evaluationId === refId || (base === BEST_OF_EACH && row.bestEvaluationIds.includes(cell.evaluationId)));
+    if (!finite(value) || !finite(reference)) return { evaluationId: cell.evaluationId, difference: null, relative: null, reference: isReference, better: null };
+    const difference = value - reference;
+    const better = row.preference === 'NEUTRAL' || difference === 0 ? null
+      : row.preference === 'HIGHER_IS_BETTER' ? difference > 0 : difference < 0;
+    return { evaluationId: cell.evaluationId, difference, relative: reference === 0 ? null : difference / Math.abs(reference), reference: isReference, better };
+  });
+}
+
+/** The thresholds a result was compared with (`relevanceThreshold`, `rateThreshold`). */
+export type Thresholds = Pick<ComparisonResult, 'relevanceThreshold' | 'rateThreshold'>;
+
+/**
+ * Whether a gap between two values matters, by the backend's rule (`ScenarioComparisonCalculator.exceeds`): a rate from
+ * `rateThreshold` (fraction points), a payback from one year, anything else from `relevanceThreshold` of the reference
+ * (any gap when the reference is zero).
+ */
+export function gapRelevant(unit: MetricUnit, gap: number, reference: number, thresholds: Thresholds): boolean {
+  const size = Math.abs(gap);
+  if (unit === 'FRACTION') return size >= thresholds.rateThreshold;
+  if (unit === 'YEARS') return size >= 1;
+  return reference === 0 ? size !== 0 : size / Math.abs(reference) >= thresholds.relevanceThreshold;
+}
+
+/** The «i» text of the relevance rule, with the thresholds of this result. */
+export function relevanceRuleText(thresholds: Thresholds): string {
+  const percent = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
+  return `Una diferencia es relevante desde el ${percent.format(thresholds.relevanceThreshold * 100)} % en montos y volúmenes, `
+    + `${percent.format(thresholds.rateThreshold * 100)} p.p. en tasas y 1 año en el recupero. Las diferencias menores se muestran, pero no cuentan.`;
+}
+
+/**
+ * A difference with its sign and unit: «+USD 210 M», «−1,5 p.p.», «+2 años», «−12,3 M u.». Zero reads «Igual».
+ * Rates are in percentage points, not percent.
+ */
+export function signedDifference(unit: MetricUnit, difference: number, currency?: string | null): string {
+  if (difference === 0) return 'Igual';
+  const sign = difference > 0 ? '+' : MINUS;
+  const size = Math.abs(difference);
+  const amount = unit === 'FRACTION' ? NUMBER(2).format(size * 100) + ' p.p.'
+    : unit === 'YEARS' ? NUMBER(1).format(size) + (size === 1 ? ' año' : ' años')
+    : compactMetric(unit, size, currency);
+  return sign + amount;
+}
+
+/** The chip under a value: its difference against the reference, the reference itself, or nothing. */
+export interface DifferenceChip { text: string; tone: Tone }
+
+/**
+ * The chip of one scenario's difference. The reference reads «El mejor» (against the best of each indicator) or «Base»;
+ * a difference is green or red only when it is relevant (`gapRelevant` against the reference), grey otherwise.
+ */
+export function differenceChip(row: Pick<MetricRow, 'unit' | 'values' | 'preference' | 'bestEvaluationIds'>, difference: Difference,
+                               base: DifferenceBase, thresholds: Thresholds, currency?: string | null): DifferenceChip | null {
+  if (row.values.some(c => c.standing === 'NOT_COMPARABLE')) return null;
+  if (difference.reference) return base === BEST_OF_EACH ? { text: 'El mejor', tone: 'good' } : { text: 'Base', tone: 'muted' };
+  const standing = row.values.find(c => c.evaluationId === difference.evaluationId)?.standing;
+  if (base === BEST_OF_EACH && standing === 'TIED') return { text: STANDING_LABELS.TIED, tone: 'muted' };
+  if (difference.difference == null) return null;
+  const own = row.values.find(c => c.evaluationId === difference.evaluationId)?.value.value;
+  const reference = finite(own) ? own - difference.difference : null;
+  const relevant = reference != null && gapRelevant(row.unit, difference.difference, reference, thresholds);
+  const tone: Tone = !relevant || difference.better == null ? 'muted' : difference.better ? 'good' : 'bad';
+  return { text: signedDifference(row.unit, difference.difference, currency), tone };
+}
+
+/**
+ * How many indicators a scenario is the best in, counting only those where the scenarios differ relevantly: its
+ * `bestIn`, crossed with the rows that are `relevant` and where it stands `BEST` (never a tie, never a small gap).
+ */
+export function relevantBestCount(result: Pick<ComparisonResult, 'metrics' | 'scenarios'>, evaluationId: string): number {
+  const scenario = result.scenarios.find(s => s.evaluationId === evaluationId);
+  if (!scenario) return 0;
+  return scenario.bestIn.filter(metric => {
+    const row = metricRow(result, metric);
+    return !!row && row.relevant && row.bestEvaluationIds.includes(evaluationId)
+      && row.values.find(c => c.evaluationId === evaluationId)?.standing === 'BEST';
+  }).length;
+}
+
+/** «Mejor en 2 indicadores», «Mejor en 1 indicador», «No es el mejor en ningún indicador». */
+export function bestCountText(count: number): string {
+  if (count === 0) return 'No es el mejor en ningún indicador';
+  return `Mejor en ${count} ${count === 1 ? 'indicador' : 'indicadores'}`;
+}
+
+// ---------------------------------------------------------------- VAN ranking with its range
+
+/** What a range plot needs of one scenario: the band (P10–P90), the median and the mean. Values, not positions. */
+export interface NpvRange {
+  /** Null for a deterministic simulation (a single round): only the mean is drawn. */
+  low: number | null;
+  median: number | null;
+  high: number | null;
+  mean: number;
+}
+
+/** The range of one cell: its distribution, or the value alone when there is none (one round). Null with no value. */
+export function npvRange(cell: Pick<MetricCell, 'value'>): NpvRange | null {
+  const { value, distribution } = cell.value;
+  if (!finite(value)) return null;
+  const d = distribution;
+  if (!d || !finite(d.p10) || !finite(d.p90)) return { low: null, median: null, high: null, mean: value };
+  return { low: d.p10, median: finite(d.p50) ? d.p50 : null, high: d.p90, mean: value };
+}
+
+export interface RangeScale {
+  min: number;
+  max: number;
+  /** Where zero sits, 0..1 from the left; always inside the scale. */
+  zero: number;
+  position: (value: number) => number;
+}
+
+/** One scale for every range of a box: from the lowest to the highest value drawn, always with zero. Null with nothing to draw. */
+export function rangeScale(ranges: (NpvRange | null)[]): RangeScale | null {
+  const values = ranges.flatMap(r => (r ? [r.low, r.median, r.high, r.mean] : [])).filter(finite);
+  if (!values.length) return null;
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const span = max - min || 1;
+  return { min, max, zero: (0 - min) / span, position: value => (value - min) / span };
+}
+
+/** A row of the VAN box: a range row (`RangeRow`) with its position and how many indicators it is the best in. */
+export interface NpvRankingRow extends RangeRow {
+  /** «1.º», shared by equal values; null without a position. */
+  position: string | null;
+  bestCount: number;
+}
+
+export interface NpvRanking {
+  rows: NpvRankingRow[];
+  /** Null when there is nothing to draw, or the values are in different currencies. */
+  scale: RangeScale | null;
+  comparable: boolean;
+  /** Some row draws a band (the legend names the band and the median only then). */
+  anyBand: boolean;
+}
+
+/**
+ * The «Valor que genera (VAN)» box: every scenario by its mean VAN (best first, by rank), with how many indicators it is
+ * relevantly the best in, its range on a shared scale and its difference against the chosen base (or the best).
+ */
+export function npvRanking(result: Pick<ComparisonResult, 'metrics' | 'scenarios' | 'relevanceThreshold' | 'rateThreshold'>,
+                           base: DifferenceBase): NpvRanking {
+  const row = metricRow(result, 'NPV');
+  if (!row) return { rows: [], scale: null, comparable: true, anyBand: false };
+  const view = rangeView(result, row, base);
+  return {
+    ...view,
+    rows: view.rows.map(r => ({ ...r, position: view.comparable ? rankLabel(r.rank) : null, bestCount: relevantBestCount(result, r.evaluationId) })),
+  };
+}
+
+/** One scenario's row of a range box: its value (or why there is none), its range, its chip and its rounds. */
+export interface RangeRow {
+  evaluationId: string;
+  rank: number | null;
+  value: number | null;
+  status: string;
+  range: NpvRange | null;
+  singleRound: boolean;
+  chip: DifferenceChip | null;
+  /** Over how many rounds the mean is, only when some rounds lack the indicator. */
+  roundsNote: string | null;
+  /** The «Rondas» cell of the table: «10», «7 de 10» or «1 (sin variación)». */
+  rounds: string;
+}
+
+/**
+ * The rows of one indicator's range box, best first (by rank; in the result's order when the values are in different
+ * currencies), with a scale shared by every row and holding zero; no scale across currencies.
+ */
+function rangeView(result: Pick<ComparisonResult, 'scenarios' | 'relevanceThreshold' | 'rateThreshold'>, row: MetricRow, base: DifferenceBase) {
+  const comparable = !row.values.some(c => c.standing === 'NOT_COMPARABLE');
+  const differences = new Map(differencesAgainst(row, base).map(d => [d.evaluationId, d]));
+  const currencyOf = (id: string) => result.scenarios.find(s => s.evaluationId === id)?.currency;
+  const ordered = comparable ? byRank(row.values) : row.values;
+  const rows: RangeRow[] = ordered.map(cell => {
+    const range = npvRange(cell);
+    const singleRound = !!range && range.low == null;
+    const { availableRounds, totalRounds } = cell.value;
+    return {
+      evaluationId: cell.evaluationId,
+      rank: cell.rank,
+      value: finite(cell.value.value) ? cell.value.value : null,
+      status: cell.value.status,
+      range,
+      singleRound,
+      chip: differenceChip(row, differences.get(cell.evaluationId)!, base, result, currencyOf(cell.evaluationId)),
+      roundsNote: availableRounds < totalRounds ? roundsNote(cell) : null,
+      rounds: singleRound ? '1 (sin variación)' : availableRounds < totalRounds ? `${availableRounds} de ${totalRounds}` : String(totalRounds),
+    };
+  });
+  return {
+    rows,
+    scale: comparable ? rangeScale(rows.map(r => r.range)) : null,
+    comparable,
+    anyBand: rows.some(r => r.range && r.range.low != null),
+  };
+}
+
+/** The `aria-label` of one range: what the picture says, in words, in the indicator's unit. */
+export function rangeLabel(name: string, range: NpvRange | null, unit: MetricUnit, currency?: string | null): string {
+  if (!range) return `${name}: sin valor`;
+  const text = (v: number) => formatMetric(unit, v, currency);
+  if (range.low == null) return `${name}: ${text(range.mean)}, sin variación (una sola ronda)`;
+  return `${name}: media ${text(range.mean)}; 8 de cada 10 rondas entre ${text(range.low)} y ${text(range.high!)}`
+    + (range.median != null ? `; mediana ${text(range.median)}` : '');
+}
+
+/** The `aria-label` of one VAN range. */
+export function npvRangeLabel(name: string, range: NpvRange | null, currency?: string | null): string {
+  return rangeLabel(name, range, 'CURRENCY', currency);
+}
+
+// ---------------------------------------------------------------- leader per indicator
+
+/** The VAN of the 10 % worst rounds: not a `MetricRow`, it comes from the VAN's distribution. */
+export const NPV_P10 = 'NPV_P10';
+export type LeaderKey = ComparisonMetric | typeof NPV_P10;
+
+/** «Líder por indicador»: which indicators, in which order, in which group, and their neutral names. */
+export const LEADER_INDICATORS: { key: LeaderKey; label: string; group: 'economic' | 'operational' }[] = [
+  { key: 'NPV', label: 'Valor que genera (VAN)', group: 'economic' },
+  { key: 'IRR', label: 'Rentabilidad anual (TIR)', group: 'economic' },
+  { key: 'SIMPLE_PAYBACK', label: 'Recupero de la inversión', group: 'economic' },
+  { key: 'CAPEX', label: 'Inversión inicial (CAPEX)', group: 'economic' },
+  { key: NPV_P10, label: 'VAN en rondas adversas (P10)', group: 'economic' },
+  { key: 'PRODUCED_VOLUME', label: 'Volumen producido', group: 'operational' },
+  { key: 'EXPORTED_VOLUME', label: 'Volumen exportado', group: 'operational' },
+  { key: 'LOSSES', label: 'Pérdidas', group: 'operational' },
+  { key: 'EVENTS', label: 'Paradas', group: 'operational' },
+];
+
+export const NPV_P10_HELP = 'Es el VAN que deja el 10 % de las rondas con peor resultado: 9 de cada 10 rondas dan este monto o más. '
+  + 'Es un monto en dinero, no una probabilidad. Las simulaciones deterministas tienen una sola ronda y no lo tienen.';
+export const SIMULATOR_UNIT_HELP = 'Los volúmenes y las pérdidas están en unidades del simulador (u.); «M u.» son millones de unidades.';
+
+/** The row the leader logic reads, for a metric or for the VAN P10. */
+type LeaderSource = Pick<MetricRow, 'unit' | 'preference' | 'relevant' | 'bestEvaluationIds' | 'worstEvaluationIds' | 'values'>;
+
+/**
+ * The VAN P10 as a row, with the backend's rule: the highest P10 is the best; the scenarios differ relevantly when the
+ * gap between the highest and the lowest reaches `relevanceThreshold` of the highest (any gap when it is zero). Only
+ * probabilistic simulations have it; with fewer than two, nothing is ranked. Amounts in different currencies are not.
+ */
+export function npvP10Row(result: Pick<ComparisonResult, 'metrics' | 'relevanceThreshold' | 'rateThreshold'>): LeaderSource | null {
+  const npv = metricRow(result, 'NPV');
+  if (!npv) return null;
+  const notComparable = npv.values.some(c => c.standing === 'NOT_COMPARABLE');
+  const p10 = (cell: MetricCell) => cell.value.distribution?.p10;
+  const values: MetricCell[] = npv.values.map(cell => {
+    const v = p10(cell);
+    return {
+      evaluationId: cell.evaluationId, rank: null, gapToBest: null, relativeGapToBest: null,
+      standing: notComparable ? 'NOT_COMPARABLE' : 'UNRANKED',
+      value: { value: finite(v) ? v : null, status: finite(v) ? 'AVAILABLE' : 'NOT_AVAILABLE',
+        availableRounds: cell.value.availableRounds, totalRounds: cell.value.totalRounds, distribution: null },
+    };
+  });
+  const base = { unit: 'CURRENCY' as const, preference: 'HIGHER_IS_BETTER' as const };
+  const present = values.filter(c => finite(c.value.value));
+  if (notComparable || present.length < 2) return { ...base, relevant: false, bestEvaluationIds: [], worstEvaluationIds: [], values };
+  const sorted = present.map(c => c.value.value!).sort((a, b) => b - a);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  const tied = best === worst;
+  for (const cell of present) {
+    const own = cell.value.value!;
+    cell.rank = 1 + present.filter(c => c.value.value! > own).length;
+    cell.gapToBest = best - own;
+    cell.standing = tied ? 'TIED' : own === best ? 'BEST' : own === worst ? 'WORST' : 'MIDDLE';
+  }
+  return {
+    ...base,
+    relevant: !tied && gapRelevant('CURRENCY', best - worst, best, result),
+    bestEvaluationIds: tied ? [] : present.filter(c => c.value.value === best).map(c => c.evaluationId),
+    worstEvaluationIds: tied ? [] : present.filter(c => c.value.value === worst).map(c => c.evaluationId),
+    values,
+  };
+}
+
+export interface LeaderRow {
+  key: LeaderKey;
+  label: string;
+  group: 'economic' | 'operational';
+  unit: MetricUnit;
+  /**
+   * `leader`: one or more scenarios are the best with a relevant difference. `none`: no relevant difference.
+   * `missing`: no scenario has a value (`text` says why). `notComparable`: amounts in different currencies.
+   */
+  kind: 'leader' | 'none' | 'missing' | 'notComparable';
+  /** The winners, more than one in a tie, in the result's order. */
+  leaders: string[];
+  /** The winners' value (compact), with the full figure in `valueTitle`. */
+  value: string | null;
+  valueTitle: string | null;
+  /** The plain sentence of the row when there is no leader. */
+  text: string | null;
+  /** The lead over the base, or over the second when the base is the best of each indicator. */
+  advantage: (DifferenceChip & { against: string }) | null;
+}
+
+/**
+ * One row of «Líder por indicador». The winner is `bestEvaluationIds`, named only when the row is `relevant`; a tie at the
+ * top names every winner. The advantage is the difference to the base (when one is chosen and is not a winner) or to the
+ * second best value.
+ */
+export function leaderRow(result: Pick<ComparisonResult, 'metrics' | 'scenarios' | 'relevanceThreshold' | 'rateThreshold'>,
+                          indicator: (typeof LEADER_INDICATORS)[number], base: DifferenceBase): LeaderRow | null {
+  const row = indicator.key === NPV_P10 ? npvP10Row(result) : metricRow(result, indicator.key);
+  if (!row) return null;
+  const empty = { key: indicator.key, label: indicator.label, group: indicator.group, unit: row.unit,
+    leaders: [], value: null, valueTitle: null, advantage: null };
+  if (row.values.some(c => c.standing === 'NOT_COMPARABLE')) {
+    return { ...empty, kind: 'notComparable', text: 'No comparable: los escenarios usan monedas distintas' };
+  }
+  const present = row.values.filter(c => finite(c.value.value));
+  if (!present.length) {
+    const reason = indicator.key === NPV_P10 ? 'Sin variación: simulaciones de una sola ronda'
+      : statusText(row.values.find(c => c.value.status !== 'NOT_AVAILABLE')?.value.status ?? 'NOT_AVAILABLE');
+    return { ...empty, kind: 'missing', text: reason };
+  }
+  const winners = result.scenarios.map(s => s.evaluationId)
+    .filter(id => row.bestEvaluationIds.includes(id) && finite(row.values.find(c => c.evaluationId === id)?.value.value));
+  if (!row.relevant || !winners.length) return { ...empty, kind: 'none', text: 'Sin diferencia relevante' };
+
+  const currencyOf = (id: string) => result.scenarios.find(s => s.evaluationId === id)?.currency;
+  const lead = row.values.find(c => c.evaluationId === winners[0])!.value.value!;
+  const currency = currencyOf(winners[0]);
+  const against = (other: number, label: string): LeaderRow['advantage'] => {
+    const difference = lead - other;
+    const tone: Tone = gapRelevant(row.unit, difference, other, result) ? 'good' : 'muted';
+    return { text: signedDifference(row.unit, difference, currency), tone, against: label };
+  };
+  let advantage: LeaderRow['advantage'] = null;
+  if (base !== BEST_OF_EACH && result.scenarios.some(s => s.evaluationId === base)) {
+    const baseValue = row.values.find(c => c.evaluationId === base)?.value;
+    advantage = winners.includes(base) ? { text: 'La base es la mejor', tone: 'muted', against: '' }
+      : baseValue && finite(baseValue.value) ? against(baseValue.value, 'contra la base')
+      : { text: `Base: ${statusText(baseValue?.status ?? 'NOT_AVAILABLE')}`, tone: 'muted', against: '' };
+  } else {
+    const rest = present.filter(c => c.value.value !== lead).map(c => c.value.value!);
+    if (rest.length) advantage = against(row.preference === 'LOWER_IS_BETTER' ? Math.min(...rest) : Math.max(...rest), 'contra el segundo');
+  }
+  return {
+    ...empty, kind: 'leader', leaders: winners, text: null, advantage,
+    value: compactMetric(row.unit, lead, currency), valueTitle: formatMetric(row.unit, lead, currency),
+  };
+}
+
+/** Every row of «Líder por indicador», in the order of `LEADER_INDICATORS`; indicators the result lacks are left out. */
+export function leaderRows(result: Pick<ComparisonResult, 'metrics' | 'scenarios' | 'relevanceThreshold' | 'rateThreshold'>,
+                           base: DifferenceBase): LeaderRow[] {
+  const resolved = resolveDifferenceBase(result, base);
+  return LEADER_INDICATORS.map(indicator => leaderRow(result, indicator, resolved)).filter((r): r is LeaderRow => r != null);
+}
+
+// ---------------------------------------------------------------- pros and cons of each scenario
+
+type ResultForDifferences = Pick<ComparisonResult, 'metrics' | 'scenarios' | 'relevanceThreshold' | 'rateThreshold'>;
+
+/** One indicator where a scenario is better (a favor) or worse (en contra) than the reference, with a relevant difference. */
+export interface ProsConsItem {
+  key: LeaderKey;
+  /** The neutral name of the indicator (`LEADER_INDICATORS`): the sign of the difference says the rest. */
+  label: string;
+  group: 'economic' | 'operational';
+  /** The scenario's value (compact), with the full figure in `valueTitle`. */
+  value: string;
+  valueTitle: string;
+  difference: DifferenceChip;
+  /** «contra la base», «contra el último» (an advantage, without a base) or «contra el mejor» (a disadvantage, without a base). */
+  against: string;
+}
+
+/** An indicator that counts neither for nor against: no value (and why), or amounts in different currencies. */
+export interface ProsConsNote { key: LeaderKey; label: string; text: string }
+
+export interface ProsCons {
+  evaluationId: string;
+  /** It is the chosen base: the others are measured against it, and it has no list of its own. */
+  isBase: boolean;
+  pros: ProsConsItem[];
+  cons: ProsConsItem[];
+  notCounted: ProsConsNote[];
+}
+
+export const NOT_COMPARABLE_TEXT = 'No comparable';
+
+/**
+ * «Ventajas y desventajas» of one scenario, over the indicators of «Líder por indicador» and in their order. Against a
+ * chosen base: every indicator where the scenario differs from the base by a relevant gap (`gapRelevant` against the
+ * base's value), on the side its preference says. Without a base: the indicators where the scenarios differ relevantly
+ * (the gap between the best and the last) and this one is among the best (`bestEvaluationIds`: a favor, with its gap to
+ * the last) or among the last (`worstEvaluationIds`: en contra, with its gap to the best); a tie at the top lists every
+ * winner, and a scenario in the middle has nothing. An indicator without a value, or in different currencies, does not
+ * count and is listed apart; the VAN P10 of a deterministic simulation does not exist, so it is not listed at all.
+ */
+export function prosCons(result: ResultForDifferences, evaluationId: string, base: DifferenceBase): ProsCons {
+  const resolved = resolveDifferenceBase(result, base);
+  const out: ProsCons = { evaluationId, isBase: resolved !== BEST_OF_EACH && resolved === evaluationId, pros: [], cons: [], notCounted: [] };
+  if (out.isBase) return out;
+  const currency = result.scenarios.find(s => s.evaluationId === evaluationId)?.currency;
+  for (const indicator of LEADER_INDICATORS) {
+    const row = indicator.key === NPV_P10 ? npvP10Row(result) : metricRow(result, indicator.key);
+    if (!row || row.preference === 'NEUTRAL') continue;
+    const cell = row.values.find(c => c.evaluationId === evaluationId);
+    if (!cell) continue;
+    const { key, label, group } = indicator;
+    if (row.values.some(c => c.standing === 'NOT_COMPARABLE')) { out.notCounted.push({ key, label, text: NOT_COMPARABLE_TEXT }); continue; }
+    const own = cell.value.value;
+    if (!finite(own)) {
+      if (key !== NPV_P10) out.notCounted.push({ key, label, text: statusText(cell.value.status) });
+      continue;
+    }
+    const item = (difference: DifferenceChip, against: string): ProsConsItem => ({ key, label, group, difference, against,
+      value: compactMetric(row.unit, own, currency), valueTitle: formatMetric(row.unit, own, currency) });
+
+    if (resolved !== BEST_OF_EACH) {
+      const difference = differencesAgainst(row, resolved).find(d => d.evaluationId === evaluationId);
+      if (!difference || difference.difference == null || difference.better == null) continue;
+      if (!gapRelevant(row.unit, difference.difference, own - difference.difference, result)) continue;
+      const chip = differenceChip(row, difference, resolved, result, currency);
+      if (chip) (difference.better ? out.pros : out.cons).push(item(chip, 'contra la base'));
+      continue;
+    }
+
+    const present = row.values.map(c => c.value.value).filter(finite);
+    if (present.length < 2) continue;
+    const higher = row.preference === 'HIGHER_IS_BETTER';
+    const best = higher ? Math.max(...present) : Math.min(...present);
+    const last = higher ? Math.min(...present) : Math.max(...present);
+    if (best === last || !gapRelevant(row.unit, best - last, best, result)) continue;
+    if (row.bestEvaluationIds.includes(evaluationId)) {
+      out.pros.push(item({ text: signedDifference(row.unit, own - last, currency), tone: 'good' }, 'contra el último'));
+    } else if (row.worstEvaluationIds.includes(evaluationId)) {
+      out.cons.push(item({ text: signedDifference(row.unit, own - best, currency), tone: 'bad' }, 'contra el mejor'));
+    }
+  }
+  return out;
+}
+
+/** «Ventajas y desventajas» of every scenario, in the result's order. */
+export function prosConsByScenario(result: ResultForDifferences, base: DifferenceBase): ProsCons[] {
+  return result.scenarios.map(s => prosCons(result, s.evaluationId, base));
+}
+
+// ---------------------------------------------------------------- the range of each indicator
+
+/**
+ * The indicators with a range box of their own, in their group: those of «Líder por indicador» but the VAN (it has its
+ * own box) and its P10 (a figure of the VAN's range, not an indicator with a range).
+ */
+export const RANGE_INDICATORS = LEADER_INDICATORS
+  .filter((i): i is (typeof LEADER_INDICATORS)[number] & { key: ComparisonMetric } => i.key !== 'NPV' && i.key !== NPV_P10)
+  .map(({ key, label, group }) => ({ metric: key, label, group }));
+
+/** The payback of a probabilistic simulation only exists in the rounds that recover the investment. */
+export const PAYBACK_BAND_NOTE = 'La media y la banda salen solo de las rondas que recuperan la inversión.';
+
+export interface IndicatorRange extends Omit<ReturnType<typeof rangeView>, 'rows'> {
+  metric: ComparisonMetric;
+  label: string;
+  group: 'economic' | 'operational';
+  unit: MetricUnit;
+  rows: RangeRow[];
+  /** Why the band is conditional (the payback); null for every other indicator, or without a band. */
+  conditionalNote: string | null;
+}
+
+/** The range box of every indicator of `RANGE_INDICATORS` the result has, with the differences against the chosen base. */
+export function indicatorRanges(result: ResultForDifferences, base: DifferenceBase): IndicatorRange[] {
+  const resolved = resolveDifferenceBase(result, base);
+  return RANGE_INDICATORS.flatMap(({ metric, label, group }) => {
+    const row = metricRow(result, metric);
+    if (!row) return [];
+    const view = rangeView(result, row, resolved);
+    return [{ ...view, metric, label, group, unit: row.unit,
+      conditionalNote: metric === 'SIMPLE_PAYBACK' && view.anyBand ? PAYBACK_BAND_NOTE : null }];
+  });
+}
+
+// ---------------------------------------------------------------- more economic indicators
+
+/** «Más indicadores económicos»: the economic indicators without a box of their own. */
+export const MORE_ECONOMIC_METRICS: ComparisonMetric[] = ['ROI', 'ROE', 'DISCOUNTED_PAYBACK', 'OPEX', 'REVENUE', 'NET_CASH_FLOW'];
+
+export interface MoreIndicatorCell {
+  metric: ComparisonMetric;
+  /** The value (compact), or why there is none («No se puede calcular», «No se recupera en el horizonte»). */
+  text: string;
+  /** The full figure, or the technical reason it is missing. */
+  title: string | null;
+  missing: boolean;
+  chip: DifferenceChip | null;
+  /** «No comparable» across currencies, or over how many rounds the mean is when some lack the indicator. */
+  note: string | null;
+}
+
+export interface MoreIndicators {
+  columns: { metric: ComparisonMetric; label: string }[];
+  /** One row per scenario, in the result's order: eight scenarios grow down, not sideways. */
+  rows: { evaluationId: string; cells: MoreIndicatorCell[] }[];
+}
+
+/** The table of «Más indicadores económicos»: each scenario's value and its difference against the chosen base. */
+export function moreIndicators(result: ResultForDifferences, base: DifferenceBase): MoreIndicators {
+  const resolved = resolveDifferenceBase(result, base);
+  const rows = MORE_ECONOMIC_METRICS.map(metric => metricRow(result, metric)).filter((r): r is MetricRow => r != null);
+  const currencyOf = (id: string) => result.scenarios.find(s => s.evaluationId === id)?.currency;
+  const differences = rows.map(row => new Map(differencesAgainst(row, resolved).map(d => [d.evaluationId, d])));
+  return {
+    columns: rows.map(row => ({ metric: row.metric, label: METRIC_COPY[row.metric]?.title ?? row.label })),
+    rows: result.scenarios.map(({ evaluationId }) => ({
+      evaluationId,
+      cells: rows.map((row, i) => {
+        const cell = row.values.find(c => c.evaluationId === evaluationId);
+        const value = cell?.value.value;
+        const currency = currencyOf(evaluationId);
+        const comparable = !row.values.some(c => c.standing === 'NOT_COMPARABLE');
+        if (!cell || !finite(value)) {
+          const status = cell?.value.status ?? 'NOT_AVAILABLE';
+          return { metric: row.metric, text: statusText(status), title: statusDetail(status), missing: true, chip: null, note: null };
+        }
+        const difference = differences[i].get(evaluationId);
+        return {
+          metric: row.metric, text: compactMetric(row.unit, value, currency), title: formatMetric(row.unit, value, currency), missing: false,
+          chip: difference ? differenceChip(row, difference, resolved, result, currency) : null,
+          note: !comparable ? NOT_COMPARABLE_TEXT : cell.value.availableRounds < cell.value.totalRounds ? roundsNote(cell) : null,
+        };
+      }),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------- where the value chain is limited
+
+export type ChainStageId = 'production' | 'gathering' | 'treatment' | 'transport' | 'compression' | 'liquefaction' | 'dispatch' | 'carriers';
+
+/** The stages of «Dónde se limita la cadena de valor», in the order the gas goes through them: one column each. */
+export const CHAIN_STAGES: { id: ChainStageId; label: string }[] = [
+  { id: 'production', label: 'Producción' },
+  { id: 'gathering', label: 'Recolección' },
+  { id: 'treatment', label: 'Tratamiento' },
+  { id: 'transport', label: 'Transporte' },
+  { id: 'compression', label: 'Compresión' },
+  { id: 'liquefaction', label: 'Licuefacción' },
+  { id: 'dispatch', label: 'Despacho' },
+  { id: 'carriers', label: 'Buques' },
+];
+
+/** The stage of each node type: a fixed map in the front (the backend sends the type, not the stage). */
+export const NODE_STAGES: Record<string, ChainStageId> = {
+  WELL: 'production',
+  GATHERING_NETWORK: 'gathering',
+  TREATMENT_PLANT: 'treatment',
+  PIPELINE: 'transport',
+  PIPELINE_CONECTION: 'transport',
+  COMPRESSING_PLANT: 'compression',
+  GROUND_LIQUEFACTION_PLANT: 'liquefaction',
+  FLNG_UNIT: 'liquefaction',
+  SEAPORT_TERMINAL: 'dispatch',
+  INDUSTRIAL_CONSUMPTION: 'dispatch',
+  INTERNAL_CONSUMPTION: 'dispatch',
+  LNG_CAMER: 'carriers',
+};
+
+/** What a node box says when there is no loss to show: nothing came in, or the simulation did not keep the flows. */
+export const NO_DATA = 'No hay dato';
+
+/**
+ * The node types that never receive gas: the ones no connection of the editor's catalogue may end at
+ * (`ALLOWED_CONNECTIONS` in nodeCatalog.ts), today only the well. Without an input their loss «No aplica» instead of
+ * «No hay dato», which stays for a node that should have the figure and does not.
+ */
+export const NO_INPUT_NODE_TYPES: ReadonlySet<string> = new Set(['WELL']);
+export const LOSS_NOT_APPLICABLE = 'No aplica';
+
+/** The short line of a node that is in some of the compared chains only; who has it goes to the box's tooltip. */
+export function presenceCaption(present: number, total: number): string | null {
+  if (total <= 1 || present >= total) return null;
+  return present === 1 ? 'Solo en este escenario' : `En ${present} de ${total} escenarios`;
+}
+
+/** What a stage without nodes says in a scenario: «No tiene compresión». */
+export function emptyStageText(label: string): string {
+  return `No tiene ${label.toLowerCase()}`;
+}
+
+export const TOP_LOSS = 'Mayor pérdida';
+
+/**
+ * The use of its capacity from which a node is «Saturado»: 95 %. Measured on the demo chains (docs/considerations.md,
+ * 2026-12-02): a node that really limits the chain gives 99.99–100 % (only the first hours, while gas is still on its
+ * way, are lost), every other one stayed under 45 %; 95 % still marks a node that is full 19 years out of 20.
+ */
+export const SATURATION_THRESHOLD = 0.95;
+
+/**
+ * The node types with a real throughput limit, the only ones whose use of capacity means something: gathering,
+ * treatment, compression, pipelines and their connections, and liquefaction. The rest «No aplica»: a well's maximum is
+ * its production potential, a carrier's what it loaded, a terminal's its storage and a consumption's what it asked for.
+ */
+export const CAPACITY_NODE_TYPES: ReadonlySet<string> = new Set([
+  'GATHERING_NETWORK', 'TREATMENT_PLANT', 'COMPRESSING_PLANT', 'PIPELINE', 'PIPELINE_CONECTION',
+  'GROUND_LIQUEFACTION_PLANT', 'FLNG_UNIT',
+]);
+
+export const CAPACITY = 'Capacidad';
+export const SATURATED = 'Saturado';
+export const CAPACITY_NOT_APPLICABLE = 'No aplica';
+/** A simulation saved before the capacity was recorded. */
+export const CAPACITY_NO_DATA = 'Sin dato';
+/** The node had no capacity to use over the horizon: it never operated, or its capacity is 0. */
+export const CAPACITY_NONE = 'Sin capacidad';
+export const CAPACITY_NO_DATA_HELP = '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.';
+
+export const CHAIN_HELP = 'Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa. '
+  + 'La pérdida son sus pérdidas sobre su entrada, con la media de las '
+  + 'rondas de cada una. La barra bajo la pérdida usa una sola escala para toda la comparación: la llena el nodo que más '
+  + 'pierde entre todos los escenarios. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
+  + 'Si a un nodo que recibe gas no le entra nada, no hay dato; un pozo no recibe gas, así que sin entrada su pérdida no aplica. '
+  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo. '
+  + '«Capacidad» es cuánto de su capacidad usó: lo que procesa el nodo sobre lo máximo que podría procesar en las horas '
+  + 'que opera, también con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
+  + `conexiones, y licuefacción. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más.`;
+
+export type CapacityState = 'measured' | 'notApplicable' | 'noData' | 'none';
+
+export interface CapacityUsage {
+  state: CapacityState;
+  /** Input over capacity, or null when there is no figure. */
+  use: number | null;
+  /** What the box shows: a percent, «No aplica», «Sin dato» or «Sin capacidad». */
+  text: string;
+  /** At or above {@link SATURATION_THRESHOLD}. */
+  saturated: boolean;
+}
+
+/**
+ * How much of its capacity a node used, as the value chain shows it. A type without a throughput limit «No aplica»;
+ * a limited one without the figure is a simulation saved before it existed («Sin dato», never zero); a capacity of 0
+ * is «Sin capacidad». Otherwise the backend's `capacityUse` (mean input over mean capacity, like the loss share).
+ */
+export function capacityUsage(nodeType: string | null | undefined, flows: NodeFlow | null | undefined): CapacityUsage {
+  if (!nodeType || !CAPACITY_NODE_TYPES.has(nodeType)) return { state: 'notApplicable', use: null, text: CAPACITY_NOT_APPLICABLE, saturated: false };
+  if (!flows || !finite(flows.capacity)) return { state: 'noData', use: null, text: CAPACITY_NO_DATA, saturated: false };
+  if (flows.capacity <= 0 || !finite(flows.capacityUse)) return { state: 'none', use: null, text: CAPACITY_NONE, saturated: false };
+  const use = flows.capacityUse;
+  return { state: 'measured', use, text: formatMetric('FRACTION', use), saturated: use >= SATURATION_THRESHOLD };
+}
+
+/**
+ * The share of what comes into a node that it loses: losses over input, both the mean of the rounds. Null (shown as
+ * «No hay dato», never as zero) without flows, without losses or when nothing comes in.
+ */
+export function lossRate(flows: { input: number | null; losses: number | null } | null | undefined): number | null {
+  if (!flows || !finite(flows.input) || !finite(flows.losses) || flows.input <= 0) return null;
+  return flows.losses / flows.input;
+}
+
+/** «Solo en la cadena de «A» y «B»»: a node that is in some of the compared chains only. */
+export function partialNodeNote(names: string[]): string {
+  const quoted = names.map(name => `«${name}»`);
+  const list = quoted.length <= 1 ? quoted.join('') : quoted.slice(0, -1).join(', ') + ' y ' + quoted[quoted.length - 1];
+  return `Solo en la cadena de ${list}`;
+}
+
+export interface ChainNode {
+  nodeKey: string;
+  name: string;
+  nodeType: string | null;
+  /** Losses over input, or null when there is no figure. */
+  lossRate: number | null;
+  /** The loss as the box shows it: a percent with one decimal, «No aplica» (a type that receives no gas) or «No hay dato». */
+  loss: string;
+  /** The loss on the scale shared by the whole comparison (0–1: the largest loss of every scenario is 1); null without a loss. */
+  lossBar: number | null;
+  /** The node that loses the largest share in its scenario (every one of them in a tie), only when it loses something. */
+  topLoss: boolean;
+  /** How much of its capacity it used, with the text the box shows and whether it is «Saturado». */
+  capacity: CapacityUsage;
+  /** Present in only some of the compared chains: which ones, in plain words (the box's tooltip); null when it is in all of them. */
+  partial: string | null;
+  /** The same, short, under the box: «En 2 de 3 escenarios» or «Solo en este escenario»; null when it is in all of them. */
+  presence: string | null;
+}
+
+export interface ChainLane {
+  evaluationId: string;
+  /** Every stage, in order; a stage without nodes has an empty list (the box shows a dash, so the rows stay aligned). */
+  stages: { id: ChainStageId; label: string; nodes: ChainNode[] }[];
+  /** Nodes whose type has no stage (an unknown or missing type): listed after the stages, never dropped. */
+  unstaged: ChainNode[];
+  /** The line under the scenario's name: where it loses the most. */
+  summary: string;
+  /** Some node of a type with capacity has no figure: the simulation predates it (the lane says how to get it). */
+  capacityNoData: boolean;
+}
+
+/**
+ * «Dónde se limita la cadena de valor»: one lane per scenario, one column per stage, its nodes stacked in their stage
+ * in the result's order. A node only appears in the lanes of the scenarios that have it (`NodeCell.present`); one that
+ * is in some chains only says so (from the NODE_PARTIAL finding when there is one), and it never counts as zero.
+ */
+export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' | 'findings'>, names: Record<string, string>): ChainLane[] {
+  const presentIn = (row: ComparisonResult['nodes'][number]): string[] => {
+    const finding = result.findings.find(f => f.type === 'NODE_PARTIAL' && f.nodeKey === row.nodeKey);
+    const present = finding?.evaluationIds.length ? finding.evaluationIds : row.values.filter(c => c.present).map(c => c.evaluationId);
+    return result.scenarios.map(s => s.evaluationId).filter(id => present.includes(id));
+  };
+  const partialOf = (order: string[]): string | null =>
+    order.length < result.scenarios.length ? partialNodeNote(order.map(id => names[id] ?? id)) : null;
+  const lanes = result.scenarios.map(scenario => {
+    const nodes: ChainNode[] = result.nodes.flatMap(row => {
+      const cell = row.values.find(c => c.evaluationId === scenario.evaluationId);
+      if (!cell?.present) return [];
+      const rate = lossRate(cell.flows);
+      const order = presentIn(row);
+      const missing = row.nodeType && NO_INPUT_NODE_TYPES.has(row.nodeType) ? LOSS_NOT_APPLICABLE : NO_DATA;
+      return [{ nodeKey: row.nodeKey, name: row.name, nodeType: row.nodeType, lossRate: rate,
+        loss: rate == null ? missing : percentOneDecimal(rate), lossBar: null, topLoss: false,
+        capacity: capacityUsage(row.nodeType, cell.flows), partial: partialOf(order),
+        presence: presenceCaption(order.length, result.scenarios.length) }];
+    });
+    const highest = Math.max(0, ...nodes.map(n => n.lossRate ?? 0));
+    const top = highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
+    top.forEach(node => { node.topLoss = true; });
+    const stageOf = (node: ChainNode) => (node.nodeType ? NODE_STAGES[node.nodeType] : undefined);
+    const summary = !nodes.length ? 'La simulación no guarda los nodos de este escenario.'
+      : top.length ? `Pierde más en ${top.map(n => n.name).join(' y ')}: ${top[0].loss} de lo que ${top.length === 1 ? 'le' : 'les'} entra.`
+      : nodes.some(n => n.lossRate != null) ? 'Ningún nodo pierde gas.' : 'No hay dato de pérdidas en este escenario.';
+    return {
+      evaluationId: scenario.evaluationId,
+      stages: CHAIN_STAGES.map(stage => ({ ...stage, nodes: nodes.filter(n => stageOf(n) === stage.id) })),
+      unstaged: nodes.filter(n => !stageOf(n)),
+      summary,
+      capacityNoData: nodes.some(n => n.capacity.state === 'noData'),
+    };
+  });
+  // One scale for every bar of the comparison: the largest loss of all the scenarios fills it.
+  const all = lanes.flatMap(lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged]);
+  const largest = Math.max(0, ...all.map(n => n.lossRate ?? 0));
+  all.forEach(node => { node.lossBar = node.lossRate == null ? null : largest > 0 ? node.lossRate / largest : 0; });
+  return lanes;
+}
+
+// ---------------------------------------------------------------- detailed reports
+
+/**
+ * What each report holds. `to` is the route of the report in the Reportes module: null while that module is «Próximamente»
+ * (navItems.tsx), so the card is plain text with a «Próximamente» chip and never a link that leads nowhere. Giving it a route
+ * turns its title into a link and drops the chip.
+ */
+export const DETAILED_REPORTS: { title: string; text: string; to: string | null }[] = [
+  { title: 'Todos los indicadores', text: 'Los 16, con la posición de cada escenario y su distancia al mejor (incluye impuestos y horas de operación).', to: null },
+  { title: 'Flujos por nodo', text: 'Entrada, salida, pérdidas, horas y paradas de cada nodo, en todos los escenarios.', to: null },
+  { title: 'Rondas y semillas', text: 'El resultado de cada ronda, su semilla y los percentiles por indicador.', to: null },
+  { title: 'Año por año', text: 'Flujo de caja, producción y exportación de cada año, en tabla.', to: null },
+];
+
+export const COMING_SOON = 'Próximamente';
 
 // ---------------------------------------------------------------- selection
 
@@ -679,18 +1663,6 @@ export function selectionFromQuery(value: string | null, projectId?: string): Se
     refs.push({ projectId: ref, scenarioId });
   }
   return refs.slice(0, MAX_SCENARIOS);
-}
-
-/**
- * The query with which «Modificar la selección» reopens the picker: the result's scenarios that still exist
- * (`escenarios`) and the simulation each one was compared through (`simulaciones=scenario:evaluation,…`).
- */
-export function reselectQuery(projectId: string, scenarios: Pick<ComparedScenario, 'scenarioId' | 'evaluationId' | 'deleted'>[]): string {
-  const kept = scenarios.filter(s => !!s.scenarioId && !s.deleted).map(s => ({ ...s, scenarioId: s.scenarioId as string }));
-  const query = new URLSearchParams({ escenarios: selectionToQuery(kept.map(s => ({ projectId, scenarioId: s.scenarioId }))) });
-  const simulations = kept.filter(s => s.evaluationId).map(s => `${s.scenarioId}:${s.evaluationId}`);
-  if (simulations.length) query.set('simulaciones', simulations.join(','));
-  return `?${query.toString()}`;
 }
 
 /** The `simulaciones` parameter: the evaluation each scenario arrives with. Broken entries are left out. */

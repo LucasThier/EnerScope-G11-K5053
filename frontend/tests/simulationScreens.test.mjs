@@ -117,7 +117,7 @@ test('the comparison texts write one round in singular', () => {
 test('no screen writes a round count with a fixed plural', async () => {
   const { readFile } = await import('node:fs/promises');
   for (const file of ['components/economics/EconomicJobs.tsx', 'components/economics/ProbabilisticResults.tsx',
-    'components/comparison/ExecutiveSummary.tsx', 'utils/comparison.ts']) {
+    'components/comparison/NpvRanking.tsx', 'components/comparison/IndicatorLeaders.tsx', 'utils/comparison.ts']) {
     assert.doesNotMatch(await readFile(resolve(root, file), 'utf8'), /(rounds|Rounds|denominator)\} rondas/, file);
   }
 });
@@ -388,8 +388,8 @@ test('the history reads «Simulación del 29/11, 5 rondas», with the time only 
   assert.equal(comparison.LATEST_SIMULATION_LABEL, 'Última');
   assert.equal(comparison.STALE_EVALUATION_NOTICE, 'Simulación anterior a un cambio del escenario.');
   assert.equal(comparison.simulationKind('PROBABILISTIC', 1), '1 ronda');
-  assert.equal(comparison.usedSimulationText({ evaluatedAt: '2026-11-29T15:30:00', mode: 'PROBABILISTIC', rounds: 5 }),
-    '29/11/2026, 15:30 · 5 rondas');
+  assert.deepEqual(comparison.scenarioCardLines({ versionName: 'V1', evaluatedAt: '2026-11-29T15:30:00', mode: 'PROBABILISTIC', rounds: 5 }),
+    ['Versión: V1', 'Simulación del 29/11/2026', '5 rondas']);
 });
 
 test('the request names a simulation only for the scenarios where one was chosen', () => {

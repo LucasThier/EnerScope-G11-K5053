@@ -149,29 +149,82 @@ screens). **Read-only members** (e.g. the Ejecutivo type) still compare: the res
 opens at `/projects/:projectId/comparisons/sin-guardar` from the preview, without
 being saved, and the earlier runs list hides "Eliminar" for them.
 
-**Step 2 — result** (`/projects/:projectId/comparisons/:comparisonId`), from most
-to least important, getting denser as it goes down:
+**Step 2 — result** (`/projects/:projectId/comparisons/:comparisonId`; phases 1a, 1b and 1c of the redesign,
+see `docs/considerations.md`), from most to least important, getting denser as it goes down. The structure, order
+and content follow proposal A of the redesign mockup; every style comes from the app's own components and tokens.
 
-1. **Conclusión**: the scenario with the highest NPV, its NPV in large type, how
-   far ahead of the second one it is, its IRR and payback; next to it, every
-   scenario **ranked by the value it creates** (1.º, 2.º…) with its project,
-   simulation date and how many indicators it leads.
-2. Comparability warnings, if any.
-3. **Indicadores clave** (NPV, IRR, payback, CAPEX): one card each with a plain
-   explanation and the scenarios **ordered best first** as aligned horizontal bars
-   on a scale that includes zero; every bar carries its position, scenario, value
-   and, if it is not the best, how far it is ("USD 514 menos que el mejor",
-   "1 año más que el mejor", "5,21 p.p. menos que el mejor").
-4. **Lo más importante** (the findings) next to the yearly chart (cumulative or
-   annual cash flow, produced or exported volume) with a hover/arrow-key crosshair,
-   a legend and the exact values in a table.
-5. **Más indicadores**: ROI, ROE, discounted payback, OPEX, revenue, net cash flow
-   and volumes as smaller ranked bar cards.
-6. **Detalle completo** (collapsed): every indicator with each scenario's position
-   and distance to the best, and every node. The node table lists the union of the
-   nodes matched by identity (one row per node, never repeated when two scenarios share
-   a version); each column header adds «Versión: X · N nodos» (`chainNodeCounts`); there is
-   no explanatory line above the table. No extra request and no contract change.
+1. **Header**: the comparison's name as the `h1` (or «A vs B» when unsaved) with attribute chips (date or «Sin
+   guardar», number of scenarios, versions, project). No sentence and no «Modificar la selección».
+2. **One card per scenario** (up to four a row, all of one height): colour and shape, name, version (left out
+   when the name already carries it, «V1 · Base»), simulation date, rounds and whether its simulation was up to date
+   (when saved, for a saved comparison).
+3. **Diferencias contra** (screen state, never saved): «El mejor de cada indicador» or one scenario, which then
+   wears «Base»; every difference below is measured against it.
+4. **Para leer con cuidado**: the comparability `warnings` but the stale simulation (its card says it).
+5. **Conclusión**: the scenario with the highest NPV, with a «Mejor por VAN» chip and its colour on the NPV box's
+   border only, and three equal boxes: NPV and its margin over the second, IRR and payback with their position. A tie
+   («Empate en el primer lugar por VAN») names no winner and takes no colour, but keeps the three boxes: the shared NPV
+   («A, B y C generan el mismo valor»), and the IRR and payback shared by the tied scenarios («Igual en los N
+   escenarios») or, when they differ, the best of them with who has it («B: el mejor de 3 escenarios»). Without a
+   value, «No se puede calcular» («No se recupera en el horizonte» keeps its words). «No hay un ganador general».
+6. **Valor que genera (VAN)**: every scenario by mean NPV with its position, «Mejor en N», its range (P10–P90,
+   median, mean) on a shared scale with zero and its difference against the base; a table of values. Batch 1d: the
+   subtitles that only said how to read a block (order and base here, and in «Líder por indicador», «Ventajas y
+   desventajas» and «Rango de cada indicador») are in the «i» next to its title, with the relevance thresholds; the
+   ones that explain a state or the chart stay (the payback band note, the «Sin dato» line, each tab's description in
+   «Evolución año por año»).
+7. **Líder por indicador**: one row per indicator (economic and operational groups, including the NPV P10 computed
+   in the front) with the leader only when the difference is relevant.
+8. **Ventajas y desventajas**: one column per scenario with what it has a favor and en contra.
+9. **Rango de cada indicador**: the other headline indicators, one range box each.
+10. **Dónde se limita la cadena de valor**: one row per scenario and one column per stage (Producción, Recolección,
+    Tratamiento, Transporte, Compresión, Licuefacción, Despacho, Buques; a fixed map from the node type in the front,
+    `NODE_STAGES`). Each node is a box with the colour and icon of its group of the value chain (the editor's), its
+    name (up to two lines, the full name in the tooltip) and «Pérdida» = losses / input of its `NodeFlowDTO` (both
+    means of the rounds; one decimal, «6,8 %», with a 4px bar on one scale for the whole comparison: the largest loss
+    of every scenario fills it; «No aplica» without input for the types that never receive gas — the well, the only
+    type no connection of the catalogue ends at — and «No hay dato» when a node that receives gas has input 0 or a
+    flow is missing). «Mayor pérdida» marks the node with the largest share of each scenario (all of them in
+    a tie; none when nothing is lost) and gets the `ink-800` border. Nodes of a stage are stacked; a stage without
+    nodes keeps a dashed cell, «No tiene compresión», so rows stay aligned. Cells never stretch to their row
+    (`items-start`); every box and every empty stage has one fixed minimum height per layout (180px, 276px from
+    1280px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
+    escenarios» or «Solo en este escenario» under the box (which ones in the tooltip) and never counts as zero. From 1280px the stages are eight columns; below, each scenario
+    lists its stages one under the other (two a row from 768px). Phase 2a: each box also shows «Capacidad» =
+    `NodeFlowDTO.capacityUse` (input / capacity, see below), «No aplica» for wells, terminals, carriers and
+    consumptions, «Sin dato» for simulations saved before the field (one line under the scenario says to simulate
+    again) and «Sin capacidad» when the capacity is 0; «Saturado» (`SATURATION_THRESHOLD`, 95 %) is a warn chip next
+    to «Mayor pérdida» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
+    «i». The box is the same size whatever it says (both chips always take their place, invisible when
+    they do not apply; the figures sit beside or under their label by the width of the box only).
+
+    **Capacity per node (`NodeFlowDTO.capacity`, `capacityUse`).** The simulator adds, hour by hour, the hourly
+    capacity of the node over the hours it operates (maintenance and hours outside its calendar do not count) for the
+    types with a real throughput limit — gathering network, treatment plant, compressing plant, pipeline, pipeline
+    connection, ground and FLNG liquefaction (`SimBaseNode.capacityBound`) — and stores the yearly amount in
+    `AnnualNodeMetrics.capacity` (null for every other type). The extractor sums it over the years of each round and
+    takes the mean over the rounds; `capacityUse` = mean input / mean capacity, like the loss share (mean losses / mean
+    input). The numerator is the **input**, not the output: a liquefaction plant's output is LNG (feed × MTPA yield) and
+    the output of the other types is net of losses, while the input never exceeds the capacity in any hour (the
+    treatment plant's intermediate storage aside, negligible over a year). `capacityUse` is null when either figure is
+    missing or the capacity is 0. Snapshots saved before the field read it as null (no migration: snapshots are JSON
+    text), so those simulations show «Sin dato» until they run again.
+11. **Evolución año por año**: one chart with tabs — «Recupero de la inversión» (`cumulativeCashFlow`, the running
+    sum of the yearly means), «Flujo de caja anual» (`cashFlow`), «Volumen producido» and «Volumen exportado» —
+    with a hover/arrow-key crosshair, the legend, the name of each scenario at the end of its line (moved apart
+    when they would overlap; only when the chart is at least 560px wide) and the table of values. Drawn at its real
+    width, so its text is 12px. Without yearly data, a plain empty state.
+12. **Más indicadores económicos**: ROI, ROE, discounted payback, OPEX, revenue and net cash flow in one table, one
+    row per scenario.
+13. **Detalle completo** (collapsed): only what no other section shows — taxes and operating hours (value per
+    scenario, no position chip) and the node flows. The node table lists the union of the nodes matched by identity;
+    each column header adds «Versión: X · N nodos» (`chainNodeCounts`).
+14. **Reportes detallados**: four cards (all the indicators, flows per node, rounds and seeds, year by year) that
+    point to the Reportes module. While it has no route they are plain cards with a «Próximamente» chip and no link.
+
+The backend's `findings` sentences are not shown any more: the conclusion, the VAN box, «Líder por indicador»,
+«Ventajas y desventajas» and the chain say the same thing with the screen's own words («No se puede calcular»,
+«No se recupera en el horizonte»). Every negative figure uses the minus sign `−` (U+2212).
 
 Scenario colours are the `--color-series-1…8` tokens (palette A of the colour study in
 the light theme: `#298e5c #2020b6 #1c879c #828217 #302277 #206bb6 #523d5c #774d22`; the dark values
@@ -180,7 +233,7 @@ slot** when it is chosen and keeps it until it is removed; the others do not mov
 is reused. The selection screen passes its slot map to the result in the navigation state (no
 backend change); a result opened from a link or the history derives slots by the order of the
 comparison. Colour follows the scenario, never its rank. In the charts and their legends each slot
-also has its own stroke pattern, marker shape and bar fill.
+also has its own stroke pattern and marker shape.
 
 ## API
 

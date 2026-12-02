@@ -190,7 +190,7 @@ export function UserMenu() {
             <hr className="my-2 border-t border-ink-100" />
             <p
               id={themeLabelId}
-              className="px-3 pb-1.5 pt-1 text-xs font-semibold text-ink-500"
+              className="px-3 pb-1.5 pt-1 text-xs font-medium text-ink-500"
             >
               Apariencia
             </p>

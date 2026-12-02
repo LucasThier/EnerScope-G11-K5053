@@ -20,9 +20,8 @@ interface VersionTreeProps {
   onResolveConflicts: (version: VersionSummary) => void;
 }
 
-/** The roots come oldest first: the first is the project's base; any other was created without a parent. */
-const FIRST_ROOT_BADGE = 'Base';
-const OTHER_ROOT_BADGE = 'Sin versión padre';
+/** «Base» is derived, not stored: any version without a parent (`parentVersionId` null) is a base. */
+const ROOT_BADGE = 'Base';
 
 /*
  * The connector of a nested row: a vertical line down the left of its item (`before`, cut at the elbow on the last
@@ -73,8 +72,6 @@ type VersionTreeActions = Omit<VersionTreeProps, 'nodes'>;
 
 interface VersionTreeRowProps extends VersionTreeActions {
   node: VersionTreeNode;
-  /** The label of a root row; nested rows have none. */
-  rootBadge?: string;
   depth: number;
 }
 
@@ -82,11 +79,10 @@ interface VersionTreeRowProps extends VersionTreeActions {
 export function VersionTree({ nodes, ...actions }: VersionTreeProps) {
   return (
     <ul className="flex flex-col gap-4">
-      {nodes.map((node, index) => (
+      {nodes.map((node) => (
         <li key={node.version.id}>
           <Card padded={false} className="px-3 py-2 max-md:px-1 max-md:py-1">
             <VersionRow
-              rootBadge={index === 0 ? FIRST_ROOT_BADGE : OTHER_ROOT_BADGE}
               node={node}
               depth={0}
               {...actions}
@@ -119,7 +115,6 @@ function VersionChildren({ node, depth, ...actions }: VersionTreeActions & { nod
 
 function VersionRow({
   node,
-  rootBadge,
   depth,
   canEdit,
   canMergeInto,
@@ -131,7 +126,6 @@ function VersionRow({
   onResolveConflicts,
 }: VersionTreeRowProps) {
   const isRoot = depth === 0;
-  const isBase = rootBadge === FIRST_ROOT_BADGE;
   const { version } = node;
   const conflictCount = unresolvedConflicts[version.id] ?? 0;
   const mergeBlocked = isMergeBlocked(conflictCount);
@@ -142,9 +136,12 @@ function VersionRow({
     <div
       data-version-row={version.id}
       className={
-        'flex items-center gap-3 rounded-control p-3 transition-colors hover:bg-ink-50 motion-reduce:transition-none ' +
-        'max-md:flex-col max-md:items-stretch max-md:gap-0.5 max-md:px-2 max-md:py-2.5' +
-        (isBase ? ' pl-4 shadow-[inset_4px_0_0_var(--color-brand-800)] max-md:pl-3.5' : '')
+        'relative flex items-center gap-3 rounded-control py-3 pl-4 pr-3 transition-colors hover:bg-ink-50 motion-reduce:transition-none ' +
+        'max-md:flex-col max-md:items-stretch max-md:gap-0.5 max-md:py-2.5 max-md:pl-3.5 max-md:pr-2' +
+        // The green accent of a base is drawn inside the left padding, so it never moves the content.
+        (isRoot
+          ? " before:absolute before:inset-y-0 before:left-0 before:w-1 before:rounded-l-control before:bg-brand-800 before:content-['']"
+          : '')
       }
     >
       <div className="min-w-0 flex-1">
@@ -157,7 +154,7 @@ function VersionRow({
           </span>
           {isRoot && (
             <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-900">
-              {rootBadge}
+              {ROOT_BADGE}
             </span>
           )}
           {conflictCount > 0 && (

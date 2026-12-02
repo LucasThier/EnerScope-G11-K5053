@@ -19,7 +19,7 @@ const versions = [
   version('v1', 'demo', null, '01', 12), version('v2', 'Ampliación', 'v1', '02', 14), version('v3', LONG, 'v2', '03', 1),
   version('v4', UNBROKEN, 'v3', '04', 0), version('v5', 'Nivel cinco', 'v4', '05', 2), version('v6', 'Nivel seis', 'v5', '06', 2),
   version('v7', 'Nivel siete', 'v6', '07', 2), version('v8', 'Nivel ocho', 'v7', '08', 2),
-  version('v9', 'Demanda alta', 'v1', '09', 3), version('v10', 'Cami', null, '10', 5),
+  version('v9', 'Demanda alta', 'v1', '09', 3), version('v10', 'Cami', null, '10', 5), version('v11', 'Tercera raíz', null, '11', 3),
 ];
 const conflict = (id) => ({
   id, mergedVersionId: 'v1', sourceVersionId: 'v9', conflictingVersionId: 'v3', conflictingVersionName: LONG,
@@ -47,7 +47,8 @@ const EXPECTED_ROWS = [
   ['Nivel siete', day('07'), '2 nodos', '1 versión hija'],
   ['Nivel ocho', day('08'), '2 nodos'],
   ['Demanda alta', day('09'), '3 nodos'],
-  ['Cami', 'Sin versión padre', day('10'), '5 nodos'],
+  ['Cami', 'Base', day('10'), '5 nodos'],
+  ['Tercera raíz', 'Base', day('11'), '3 nodos'],
 ];
 
 try {
@@ -88,7 +89,7 @@ try {
     // Two families, two cards; the hierarchy is nested lists.
     const families = await page.evaluate(() => [...document.querySelector('main [data-version-row]').closest('.rounded-card').parentElement.parentElement.children]
       .map((li) => li.querySelectorAll('[data-version-row]').length));
-    assert.deepEqual(families, [9, 1], `${width}px: families`);
+    assert.deepEqual(families, [9, 1, 1], `${width}px: families`);
     const depth = await page.locator('main [data-version-row="v8"]').evaluate((row) => {
       let lists = 0;
       for (let el = row; el && el.tagName !== 'MAIN'; el = el.parentElement) if (el.tagName === 'UL') lists += 1;
@@ -96,10 +97,26 @@ try {
     });
     assert.equal(depth, 8, `${width}px: the eighth level is eight lists deep`);
 
-    // Only the base is accented.
+    // Every version without a parent is accented (a 4px bar drawn in the padding, no shadow); the nested ones are not.
     const accented = await page.locator('main [data-version-row]').evaluateAll((all) => all
-      .filter((row) => getComputedStyle(row).boxShadow.includes('inset')).map((row) => row.dataset.versionRow));
-    assert.deepEqual(accented, ['v1'], `${width}px: base accent`);
+      .filter((row) => getComputedStyle(row, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)'
+        && getComputedStyle(row, '::before').position === 'absolute').map((row) => row.dataset.versionRow));
+    assert.deepEqual(accented, ['v1', 'v10', 'v11'], `${width}px: base accent`);
+    const shadows = await page.locator('main [data-version-row]').evaluateAll((all) => all.filter((row) => getComputedStyle(row).boxShadow !== 'none').length);
+    assert.equal(shadows, 0, `${width}px: no shadow on the rows`);
+
+    // The three roots are the same box: same height and their text starts at the same x, whatever the accent.
+    if (width === 1280) {
+      const roots = await page.locator('main [data-version-row="v1"], main [data-version-row="v10"], main [data-version-row="v11"]').evaluateAll((all) => all.map((row) => {
+        const box = row.getBoundingClientRect();
+        const name = row.querySelector('span').getBoundingClientRect();
+        return { height: box.height, left: box.left, textX: name.left };
+      }));
+      assert.equal(new Set(roots.map((r) => r.textX)).size, 1, `1280px: roots text x ${JSON.stringify(roots)}`);
+      assert.equal(new Set(roots.map((r) => r.left)).size, 1, `1280px: roots box x`);
+      assert.equal(new Set(roots.map((r) => r.height)).size, 1, `1280px: roots height ${JSON.stringify(roots)}`);
+      if (process.env.VERSION_SHOT) await page.screenshot({ path: process.env.VERSION_SHOT, fullPage: true });
+    }
 
     const sideways = await page.evaluate(() => {
       const main = document.querySelector('main');
@@ -126,7 +143,7 @@ try {
 
     // The actions: 44×44, none covered by a neighbour, reached by Tab in reading order.
     const actions = page.locator('main [data-version-row] button[aria-label^="Mergear"], main [data-version-row] button[aria-label^="Importar"], main [data-version-row] button[aria-label^="Eliminar"]');
-    assert.equal(await actions.count(), 8 * 3 + 2 * 2, `${width}px: actions`);
+    assert.equal(await actions.count(), 8 * 3 + 3 * 2, `${width}px: actions`);
     for (const button of await actions.all()) {
       await button.scrollIntoViewIfNeeded();
       const m = await button.evaluate((el) => {

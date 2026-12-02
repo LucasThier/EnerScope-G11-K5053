@@ -92,6 +92,22 @@ test('a simulate call refused as incomplete lists in the card what blocks it, an
   assert.doesNotMatch(html, /Solo aviso/);
 });
 
+test('the card puts the checkbox on the title row, titles with the scenario name as it is and keeps «Versión: …» under it', () => {
+  const twin = (versionName) => tile({ versionName, scenarioName: 'Escenario base', ready: true, readinessErrors: [] });
+  for (const version of ['demo', 'Cami']) {
+    const html = twin(version);
+    // One label holds the checkbox and then the name and the version line: same row, in that tab order.
+    const row = html.match(/<label[^>]*>(.*?)<\/label>/)[1];
+    assert.match(row, /^<span[^>]*><input id="[^"]+" type="checkbox"[^>]*aria-label="Comparar [^"]*Escenario base"[^>]*\/><\/span><span[^>]*><span[^>]*>Escenario base<\/span><span[^>]*>Versión: /);
+    assert.ok(row.endsWith(`Versión: ${version}</span></span>`), version);
+    // The title is the scenario's own name: no version in it and nothing added to tell two scenarios apart.
+    assert.match(row, />Escenario base<\/span>/);
+    assert.doesNotMatch(row, new RegExp(`>[^<]*Escenario base[^<]*${version}[^<]*</span><span`));
+    assert.match(row, /h-11 w-11/, 'the checkbox keeps its 44px touch zone');
+  }
+  assert.notEqual(twin('demo'), twin('Cami'), 'two scenarios with the same name differ only in the version line');
+});
+
 test('the shared status chip is unaffected: no new status, and a broken scenario renders with the existing ones', () => {
   for (const status of ['OUTDATED', 'NEVER_SIMULATED']) {
     const view = scenarioStatusView(status);

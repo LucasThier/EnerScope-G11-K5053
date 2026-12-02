@@ -29,8 +29,11 @@ public class SimPipelineConnection extends SimBaseNode {
         float capacity = Math.max(0, transferCapacity - toDeliver.getAmount());
         var received = receive(nodeBefore, Math.min(capacity, nodeBefore.getToDeliver().getAmount()));
         stepOutput = received.getAmount();
-        toDeliver.mix(received); maxPossibleProduced += transferCapacity;
+        toDeliver.mix(received);
+        addCapacity(transferCapacity);
     }
+
+    @Override public boolean capacityBound() { return true; }
 
     @Override
     public boolean readyToBeProcessed(int time) {

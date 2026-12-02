@@ -162,7 +162,7 @@ function NavGroupBlock({ group, isFirst, active, expanded, onToggleModule, onNav
     <div className={isFirst ? '' : 'mt-5'}>
       <p
         id={titleId}
-        className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-sidebar-muted"
+        className="px-3 pb-2 text-xs font-medium uppercase tracking-wide text-sidebar-muted"
       >
         {group.title}
       </p>
