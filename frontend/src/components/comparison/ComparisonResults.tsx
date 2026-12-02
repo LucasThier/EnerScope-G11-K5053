@@ -6,7 +6,6 @@ import {
   STANDING_LABELS,
   TONE_CLASSES,
   DELETED_NOTE,
-  STALE_EVALUATION_NOTICE,
   cellText,
   deletedCount,
   formatMetric,
@@ -18,46 +17,51 @@ import {
   scenarioNames,
   chainNodeCounts,
   seriesColor,
+  readingWarnings,
   resultSlots,
   type ScenarioSlots,
   standingTone,
-  staleEvaluationIds,
-  usedSimulationText,
+  statusDetail,
 } from '../../utils/comparison';
-import { ScenarioStatusChip } from '../scenarios/ScenarioStatusChip';
 import { Alert } from '../ui/Alert';
-import { Card } from '../ui/Card';
 import { ComparisonChart } from './ComparisonChart';
+import { ComparisonConclusion } from './ComparisonConclusion';
 import { ExecutiveSummary } from './ExecutiveSummary';
 import { KeyFindings } from './KeyFindings';
 import { MetricBars } from './MetricBars';
+import { ScenarioCards } from './ScenarioCards';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { disclosureClasses } from '../ui/disclosureClasses';
 
 /**
- * A comparison result, densest at the bottom: the conclusion, the four headline
- * indicators, what matters most in words, the yearly evolution, the second layer of
- * indicators, and finally every number in tables. Scenarios are compared with each
- * other; none is a reference.
+ * A comparison result, densest at the bottom: the compared scenarios, what to read with care, the conclusion, the ranking
+ * by value, the four headline indicators, what matters most in words, the yearly evolution, the second layer of
+ * indicators, and finally every number in tables. Scenarios are compared with each other; none is a reference.
+ * `saved`: the result belongs to a saved comparison (its simulations' state is the one it had when saved).
  */
-export function ComparisonResults({ result, slots: carried }: { result: ComparisonResult; slots?: ScenarioSlots | null }) {
+export function ComparisonResults({ result, slots: carried, saved }: { result: ComparisonResult; slots?: ScenarioSlots | null; saved: boolean }) {
   const names = scenarioNames(result);
   // The colour of each scenario: the slot it had on the selection screen, or one derived from the order of the comparison.
   const slots = resultSlots(result.scenarios, carried);
   const gone = deletedCount(result);
+  // The stale simulation is said on its scenario's card, not here.
+  const warnings = readingWarnings(result.warnings);
   return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
       <p className="font-semibold">{gone === 1 ? '1 escenario eliminado' : `${gone} escenarios eliminados`}</p>
       <p className="mt-1">Se {DELETED_NOTE} Los marcados «(eliminado)» ya no existen, pero la comparación conserva su simulación.</p>
     </Alert>}
-    {result.warnings.length > 0 && <Alert tone="warning">
+
+    <ScenarioCards result={result} names={names} slots={slots} saved={saved} />
+
+    {warnings.length > 0 && <Alert tone="warning">
       <p className="font-semibold">Para leer con cuidado</p>
       <ul className="mt-1 list-disc pl-5">
-        {result.warnings.map(w => <li key={w.code + w.evaluationIds.join()}>{w.message} <span className="text-warn-700">({w.evaluationIds.map(id => names[id]).join(', ')})</span></li>)}
+        {warnings.map(w => <li key={w.code + w.evaluationIds.join()}>{w.message} <span className="text-warn-700">({w.evaluationIds.map(id => names[id]).join(', ')})</span></li>)}
       </ul>
     </Alert>}
 
-    <UsedSimulations result={result} names={names} slots={slots} />
+    <ComparisonConclusion result={result} names={names} slots={slots} />
 
     <ExecutiveSummary result={result} names={names} slots={slots} />
 
@@ -82,26 +86,6 @@ export function ComparisonResults({ result, slots: carried }: { result: Comparis
 
     <ComparisonDetails result={result} names={names} slots={slots} />
   </div>;
-}
-
-/** Which saved simulation each scenario was compared through. */
-function UsedSimulations({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
-  const stale = staleEvaluationIds(result);
-  return <section aria-labelledby="used-simulations" className="space-y-3">
-    <h2 id="used-simulations" className={blockHeading}>Simulaciones usadas</h2>
-    <Card padded={false}>
-      <ul className="divide-y divide-ink-100">
-        {result.scenarios.map((s, index) => <li key={s.evaluationId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-sm">
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(slots[index] ?? index).bg}`} />
-            <span className="truncate font-medium text-ink-800">{names[s.evaluationId]}</span>
-          </span>
-          {stale.has(s.evaluationId) && <ScenarioStatusChip label="Anterior a un cambio" tone="warn" hint={STALE_EVALUATION_NOTICE} />}
-          <span className="tabular-nums text-ink-600">{usedSimulationText(s)}</span>
-        </li>)}
-      </ul>
-    </Card>
-  </section>;
 }
 
 function StandingChip({ row, cell, currency }: { row: MetricRow; cell: MetricCell; currency?: string | null }) {
@@ -156,7 +140,8 @@ function ComparisonDetails({ result, names, slots }: { result: ComparisonResult;
                 const note = roundsNote(cell);
                 return <td key={cell.evaluationId} className="p-3">
                   <div className="flex flex-col items-start gap-1">
-                    <span className={`tabular-nums ${cell.value.value == null ? 'text-ink-500' : 'text-ink-800'} ${best ? 'font-semibold' : ''}`}>
+                    <span className={`tabular-nums ${cell.value.value == null ? 'text-ink-500' : 'text-ink-800'} ${best ? 'font-semibold' : ''}`}
+                      title={cell.value.value == null ? statusDetail(cell.value.status) ?? undefined : undefined}>
                       {cellText(row, cell, currencyOf(cell.evaluationId))}
                     </span>
                     <StandingChip row={row} cell={cell} currency={currencyOf(cell.evaluationId)} />

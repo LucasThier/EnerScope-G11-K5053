@@ -574,33 +574,29 @@ try {
     if (width === 1280) assert.deepEqual([editor.x, editor.y], [264, 96]);
   }
 
-  // A comparison whose name is 100 characters without a space: the name wraps inside its column and «Modificar la
-  // selección» keeps its size, on one line. With a short name the button measures the same.
+  // A comparison whose name is 100 characters without a space: the name wraps inside its column, and the chips under it
+  // (date, scenarios, versions, project) stay inside the screen. «Modificar la selección» is gone from the header.
   const unbroken = 'ComparacionConUnNombreLarguisimoSinEspacios'.repeat(3).slice(0, 100);
   for (const width of [320, 1280]) {
-    const measures = [];
     for (const name of ['Base vs alternativa', unbroken]) {
       const { context, page, errors } = await open(width, { overrides: { '/projects/p1/comparisons/c1': { ...comparison, name } } });
       const at = `${width}px, comparación «${name.slice(0, 20)}»`;
       await page.goto(`${base}${base1}/comparisons/c1`);
       await checkHeading(page, width, name, at);
-      const button = page.getByRole('link', { name: 'Modificar la selección', exact: true });
-      const measure = await button.evaluate((el) => {
-        const box = el.getBoundingClientRect();
+      assert.equal(await page.getByRole('link', { name: 'Modificar la selección' }).count(), 0, `${at}: no «Modificar la selección»`);
+      const chips = await page.getByRole('list', { name: 'Datos de la comparación' }).evaluate((list) => {
         const h1 = document.querySelector('h1').getBoundingClientRect();
-        return {
-          width: box.width, height: box.height, left: box.left, right: box.right, spill: el.scrollWidth - el.clientWidth,
-          overlap: !(h1.right <= box.left || h1.bottom <= box.top || box.bottom <= h1.top),
-        };
+        return [...list.querySelectorAll('li')].map((li) => {
+          const box = li.getBoundingClientRect();
+          return { text: li.textContent, left: box.left, right: box.right, top: box.top, below: box.top >= h1.bottom };
+        });
       });
-      assert.ok(measure.left >= 0 && measure.right <= width, `${at}: the button is off screen ${JSON.stringify(measure)}`);
-      assert.ok(measure.spill <= 0 && measure.height === 48 && !measure.overlap, `${at}: the button is squeezed ${JSON.stringify(measure)}`);
+      assert.ok(chips.length >= 1 && chips[0].text.startsWith('Hecha el '), `${at}: the date chip ${JSON.stringify(chips)}`);
+      assert.ok(chips.every((chip) => chip.left >= 0 && chip.right <= width && chip.below), `${at}: a chip is off screen ${JSON.stringify(chips)}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${at}: the document scrolls sideways`);
-      measures.push(measure.width);
       assert.deepEqual(errors, [], at);
       await context.close();
     }
-    assert.equal(measures[1], measures[0], `${width}px: the long name changes the button's width`);
   }
 
   for (const width of [320, 640, 1280]) {

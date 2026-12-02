@@ -266,13 +266,11 @@ const scenario = (scenarioId, extra = {}) => ({ projectId: 'p', projectName: 'P'
   job: null, configured: true, draftPending: false, ...extra });
 const catalog = [scenario('a'), scenario('b'), scenario('c', { status: 'OUTDATED' })];
 const refs = (...ids) => ids.map((scenarioId) => ({ projectId: 'p', scenarioId }));
-const compared = (scenarioId, evaluationId, deleted = false) => ({ scenarioId, evaluationId, deleted });
 
-test('«Modificar la selección» takes the scenarios that still exist and the simulation of each', () => {
-  const query = new URLSearchParams(comparison.reselectQuery('p', [
-    compared('a', 'a-old'), compared('b', 'b-new'), compared('gone', 'x', true), compared(null, 'legacy')]));
-  assert.equal(query.get('escenarios'), 'p:a,p:b');
-  assert.equal(query.get('simulaciones'), 'a:a-old,b:b-new');
+test('a link to the picker names the simulation of each scenario in «simulaciones»; broken entries are left out', () => {
+  // «Modificar la selección» (and `reselectQuery`) left the result screen; the picker still reads the parameter of a link.
+  assert.equal(comparison.reselectQuery, undefined);
+  const query = new URLSearchParams('?escenarios=p:a,p:b&simulaciones=a:a-old,b:b-new');
   assert.deepEqual(comparison.simulationsFromQuery(query.get('simulaciones')), { a: 'a-old', b: 'b-new' });
   assert.deepEqual(comparison.simulationsFromQuery('a:1,broken,:2,b:'), { a: '1' });
   assert.deepEqual(comparison.simulationsFromQuery(null), {});
@@ -292,7 +290,7 @@ test('the simulation of a scenario that is not selected is dropped', () => {
 
 test('the picker reopens with the simulations chosen, and deselecting a scenario forgets its own', async () => {
   const requests = [];
-  const query = comparison.reselectQuery('p', [compared('a', 'a-old'), compared('b', 'b-new'), compared('c', 'c-old')]);
+  const query = '?escenarios=p:a,p:b,p:c&simulaciones=a:a-old,b:b-new,c:c-old';
   world = {
     params: { projectId: 'p' }, access: null, search: new URLSearchParams(query),
     api: async (name, args) => {

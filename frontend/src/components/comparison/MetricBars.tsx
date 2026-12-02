@@ -13,6 +13,7 @@ import {
   seriesBarBackground,
   seriesColor,
   standingTone,
+  statusDetail,
   statusText,
 } from '../../utils/comparison';
 import { SeriesMarker } from './SeriesMarker';
@@ -73,7 +74,7 @@ export function MetricBars({ result, metric, names, slots, size = 'lg' }: Metric
               {best && <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-800">
                 <CheckIcon className="h-3.5 w-3.5" /> Mejor</span>}
               <span className={`tabular-nums ${value == null ? 'text-sm italic text-ink-500' : large ? 'text-xl font-semibold text-ink-800' : 'text-base font-semibold text-ink-800'}`}
-                title={value == null ? undefined : formatMetric(row.unit, value, currencyOf(cell.evaluationId))}>
+                title={value == null ? statusDetail(cell.value.status) ?? undefined : formatMetric(row.unit, value, currencyOf(cell.evaluationId))}>
                 {value == null ? statusText(cell.value.status) : compactMetric(row.unit, value, currencyOf(cell.evaluationId))}
               </span>
             </span>

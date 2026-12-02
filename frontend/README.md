@@ -792,8 +792,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   panel's *Datos* `h3`, under the page's `h1`. `tests/headingHierarchy.test.mjs` fails on a heading with its own look,
   apart from the listed exceptions (sign-in, the hero of *Inicio*, figure
   cards, one dialog overline and one `sr-only`).
-  *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl` / `text-5xl`
-  (`ProjectsCounter`, `EconomicSummary`, `ExecutiveSummary`, `MetricBars`),
+  *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl`
+  (`ProjectsCounter`, `EconomicSummary`, `MetricBars`),
   the Inicio hero is `text-3xl`, and the value-chain editor has two
   `text-[10px]` (`EnerNode`, `EditorPage`).
 - **Spacing is on the 4px grid, and sections are 24px apart.** Sections and

@@ -111,9 +111,10 @@ try {
     // The result reads the same map: the order of the comparison is Alfa, Gama, Delta → slots 1, 3, 2.
     await page.getByRole('button', { name: 'Comparar escenarios' }).click();
     await page.waitForURL('**/comparisons/c1');
-    await page.getByRole('heading', { name: 'Simulaciones usadas' }).waitFor();
-    const dots = await page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="used-simulations"] li')].map((li) =>
-      [li.textContent, getComputedStyle(li.querySelector('span[aria-hidden]')).backgroundColor]));
+    await page.getByRole('heading', { name: 'Escenarios comparados' }).waitFor();
+    // The scenario cards wear each scenario's marker, in its colour.
+    const dots = await page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li')].map((li) =>
+      [li.textContent, getComputedStyle(li.querySelector('h3 svg')).fill]));
     assert.deepEqual(dots.map((d) => d[1]), [0, 2, 1].map((i) => rgb(SLOTS[i])), `${at}: the result keeps the colours of the selection`);
     await page.locator('details > summary').first().click();
     const headers = await page.evaluate(() => [...document.querySelectorAll('details thead')].flatMap((thead) =>

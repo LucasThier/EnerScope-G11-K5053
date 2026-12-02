@@ -68,15 +68,27 @@ export const METRIC_COPY: Partial<Record<ComparisonMetric, { title: string; mean
   EXPORTED_VOLUME: { title: 'Volumen exportado', meaning: 'Volumen total exportado (unidades del simulador).' },
 };
 
+/** What the result screen says when an indicator (TIR, recupero) could not be worked out; the reason goes to `statusDetail`. */
+export const NOT_COMPUTABLE = 'No se puede calcular';
+
 const STATUS_LABELS: Record<string, string> = {
   NOT_AVAILABLE: 'Sin datos',
+  // A real outcome, not a failure: it keeps its own words.
   NOT_RECOVERED_WITHIN_HORIZON: 'No se recupera en el horizonte',
   NOT_APPLICABLE: 'No aplica',
   NO_INVESTMENT: 'Sin inversión',
-  NO_SIGN_CHANGE: 'Sin cambio de signo',
-  NON_CONVENTIONAL: 'Flujo no convencional',
-  NUMERICAL_FAILURE: 'Falla numérica',
-  INSUFFICIENT_DATA: 'Datos insuficientes',
+  NO_SIGN_CHANGE: NOT_COMPUTABLE,
+  NON_CONVENTIONAL: NOT_COMPUTABLE,
+  NUMERICAL_FAILURE: NOT_COMPUTABLE,
+  INSUFFICIENT_DATA: NOT_COMPUTABLE,
+};
+
+/** Why an indicator reads «No se puede calcular», for a tooltip or an «i» box; never the main text. */
+const STATUS_DETAILS: Record<string, string> = {
+  NO_SIGN_CHANGE: 'El flujo de caja no cambia de signo: ninguna tasa lo lleva a cero.',
+  NON_CONVENTIONAL: 'El flujo de caja cambia de signo más de una vez: no hay una única tasa.',
+  NUMERICAL_FAILURE: 'El cálculo numérico no llegó a un resultado.',
+  INSUFFICIENT_DATA: 'Faltan datos de la simulación para calcularlo.',
 };
 
 const NODE_TYPE_LABELS: Record<string, string> = {
@@ -108,6 +120,11 @@ function finite(value: number | null | undefined): value is number {
 
 export function statusText(status: string): string {
   return STATUS_LABELS[status] ?? 'No disponible';
+}
+
+/** The technical reason behind «No se puede calcular»; null for every other status. */
+export function statusDetail(status: string | null | undefined): string | null {
+  return (status && STATUS_DETAILS[status]) || null;
 }
 
 export function formatMetric(unit: MetricUnit, value: number | null | undefined, currency?: string | null): string {
@@ -576,16 +593,215 @@ export function simulationOptions(evaluations: Pick<Evaluation, 'id' | 'createdA
   });
 }
 
-/** The simulation a result compared a scenario through: «29/11/2026, 14:30 · 5 rondas». */
-export function usedSimulationText(scenario: Pick<ComparedScenario, 'evaluatedAt' | 'mode' | 'rounds'>): string {
-  const when = new Date(scenario.evaluatedAt).toLocaleString('es-AR',
-    { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  return `${when} · ${simulationKind(scenario.mode, scenario.rounds)}`;
-}
-
 /** The evaluations a result flags as older than a change of their scenario. */
 export function staleEvaluationIds(result: Pick<ComparisonResult, 'warnings'>): Set<string> {
   return new Set(result.warnings.filter(w => w.code === 'STALE_EVALUATION').flatMap(w => w.evaluationIds));
+}
+
+// ---------------------------------------------------------------- result screen
+
+/** Saved comparisons and the unsaved one (a read-only member's) show the same result under a different header. */
+export interface SavedHeaderSource { name: string; createdAt: string }
+
+export interface ResultHeader {
+  /** The page's `h1`: the comparison's name, or the scenarios joined with « vs » when it was not saved. */
+  title: string;
+  /** The attributes under the title, in order: when (or «Sin guardar»), how many scenarios, how many versions, the project. */
+  chips: string[];
+}
+
+/** «1 de dic de 2026», as the picker writes a simulation's day (`scenarioStatusView`). */
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export const UNSAVED_CHIP = 'Sin guardar';
+
+/** The header of a result: `saved` is null for the unsaved view. */
+export function resultHeader(result: { scenarios: Pick<ComparedScenario, 'evaluationId' | 'versionId' | 'versionName' | 'scenarioName' | 'deleted' | 'projectName'>[] },
+                             saved: SavedHeaderSource | null): ResultHeader {
+  const names = scenarioNames(result);
+  const scenarios = result.scenarios.length;
+  const versions = new Set(result.scenarios.map(s => s.versionId)).size;
+  const projects = [...new Set(result.scenarios.map(s => s.projectName).filter(Boolean))];
+  return {
+    title: saved ? saved.name : result.scenarios.map(s => names[s.evaluationId]).join(' vs '),
+    chips: [
+      saved ? `Hecha el ${shortDate(saved.createdAt)}` : UNSAVED_CHIP,
+      ...(scenarios ? [`${scenarios} ${scenarios === 1 ? 'escenario' : 'escenarios'}`] : []),
+      ...(versions ? [`${versions} ${versions === 1 ? 'versión' : 'versiones'}`] : []),
+      ...projects,
+    ],
+  };
+}
+
+export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; hint: string }
+
+/**
+ * The state of the simulation a scenario was compared through. A saved comparison says what was true when it was saved
+ * (the flag is frozen then: `stale_when_saved`); the unsaved one says what is true now.
+ */
+export function simulationStatusLabel(stale: boolean, saved: boolean): SimulationStatusLabel {
+  if (saved) return stale
+    ? { label: 'Anterior a un cambio al guardar', tone: 'warn', hint: 'Cuando se guardó la comparación, el escenario ya había cambiado después de esta simulación.' }
+    : { label: 'Al día al guardar', tone: 'good', hint: 'Cuando se guardó la comparación, era la simulación vigente del escenario.' };
+  return stale
+    ? { label: 'Anterior a un cambio del escenario', tone: 'warn', hint: STALE_EVALUATION_NOTICE }
+    : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.' };
+}
+
+/** «Versión: …», «Simulación del 29/11/2026» and «5 rondas» (or «determinista»): the detail of a scenario card. */
+export function scenarioCardLines(scenario: Pick<ComparedScenario, 'versionName' | 'evaluatedAt' | 'mode' | 'rounds'>): string[] {
+  const day = new Date(scenario.evaluatedAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const kind = simulationKind(scenario.mode, scenario.rounds);
+  return [`Versión: ${scenario.versionName}`, `Simulación del ${day}`, kind.charAt(0).toUpperCase() + kind.slice(1)];
+}
+
+/** The warnings of the «Para leer con cuidado» alert: all but the stale simulation, which its scenario card shows. */
+export function readingWarnings<T extends Pick<ComparisonResult['warnings'][number], 'code'>>(warnings: T[]): T[] {
+  return warnings.filter(w => w.code !== 'STALE_EVALUATION');
+}
+
+function ranked(row: Pick<MetricRow, 'values'>) {
+  return row.values.filter(cell => finite(cell.value.value) && cell.standing !== 'NOT_COMPARABLE' && cell.rank != null);
+}
+
+/**
+ * Where a scenario stands in one indicator, in plain words: «El mejor de 3 escenarios», «2.º de 3 escenarios»,
+ * «Empata en el primer lugar de 3 escenarios», «Igual en los 3 escenarios», «El único escenario con valor». The count is
+ * of the scenarios that have a value; when some have none it says so («… de 2 escenarios con valor»). Null when the
+ * scenario has no value, or the row is missing.
+ */
+export function positionText(row: Pick<MetricRow, 'values'> | undefined, evaluationId: string): string | null {
+  if (!row) return null;
+  const cell = row.values.find(c => c.evaluationId === evaluationId);
+  const withValue = ranked(row);
+  if (!cell || !withValue.includes(cell)) return null;
+  const n = withValue.length;
+  if (n === 1) return row.values.length > 1 ? 'El único escenario con valor' : null;
+  const of = `${n} escenarios${n < row.values.length ? ' con valor' : ''}`;
+  if (withValue.every(c => c.value.value === withValue[0].value.value)) return `Igual en los ${of}`;
+  const shared = withValue.filter(c => c.rank === cell.rank).length > 1;
+  if (cell.rank === 1) return shared ? `Empata en el primer lugar de ${of}` : `El mejor de ${of}`;
+  return shared ? `Empata en el ${rankLabel(cell.rank)} lugar de ${of}` : `${rankLabel(cell.rank)} de ${of}`;
+}
+
+export interface ConclusionFigure {
+  /** The figure, or why there is none («No se puede calcular», «No se recupera en el horizonte»). */
+  value: string;
+  /** The full figure, or the technical reason it is missing: the tooltip. */
+  title: string | null;
+  /** Under the figure: the margin over the second (VAN) or the position (TIR, recupero). */
+  detail: string | null;
+}
+
+export interface Conclusion {
+  /** `tie`: two or more scenarios share the highest NPV and none is named the winner; `none`: no comparable NPV. */
+  kind: 'winner' | 'tie' | 'none';
+  /** The winner, or the scenarios that share the first place, in the result's order. */
+  evaluationIds: string[];
+  npv: ConclusionFigure | null;
+  /** The winner's (null in a tie). */
+  irr: ConclusionFigure | null;
+  payback: ConclusionFigure | null;
+}
+
+export const NO_OVERALL_WINNER = 'No hay un ganador general: el sistema no pondera un indicador contra otro.';
+
+function figure(row: MetricRow | undefined, evaluationId: string, unit: MetricUnit, currency?: string | null): ConclusionFigure {
+  const cell = row?.values.find(c => c.evaluationId === evaluationId);
+  const value = cell?.value.value;
+  if (!finite(value)) {
+    const status = cell?.value.status ?? 'NOT_AVAILABLE';
+    return { value: statusText(status), title: statusDetail(status), detail: null };
+  }
+  return { value: formatMetric(unit, value, currency), title: null, detail: positionText(row, evaluationId) };
+}
+
+/**
+ * The conclusion of a result: the scenario with the highest VAN, by how much it leads the second one, and its TIR and
+ * recupero with their position. Equal VANs at the top are a tie, with no winner. `names` are those of `scenarioNames`.
+ */
+export function conclusion(result: Pick<ComparisonResult, 'metrics' | 'scenarios'>, names: Record<string, string>): Conclusion {
+  const best = headline(result);
+  if (!best) return { kind: 'none', evaluationIds: [], npv: null, irr: null, payback: null };
+  const npvRow = metricRow(result, 'NPV')!;
+  const currency = result.scenarios.find(s => s.evaluationId === best.evaluationId)?.currency;
+  const top = npvRow.values.filter(c => finite(c.value.value) && c.standing !== 'NOT_COMPARABLE' && c.value.value === best.npv)
+    .map(c => c.evaluationId);
+  const npvValue = { value: compactMetric('CURRENCY', best.npv, currency), title: formatMetric('CURRENCY', best.npv, currency) };
+  if (top.length > 1) {
+    const order = result.scenarios.map(s => s.evaluationId).filter(id => top.includes(id));
+    const list = order.map(id => names[id]);
+    const together = list.length === 2 ? list.join(' y ') : `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}`;
+    return { kind: 'tie', evaluationIds: order, irr: null, payback: null,
+      npv: { ...npvValue, detail: `${together} generan el mismo valor.` } };
+  }
+  let detail: string | null = null;
+  if (best.runnerUpId && best.margin != null) {
+    const margin = formatMetric('CURRENCY', best.margin, currency);
+    const percent = best.relative != null && best.relative > 0 && !best.allNegative
+      ? ` (${new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 0 }).format(best.relative)} más)` : '';
+    detail = best.allNegative
+      ? `Es el que menos valor pierde: ${margin} menos que el segundo, ${names[best.runnerUpId]}.`
+      : `${margin} más que el segundo, ${names[best.runnerUpId]}${percent}.`;
+  } else if (npvRow.values.length > 1) detail = 'El único escenario con valor';
+  return {
+    kind: 'winner', evaluationIds: [best.evaluationId],
+    npv: { ...npvValue, detail },
+    irr: figure(metricRow(result, 'IRR'), best.evaluationId, 'FRACTION'),
+    payback: figure(metricRow(result, 'SIMPLE_PAYBACK'), best.evaluationId, 'YEARS'),
+  };
+}
+
+// ---------------------------------------------------------------- differences against a base
+
+/** «Diferencias contra»: the best of each indicator (the start), or one of the compared scenarios by its evaluation id. */
+export const BEST_OF_EACH = 'best';
+export type DifferenceBase = typeof BEST_OF_EACH | string;
+
+export interface Difference {
+  evaluationId: string;
+  /** Value minus the reference, in the indicator's unit; null when either is missing. */
+  difference: number | null;
+  /** `difference` over the size of the reference; null when the reference is zero or missing. */
+  relative: number | null;
+  /** It is the reference itself (the base, or the best of the indicator). */
+  reference: boolean;
+  /** The difference favours this scenario (by the indicator's preference); null when there is none or no preference. */
+  better: boolean | null;
+}
+
+/** The options of «Diferencias contra», the best of each indicator first. */
+export function differenceBaseOptions(result: { scenarios: Pick<ComparedScenario, 'evaluationId' | 'versionName' | 'scenarioName' | 'deleted'>[] }): { value: DifferenceBase; label: string }[] {
+  const names = scenarioNames(result);
+  return [{ value: BEST_OF_EACH, label: 'El mejor de cada indicador' }, ...result.scenarios.map(s => ({ value: s.evaluationId, label: names[s.evaluationId] }))];
+}
+
+/** A base that is not one of the result's scenarios falls back to the best of each indicator. */
+export function resolveDifferenceBase(result: { scenarios: Pick<ComparedScenario, 'evaluationId'>[] }, base: DifferenceBase): DifferenceBase {
+  return base !== BEST_OF_EACH && result.scenarios.some(s => s.evaluationId === base) ? base : BEST_OF_EACH;
+}
+
+/**
+ * Each scenario against the chosen base in one indicator. Against the best of each indicator the reference is the best
+ * value (an indicator with no preference has none, so no difference); against a scenario it is that scenario's value.
+ */
+export function differencesAgainst(row: Pick<MetricRow, 'values' | 'preference' | 'bestEvaluationIds'>, base: DifferenceBase): Difference[] {
+  const valueOf = (id: string) => row.values.find(c => c.evaluationId === id)?.value.value;
+  const refId = base === BEST_OF_EACH
+    ? (row.preference === 'NEUTRAL' ? undefined : row.bestEvaluationIds.find(id => finite(valueOf(id))))
+    : base;
+  const reference = refId == null ? null : valueOf(refId);
+  return row.values.map(cell => {
+    const value = cell.value.value;
+    const isReference = refId != null && (cell.evaluationId === refId || (base === BEST_OF_EACH && row.bestEvaluationIds.includes(cell.evaluationId)));
+    if (!finite(value) || !finite(reference)) return { evaluationId: cell.evaluationId, difference: null, relative: null, reference: isReference, better: null };
+    const difference = value - reference;
+    const better = row.preference === 'NEUTRAL' || difference === 0 ? null
+      : row.preference === 'HIGHER_IS_BETTER' ? difference > 0 : difference < 0;
+    return { evaluationId: cell.evaluationId, difference, relative: reference === 0 ? null : difference / Math.abs(reference), reference: isReference, better };
+  });
 }
 
 // ---------------------------------------------------------------- selection
@@ -679,18 +895,6 @@ export function selectionFromQuery(value: string | null, projectId?: string): Se
     refs.push({ projectId: ref, scenarioId });
   }
   return refs.slice(0, MAX_SCENARIOS);
-}
-
-/**
- * The query with which «Modificar la selección» reopens the picker: the result's scenarios that still exist
- * (`escenarios`) and the simulation each one was compared through (`simulaciones=scenario:evaluation,…`).
- */
-export function reselectQuery(projectId: string, scenarios: Pick<ComparedScenario, 'scenarioId' | 'evaluationId' | 'deleted'>[]): string {
-  const kept = scenarios.filter(s => !!s.scenarioId && !s.deleted).map(s => ({ ...s, scenarioId: s.scenarioId as string }));
-  const query = new URLSearchParams({ escenarios: selectionToQuery(kept.map(s => ({ projectId, scenarioId: s.scenarioId }))) });
-  const simulations = kept.filter(s => s.evaluationId).map(s => `${s.scenarioId}:${s.evaluationId}`);
-  if (simulations.length) query.set('simulaciones', simulations.join(','));
-  return `?${query.toString()}`;
 }
 
 /** The `simulaciones` parameter: the evaluation each scenario arrives with. Broken entries are left out. */
