@@ -48,7 +48,7 @@ const sectionShots = async (page, name, ids = SECTIONS) => {
   await page.setViewportSize(size);
 };
 
-function resultFor(count, { tie = false, legacy = false } = {}) {
+function resultFor(count, { tie = false, legacy = false, fresh = false } = {}) {
   const ids = Array.from({ length: count }, (_, i) => `e${i}`);
   const scenarios = ids.map((evaluationId, i) => ({
     evaluationId, projectId: 'p1', projectName: 'Demo - Cuenca Neuquina', versionId: `v${i % 2}`, versionName: i % 2 ? 'Versión B' : 'Versión A',
@@ -159,7 +159,7 @@ function resultFor(count, { tie = false, legacy = false } = {}) {
       }) };
     }),
     warnings: [
-      { code: 'STALE_EVALUATION', message: 'Simulación anterior a un cambio del escenario.', evaluationIds: ['e1'] },
+      { code: 'STALE_EVALUATION', message: 'Simulación anterior a un cambio del escenario.', evaluationIds: fresh ? [] : ['e1'] },
       { code: 'DIFFERENT_ROUND_COUNT', message: 'Las simulaciones tienen distinta cantidad de rondas.', evaluationIds: ['e0', 'e1'] },
     ],
   };
@@ -258,7 +258,8 @@ try {
             scenarioFrames: [...main.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li > div')].map((d) => ({
               border: getComputedStyle(d).borderTopColor, width: getComputedStyle(d).borderTopWidth, bg: getComputedStyle(d).backgroundColor,
               shadow: getComputedStyle(d).boxShadow, image: getComputedStyle(d).backgroundImage, marker: !!d.querySelector('h3 svg'),
-              name: d.querySelector('h3').textContent.trim() })),
+              name: d.querySelector('h3').textContent.trim(), chip: !!d.querySelector('[role="img"]'), title: d.title, srText: d.querySelector('.sr-only')?.textContent ?? '',
+              height: Math.round(box(d).height) })),
             select: select && { label: select.labels[0]?.textContent, value: select.value, options: [...select.options].map((o) => o.textContent),
               top: box(select).top },
             npvRows: [...npvBox.querySelectorAll('ol > li')].map((li) => ({ text: li.innerText.replace(/\u00a0/g, ' '), width: Math.round(box(li).width),
@@ -267,6 +268,8 @@ try {
               name: { column: Math.round(box(li.children[1]).width), longestWord: Math.max(...li.querySelector('.break-words').textContent.split(' ').map((w) => {
                 const probe = document.createElement('span'); probe.className = 'text-sm font-medium'; probe.textContent = w;
                 li.appendChild(probe); const width = probe.getBoundingClientRect().width; probe.remove(); return width; })) } })),
+            leadersHeight: Math.round(box(leaders).height), rangesHeight: Math.round(box(ranges).height),
+            npvRowStyle: [...npvBox.querySelectorAll('ol > li')].map((li) => `${getComputedStyle(li).borderTopWidth}/${getComputedStyle(li).borderBottomWidth}/${getComputedStyle(li).paddingTop}/${getComputedStyle(li).paddingBottom}`),
             npvTop: box(npvBox).top, leadersTop: box(leaders).top, prosTop: box(pros).top, rangesTop: box(ranges).top, bottlenecksTop: box(bottlenecks).top, moreTop: box(more).top,
             chainTop: box(chain).top, evolutionTop: box(evolution).top, detailsTop: box(details).top, reportsTop: box(reports).top,
             stageHeader: [...chain.querySelectorAll('div[aria-hidden="true"] > p')].filter((p) => p.getClientRects().length).map((p) => p.textContent),
@@ -337,6 +340,14 @@ try {
             legend: npvBox.querySelector('ul[aria-label="Referencias del gráfico"]')?.innerText ?? '',
             npvText: npvBox.innerText.replace(/\u00a0/g, ' '),
             leaderRows: [...leaders.querySelectorAll('ul > li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
+            leaderLine: [...leaders.querySelectorAll('ul[aria-labelledby^="leaders-"] ~ p')].map((p) => ({ text: p.textContent, color: getComputedStyle(p).color, size: parseFloat(getComputedStyle(p).fontSize) })),
+            leaderCols: [...leaders.querySelectorAll('ul[aria-labelledby^="leaders-"]')].map((ul) => ({ width: Math.round(box(ul).width),
+              rows: [...ul.children].map((li) => { const c = [...li.children].map((x) => box(x)); const fig = li.children[2];
+                return { n: c.length, indicator: Math.round(c[0].left), leader: Math.round(c[1]?.left ?? 0), figLeft: Math.round(c[2]?.left ?? 0), figRight: Math.round(c[2]?.right ?? 0),
+                  figAlign: fig ? getComputedStyle(fig).textAlign : '', last: Math.round(Math.max(...c.map((b) => b.right))), first: Math.round(c[0].left), text: li.innerText.replace(/\s+/g, ' ').trim(),
+                  padding: getComputedStyle(li).paddingTop }; }) })),
+            rangeRowBorders: [...ranges.querySelectorAll('p[id^="range-"]')].flatMap((p) => [...p.parentElement.querySelectorAll('ol > li')].map((li) => getComputedStyle(li).borderTopWidth)),
+            rangeRowPadding: [...ranges.querySelectorAll('p[id^="range-"]')].flatMap((p) => [...p.parentElement.querySelectorAll('ol > li')].map((li) => `${getComputedStyle(li).paddingTop}/${getComputedStyle(li).paddingBottom}`)),
             leaderInfo: [...leaders.querySelectorAll('ul > li')].map((li) => !!li.querySelector('button[aria-label="Más información"]')),
             groupInfo: [...leaders.querySelectorAll('p[id^="leaders-"]')].map((p) => !!p.parentElement.querySelector('button[aria-label="Más información"]')),
             groupLabels: [...leaders.querySelectorAll('p[id^="leaders-"]')].map((p) => [p.textContent, parseFloat(getComputedStyle(p).fontSize), getComputedStyle(p).textTransform]),
@@ -347,6 +358,8 @@ try {
           };
         });
         // Nothing scrolls sideways, and no text spills out of its box.
+        if (process.env.MEASURE) console.log(`MEASURE ${at}: tarjetas ${m.scenarioFrames.map((f) => f.height).join('/')}px; líder ${m.leadersHeight}px; rangos ${m.rangesHeight}px`);
+        if (process.env.MEASURE === 'only') { await context.close(); continue; }
         assert.ok(m.overflow <= 0, `${at}: the page scrolls sideways by ${m.overflow}px`);
         assert.ok(m.spill <= 0, `${at}: a box spills by ${m.spill}px: ${m.spillers.join('; ')}`);
         // Header: the name, then only chips; no sentence and no «Modificar la selección».
@@ -354,7 +367,7 @@ try {
         const h1 = m.headings.find((h) => h.level === 1);
         assert.deepEqual([h1.size, h1.weight], [24, '600']);
         assert.equal(h1.text, saved ? 'Compresora vs gasoducto' : NAMES.slice(0, count).join(' vs '));
-        assert.deepEqual(m.chips, [saved ? 'Hecha el 1 de dic de 2026' : 'Sin guardar', `${count} escenarios`, '2 versiones', 'Demo - Cuenca Neuquina']);
+        assert.deepEqual(m.chips, [saved ? 'Creada el 1 de dic de 2026' : 'Sin guardar', `${count} escenarios`, '2 versiones', 'Demo - Cuenca Neuquina']);
         assert.doesNotMatch(m.text, /Modificar la selección|Comparación hecha el|Tu rol en el proyecto|Simulaciones usadas/);
         // Headings: never a level skipped, none bigger than the h1, the conclusion's h2 at 18px and the cards' h3 at 16px.
         m.headings.forEach((h, i) => { if (i) assert.ok(h.level <= m.headings[i - 1].level + 1, `${at}: ${h.text} skips a level`); });
@@ -375,7 +388,12 @@ try {
         const stale = saved ? 'Anterior a un cambio al guardar' : 'Anterior a un cambio del escenario';
         const fresh = saved ? 'Al día al guardar' : 'Simulación al día';
         assert.match(m.cards[1].text, new RegExp(stale), `${at}: the stale one says so on its card`);
-        assert.match(m.cards[0].text, new RegExp(fresh), `${at}: an up-to-date one says so`);
+        // A saved comparison shows no chip for an up-to-date simulation (it says it to a screen reader and in the card's title); the unsaved one and the stale one keep theirs.
+        assert.deepEqual(m.scenarioFrames.map((f) => f.chip), m.scenarioFrames.map((_, i) => !(saved && i !== 1)), `${at}: which cards wear a chip`);
+        if (saved) {
+          assert.ok(m.scenarioFrames.filter((_, i) => i !== 1).every((f) => f.title === 'Al día al guardar' && /^Al día al guardar\./.test(f.srText)), `${at}: the words for a screen reader`);
+          assert.doesNotMatch(m.cards[0].text.replace(/\s+/g, ' '), /Anterior a un cambio/);
+        } else assert.match(m.cards[0].text, new RegExp(fresh), `${at}: an up-to-date one says so`);
         // «Para leer con cuidado» keeps the other warnings, without the stale simulation, between the cards and the conclusion.
         assert.match(m.warningText, /distinta cantidad de rondas/);
         assert.doesNotMatch(m.warningText, /anterior a un cambio/i, `${at}: the stale simulation is still in the alert`);
@@ -453,6 +471,8 @@ try {
         assert.match(m.npvRows[0].text, /El mejor/);
         assert.match(m.npvRows[1].text, /−USD 210 M/);
         assert.ok(m.npvRows.every((r) => r.plot), `${at}: every row has its range`);
+        // No line between one scenario and the next: an even 12px above and below each row tells them apart.
+        assert.deepEqual([...new Set(m.npvRowStyle)], ['0px/0px/12px/12px'], `${at}: the VAN rows: ${m.npvRowStyle}`);
         if (count >= 3) {
           assert.match(m.npvRows[2].text, /Sin variación: una sola ronda/);
           assert.equal(m.npvRows[2].band, false, `${at}: the deterministic one has no band`);
@@ -473,15 +493,32 @@ try {
         assert.ok(m.groupLabels.every((g) => g[1] === 12 && g[2] === 'uppercase'));
         const LABELS = ['Valor que genera (VAN)', 'Rentabilidad anual (TIR)', 'Recupero de la inversión', 'Inversión inicial (CAPEX)',
           'VAN en rondas adversas (P10)', 'Volumen producido', 'Volumen exportado', 'Pérdidas', 'Paradas'];
-        assert.equal(m.leaderRows.length, LABELS.length);
-        m.leaderRows.forEach((row, i) => assert.ok(row.startsWith(LABELS[i] + ' '), `${at}: leader row ${i}: ${row}`));
+        // Indicators without a relevant difference have no row: they go in ONE line at the end of their group (ink-500, 14px).
+        const grouped = m.leaderLine.flatMap((l) => l.text.replace('Sin diferencia relevante: ', '').split(', '));
+        assert.ok(m.leaderLine.every((l) => l.text.startsWith('Sin diferencia relevante: ') && l.size === 14), `${at}: ${JSON.stringify(m.leaderLine)}`);
+        assert.equal(new Set(m.leaderLine.map((l) => l.color)).size, 1);
+        assert.deepEqual([...m.leaderRows.map((r) => LABELS.find((l) => r.startsWith(l + ' '))), ...grouped].sort(), [...LABELS].sort(), `${at}: a row and a line, never both or neither`);
+        assert.ok(grouped.includes('Volumen exportado') && !grouped.includes('VAN en rondas adversas (P10)'), `${at}: ${grouped}`);
+        assert.deepEqual(grouped, LABELS.filter((l) => grouped.includes(l)), `${at}: the grouped names are in the usual order`);
+        assert.ok(m.leaderRows.every((r) => !/Sin diferencia relevante/.test(r)), `${at}: an irrelevant indicator has its own row`);
+        // From 1280px the columns are shared by every row of a group: the figures line up, right-aligned, and the content is at most 896px wide.
+        if (width >= 1280) for (const col of m.leaderCols) {
+          const full = col.rows.filter((r) => r.n === 4);
+          assert.equal(new Set(full.map((r) => r.leader)).size, 1, `${at}: leader column ${JSON.stringify(full)}`);
+          assert.equal(new Set(full.map((r) => r.figRight)).size, 1, `${at}: figures not aligned ${JSON.stringify(full)}`);
+          assert.ok(full.every((r) => r.figAlign === 'right'));
+          assert.ok(col.width <= 896 && col.rows.every((r) => r.last - r.first <= 896), `${at}: the rows are wider than 896px ${JSON.stringify(col)}`);
+        }
+        assert.equal(m.leaderRows.length, LABELS.length - grouped.length);
+        const present = m.leaderRows.map((r) => LABELS.indexOf(LABELS.find((l) => r.startsWith(l + ' '))));
+        assert.deepEqual(present, [...present].sort((x, y) => x - y), `${at}: rows out of order`);
         assert.match(m.leaderRows[0], new RegExp(`^Valor que genera \\(VAN\\) ${NAMES[0]} USD [\\d.,]+( mil)? M \\+USD 210 M contra el segundo$`));
         // An «i» on the P10 row (what it is) and on the operational group (simulator units), nowhere else.
-        assert.deepEqual(m.leaderInfo, LABELS.map((_, i) => i === 4));
+        const rowOf = (label) => m.leaderRows.find((r) => r.startsWith(label + ' '));
+        assert.deepEqual(m.leaderInfo, m.leaderRows.map((r) => r.startsWith('VAN en rondas adversas (P10) ')));
         assert.deepEqual(m.groupInfo, [false, true]);
-        assert.doesNotMatch(m.leaderRows[4], /%/, `${at}: the P10 is money, never a percent`);
-        assert.match(m.leaderRows[6], /^Volumen exportado Sin diferencia relevante$/);
-        assert.match(m.leaderRows[5], /M u\./);
+        assert.doesNotMatch(rowOf('VAN en rondas adversas (P10)') ?? '', /%/, `${at}: the P10 is money, never a percent`);
+        if (rowOf('Volumen producido')) assert.match(rowOf('Volumen producido'), /M u\./);
         assert.ok(m.leaderRows.every((r) => !/\b(el de (mayor|menor)|más alto|más bajo)\b/.test(r)), `${at}: a label that judges`);
         // «Ventajas y desventajas»: one column per scenario, as wide and as tall as the others of its row, stacked on a phone.
         assert.equal(m.prosCols.length, count);
@@ -514,6 +551,9 @@ try {
         assert.ok(boxRows.every((h) => Math.max(...h) - Math.min(...h) <= 1), `${at}: uneven boxes ${JSON.stringify(boxRows)}`);
         if (width === 1280) assert.ok(boxRows.some((h) => h.length === 2), `${at}: two boxes a row`);
         if (width === 320) assert.ok(boxRows.every((h) => h.length === 1), `${at}: one box a row`);
+        // No line between one scenario's row and the next: the rows are told apart by an even vertical spacing.
+        assert.ok(m.rangeRowBorders.every((w) => w === '0px'), `${at}: a row has a border ${m.rangeRowBorders}`);
+        assert.deepEqual([...new Set(m.rangeRowPadding)], ['12px/12px'], `${at}: the rows' vertical spacing is not uniform`);
         const [irrBox, paybackBox] = m.rangeBoxes;
         assert.match(irrBox.text, /No se puede calcular/);
         assert.match(paybackBox.text, /Media de 7 de 10 rondas/);
@@ -700,6 +740,27 @@ try {
         assert.deepEqual(errors, [], at);
         await context.close();
       }
+    }
+  }
+  // Saved comparison where no simulation was stale: no card has a chip, all of one height and no taller than the card of a chip-less content.
+  for (const count of [2, 3, 8]) {
+    for (const width of [320, 768, 1280]) {
+      const at = `${width}px, ${count} escenarios, guardada sin simulaciones anteriores`;
+      const heights = {};
+      for (const fresh of [false, true]) {
+        const { context, page, errors } = await open(width, count, true, { fresh });
+        heights[fresh] = await page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li > div')].map((d) => ({
+          height: Math.round(d.getBoundingClientRect().height), chip: !!d.querySelector('[role="img"]'), title: d.title, sr: d.querySelector('.sr-only')?.textContent ?? '',
+          lastBottom: Math.round(d.lastElementChild.getBoundingClientRect().bottom), last: Math.round(d.getBoundingClientRect().bottom) })));
+        assert.deepEqual(errors, [], `${at}: page errors`);
+        await context.close();
+      }
+      assert.ok(heights.true.every((c) => !c.chip && c.title === 'Al día al guardar' && /^Al día al guardar\./.test(c.sr)), `${at}: ${JSON.stringify(heights.true)}`);
+      assert.equal(heights.false.filter((c) => c.chip).length, 1, `${at}: only the stale one keeps its chip`);
+      assert.equal(new Set(heights.true.map((c) => c.height)).size, 1, `${at}: cards of different height without chip`);
+      assert.equal(new Set(heights.false.map((c) => c.height)).size, 1, `${at}: cards of different height with a chip`);
+      if (width >= 768 && count <= 3) assert.ok(heights.true[0].height < heights.false[0].height, `${at}: the card did not shrink without a chip`);
+      console.log(`  ${at}: tarjetas de ${heights.true[0].height}px sin chip, de ${heights.false[0].height}px con un chip en una`);
     }
   }
   // «Potenciales cuellos de botella» before the chain, and the chain collapsed until it is opened (with the keyboard too).

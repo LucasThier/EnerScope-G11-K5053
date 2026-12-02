@@ -175,9 +175,11 @@ and content follow proposal A of the redesign mockup; every style comes from the
    ones that explain a state or the chart stay (the payback band note, the «Sin dato» line, each tab's description in
    «Evolución año por año»).
 7. **Líder por indicador**: one row per indicator (economic and operational groups, including the NPV P10 computed
-   in the front) with the leader only when the difference is relevant.
+   in the front) with the leader only when the difference is relevant. The indicators without a relevant difference have no
+   row: each group ends with one line («Sin diferencia relevante: …», in the usual order). The columns are shared by every
+   row from 768 px (the figures line up) and the content is at most 56 rem wide.
 8. **Ventajas y desventajas**: one column per scenario with what it has a favor and en contra.
-9. **Rango de cada indicador**: the other headline indicators, one range box each.
+9. **Rango de cada indicador**: the other headline indicators, one range box each, with no line between one scenario's row and the next.
 10. **Potenciales cuellos de botella** (just before the chain): per scenario, in the chain's order and with the same colour
     marker, «Al límite» (every node using 100 % of its capacity or more) and «Cerca del límite» (the 7 with the highest
     use from 95 % to under 100 %, highest first; none repeats the first group). Each node: name (two lines, full name in

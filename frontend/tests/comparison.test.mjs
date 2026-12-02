@@ -273,7 +273,7 @@ test('the header is the saved name with its date, or the scenarios joined with �
   const result = { scenarios: [sc('a'), sc('b', { versionId: 'v2', versionName: 'V2' }), sc('c')] };
   const saved = resultApi.resultHeader(result, { name: 'Mi comparación', createdAt: '2026-12-01T12:00:00' });
   assert.equal(saved.title, 'Mi comparación');
-  assert.deepEqual(saved.chips, ['Hecha el 1 de dic de 2026', '3 escenarios', '2 versiones', 'Demo - Cuenca Neuquina']);
+  assert.deepEqual(saved.chips, ['Creada el 1 de dic de 2026', '3 escenarios', '2 versiones', 'Demo - Cuenca Neuquina']);
   const unsaved = resultApi.resultHeader(result, null);
   assert.equal(unsaved.title, 'A vs B vs C');
   assert.deepEqual(unsaved.chips, ['Sin guardar', '3 escenarios', '2 versiones', 'Demo - Cuenca Neuquina']);
@@ -287,6 +287,8 @@ test('the header is the saved name with its date, or the scenarios joined with �
 test('a scenario card says whether its simulation was up to date: when saved for a saved comparison, now for the unsaved one', () => {
   const label = (stale, saved) => resultApi.simulationStatusLabel(stale, saved);
   assert.deepEqual([label(false, true).label, label(false, true).tone], ['Al día al guardar', 'good']);
+  // Only the up-to-date saved one needs no chip: the stale one when saved is a warning, and the unsaved view keeps both.
+  assert.deepEqual([label(false, true).visible, label(true, true).visible, label(false, false).visible, label(true, false).visible], [false, true, true, true]);
   assert.deepEqual([label(true, true).label, label(true, true).tone], ['Anterior a un cambio al guardar', 'warn']);
   assert.deepEqual([label(false, false).label, label(false, false).tone], ['Simulación al día', 'good']);
   assert.deepEqual([label(true, false).label, label(true, false).tone], ['Anterior a un cambio del escenario', 'warn']);
@@ -1393,4 +1395,20 @@ test('bottlenecks: the block sits before the chain, which starts collapsed', asy
   assert.match(chain, /useState\(false\)/);
   assert.match(chain, /aria-expanded=\{open\} aria-controls="value-chain-body"/);
   assert.match(chain, /id="value-chain-body" hidden=\{!open\}/);
+});
+
+test('«Líder por indicador» gathers the indicators without a relevant difference in one line, keeps the rest as rows and never touches the P10 row', () => {
+  const { splitLeaderRows, irrelevantLeadersLine, NPV_P10 } = resultApi;
+  const row = (key, label, kind) => ({ key, label, kind });
+  const rows = [row('NPV', 'Valor que genera (VAN)', 'leader'), row('IRR', 'Rentabilidad anual (TIR)', 'none'), row('PAYBACK', 'Recupero de la inversión', 'missing'),
+    row('CAPEX', 'Inversión inicial (CAPEX)', 'none'), row(NPV_P10, 'VAN en rondas adversas (P10)', 'none'), row('EXPORTED_VOLUME', 'Volumen exportado', 'none'),
+    row('LOSSES', 'Pérdidas', 'notComparable')];
+  const split = splitLeaderRows(rows);
+  assert.deepEqual(split.rows.map(r => r.key), ['NPV', 'PAYBACK', NPV_P10, 'LOSSES']);
+  assert.deepEqual(split.irrelevant, ['Rentabilidad anual (TIR)', 'Inversión inicial (CAPEX)', 'Volumen exportado']);
+  assert.equal(irrelevantLeadersLine(split.irrelevant), 'Sin diferencia relevante: Rentabilidad anual (TIR), Inversión inicial (CAPEX), Volumen exportado');
+  // A group where everything is irrelevant has no rows, only the line; one with none has no line.
+  const all = splitLeaderRows([row('IRR', 'A', 'none'), row('CAPEX', 'B', 'none')]);
+  assert.deepEqual([all.rows.length, irrelevantLeadersLine(all.irrelevant)], [0, 'Sin diferencia relevante: A, B']);
+  assert.equal(irrelevantLeadersLine(splitLeaderRows([row('NPV', 'A', 'leader')]).irrelevant), null);
 });

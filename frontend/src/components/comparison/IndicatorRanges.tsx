@@ -74,11 +74,11 @@ function RangeBox({ range, names, slotOf, currencyOf }: {
   const figure = (value: number | null | undefined, id: string) => (value == null ? '—' : formatMetric(range.unit, value, currencyOf(id)));
   return <Card className="flex h-full min-w-0 flex-col gap-3">
     <p id={titleId} className="text-sm font-semibold text-ink-800">{range.label}</p>
-    <ol aria-labelledby={titleId} className="flex flex-col divide-y divide-ink-100">
+    <ol aria-labelledby={titleId} className="flex flex-col">
       {range.rows.map(row => {
         const currency = currencyOf(row.evaluationId);
         const slot = slotOf(row.evaluationId);
-        return <li key={row.evaluationId} className="flex flex-col gap-1 py-2">
+        return <li key={row.evaluationId} className="flex flex-col gap-1 py-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span className="flex min-w-0 items-start gap-2">
               <SeriesMarker slot={slot} size={12} className="mt-1" />

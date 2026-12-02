@@ -604,7 +604,7 @@ export function resultHeader(result: { scenarios: Pick<ComparedScenario, 'evalua
   return {
     title: saved ? saved.name : result.scenarios.map(s => names[s.evaluationId]).join(' vs '),
     chips: [
-      saved ? `Hecha el ${shortDate(saved.createdAt)}` : UNSAVED_CHIP,
+      saved ? `Creada el ${shortDate(saved.createdAt)}` : UNSAVED_CHIP,
       ...(scenarios ? [`${scenarios} ${scenarios === 1 ? 'escenario' : 'escenarios'}`] : []),
       ...(versions ? [`${versions} ${versions === 1 ? 'versión' : 'versiones'}`] : []),
       ...projects,
@@ -612,7 +612,8 @@ export function resultHeader(result: { scenarios: Pick<ComparedScenario, 'evalua
   };
 }
 
-export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; hint: string }
+/** `visible` is false for the one state that needs no chip: a saved comparison whose simulation was up to date (the card says it to a screen reader only). */
+export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; hint: string; visible: boolean }
 
 /**
  * The state of the simulation a scenario was compared through. A saved comparison says what was true when it was saved
@@ -620,11 +621,11 @@ export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; h
  */
 export function simulationStatusLabel(stale: boolean, saved: boolean): SimulationStatusLabel {
   if (saved) return stale
-    ? { label: 'Anterior a un cambio al guardar', tone: 'warn', hint: 'Cuando se guardó la comparación, el escenario ya había cambiado después de esta simulación.' }
-    : { label: 'Al día al guardar', tone: 'good', hint: 'Cuando se guardó la comparación, era la simulación vigente del escenario.' };
+    ? { label: 'Anterior a un cambio al guardar', tone: 'warn', hint: 'Cuando se guardó la comparación, el escenario ya había cambiado después de esta simulación.', visible: true }
+    : { label: 'Al día al guardar', tone: 'good', hint: 'Cuando se guardó la comparación, era la simulación vigente del escenario.', visible: false };
   return stale
-    ? { label: 'Anterior a un cambio del escenario', tone: 'warn', hint: STALE_EVALUATION_NOTICE }
-    : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.' };
+    ? { label: 'Anterior a un cambio del escenario', tone: 'warn', hint: STALE_EVALUATION_NOTICE, visible: true }
+    : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.', visible: true };
 }
 
 /** Whether the name a result shows (`scenarioNames`) already carries the version: «V1 · Base», or the version alone. */
@@ -1161,6 +1162,21 @@ export function leaderRow(result: Pick<ComparisonResult, 'metrics' | 'scenarios'
     ...empty, kind: 'leader', leaders: winners, text: null, advantage,
     value: compactMetric(row.unit, lead, currency), valueTitle: formatMetric(row.unit, lead, currency),
   };
+}
+
+/**
+ * The rows of one group of «Líder por indicador» split in two: the ones that keep their own row (a leader, a tie, no value,
+ * not comparable, and the P10 row, which a later change replaces) and the labels of the indicators without a relevant
+ * difference, in the usual order, which are said in one line at the end of the group.
+ */
+export function splitLeaderRows(rows: LeaderRow[]): { rows: LeaderRow[]; irrelevant: string[] } {
+  const grouped = (r: LeaderRow) => r.kind === 'none' && r.key !== NPV_P10;
+  return { rows: rows.filter(r => !grouped(r)), irrelevant: rows.filter(grouped).map(r => r.label) };
+}
+
+/** The line that gathers the indicators of a group without a relevant difference, or null when there are none. */
+export function irrelevantLeadersLine(labels: string[]): string | null {
+  return labels.length ? `Sin diferencia relevante: ${labels.join(', ')}` : null;
 }
 
 /** Every row of «Líder por indicador», in the order of `LEADER_INDICATORS`; indicators the result lacks are left out. */

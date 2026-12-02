@@ -53,7 +53,7 @@ export function NpvRanking({ result, names, slots, base }: {
         </InfoPopover>
       </div>
 
-      <ol className="flex flex-col divide-y divide-ink-100">
+      <ol className="flex flex-col">
         {view.rows.map(row => {
           const slot = slotOf(row.evaluationId);
           const currency = currencyOf(row.evaluationId);

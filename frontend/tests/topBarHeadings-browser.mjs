@@ -591,7 +591,7 @@ try {
           return { text: li.textContent, left: box.left, right: box.right, top: box.top, below: box.top >= h1.bottom };
         });
       });
-      assert.ok(chips.length >= 1 && chips[0].text.startsWith('Hecha el '), `${at}: the date chip ${JSON.stringify(chips)}`);
+      assert.ok(chips.length >= 1 && chips[0].text.startsWith('Creada el '), `${at}: the date chip ${JSON.stringify(chips)}`);
       assert.ok(chips.every((chip) => chip.left >= 0 && chip.right <= width && chip.below), `${at}: a chip is off screen ${JSON.stringify(chips)}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${at}: the document scrolls sideways`);
       assert.deepEqual(errors, [], at);
