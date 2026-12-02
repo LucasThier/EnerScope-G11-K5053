@@ -745,6 +745,61 @@ Frontend and docs only. **643 tests in 61 files** (was 627 in 59), 0 failures an
   nothing unsaved and a failing request; an expired session ends on the sign-in screen with its notice.
 - `economic`: closing the session with the scenario configuration unsaved.
 
+## Cadena de valor: versión mapa en 2D y 3D — 2026-12-02
+
+Frontend only. `npm test`: **909 tests in 80 files** (was 892 in 78), 0 failures and skips. `tsc -b`, `eslint .` and `npm run build` clean.
+
+### `mapModel.test.mjs` — unit / component / static (11, new)
+
+| Case | What it verifies |
+| --- | --- |
+| only a node with both coordinates is on the map | `nodeLngLat`: null without longitude or latitude. |
+| the pipeline network (pipeline and its junction) is drawn apart from every other node | `PIPELINE` and `PIPELINE_CONECTION` are a diamond; every other type is a facility badge. |
+| a connection is a run of pipeline when either end is part of the pipeline network, a plain link otherwise | `connectionKind` for both orders and for two facilities. |
+| one line per connection with both ends placed, with its kind, its ends and whether an end was deleted | `connectionFeatures`: an unplaced end skips the line; `removed` when an end is REMOVED; the tooltip text. |
+| long connections follow the great circle: exact ends, points on the arc, no jump at the antimeridian | `greatCircle`: ends, points at the right angular distance, a short hop is two points, continuous longitudes. |
+| unplaced nodes are listed (deleted ones aside) and the bounds frame every placed node | `unplacedNodes`, `nodeBounds`. |
+| a node created on the map goes under the diagram's nodes, never on top of one | `diagramPositionForMapNode`; (120,120) on an empty diagram. |
+| models keep their size on screen: metres per pixel halve with each zoom level and shrink towards the poles | `metersPerPixel`; `modelFootprintPx` from 24px (zoom ≤ 3) to 42px (zoom ≥ 6). |
+| flat markers: a round badge for a facility, a diamond for the pipeline network, the name when asked | `MapMarker`: shape, selection ring, faded REMOVED, label and the 3D ring variant. |
+| the key explains every element, lists the unplaced nodes and folds behind «Referencias» | `MapLegend`: closed/open, `aria-expanded`/`aria-controls`, the four elements, the four stages, the unplaced list and its count, icon-only button. |
+| the map draws pipelines and links with their own layers, arrows and a 3D layer, and offers the diagram's actions | Static: `MapView` layers, worker URL, projection, keyboard and double click; `EditorPage` passes edit, delete, create-at and the centre. |
+
+### `nodeModels.test.mjs` — unit (6, new)
+
+| Case | What it verifies |
+| --- | --- |
+| every node type of the catalogue has a model of its own | `MODELLED_TYPES` equals the catalogue's 12 types. |
+| each model is a valid triangle mesh with unit normals and known colour slots | Vertex count multiple of 3, finite positions, unit normals, known tones, the group colour present, under 6000 vertices. |
+| each model fits its 1×1 footprint, stands on the ground and is not taller than the tallest allowed | Bounds within ±0.55, base at 0, height ≤ `MODEL_MAX_HEIGHT`. |
+| the pipeline is a long, low pipe and the well a tall derrick: the shapes tell them apart | Pipe width ≥ 0.95 and 2.5× its height; the well is the tallest; no two types share a silhouette. |
+| models are built once per type and shared | Cache; an unknown type gets a post. |
+| the colour slots: main and dark follow the group colour, the rest are shared neutral materials | `hexToRgb`, `toneColors`. |
+
+### Updated cases
+
+- `nodeTypeMenu.test.mjs`: «Agregar nodo» and the menu now show on the map too (renamed «… in the diagram and on the
+  map»); `handlePickType` places a map node at the view's centre (`mapCenterRef`) and `addNode` receives `createGeo`;
+  `openCreateAtGeo`; the bottom row holds *Proyección* and «Agregar nodo»; on a narrow map the button is icon-only;
+  closing the form returns focus to the bottom-row menu button.
+- `canvasTools.test.mjs`: the bottom row is `gap-2` and `canAddNode` is no longer limited to the diagram.
+- `canvasPanel.test.mjs`: the map's help terms (Ver datos, Elementos, 2D y 3D, Navegar; Agregar, Mover, Ubicar,
+  Editar, Eliminar for editors; Conectar, Quitar conexión with connection permission) and no invitation when read-only.
+- `buttonSystem.test.mjs`: the map's connection tooltip may use the dark neutral fill (renamed «… chart and map
+  tooltips use it»).
+
+### Browser scripts
+
+- `mapView-browser.mjs` (new): 16 nodes from Vaca Muerta to the coast (one unplaced) and 14 connections, WebGL via
+  SwiftShader. Checks 15 markers (3 diamonds, 12 round badges), pipelines and links drawn as separate layers,
+  *Referencias* open with the unplaced node, the 3D view with ring markers and models on the globe (zoomed out and
+  in), a node created from «Agregar nodo» with a position inside Argentina, and the same in the dark theme.
+  `SHOTS_DIR` saves screenshots.
+- `canvasLayout-browser.mjs`: on the map the bottom row is *Proyección* then «Agregar nodo», centred; the
+  *Referencias* box joins the no-overlap checks.
+- `valueChainEditor-browser.mjs` failed once inside the full browser run (`TypeError` reading `body`) and passed twice
+  on its own: timing, not this change.
+
 ## Conventions
 
 - Tests live next to the code under `backend/src/test/java`, mirroring the class

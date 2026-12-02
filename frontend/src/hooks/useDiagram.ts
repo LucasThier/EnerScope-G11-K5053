@@ -29,6 +29,8 @@ interface UseDiagram {
     typeFields: Record<string, number>,
     x: number,
     y: number,
+    /** `[longitude, latitude]` of a node created on the map; without it the node gets a default spot. */
+    geo?: [number, number],
   ) => Promise<void>;
   /**
    * Deletes what was selected, one write after another and a single reload at the end. A node is soft-deleted: it is
@@ -111,12 +113,13 @@ export function useDiagram(versionId: string | null): UseDiagram {
       typeFields: Record<string, number>,
       x: number,
       y: number,
+      geo?: [number, number],
     ) => {
       if (!versionId) return;
       setBusy(true);
       setError(null);
       try {
-        const payload = buildCreatePayload(spec, base, typeFields, x, y);
+        const payload = buildCreatePayload(spec, base, typeFields, x, y, geo);
         await diagramApi.addNode(versionId, payload);
         await reload({ silent: true });
       } finally {
