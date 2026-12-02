@@ -416,7 +416,9 @@ try {
  assert.equal(await page.getByLabel(/^Monto anual/).inputValue(),'123');
  await page.getByRole('button',{name:'Quitar',exact:true}).click();
  await page.getByRole('button',{name:'Agregar ingreso',exact:true}).click();
- await page.getByLabel('Modalidad',{exact:true}).selectOption('DISTRIBUTED_VOLUME');
+ assert.deepEqual(await page.getByLabel('Modalidad',{exact:true}).locator('option').allInnerTexts(),['Monto anual fijo','Por volumen producido','Por volumen exportado']);
+ await page.getByRole('button',{name:'Quitar',exact:true}).click();
+ await page.getByRole('button',{name:'Por volumen distribuido',exact:true}).click();
  const home=page.getByRole('group',{name:'Consumo interno',exact:true});
  await home.getByLabel('Facturar volumen distribuido').check();
  await home.getByLabel('Recibir excedentes de Planta').check();

@@ -102,3 +102,10 @@ test('only the economic form wears the 44px dense fields; the shared 48px contro
   assert.match(css, /export const controlDense = `h-11 px-3 /);
   assert.doesNotMatch(css, /!\w/);
 });
+
+test('the Modalidad dropdown of an income rule does not offer distributed volume', () => {
+  const editor = economics.find((file) => file.name === 'components/economics/EconomicEditor.tsx').source;
+  const select = editor.match(/<SelectField label="Modalidad"[\s\S]*?<\/SelectField>/)[0];
+  assert.doesNotMatch(select, /DISTRIBUTED_VOLUME|volumen distribuido/i);
+  for (const value of ['FIXED', 'OUTPUT_VOLUME', 'EXPORTED_VOLUME']) assert.match(select, new RegExp(`value="${value}"`));
+});
