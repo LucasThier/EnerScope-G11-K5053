@@ -72,6 +72,9 @@ export function validateEnv(env) {
   if (env.JWT_SECRET && env.JWT_SECRET.length < MIN_JWT_SECRET_LENGTH) {
     problems.push(`JWT_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters (256 bits)`);
   }
+  if (/^true$/i.test(String(env.SEED_DEMO_NETWORK ?? '').trim())) {
+    problems.push('SEED_DEMO_NETWORK=true loads demo data on startup; it is for local development only');
+  }
   for (const [key, devValue] of Object.entries(DEV_DEFAULTS)) {
     if (env[key] === devValue) problems.push(`${key} still has the development default`);
   }

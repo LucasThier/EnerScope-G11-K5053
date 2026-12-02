@@ -108,6 +108,12 @@ test('CLI write produces the two deployment files from BACKEND_ENV', () => {
   }
 });
 
+test('validateEnv refuses the local demo-data seeder in production', () => {
+  const problems = validateEnv({ ...PRODUCTION_ENV, SEED_DEMO_NETWORK: 'true' });
+  assert.ok(problems.some((p) => p.startsWith('SEED_DEMO_NETWORK=true')));
+  assert.deepEqual(validateEnv({ ...PRODUCTION_ENV, SEED_DEMO_NETWORK: 'false' }), []);
+});
+
 test('CLI validate fails without printing secret values', () => {
   const run = spawnSync(process.execPath, [SCRIPT, 'validate'], {
     env: { ...process.env, BACKEND_ENV: toDotenv({ ...PRODUCTION_ENV, JWT_SECRET: 'tiny-secret' }) },

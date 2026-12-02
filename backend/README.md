@@ -75,6 +75,7 @@ defaults, so the app boots without any of them set.
 | `ADMIN_PASSWORD` | `admin12345` | Seeded admin password |
 | `ADMIN_FIRST_NAME` | `EnerScope` | Seeded admin first name |
 | `ADMIN_LAST_NAME` | `Admin` | Seeded admin last name |
+| `SEED_DEMO_NETWORK` | `false` | `true` makes `DemoNetworkSeeder` create, once, the organization "Demo - EnerScope" with the project "Demo - Cuenca Neuquina": a root version "Demo - Base" with 13 nodes (all 12 types, with map coordinates) and 12 connections. **Local development only**: `.env.example` sets it to `true`, production must not (the deploy refuses it). See [demo-data.md](../docs/demo-data.md). |
 
 ## Swagger / OpenAPI
 
@@ -800,7 +801,7 @@ backend/src/main/java/org/enerscope/
 ├─ jwt/                      JwtService (token issue + validation)
 ├─ logging/                  AppLogger interface + ConsoleAppLogger
 ├─ money/                    MoneyAmount value type
-├─ seed/                     AdminSeeder (default admin on startup)
+├─ seed/                     AdminSeeder (default admin on startup), DemoNetworkSeeder (opt-in demo network)
 └─ util/                     ApiResponse, Responses, AuthUtil
 
 Backend packages are organised by feature, then by layer. Feature packages with

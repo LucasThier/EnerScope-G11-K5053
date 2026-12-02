@@ -6,6 +6,7 @@ import org.enerscope.user.model.enums.PlatformRole;
 import org.enerscope.user.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
  * present, so the seeder is idempotent and safe to run on every boot.</p>
  */
 @Component
+@Order(1) // runs before DemoNetworkSeeder, which acts as this account
 public class AdminSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;

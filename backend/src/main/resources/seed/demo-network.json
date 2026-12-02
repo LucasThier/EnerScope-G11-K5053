@@ -1,0 +1,364 @@
+{
+  "organization": "Demo - EnerScope",
+  "project": "Demo - Cuenca Neuquina",
+  "version": "Demo - Base",
+  "common": {
+    "state": "RUNNING",
+    "startupDate": "2031-01-01T00:00:00Z",
+    "lifespanInMonths": 240,
+    "upkeepCosts": 1000,
+    "maintenanceIntervalInDays": 0,
+    "maintenanceDuration": 0,
+    "operatingCosts": 5000,
+    "wastePercentage": 0.02,
+    "investmentCost": {
+      "components": []
+    }
+  },
+  "nodes": [
+    {
+      "name": "Pozo Norte",
+      "type": {
+        "vertical": "EXTRACTION",
+        "role": "GENERATOR",
+        "nodeType": "WELL"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 0,
+          "y": 0
+        },
+        "geographicalPosition": {
+          "longitude": -68.95,
+          "latitude": -38.3
+        }
+      },
+      "maxCollectionCapacity": 100,
+      "declineCurve": {
+        "type": "CONSTANT",
+        "val_a": 0,
+        "val_b": 0
+      },
+      "gasRichness": 0.85,
+      "dtmTime": 0,
+      "dtmCost": 0,
+      "surface": 1200
+    },
+    {
+      "name": "Pozo Sur",
+      "type": {
+        "vertical": "EXTRACTION",
+        "role": "GENERATOR",
+        "nodeType": "WELL"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 0,
+          "y": 200
+        },
+        "geographicalPosition": {
+          "longitude": -68.85,
+          "latitude": -38.55
+        }
+      },
+      "maxCollectionCapacity": 500,
+      "declineCurve": {
+        "type": "CONSTANT",
+        "val_a": 0,
+        "val_b": 0
+      },
+      "gasRichness": 0.85,
+      "dtmTime": 0,
+      "dtmCost": 0,
+      "surface": 1200
+    },
+    {
+      "name": "Red de recolección",
+      "type": {
+        "vertical": "EXTRACTION",
+        "role": "INTERMEDIATE",
+        "nodeType": "GATHERING_NETWORK"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 250,
+          "y": 100
+        },
+        "geographicalPosition": {
+          "longitude": -68.75,
+          "latitude": -38.45
+        }
+      },
+      "maxTransportCapacity": 2000,
+      "length": 15000,
+      "lossPerMeter": 0,
+      "connectedWells": 2
+    },
+    {
+      "name": "Planta de tratamiento",
+      "type": {
+        "vertical": "EXTRACTION",
+        "role": "INTERMEDIATE",
+        "nodeType": "TREATMENT_PLANT"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 500,
+          "y": 100
+        },
+        "geographicalPosition": {
+          "longitude": -68.6,
+          "latitude": -38.5
+        }
+      },
+      "maxTreatmentCapacity": 2000,
+      "contaminantWaste": 0.01,
+      "intermediateStorage": 100,
+      "treatmentCost": 1
+    },
+    {
+      "name": "Planta compresora",
+      "type": {
+        "vertical": "TRANSPORTATION",
+        "role": "INTERMEDIATE",
+        "nodeType": "COMPRESSING_PLANT"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 750,
+          "y": 100
+        },
+        "geographicalPosition": {
+          "longitude": -68.3,
+          "latitude": -38.65
+        }
+      },
+      "maxCompressionCapacity": 2000,
+      "processWaste": 0.01,
+      "gasConsumption": 0
+    },
+    {
+      "name": "Gasoducto troncal",
+      "type": {
+        "vertical": "TRANSPORTATION",
+        "role": "INTERMEDIATE",
+        "nodeType": "PIPELINE"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1000,
+          "y": 100
+        },
+        "geographicalPosition": {
+          "longitude": -66.5,
+          "latitude": -39.8
+        }
+      },
+      "maxFlowCapacity": 2000,
+      "length": 120,
+      "lossPerKm": 0.001
+    },
+    {
+      "name": "Empalme",
+      "type": {
+        "vertical": "TRANSPORTATION",
+        "role": "INTERMEDIATE",
+        "nodeType": "PIPELINE_CONECTION"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1250,
+          "y": 100
+        },
+        "geographicalPosition": {
+          "longitude": -65.2,
+          "latitude": -40.8
+        }
+      },
+      "transferCapacity": 2000,
+      "outputPriority": 1
+    },
+    {
+      "name": "Licuefacción en tierra",
+      "type": {
+        "vertical": "LIQUEFACTION",
+        "role": "INTERMEDIATE",
+        "nodeType": "GROUND_LIQUEFACTION_PLANT"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1500,
+          "y": -100
+        },
+        "geographicalPosition": {
+          "longitude": -64.95,
+          "latitude": -40.95
+        }
+      },
+      "maxProcessingCapacity": 500,
+      "mtpaRatio": 1,
+      "intermediateStorage": 100,
+      "gasConsumption": 0
+    },
+    {
+      "name": "Terminal portuaria",
+      "type": {
+        "vertical": "EXPORT",
+        "role": "SINK",
+        "nodeType": "SEAPORT_TERMINAL"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1750,
+          "y": -100
+        },
+        "geographicalPosition": {
+          "longitude": -64.8,
+          "latitude": -41.1
+        }
+      },
+      "intermediateStorage": 1000,
+      "portDepth": 15,
+      "shipCapacity": 100
+    },
+    {
+      "name": "Unidad FLNG",
+      "type": {
+        "vertical": "LIQUEFACTION",
+        "role": "INTERMEDIATE",
+        "nodeType": "FLNG_UNIT"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1500,
+          "y": 50
+        },
+        "geographicalPosition": {
+          "longitude": -64.35,
+          "latitude": -41.2
+        }
+      },
+      "maxProcessingCapacity": 500,
+      "mtpaRatio": 1,
+      "intermediateStorage": 100,
+      "vesselDepth": 20,
+      "hiringCost": 0,
+      "shipCapacity": 100,
+      "gasConsumption": 0
+    },
+    {
+      "name": "Buque metanero",
+      "type": {
+        "vertical": "EXPORT",
+        "role": "SINK",
+        "nodeType": "LNG_CAMER"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1750,
+          "y": 50
+        },
+        "geographicalPosition": {
+          "longitude": -64.15,
+          "latitude": -41.35
+        }
+      },
+      "exportFrequency": 30,
+      "shipCapacity": 100,
+      "fullLoadTime": 1,
+      "hiringCost": 0,
+      "timeToDestination": 10
+    },
+    {
+      "name": "Consumo interno",
+      "type": {
+        "vertical": "INTERNAL_CONSUMPTION",
+        "role": "SINK",
+        "nodeType": "INTERNAL_CONSUMPTION"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1500,
+          "y": 200
+        },
+        "geographicalPosition": {
+          "longitude": -62.99,
+          "latitude": -40.81
+        }
+      },
+      "consumptionSummer": 50,
+      "consumptionAutumn": 60,
+      "consumptionWinter": 80,
+      "consumptionSpring": 60
+    },
+    {
+      "name": "Consumo industrial",
+      "type": {
+        "vertical": "INTERNAL_CONSUMPTION",
+        "role": "SINK",
+        "nodeType": "INDUSTRIAL_CONSUMPTION"
+      },
+      "graphData": {
+        "graphPosition": {
+          "x": 1500,
+          "y": 350
+        },
+        "geographicalPosition": {
+          "longitude": -62.27,
+          "latitude": -38.72
+        }
+      },
+      "consumption": 100
+    }
+  ],
+  "connections": [
+    [
+      "Pozo Norte",
+      "Red de recolección"
+    ],
+    [
+      "Pozo Sur",
+      "Red de recolección"
+    ],
+    [
+      "Red de recolección",
+      "Planta de tratamiento"
+    ],
+    [
+      "Planta de tratamiento",
+      "Planta compresora"
+    ],
+    [
+      "Planta compresora",
+      "Gasoducto troncal"
+    ],
+    [
+      "Gasoducto troncal",
+      "Empalme"
+    ],
+    [
+      "Empalme",
+      "Licuefacción en tierra"
+    ],
+    [
+      "Licuefacción en tierra",
+      "Terminal portuaria"
+    ],
+    [
+      "Empalme",
+      "Unidad FLNG"
+    ],
+    [
+      "Unidad FLNG",
+      "Buque metanero"
+    ],
+    [
+      "Empalme",
+      "Consumo interno"
+    ],
+    [
+      "Empalme",
+      "Consumo industrial"
+    ]
+  ]
+}

@@ -138,6 +138,9 @@ browser ──► Cloudflare Pages ──► static SPA (frontend/dist)
    LOG_LEVEL_APP=INFO
    ```
 
+   Do **not** add `SEED_DEMO_NETWORK` (local-only demo data on startup, see
+   [demo-data.md](demo-data.md)): the deploy refuses `SEED_DEMO_NETWORK=true`.
+
    The deploy refuses to start if `DATASOURCE_URL`, `DATASOURCE_USERNAME`,
    `DATASOURCE_PASSWORD`, `JWT_SECRET` or `ADMIN_PASSWORD` is missing, if
    `DATASOURCE_URL` is not a `jdbc:postgresql://` URL, if `JWT_SECRET` is

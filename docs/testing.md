@@ -1137,6 +1137,27 @@ Smoke test that the whole application wires together.
 | Case | Verifies |
 | --- | --- |
 | `contextLoadsAndSeedsAdmin` | The full Spring context (security, filters, JWT, JPA, OpenAPI, seeder) starts, and `AdminSeeder` creates the default `admin@enerscope.org` on boot. |
+| `demoNetworkSeederIsNotCreatedUnlessEnabled` | With `app.seed.demo-network.enabled` unset (the default) the `DemoNetworkSeeder` bean does not exist, so nothing demo is loaded. |
+
+## `seed.DemoNetworkSeederTest` — Integration (3) — 2026-12-02
+
+`@SpringBootTest` on H2 with `app.seed.demo-network.enabled=true` and its own in-memory database. The startup seeder runs for real through `OrganizationService`, `ProjectService` and `VersionService`.
+
+| Case | Verifies |
+| --- | --- |
+| `startupSeedsTheDemoNetworkWithItsMapCoordinates` | "Demo - Base" exists once, with 13 nodes and 12 connections; every node has a diagram position and a real-world position (what the map and globe draw). |
+| `runningAgainCreatesNothing` | Running the seeder again (the next boot) creates no project and no version. |
+| `theDemoProjectIsVisibleToTheAdminThatOwnsIt` | The "Demo - Cuenca Neuquina" project was created. |
+
+## `seed.DemoNetworkDefinitionTest` — Unit (3) — 2026-12-02
+
+The data file `seed/demo-network.json`, without Spring or a database.
+
+| Case | Verifies |
+| --- | --- |
+| `everyNodeTypeAppearsAndNamesAreUnique` | All 12 `NodeTypeEnum` values appear, 13 nodes, no duplicate name. |
+| `everyNodeHasDiagramAndRealWorldCoordinates` | Each node has `graphPosition` x/y and a longitude/latitude inside the valid range. |
+| `everyConnectionJoinsTwoKnownNodes` | 12 connections, each between two node names that exist in the file. |
 
 ## `auth.controller.AuthControllerTest` — Web
 
@@ -3075,7 +3096,7 @@ Validation for the presentation changes: 73 frontend unit/component tests pass; 
 | `answers 500 with an ApiResponse envelope when BACKEND_URL is missing or invalid` | A misconfigured Pages project answers a clear `ApiResponse` error and never calls `fetch`. |
 | `answers 502 with an ApiResponse envelope when the backend is unreachable` | A network failure towards Lightsail becomes a `502` `ApiResponse` instead of an unhandled exception. |
 
-`.github/scripts/lightsail-deployment.test.mjs` — unit, **9 cases**, for the script that turns the `BACKEND_ENV` secret into the Lightsail deployment. Run with `node --test .github/scripts/*.test.mjs`; the deploy workflow runs it before deploying.
+`.github/scripts/lightsail-deployment.test.mjs` — unit, **10 cases**, for the script that turns the `BACKEND_ENV` secret into the Lightsail deployment. Run with `node --test .github/scripts/*.test.mjs`; the deploy workflow runs it before deploying.
 
 | Case | Verifies |
 | --- | --- |
@@ -3085,6 +3106,7 @@ Validation for the presentation changes: 73 frontend unit/component tests pass; 
 | `validateEnv accepts a complete production env` | A complete env yields no problems. |
 | `validateEnv reports every missing required key` | Each missing required variable is reported. |
 | `validateEnv rejects development defaults, a short JWT secret and a non-JDBC URL` | The dev `JWT_SECRET`/`ADMIN_PASSWORD`, a secret under 32 characters and a `postgres://` URL are all refused. |
+| `validateEnv refuses the local demo-data seeder in production` | `SEED_DEMO_NETWORK=true` in `BACKEND_ENV` is reported as a problem; `false` is accepted. |
 | `buildDeployment wires image, env, port and health check to the named container` | Container image, environment, port `8080/HTTP` and the `/api/v1/health` health check are set. |
 | `CLI write produces the two deployment files from BACKEND_ENV` | `write <dir>` creates `containers.json` and `public-endpoint.json` from the environment. |
 | `CLI validate fails without printing secret values` | An invalid env exits `1` with the problem listed and no secret values in the output. |

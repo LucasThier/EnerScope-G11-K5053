@@ -8,13 +8,34 @@ on 2026-11-22.
 > **Never run `docker compose down -v`.** It deletes the local database volume (`enerscope_pgdata`) and every real row
 > with it. The seed never needs it, and neither does its cleanup.
 
-## How it works
+## Demo network on startup (`DemoNetworkSeeder`)
+
+Besides the script below, the backend can load a small demo network by itself when it starts, so a fresh local database
+already has something to draw on the editor, the map and the globe:
+
+- Set `SEED_DEMO_NETWORK=true` (`backend/.env.example` already does; the variable is `app.seed.demo-network.enabled`).
+  **Off by default**: without it the seeder bean does not even exist. Production never sets it and the Lightsail deploy
+  refuses a `BACKEND_ENV` that does.
+- It creates the organization "Demo - EnerScope" and the project "Demo - Cuenca Neuquina" owned by the platform admin
+  (`ADMIN_MAIL`), and in it the root version "Demo - Base": the same 13 nodes and 12 connections as the script below,
+  now **with real-world coordinates** (Neuquén basin to Golfo San Matías, Viedma and Bahía Blanca) so the map shows
+  every node. The data is `backend/src/main/resources/seed/demo-network.json`; edit it to change the network.
+- It goes through `OrganizationService`, `ProjectService` and `VersionService`, so the usual rules and the version's
+  "Escenario base" apply. Those services need a caller: the seeder builds an in-memory session for the admin and drops
+  it when done.
+- **Idempotent**: if the demo project exists in the demo organization, nothing is created. A failure is logged at `error`
+  and never stops the API from starting (if it stopped halfway, deactivate the half-created demo project and restart).
+- It does not create users, scenarios or simulations. The script below does, and finds this organization, project and
+  version by name, so run both in any order. Because the script skips nodes that already exist, the coordinates come
+  from whichever ran first.
+
+## How it works (the script)
 
 - **Through the public API**, as real users, so every rule the app enforces applies: permissions, vertical and
   structural role derived from the node type (`NodeTypeEnum`), one "Escenario base" per version, the scenario limit,
   unique names, "an EXECUTIVE holds no version roles", "a version role needs project membership". Nothing is written
   to the database directly, and it is not a Flyway migration or a startup runner, so it can never reach QA or production
-  through a deploy.
+  through a deploy. (The startup `DemoNetworkSeeder` above is a separate, opt-in feature limited to the network.)
 - **On demand only.** Nothing runs it when the stack starts.
 - **Idempotent.** Each item is looked up by name or mail and created only when missing. A second run prints
   `Listo: 0 cambio(s)` and leaves every table with the same row count (verified, see below). It never edits or removes
