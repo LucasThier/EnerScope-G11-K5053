@@ -62,13 +62,14 @@ test('each family is its own card, and the versions nest under their parent as l
   assert.equal(cards.length, 2);
 });
 
-test('only the base row has the green accent and the «Base» label', () => {
+test('every version without a parent has the green accent and the «Base» label; the nested ones have neither', () => {
   const tree = render();
-  const accented = rowsOf(tree).filter((row) => row.props.className.includes('shadow-[inset_4px_0_0_var(--color-brand-800)]'));
-  assert.deepEqual(accented.map((row) => row.props['data-version-row']), ['base']);
+  const accented = rowsOf(tree).filter((row) => row.props.className.includes('before:bg-brand-800'));
+  assert.deepEqual(accented.map((row) => row.props['data-version-row']), ['base', 'suelta']);
+  assert.ok(rowsOf(tree).every((row) => !/shadow-\[/.test(row.props.className)));
   const labels = (id) => elements(rowOf(tree, id)).filter((node) => node.type === 'span' && /rounded-full/.test(node.props.className ?? '')).map(textOf);
   assert.deepEqual(labels('base'), ['Base']);
-  assert.deepEqual(labels('suelta'), ['Sin versión padre']);
+  assert.deepEqual(labels('suelta'), ['Base']);
   assert.deepEqual(labels('hija'), []);
 });
 
@@ -87,7 +88,7 @@ test('the secondary line: creation date, nodes and direct children, and nothing 
 test('the text of the tree is only the names, the labels, the secondary line and the conflict chip', () => {
   const shown = textOf(render({ unresolvedConflicts: { nieta: 2 } }));
   const left = shown
-    .replace(/Creada \d{2}\/\d{2}\/\d{4}|\d+ nodos?|\d+ (?:versión hija|versiones hijas)|2 conflictos|Sin versión padre|Base/g, '')
+    .replace(/Creada \d{2}\/\d{2}\/\d{4}|\d+ nodos?|\d+ (?:versión hija|versiones hijas)|2 conflictos|Base/g, '')
     .replace(new RegExp(versions.map((v) => v.id).sort((a, b) => b.length - a.length).join('|'), 'g'), '');
   assert.equal(left, '');
 });

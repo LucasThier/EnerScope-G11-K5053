@@ -3,12 +3,13 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { comparisonsApi } from '../api/comparisons';
 import { getErrorMessage } from '../api/errors';
 import { ComparisonResults } from '../components/comparison/ComparisonResults';
+import { ScenarioStatusChip } from '../components/scenarios/ScenarioStatusChip';
 import { Alert } from '../components/ui/Alert';
-import { ButtonLink } from '../components/ui/ButtonLink';
 import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
-import { PREVIEW_ID, reselectQuery, scenarioNames, type ScenarioSlots } from '../utils/comparison';
+import { PREVIEW_ID, resultHeader, type ResultHeader, type ScenarioSlots } from '../utils/comparison';
 import { actionLinkClasses } from '../components/ui/linkClasses';
+import { LoadingState } from '../components/ui/LoadingState';
 
 /** The title while there is no comparison whose name or scenarios could be it. */
 const RESULT_TITLE = 'Resultado de la comparación';
@@ -35,22 +36,20 @@ function UnsavedResultView({ projectId, result, slots }: { projectId: string; re
     <Alert tone="info">Esta comparación no se guardó y ya no está disponible. Volvé a elegir los escenarios.</Alert>
     <Link to={back} className={actionLinkClasses}>← Volver a elegir escenarios</Link>
   </div>;
-  const again = back + reselectQuery(projectId, result.scenarios);
-  const names = scenarioNames(result);
+  const header = resultHeader(result, null);
   return <div className="relative space-y-6">
-    <PageHeader
-      spaced={false}
-      back={{ to: back, label: '← Comparar otros escenarios' }}
-      title={result.scenarios.map(s => names[s.evaluationId]).join(' vs ')}
-      description="Tu rol en el proyecto es de solo lectura: esta comparación no se guarda."
-      actions={
-        <ButtonLink to={again} variant="secondary" className="shrink-0 whitespace-nowrap">
-          Modificar la selección
-        </ButtonLink>
-      }
-    />
-    <ComparisonResults result={result} slots={slots} />
+    <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={header.title}>
+      <HeaderChips header={header} />
+    </PageHeader>
+    <ComparisonResults result={result} slots={slots} saved={false} />
   </div>;
+}
+
+/** The comparison's attributes under its title, as plain chips: no sentence. */
+function HeaderChips({ header }: { header: ResultHeader }) {
+  return <ul aria-label="Datos de la comparación" className="mt-2 flex flex-wrap gap-2">
+    {header.chips.map(chip => <li key={chip} className="min-w-0"><ScenarioStatusChip label={chip} tone="neutral" wrap /></li>)}
+  </ul>;
 }
 
 /** Step 2: the result of one comparison run, with the simulations it was made with. */
@@ -68,7 +67,7 @@ function ComparisonResultView({ projectId, comparisonId, slots }: { projectId: s
   const back = `/projects/${projectId}/comparisons`;
   if (state.status === 'loading') return <div className="space-y-6">
     <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={RESULT_TITLE} />
-    <p role="status" className="text-sm text-ink-500">Cargando la comparación…</p>
+    <LoadingState what="comparaciones" />
   </div>;
   if (state.status === 'error') return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />
@@ -77,24 +76,12 @@ function ComparisonResultView({ projectId, comparisonId, slots }: { projectId: s
   </div>;
 
   const { comparison } = state;
-  // Deleted scenarios cannot be chosen again, so they are left out of "Modificar la selección".
-  const again = back + reselectQuery(projectId, comparison.result.scenarios);
+  const header = resultHeader(comparison.result, comparison);
 
   return <div className="relative space-y-6">
-    <PageHeader
-      spaced={false}
-      back={{ to: back, label: '← Comparar otros escenarios' }}
-      title={comparison.name}
-      description={<>
-          Comparación hecha el {new Date(comparison.createdAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short' })},
-          con las simulaciones que se detallan abajo.
-        </>}
-      actions={
-        <ButtonLink to={again} variant="secondary" className="shrink-0 whitespace-nowrap">
-          Modificar la selección
-        </ButtonLink>
-      }
-    />
-    <ComparisonResults result={comparison.result} slots={slots} />
+    <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={header.title}>
+      <HeaderChips header={header} />
+    </PageHeader>
+    <ComparisonResults result={comparison.result} slots={slots} saved />
   </div>;
 }

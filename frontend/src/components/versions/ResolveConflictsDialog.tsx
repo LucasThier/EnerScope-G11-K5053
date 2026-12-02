@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Modal, ModalFooter } from '../ui/Modal';
-import { Spinner } from '../ui/Spinner';
 import { projectsApi } from '../../api/projects';
 import { getErrorMessage } from '../../api/errors';
 import { groupPendingConflicts } from '../../utils/conflictGroups';
@@ -14,6 +13,7 @@ import {
 } from './conflictLabels';
 import type { ConflictDecision, VersionSummary } from '../../types/diagram';
 import type { ConflictGroup } from '../../utils/conflictGroups';
+import { LoadingState } from '../ui/LoadingState';
 
 interface ResolveConflictsDialogProps {
   version: VersionSummary | null;
@@ -119,10 +119,7 @@ export function ResolveConflictsDialog({
         {loadError && <Alert tone="error">{loadError}</Alert>}
 
         {loading ? (
-          <div className="flex items-center gap-2 text-sm text-ink-500">
-            <Spinner className="h-4 w-4" />
-            Cargando conflictos…
-          </div>
+          <LoadingState what="conflictos" />
         ) : loadError ? null : items.length === 0 ? (
           <p className="text-sm text-ink-500">No hay conflictos pendientes.</p>
         ) : (

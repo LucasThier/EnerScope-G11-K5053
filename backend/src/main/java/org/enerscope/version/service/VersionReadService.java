@@ -3,6 +3,7 @@ package org.enerscope.version.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.enerscope.version.dto.VersionResponseDTO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,6 @@ public class VersionReadService {
 
     @Transactional(readOnly = true)
     public JsonNode getVersionJson(UUID id) {
-        return objectMapper.valueToTree(versionService.getVersion(id));
+        return objectMapper.valueToTree(VersionResponseDTO.from(versionService.getVersion(id)));
     }
 }

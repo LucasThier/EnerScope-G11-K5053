@@ -67,6 +67,13 @@ The Pages project needs a single environment variable, `BACKEND_URL` — the
 Lightsail container service's public URL (origin only). Project settings and
 the backend side are in [docs/deploy.md](../docs/deploy.md).
 
+## User guide
+
+The user guide is one self-contained HTML file (styles, scripts and logo inline, no external requests) at
+`public/guia/index.html`; Vite and Cloudflare Pages serve it as a static file at `/guia/index.html`, and the question
+mark in the top bar opens it in a new tab. To update it, replace that file with the new version of the guide, without
+editing it by hand, and run `npm run test:browser -- guide`.
+
 ## Folder structure
 
 ```
@@ -235,11 +242,11 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   (versión vacía)* as the last parent choice, with *Empieza sin nodos ni escenarios
   heredados.* The suggestion does not change: the requested version, else the
   project's oldest root (`utils/newVersion.ts`). The tree shows the roots oldest
-  first; the first one is labelled *Base* and any other *Sin versión padre*.
+  first; every one of them (a version with no parent) is labelled *Base*.
   **Layout** (`components/versions/VersionTree`): one card per family (a root and
   its descendants), the children as nested lists with connector lines, and a green
-  accent on the base's row. A row has the name and its labels (*Base* / *Sin
-  versión padre*, conflicts) and a secondary line: *Creada {fecha}*, the number of
+  accent on the row of every base (a version with no parent). A row has the name and its labels (*Base*,
+  conflicts) and a secondary line: *Creada {fecha}*, the number of
   nodes (`nodes` of the list answer) and, when there are any, of direct child
   versions. **No** scenario count (it would take one request per version) and
   **no** *Última modificación*: `lastModified` does not follow content changes
@@ -307,7 +314,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   `/editor?versionId=…`; an *Desactualizado* scenario shows "La base cambió: revisá este escenario.", and a recovered draft
   that carried node values shows "Este borrador traía cambios de operación; editalos en el nodo." with *Descartar
   borrador*) and `/versions/:v/scenarios/:s/history|results/:evaluationId?`. The old `/versions/:v/economics/...` routes
-  redirect to the version's default scenario. «Descartar cambios» is the bordered secondary button and the «Resumen de la configuración» rows are 44px buttons with a state chip and icon (`chipClasses(tone, true)`). The form box's grid (from 1280px) is `9rem · minmax(0,5fr) · minmax(18rem,3fr)`: it fills the box and the summary reaches its right edge; the fields' columns follow the panel's width (`fieldGrid`, 13rem minimum, 46rem at most). The economic form's fields are the shared `TextField`/`SelectField` in the 44px `dense` density (`components/economics/denseFields.tsx`; no other screen uses it). The «Configuración de cadena de valor» box lists the version's node count per value-chain group (`groupNodeCounts`: group colour marker plus name and number, empty groups muted). In the economic form, each income, investment and cost (the three sections share `components/economics/CollapsibleBlock.tsx`) is a block inside one big `Card` (the fourth box, same accent, icon and title as the three above; what it holds is flat, with a soft border and no shadow) with one disclosure button (`aria-expanded`/`aria-controls`) that expands and collapses it (AJ-04): all start collapsed except a just-added one and those with an error or notice; the state is local (not stored) and is rebuilt when a save or discard settles; the collapsed row shows only the concept, the modality and the main value already in the form, plus the first error/notice with an alert icon. Collapsing keeps the values and the validation (`initialExpandedRules`, `ruleIssues` in `utils/economicDraft.ts`). All scenario calls are in `api/scenarios.ts`
+  redirect to the version's default scenario. «Descartar cambios» is the bordered secondary button and the «Resumen de la configuración» rows are 44px buttons with a state chip and icon (`chipClasses(tone, true)`). The form box's grid (from 1280px) is `9rem · minmax(0,5fr) · minmax(18rem,3fr)`: it fills the box and the summary reaches its right edge; the fields' columns follow the panel's width (`fieldGrid`, 13rem minimum, 46rem at most). The economic form's fields are the shared `TextField`/`SelectField` in the 44px `dense` density (`components/economics/denseFields.tsx`; no other screen uses it). The «Configuración de cadena de valor» box lists the version's node count per value-chain group (`groupNodeCounts`: group colour marker plus name and number, empty groups muted). In the economic form, each income, investment and cost (the three sections share `components/economics/CollapsibleBlock.tsx`) is a block inside one big `Card` (the fourth box, same accent, icon and title as the three above; what it holds is flat, with a soft border and no shadow) with one disclosure button (`aria-expanded`/`aria-controls`) that expands and collapses it (AJ-04): all start collapsed except a just-added one and those with an error or notice; the state is local (not stored) and is rebuilt when a save or discard settles; the «Modalidad» dropdown offers fixed amount, produced volume and exported volume only (distributed volume is billed from the separate «Por volumen distribuido» block); the collapsed row shows only the concept, the modality and the main value already in the form, plus the first error/notice with an alert icon. Collapsing keeps the values and the validation (`initialExpandedRules`, `ruleIssues` in `utils/economicDraft.ts`). All scenario calls are in `api/scenarios.ts`
   (`/projects/{p}/scenarios/{s}/...`); their errors are translated in `api/errors.ts`. The comparison screens are unchanged.
 - **Simulation screens.** A scenario's *Historial* and *Resultados* are titled with the scenario's name, with
   *Versión: <name> · escenario por defecto* under it (the suffix only for the default one; no line if the version's name
@@ -768,8 +775,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
     numeric table). The header is the small uppercase `ink-500` label. Add
     `align-top`, `whitespace-nowrap` or `text-right` where the table is written.
   - "Nothing here" inside a card or section is `<EmptyState action={…}>`;
-    "still loading" is `<LoadingState>` (a `role="status"` paragraph). A whole
-    screen waiting is `PageLoader`; a spinner beside a label is `Spinner`.
+    "still loading" is `<LoadingState what="versiones" />` (the `Spinner` and
+    «Cargando versiones…», one `role="status"` paragraph; `fullScreen` for a page
+    waiting on the session). Options and sidebar labels use `loadingText(what)`.
   - `tests/pageHeader.test.mjs`, `tableClasses.test.mjs` and `emptyState.test.mjs`
     fail on a hand-written `<h1>`, table-cell copy or `px-4 py-8 text-center`.
 - **The economic flow uses the same controls as the rest of the app.**
@@ -798,8 +806,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   | `label-caps` | `text-xs font-medium uppercase tracking-wide text-ink-500` | table headers, definition labels |
 
   Outside the scale: **display**, only the sign-in headline and title
-  (`clamp(...)`, in `LoginPage`), and **micro**, `text-[11px]`, only for badges,
-  a small caption and the sidebar's section titles. No new size without a role
+  (`clamp(...)`, in `LoginPage`), and **micro**, `text-[11px]`, only for badges
+  and a small caption. No new size without a role
   here; `tests/uiLegibility.test.mjs` pins where an arbitrary pixel size may
   appear. `ink-500` is the floor for text: `ink-300` / `ink-400` are for borders,
   icons and placeholders, and the same test fails on one used as a text colour.
@@ -811,8 +819,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   panel's *Datos* `h3`, under the page's `h1`. `tests/headingHierarchy.test.mjs` fails on a heading with its own look,
   apart from the listed exceptions (sign-in, the hero of *Inicio*, figure
   cards, one dialog overline and one `sr-only`).
-  *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl` / `text-5xl`
-  (`ProjectsCounter`, `EconomicSummary`, `ExecutiveSummary`, `MetricBars`),
+  *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl`
+  (`ProjectsCounter`, `EconomicSummary`; the comparison's figures are on the scale: 24px in its conclusion, 18px for
+  the VAN of each scenario),
   the Inicio hero is `text-3xl`, and the value-chain editor has two
   `text-[10px]` (`EnerNode`, `EditorPage`).
 - **Spacing is on the 4px grid, and sections are 24px apart.** Sections and
@@ -1029,20 +1038,20 @@ simulate it, and a `400 SCENARIO_INCOMPLETE` lists what is missing in the tile. 
 `upToDate: false` shows *Simulación anterior a un cambio del escenario.* and does not block. The panel "Tu comparación" lists
 the choice, can simulate everything pending at once and enables **Comparar escenarios** only when every scenario is up to
 date, or is outdated with a simulation chosen; a run in progress is always waited for. Removing a scenario forgets its
-choice. *Modificar la selección* keeps each scenario's simulation: the link carries `escenarios` and
-`simulaciones=scenario:evaluation,…`, taken from the result (so it also works on a saved run and after a reload). The
-latest simulation of an up-to-date scenario comes back as *Última*; any other comes back chosen, which for an old saved
-run includes what was the latest then. An evaluation that is no longer in the history goes back to *Última*
-(`reselectQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
+choice. A link to the picker may carry `escenarios` and `simulaciones=scenario:evaluation,…`: the latest simulation of an
+up-to-date scenario comes back as *Última*, any other comes back chosen, and an evaluation that is no longer in the history
+goes back to *Última* (`simulationsFromQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
 the run and opens the second screen, `/projects/:projectId/comparisons/:comparisonId`.
-The result starts with its warnings (*Para leer con cuidado*: `STALE_EVALUATION`, `DIFFERENT_ROUND_COUNT`,
-`MIXED_EVALUATION_MODES`, …) and *Simulaciones usadas* (date, time and rounds per scenario, with an *Anterior a un cambio*
-chip). Scenarios are compared with each other — there is no reference — : a conclusion
-(the scenario with the highest NPV, big, and its lead over the second) with every
-scenario ranked by value, the four key indicators as bars ordered best first with
-each one's distance to the best, the most important differences in plain words, the yearly chart
-with a hover crosshair, more indicators in smaller cards and, collapsed, the full
-detail tables. Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern, a marker shape and a bar fill per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
+The result (`ComparisonResults`, described in `docs/scenario-comparison.md` → *Step 2 — result*) has the comparison's
+name as its `h1` with attribute chips, one card per scenario (version, date, rounds, whether its simulation was up to
+date), *Diferencias contra* (screen state), *Para leer con cuidado* (the comparability warnings but the stale
+simulation, which its card says), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
+every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
+limita la cadena de valor* (one row per scenario, one column per stage, the loss and the use of capacity of each node, «Saturado» from 95 %), *Evolución año por año*
+(tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle
+completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* («Próximamente» while
+Reportes has no route). Scenarios are compared with each other — there is no reference. Negative figures use `−`
+(U+2212). Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern and a marker shape per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
 
 Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 `src/components/comparison/*`, `src/api/comparisons.ts`, `src/types/comparison.ts`

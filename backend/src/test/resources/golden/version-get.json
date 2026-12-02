@@ -125,7 +125,7 @@
       "finalResults" : [ ]
     },
     "nodeSnapshot" : [ {
-      "id" : "<uuid-17>",
+      "id" : "<uuid-3>",
       "active" : true,
       "createdAt" : "<instant>",
       "lastModified" : "<instant>",
@@ -139,7 +139,7 @@
       "operatingCosts" : { },
       "wastePercentage" : 0.0,
       "type" : {
-        "id" : "<uuid-18>",
+        "id" : "<uuid-4>",
         "active" : true,
         "createdAt" : "<instant>",
         "lastModified" : "<instant>",
@@ -148,14 +148,14 @@
         "nodeType" : "WELL"
       },
       "investmentCost" : {
-        "id" : "<uuid-19>",
+        "id" : "<uuid-5>",
         "active" : true,
         "createdAt" : "<instant>",
         "lastModified" : "<instant>",
         "components" : [ ]
       },
       "graphData" : {
-        "id" : "<uuid-20>",
+        "id" : "<uuid-6>",
         "active" : true,
         "createdAt" : "<instant>",
         "lastModified" : "<instant>",
@@ -165,10 +165,10 @@
         },
         "geographicalPosition" : null
       },
-      "identityId" : "<uuid-21>",
+      "identityId" : "<uuid-7>",
       "maxCollectionCapacity" : 100.0,
       "declineCurve" : {
-        "id" : "<uuid-22>",
+        "id" : "<uuid-8>",
         "value" : 0.0
       },
       "gasRichness" : 0.0,
@@ -178,24 +178,24 @@
       "operational" : true
     } ],
     "connectionSnapshot" : [ {
-      "id" : "<uuid-23>",
+      "id" : "<uuid-9>",
       "active" : true,
       "createdAt" : "<instant>",
       "lastModified" : "<instant>",
-      "identityId" : "<uuid-24>",
-      "fromNodeId" : "<uuid-25>",
-      "toNodeId" : "<uuid-26>"
+      "identityId" : "<uuid-10>",
+      "fromNodeId" : "<uuid-11>",
+      "toNodeId" : "<uuid-12>"
     } ],
     "connectionChanges" : [ ],
     "nodeChanges" : [ {
-      "id" : "<uuid-27>",
+      "id" : "<uuid-13>",
       "active" : true,
       "createdAt" : "<instant>",
       "lastModified" : "<instant>",
       "changeType" : "ADD",
       "changedNode" : null,
       "resultNode" : {
-        "id" : "<uuid-17>",
+        "id" : "<uuid-3>",
         "active" : true,
         "createdAt" : "<instant>",
         "lastModified" : "<instant>",
@@ -209,7 +209,7 @@
         "operatingCosts" : { },
         "wastePercentage" : 0.0,
         "type" : {
-          "id" : "<uuid-18>",
+          "id" : "<uuid-4>",
           "active" : true,
           "createdAt" : "<instant>",
           "lastModified" : "<instant>",
@@ -218,14 +218,14 @@
           "nodeType" : "WELL"
         },
         "investmentCost" : {
-          "id" : "<uuid-19>",
+          "id" : "<uuid-5>",
           "active" : true,
           "createdAt" : "<instant>",
           "lastModified" : "<instant>",
           "components" : [ ]
         },
         "graphData" : {
-          "id" : "<uuid-20>",
+          "id" : "<uuid-6>",
           "active" : true,
           "createdAt" : "<instant>",
           "lastModified" : "<instant>",
@@ -235,10 +235,10 @@
           },
           "geographicalPosition" : null
         },
-        "identityId" : "<uuid-21>",
+        "identityId" : "<uuid-7>",
         "maxCollectionCapacity" : 100.0,
         "declineCurve" : {
-          "id" : "<uuid-22>",
+          "id" : "<uuid-8>",
           "value" : 0.0
         },
         "gasRichness" : 0.0,

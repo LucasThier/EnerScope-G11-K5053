@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { useField } from '../ui/useField';
 import { controlField } from '../ui/controlClasses';
+import { loadingText } from '../ui/loadingText';
 
 interface OrganizationPickerProps {
   organizations: OrganizationSummary[];
@@ -108,7 +109,7 @@ export function OrganizationPicker({
             onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
             className={`${controlField} flex-1`}
           >
-            <option value="">{loading ? 'Cargando organizaciones…' : emptyLabel}</option>
+            <option value="">{loading ? loadingText('organizaciones') : emptyLabel}</option>
             {organizations.map((org) => (
               <option key={org.id} value={org.id}>
                 {org.name}

@@ -5,7 +5,6 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { Card } from '../ui/Card';
 import { SearchField } from '../ui/SearchField';
-import { Spinner } from '../ui/Spinner';
 import { TrashIcon } from '../ui/icons';
 import { versionAccessApi } from '../../api/versionAccess';
 import { useVersionMembers } from '../../hooks/useVersionMembers';
@@ -29,6 +28,7 @@ import {
 import type { ProjectMember } from '../../types/project';
 import type { VersionAccess } from '../../types/versionAccess';
 import { blockHeading, subHeading } from '../ui/headingClasses';
+import { LoadingState } from '../ui/LoadingState';
 
 interface VersionRolesPanelProps {
   version: VersionAccess;
@@ -135,9 +135,7 @@ export function VersionRolesPanel({
         <h3 className={subHeading}>Roles en esta versión</h3>
 
         {loading ? (
-          <div className="flex items-center gap-2 text-sm text-ink-500" role="status">
-            <Spinner className="h-4 w-4" /> Cargando roles…
-          </div>
+          <LoadingState what="roles" />
         ) : error ? (
           <div className="flex flex-col items-start gap-3">
             <Alert tone="error" className="w-full">

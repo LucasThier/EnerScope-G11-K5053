@@ -5,6 +5,7 @@ import { useDismissable } from '../../hooks/useDismissable';
 import { useMyOrganizations } from '../../hooks/useMyOrganizations';
 import { projectSwitcherGroups, switcherHasMenu } from '../../utils/projectSwitcherGroups';
 import { CheckIcon, ChevronDownIcon, FolderIcon } from '../ui/icons';
+import { loadingText } from '../ui/loadingText';
 
 /*
  * No name is ever cut. The bar decides how the trail fits (`data-fit` on its nav, see `useTrailFit`): `full`, one line
@@ -89,7 +90,7 @@ export function ProjectSwitcher() {
   }, [isOpen, activeId]);
 
   if (isLoading) {
-    return <span className={statusClass}>Cargando proyectos…</span>;
+    return <span className={statusClass}>{loadingText('proyectos')}</span>;
   }
   if (error) {
     return <span className={statusClass}>Proyectos no disponibles</span>;
@@ -197,7 +198,7 @@ export function ProjectSwitcher() {
             const headingId = `${menuId}-${group.organizationId}`;
             return (
               <li key={group.organizationId} role="none" className="border-t border-ink-100 first:border-t-0">
-                <p id={headingId} className="break-words px-3 pb-1 pt-2 text-sm font-semibold text-ink-500">
+                <p id={headingId} className="break-words px-3 pb-1 pt-2 text-sm font-medium text-ink-500">
                   {group.organizationName}
                 </p>
                 <ul role="group" aria-labelledby={headingId}>

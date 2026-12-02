@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useMatch } from 'react-router-dom';
-import { PageLoader } from '../components/ui/PageLoader';
 import { PROJECT_ROUTE_PATTERN, useActiveProject } from '../hooks/useActiveProject';
 import { projectRouteRedirect } from '../utils/activeProject';
+import { LoadingState } from '../components/ui/LoadingState';
 
 export function ProjectRouteGuard() {
   const match = useMatch(PROJECT_ROUTE_PATTERN);
@@ -10,7 +10,7 @@ export function ProjectRouteGuard() {
     return <Outlet />;
   }
   if (isLoading && projects.length === 0) {
-    return <PageLoader />;
+    return <LoadingState what="proyectos" fullScreen />;
   }
   const target = projectRouteRedirect(
     projects,

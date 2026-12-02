@@ -156,7 +156,7 @@ class VersionNodeCsvImportTemplatesTest {
         var byName = assertPlantFeedsPipeline(reload(version.getId()));
 
         Scenario base = baseScenario(version.getId());
-        assertEquals(Scenario.DEFAULT_NAME, base.getName());
+        assertEquals("Escenario Plantilla con economía", base.getName());
         assertEquals(1, scenarios.countByVersionIdAndActiveTrue(version.getId()), "no scenario was created besides the base one");
         var stored = configurations.findByScenarioId(base.getId()).orElseThrow(
                 () -> new AssertionError("the economics did not land in the Escenario base"));

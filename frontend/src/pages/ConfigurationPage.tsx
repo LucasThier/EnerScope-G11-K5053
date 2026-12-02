@@ -54,7 +54,7 @@ function Workspace({ projectId }: { projectId: string }) {
       <Alert tone="error">{error}{' '}
         <Button variant="secondary" size="compact" onClick={() => { setState({ versions: null, error: '' }); setRetry(n => n + 1); }}>Reintentar</Button>
       </Alert>
-    ) : !versions || accessLoading ? <LoadingState>Cargando versiones…</LoadingState>
+    ) : !versions || accessLoading ? <LoadingState what="versiones" />
       : emptyReason ? <Card><EmptyState>{emptyReason}</EmptyState></Card>
       : versions.map(version => <VersionScenariosBlock key={version.id} projectId={projectId} version={version} access={access} />)}
   </div>;

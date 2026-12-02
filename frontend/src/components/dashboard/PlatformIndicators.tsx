@@ -6,6 +6,7 @@ import { useActiveProject } from '../../hooks/useActiveProject';
 import { useUsers } from '../../hooks/useUsers';
 import type { OrganizationSummary } from '../../types/auth';
 import { ActionLink } from '../ui/ActionLink';
+import { loadingText } from '../ui/loadingText';
 
 interface IndicatorProps {
   icon: ReactNode;
@@ -33,7 +34,7 @@ function Indicator({ icon, label, value, loading, error, to, linkLabel }: Indica
             role="status"
             className="my-1 h-8 w-12 rounded-control bg-ink-100 motion-safe:animate-pulse"
           >
-            <span className="sr-only">Cargando {label}</span>
+            <span className="sr-only">{loadingText(label.toLowerCase())}</span>
           </div>
         ) : error ? (
           <Alert tone="error" className="mt-1">

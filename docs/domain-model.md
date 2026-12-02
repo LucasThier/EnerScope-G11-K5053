@@ -289,7 +289,7 @@ the authority: the UI mirror only sees the members of the screen it is on.
   The screens say "Versión" for the physical base and "Escenario" for its economic configuration. The steps E3 to
   E6c below tell how it got here, in order.
 - **E3 (migration `V26`, expand only):** table `scenario` (`Scenario`: `version`, `name` ≤ 120,
-  `defaultScenario`). Each version has one **default scenario, "Escenario base"** (created by V26
+  `defaultScenario`). Each version has one **default scenario, "Escenario <version name>"** (new versions; those from V26 keep "Escenario base") (created by V26
   for every existing version, active or not, and, for new versions, when the version is created — see E6b below).
   A name is unique inside its version ignoring case among the *active* scenarios (a deleted one
   frees it); at most one active default per version (both are partial/expression unique indexes).

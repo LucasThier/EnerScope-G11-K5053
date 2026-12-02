@@ -150,7 +150,7 @@ class ScenarioLifecycleTest {
         assertFalse(created.configured());
         assertFalse(created.draftPending());
         var listed = service.list(projectId, versionId);
-        assertEquals(List.of("Escenario base", "Ampliación"), listed.stream().map(s -> s.name()).toList());
+        assertEquals(List.of("Escenario Lifecycle", "Ampliación"), listed.stream().map(s -> s.name()).toList());
         assertTrue(listed.getFirst().defaultScenario());
         assertTrue(listed.getFirst().configured(), "the base scenario holds the configuration saved in setUp");
     }
@@ -174,7 +174,7 @@ class ScenarioLifecycleTest {
         service.create(projectId, versionId, named("Ampliación"));
 
         assertThrows(ScenarioNameTakenException.class, () -> service.create(projectId, versionId, named("AMPLIACIÓN")));
-        assertThrows(ScenarioNameTakenException.class, () -> service.create(projectId, versionId, named("escenario BASE")));
+        assertThrows(ScenarioNameTakenException.class, () -> service.create(projectId, versionId, named("escenario LIFECYCLE")));
         assertThrows(ScenarioNameTakenException.class, () -> service.create(projectId, versionId, named("  ampliación ")));
     }
 
@@ -309,7 +309,7 @@ class ScenarioLifecycleTest {
         assertEquals(before.latestEvaluatedAt(), after.latestEvaluatedAt());
         assertEquals(before.ready(), after.ready());
         assertEquals(before.readinessWarnings(), after.readinessWarnings());
-        assertEquals("Escenario base", after.name());
+        assertEquals("Escenario Lifecycle", after.name());
         assertTrue(after.defaultScenario());
     }
 

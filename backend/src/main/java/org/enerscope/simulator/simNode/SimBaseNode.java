@@ -29,6 +29,12 @@ public abstract class  SimBaseNode {
     protected float maxPossibleProduced;
     protected double measuredInput, measuredOutput, measuredExported, measuredLosses;
     protected long measuredOperatingHours, measuredEvents;
+    /**
+     * The hourly capacity added over the hours the node operated, in double precision so yearly differences stay
+     * exact over a long horizon (the float {@link #maxPossibleProduced} accumulates the same amounts for the
+     * per-round result). Only grows in nodes that are {@link #capacityBound()}.
+     */
+    protected double measuredCapacity;
     protected float stepOutput;
     protected boolean calendarControlled;
     protected int operatingAgeHours = -1;
@@ -169,6 +175,7 @@ public abstract class  SimBaseNode {
     public void reset(){
         measuredInput = measuredOutput = measuredExported = measuredLosses = 0;
         measuredOperatingHours = measuredEvents = 0;
+        measuredCapacity = 0;
         stepOutput = 0;
         timeSinceLastMaintenance = 0;
         flagOfInactivity = null;

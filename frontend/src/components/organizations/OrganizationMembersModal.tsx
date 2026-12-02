@@ -19,6 +19,7 @@ import type {
   OrganizationMemberType,
   OrganizationSummary,
 } from '../../types/auth';
+import { LoadingState } from '../ui/LoadingState';
 
 interface OrganizationMembersModalProps {
   organization: OrganizationSummary | null;
@@ -313,7 +314,7 @@ export function OrganizationMembersModal({
 
           <div className="mt-1">
             {loading ? (
-              <p className="py-6 text-center text-sm text-ink-500">Cargando integrantes…</p>
+              <LoadingState what="integrantes" />
             ) : members.length === 0 ? (
               <p className="py-6 text-center text-sm text-ink-500">
                 Esta organización todavía no tiene integrantes.

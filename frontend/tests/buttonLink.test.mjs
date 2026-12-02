@@ -22,10 +22,10 @@ const { buttonClasses } = load(resolve(root, 'components/ui/buttonClasses.ts'));
 const tokens = (value) => value.split(/\s+/).filter(Boolean);
 
 test('a button link is an anchor to its target with the label inside', () => {
-  const tree = ButtonLink({ to: '/projects/1/comparisons', children: 'Modificar la selección' });
+  const tree = ButtonLink({ to: '/projects/1/comparisons', children: 'Comparar escenarios' });
   assert.equal(tree.type, 'a');
   assert.equal(tree.props.href, '/projects/1/comparisons');
-  assert.equal(tree.props.children, 'Modificar la selección');
+  assert.equal(tree.props.children, 'Comparar escenarios');
 });
 
 test('it wears exactly the classes a Button of the same variant and size wears', () => {

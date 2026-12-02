@@ -48,7 +48,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Every active version has, from the moment it is created, exactly one default scenario "Escenario base", empty: a root
+ * Every active version has, from the moment it is created, exactly one default scenario "Escenario <version name>", empty: a root
  * version, a branch (which does NOT inherit its parent's scenarios or economics) and a detached version. Runs on H2, and on
  * PostgreSQL through {@code VersionDefaultScenarioPostgreSqlIT}, where the unique index on the default is real.
  */
@@ -97,10 +97,31 @@ class VersionDefaultScenarioTest {
     void assertExactlyTheEmptyBaseScenario(UUID versionId) {
         var found = scenariosOf(versionId);
         assertEquals(1, found.size(), "exactly one scenario");
-        assertEquals("Escenario base", found.getFirst().getName());
+        assertEquals("Escenario " + em.find(Version.class, versionId).getName(), found.getFirst().getName());
         assertTrue(found.getFirst().isDefaultScenario());
         assertTrue(found.getFirst().isActive());
         assertTrue(configurations.scenarioIdsWithConfiguration(List.of(found.getFirst().getId())).isEmpty(), "and it is empty");
+    }
+
+    @Test
+    void aLongVersionNameCutsTheScenarioNameToTheMaximumAndStaysValid() {
+        String longName = "V".repeat(Scenario.NAME_MAX);
+        Version version = projects.saveVersion(project.getId(), new VersionDTO(longName, null));
+
+        var name = scenariosOf(version.getId()).getFirst().getName();
+        assertEquals(Scenario.NAME_MAX, name.length());
+        assertEquals(("Escenario " + longName).substring(0, Scenario.NAME_MAX), name);
+    }
+
+    @Test
+    void renamingTheVersionAfterwardsDoesNotRenameItsScenario() {
+        Version version = projects.saveVersion(project.getId(), new VersionDTO("Version_A", null));
+        assertEquals("Escenario Version_A", scenariosOf(version.getId()).getFirst().getName());
+
+        version.setName("Version_Z");
+        em.flush();
+
+        assertEquals("Escenario Version_A", scenariosOf(version.getId()).getFirst().getName());
     }
 
     @Test
@@ -281,7 +302,7 @@ class VersionDefaultScenarioTest {
         assertEquals(2, listed.size());
         assertEquals(List.of("Raíz", "Hija"), listed.stream().map(s -> s.versionName()).toList());
         for (var entry : listed) {
-            assertEquals("Escenario base", entry.scenarioName());
+            assertEquals("Escenario " + entry.versionName(), entry.scenarioName());
             assertTrue(entry.defaultScenario());
             assertEquals(ScenarioStatus.NEVER_SIMULATED, entry.status());
             assertFalse(entry.ready(), "an empty scenario cannot be simulated yet");

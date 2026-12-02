@@ -239,9 +239,10 @@ public class Simulator {
     private void captureYear(int period) {
         for (SimBaseNode node : executionOrder) {
             double[] current = { node.getMeasuredInput(), node.getMeasuredOutput(), node.getMeasuredExported(),
-                    node.getMeasuredLosses(), node.getMeasuredOperatingHours(), node.getMeasuredEvents() };
-            double[] previous = previousMetrics.getOrDefault(node.getId(), new double[6]);
-            BigDecimal[] delta = new BigDecimal[6];
+                    node.getMeasuredLosses(), node.getMeasuredOperatingHours(), node.getMeasuredEvents(),
+                    node.getMeasuredCapacity() };
+            double[] previous = previousMetrics.getOrDefault(node.getId(), new double[current.length]);
+            BigDecimal[] delta = new BigDecimal[current.length];
             for (int i = 0; i < current.length; i++) {
                 if (!Double.isFinite(current[i]) || current[i] < previous[i])
                     throw new IllegalArgumentException("Invalid simulator quantity for node " + node.getId()
@@ -249,8 +250,10 @@ public class Simulator {
                             + previous[i] + " to " + current[i] + " in year " + period + ")");
                 delta[i] = BigDecimal.valueOf(current[i] - previous[i]);
             }
+            // The capacity only means something where the node has a throughput limit; elsewhere it stays null.
             annualMetrics.add(new AnnualNodeMetrics(node.getId(), period, delta[0], delta[1], delta[2], delta[3], delta[4], delta[5],
-                    node instanceof SimConsumption c ? c.closePeriod() : node instanceof SimDispatchPlant p ? p.closePeriod() : null));
+                    node instanceof SimConsumption c ? c.closePeriod() : node instanceof SimDispatchPlant p ? p.closePeriod() : null,
+                    node.capacityBound() ? delta[6] : null));
             previousMetrics.put(node.getId(), current);
         }
     }

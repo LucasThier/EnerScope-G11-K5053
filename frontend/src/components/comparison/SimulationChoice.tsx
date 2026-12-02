@@ -40,7 +40,7 @@ export function SimulationChoice({ projectId, scenarioId, scenarioName, refreshK
   useEffect(() => {
     if (gone) onChange(undefined);
   }, [gone, onChange]);
-  return <div className="flex flex-col gap-2 px-3 pb-2">
+  return <div className="flex flex-col gap-2 px-3 pb-1.5">
     <SelectField density="compact" label="Simulación a comparar" aria-label={`Simulación a comparar de ${scenarioName}`}
       value={chosen ? chosen.id : ''} disabled={!options}
       onChange={event => onChange(event.target.value || undefined)}>
@@ -61,7 +61,7 @@ export function SimulationChoice({ projectId, scenarioId, scenarioName, refreshK
  * the live one, so a box has the same height chosen or not and has no empty strip where the selector will be.
  */
 export function SimulationChoicePreview({ scenarioName }: { scenarioName: string }) {
-  return <div className="flex flex-col gap-2 px-3 pb-2">
+  return <div className="flex flex-col gap-2 px-3 pb-1.5">
     <SelectField density="compact" label="Simulación a comparar" aria-label={`Simulación a comparar de ${scenarioName}`}
       value="" disabled onChange={() => undefined}>
       <option value="">{LATEST_SIMULATION_LABEL}</option>

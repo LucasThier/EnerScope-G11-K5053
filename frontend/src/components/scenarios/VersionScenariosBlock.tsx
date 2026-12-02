@@ -137,7 +137,7 @@ function VisibleVersion({ projectId, version, access, titleId }: BlockProps & { 
       )}
       {/* At least one row tall in every state, so a block does not jump when its list arrives. */}
       <div className="flex min-h-11 flex-col justify-center border-t border-ink-100">
-        {result.status === 'loading' ? <LoadingState className="py-3!">Cargando escenarios…</LoadingState>
+        {result.status === 'loading' ? <LoadingState what="escenarios" />
           : result.status === 'error' ? (
             <div className="px-6 py-2">
               <Alert tone="error">

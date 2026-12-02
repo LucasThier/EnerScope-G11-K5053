@@ -19,6 +19,7 @@ import {
   MAX_SCENARIOS, PREVIEW_ID, assignSlot, releaseSlot, slotsInOrder, type ScenarioSlots, filterScenarios, groupByVersion, resolveSelection, restoredChoices, selectionFromQuery, selectionNotice,
   simulationsFromQuery, toRequest, defaultComparisonName, inScreenOrder, type SelectionRef, type SimulationChoices,
 } from '../utils/comparison';
+import { LoadingState } from '../components/ui/LoadingState';
 
 /** Rounds used when a scenario is simulated from the comparison screen. */
 const ROUNDS = 10;
@@ -200,7 +201,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
         <SearchField label="Buscar escenario" className="h-11" wrapperClassName="w-full max-w-[24rem]" value={filter} onChange={event => setFilter(event.target.value)} />
         <h2 id="scenario-catalog" className="sr-only">Escenarios de este proyecto</h2>
 
-        {!catalog || catalog.status === 'loading' ? <p role="status" className="text-sm text-ink-500">Cargando escenarios…</p>
+        {!catalog || catalog.status === 'loading' ? <LoadingState what="escenarios" />
           : catalog.status === 'error' ? <Alert tone="error">{catalog.message}{' '}
               <Button variant="secondary" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
           : !catalog.scenarios.length ? <Card><p className="text-sm text-ink-500">Este proyecto todavía no tiene escenarios.</p></Card>
