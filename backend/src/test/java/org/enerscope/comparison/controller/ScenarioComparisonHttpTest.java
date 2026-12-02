@@ -177,8 +177,8 @@ class ScenarioComparisonHttpTest {
 
         call("get", project() + "/comparisons/scenarios", admin, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(4))   // the two scenarios of the fixture version plus one per new version
-                .andExpect(jsonPath("$.data[?(@.versionName=='Raíz nueva')].scenarioName").value("Escenario base"))
-                .andExpect(jsonPath("$.data[?(@.versionName=='Hija nueva')].scenarioName").value("Escenario base"))
+                .andExpect(jsonPath("$.data[?(@.versionName=='Raíz nueva')].scenarioName").value("Escenario Raíz nueva"))
+                .andExpect(jsonPath("$.data[?(@.versionName=='Hija nueva')].scenarioName").value("Escenario Hija nueva"))
                 .andExpect(jsonPath("$.data[?(@.versionName=='Hija nueva')].status").value("NEVER_SIMULATED"))
                 .andExpect(jsonPath("$.data[?(@.versionName=='Hija nueva')].defaultScenario").value(true));
     }

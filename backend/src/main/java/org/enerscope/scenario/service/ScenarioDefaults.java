@@ -40,7 +40,7 @@ public class ScenarioDefaults {
 
     public Scenario forVersion(Version version) {
         return scenarios.findByVersionIdAndDefaultScenarioTrueAndActiveTrue(version.getId()).orElseGet(() -> {
-            Scenario created = scenarios.saveAndFlush(new Scenario(version, Scenario.DEFAULT_NAME, true));
+            Scenario created = scenarios.saveAndFlush(new Scenario(version, Scenario.defaultNameFor(version.getName()), true));
             logger.info("Default scenario {} created for version {}", created.getId(), version.getId());
             return created;
         });

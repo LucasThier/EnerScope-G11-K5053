@@ -414,7 +414,7 @@ line 1 — and the reason), never carrying a password.
   of its own to justify promoting it to a top-level `/versions` resource like
   `Project` was.
 - **Without a parent** (`parentVersion` absent or `null`) the version is a root: no
-  nodes, no connections, and its own empty "Escenario base". It needs
+  nodes, no connections, and its own empty default scenario "Escenario <version name>". It needs
   `MANAGE_PROJECT` (project or platform administrator), also when the project
   already has versions, so a project can hold several roots. No version role is
   copied or created: its creator operates on it through `MANAGE_PROJECT`, as with

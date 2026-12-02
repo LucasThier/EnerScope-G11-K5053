@@ -847,12 +847,12 @@ executions differ; for every other class they are the same number. No class uses
 | `scenario.service.ScenarioAccessTest` | Unit | 7 | 7 |
 | `scenario.service.ScenarioChangeScopeTest` | Unit | 16 | 16 |
 | `scenario.service.ScenarioCheckFailuresTest` | Unit | 4 | 4 |
-| `scenario.service.ScenarioDefaultsTest` | Unit | 4 | 4 |
+| `scenario.service.ScenarioDefaultsTest` | Unit | 5 | 5 |
 | `scenario.service.ScenarioLifecycleTest` | Unit | 26 | 26 |
 | `scenario.service.ScenarioReadinessRulesTest` | Unit | 11 | 11 |
 | `scenario.service.ScenarioLimitsTest` | Unit | 2 | 2 |
 | `scenario.service.ScenarioReferenceServiceTest` | Unit | 4 | 4 |
-| `scenario.service.VersionDefaultScenarioTest` | Unit | 9 | 9 |
+| `scenario.service.VersionDefaultScenarioTest` | Unit | 11 | 11 |
 | `session.service.SessionServiceTest` | Unit | 9 | 9 |
 | `simulator.EconomicMetricsTest` | Unit | 7 | 7 |
 | `simulator.InvalidSimulationGraphExceptionTest` | Unit | 5 | 5 |
@@ -1038,7 +1038,7 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `project.service.ProjectVersionCreationPostgreSqlIT` | 10 | 10 |
 | `scenario.repository.ScenarioMigrationIT` | 13 | 13 |
 | `scenario.service.ScenarioLifecyclePostgreSqlIT` | 26 inherited from `ScenarioLifecycleTest` | 26 |
-| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 9 inherited from `VersionDefaultScenarioTest` | 9 |
+| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 11 inherited from `VersionDefaultScenarioTest` | 11 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
@@ -4476,11 +4476,12 @@ applies V26 and checks the result.
 | `runningTheMigrationAgainChangesNothing` | Flyway applies 0 migrations the second time, and executing the V26 file by hand again adds no scenario, moves no link and changes no count. |
 | `theUniqueConstraintsOnVersionIdStayUntilV27` | A second economic configuration for the same version is still refused (the `UNIQUE (version_id)` is dropped in V27, not here). |
 
-### `scenario.service.ScenarioDefaultsTest` — Unit (4)
+### `scenario.service.ScenarioDefaultsTest` — Unit (5)
 
 | Case | Verifies |
 | --- | --- |
-| `createsTheEscenarioBaseOfAVersionThatHasNone` | With no default scenario, one named "Escenario base", flagged default and bound to the version, is saved and returned. |
+| `createsTheDefaultScenarioOfAVersionThatHasNone` (renamed, changed) | With no default scenario, one named "Escenario " + the version's name, flagged default and bound to the version, is saved and returned. |
+| `theDefaultNameIsCutToTheMaximumAndFallsBackWhenTheVersionHasNoName` (new) | `Scenario.defaultNameFor`: 500 characters give exactly 120; spaces are trimmed; a blank or null name falls back to "Escenario base". |
 | `reusesTheExistingDefaultScenarioWithoutCreatingAnother` | An existing default is returned as is; nothing is saved. |
 | `lookingForTheDefaultScenarioOfAVersionWithoutOneNeverCreatesIt` | (E4a) `existing` answers empty for a version with no default scenario and saves nothing (reads never write). |
 | `lookingForTheDefaultScenarioReturnsTheExistingOne` | (E4a) `existing` returns the stored default scenario without saving. |
@@ -4752,6 +4753,8 @@ sums to those 1790 executions); frontend `npm test` **268 cases** (unchanged), `
 | --- | --- |
 | `creatingARootVersionCreatesExactlyOneEmptyDefaultScenario` | A root version has exactly one active scenario, "Escenario base", default, with no configuration. |
 | `branchingCreatesItsOwnEmptyBaseScenarioAndInheritsNothingFromTheParent` | A branch has exactly one empty "Escenario base" of its own; the parent keeps its two scenarios and its configuration; the child has none. |
+| `aLongVersionNameCutsTheScenarioNameToTheMaximumAndStaysValid` (new) | A 120-character version name gives a scenario name of exactly 120 characters, "Escenario " + the name cut. |
+| `renamingTheVersionAfterwardsDoesNotRenameItsScenario` (new) | «Escenario Version_A» stays after the version is renamed. |
 | `aDetachedVersionAlsoGetsItsBaseScenario` | `saveOrphanVersion` also creates it. |
 | `severalVersionsEachGetTheirOwnSingleScenario` | Two roots and a branch give three scenarios in total, one each. |
 | `deletingAVersionRowAlsoRemovesItsScenariosAndLeavesTheOthersAlone` | Deleting a version (a physical delete today) removes its scenarios and no other version's. |
@@ -6196,3 +6199,7 @@ labels case expects *Base* on the second root). `versionTree` (browser) has a th
 Frontend `npm test`: **935** (934 before: +1 in `scenarioReadiness.test.mjs`, now 13 cases: the checkbox is on the title row with a
 44px zone, the title is the scenario's own name with no version in it, «Versión: …» stays under it, and two scenarios with the same name differ only in that line).
 `comparisonsLayout-browser.mjs` keeps its 5 checks; the first adds an assertion that the checkbox zone is 44×44 and on the title's row.
+
+## Default scenario named after its version — 2026-12-02
+
+Surefire **2,042** tests (3 new: `ScenarioDefaultsTest` 4→5, `VersionDefaultScenarioTest` 9→11; `VersionDefaultScenarioPostgreSqlIT` inherits them: 9→11). Changed expectations: `VersionDefaultScenarioTest`, `ScenarioDefaultsTest`, `ScenarioLifecycleTest` (3), `ScenarioComparisonHttpTest`, `VersionNodeCsvImportTemplatesTest` now expect «Escenario <versión>». `ScenarioMigrationIT` keeps «Escenario base» on purpose (V26 data).

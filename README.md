@@ -30,7 +30,7 @@ Two different concepts, used the same way in the code, the docs and the screens:
   to a scenario.
 
 > A version can hold **several scenarios** (up to 20, each with a name the person types, unique in the
-> version ignoring case; every version is created with an empty "Escenario base", and a branch does not inherit its parent's scenarios): the backend API for listing, creating, renaming, duplicating, deleting,
+> version ignoring case; every version is created with an empty default scenario named "Escenario <version name>", and a branch does not inherit its parent's scenarios): the backend API for listing, creating, renaming, duplicating, deleting,
 > configuring and simulating them is in [`backend/README.md`](backend/README.md#scenario-api). The screens
 > follow the flow **version → its scenarios → one scenario** (list with status, *Nuevo escenario*, *Duplicar*,
 > *Renombrar*, *Eliminar*; see [`frontend/README.md`](frontend/README.md)), and comparisons compare **scenarios** (of the same or
