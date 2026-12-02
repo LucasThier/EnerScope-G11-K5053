@@ -155,15 +155,24 @@ and content follow proposal A of the redesign mockup; every style comes from the
 
 1. **Header**: the comparison's name as the `h1` (or «A vs B» when unsaved) with attribute chips (date or «Sin
    guardar», number of scenarios, versions, project). No sentence and no «Modificar la selección».
-2. **One card per scenario** (up to four a row): colour and shape, name, version, simulation date, rounds and
-   whether its simulation was up to date (when saved, for a saved comparison).
+2. **One card per scenario** (up to four a row, all of one height): colour and shape, name, version (left out
+   when the name already carries it, «V1 · Base»), simulation date, rounds and whether its simulation was up to date
+   (when saved, for a saved comparison).
 3. **Diferencias contra** (screen state, never saved): «El mejor de cada indicador» or one scenario, which then
    wears «Base»; every difference below is measured against it.
 4. **Para leer con cuidado**: the comparability `warnings` but the stale simulation (its card says it).
-5. **Conclusión**: the scenario with the highest NPV (no winner on a tie), with three equal boxes: NPV and its
-   margin over the second, IRR and payback with their position. «No hay un ganador general».
+5. **Conclusión**: the scenario with the highest NPV, with a «Mejor por VAN» chip and its colour on the NPV box's
+   border only, and three equal boxes: NPV and its margin over the second, IRR and payback with their position. A tie
+   («Empate en el primer lugar por VAN») names no winner and takes no colour, but keeps the three boxes: the shared NPV
+   («A, B y C generan el mismo valor»), and the IRR and payback shared by the tied scenarios («Igual en los N
+   escenarios») or, when they differ, the best of them with who has it («B: el mejor de 3 escenarios»). Without a
+   value, «No se puede calcular» («No se recupera en el horizonte» keeps its words). «No hay un ganador general».
 6. **Valor que genera (VAN)**: every scenario by mean NPV with its position, «Mejor en N», its range (P10–P90,
-   median, mean) on a shared scale with zero and its difference against the base; a table of values.
+   median, mean) on a shared scale with zero and its difference against the base; a table of values. Batch 1d: the
+   subtitles that only said how to read a block (order and base here, and in «Líder por indicador», «Ventajas y
+   desventajas» and «Rango de cada indicador») are in the «i» next to its title, with the relevance thresholds; the
+   ones that explain a state or the chart stay (the payback band note, the «Sin dato» line, each tab's description in
+   «Evolución año por año»).
 7. **Líder por indicador**: one row per indicator (economic and operational groups, including the NPV P10 computed
    in the front) with the leader only when the difference is relevant.
 8. **Ventajas y desventajas**: one column per scenario with what it has a favor and en contra.
@@ -171,16 +180,22 @@ and content follow proposal A of the redesign mockup; every style comes from the
 10. **Dónde se limita la cadena de valor**: one row per scenario and one column per stage (Producción, Recolección,
     Tratamiento, Transporte, Compresión, Licuefacción, Despacho, Buques; a fixed map from the node type in the front,
     `NODE_STAGES`). Each node is a box with the colour and icon of its group of the value chain (the editor's), its
-    name and «Pérdida» = losses / input of its `NodeFlowDTO` (both means of the rounds; «No hay dato» when input is
-    0 or a flow is missing). «Mayor pérdida» marks the node with the largest share of each scenario (all of them in
-    a tie; none when nothing is lost). Nodes of a stage are stacked; a stage without nodes keeps a dash so rows stay
-    aligned. A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «Solo en la
-    cadena de «A» y «B»» and never counts as zero. From 1280px the stages are eight columns; below, each scenario
+    name (up to two lines, the full name in the tooltip) and «Pérdida» = losses / input of its `NodeFlowDTO` (both
+    means of the rounds; one decimal, «6,8 %», with a 4px bar on one scale for the whole comparison: the largest loss
+    of every scenario fills it; «No aplica» without input for the types that never receive gas — the well, the only
+    type no connection of the catalogue ends at — and «No hay dato» when a node that receives gas has input 0 or a
+    flow is missing). «Mayor pérdida» marks the node with the largest share of each scenario (all of them in
+    a tie; none when nothing is lost) and gets the `ink-800` border. Nodes of a stage are stacked; a stage without
+    nodes keeps a dashed cell, «No tiene compresión», so rows stay aligned. Cells never stretch to their row
+    (`items-start`); every box and every empty stage has one fixed minimum height per layout (180px, 276px from
+    1280px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
+    escenarios» or «Solo en este escenario» under the box (which ones in the tooltip) and never counts as zero. From 1280px the stages are eight columns; below, each scenario
     lists its stages one under the other (two a row from 768px). Phase 2a: each box also shows «Capacidad» =
     `NodeFlowDTO.capacityUse` (input / capacity, see below), «No aplica» for wells, terminals, carriers and
     consumptions, «Sin dato» for simulations saved before the field (one line under the scenario says to simulate
     again) and «Sin capacidad» when the capacity is 0; «Saturado» (`SATURATION_THRESHOLD`, 95 %) is a warn chip next
-    to «Mayor pérdida». The box is the same size whatever it says (both chips always take their place, invisible when
+    to «Mayor pérdida» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
+    «i». The box is the same size whatever it says (both chips always take their place, invisible when
     they do not apply; the figures sit beside or under their label by the width of the box only).
 
     **Capacity per node (`NodeFlowDTO.capacity`, `capacityUse`).** The simulator adds, hour by hour, the hourly

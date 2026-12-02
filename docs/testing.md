@@ -6167,3 +6167,20 @@ every scenario; no figure pokes out of its box; below 1280px the pipelines are t
 «Saturado» and with «Sin capacidad»; «Mayor pérdida» is counted only where visible (still one per scenario). The
 previous check «no capacity» was removed. Headings, sideways scroll and spill checks unchanged.
 
+
+## 2026-12-02 — Comparación, tanda 1d + cadena (solo front)
+
+Frontend `npm test`: **934** (929 before: +5, all in `comparison.test.mjs`, now 65). No backend test changed.
+
+### `comparison.test.mjs` (5 added, 6 changed)
+
+- *a scenario card leaves out «Versión» when its title already says the version* (new): `scenarioCardLines(scenario, name)` and `nameShowsVersion` with «V1 · Base», the version alone, «#2», «(eliminado)», a version that only starts alike («V10») and no name.
+- *a tie keeps the three boxes…* (new): `conclusion()` with 3 tied scenarios (same TIR and recupero: «Igual en los 3 escenarios»), with 2 (different TIR: «B: el mejor de 2 escenarios»; a recupero only one has: «A: el único escenario con valor»), neither recovering («No se recupera en el horizonte») and 2 tied of 3 («Empata en el primer lugar de 3 escenarios»).
+- *the conclusion source…* (new): «Mejor por VAN» with `CheckIcon`, `seriesColor(…).border` on the VAN box, no tint, gradient, side stripe or 2px border, 24/600 figures, a neutral card.
+- *the presence caption, the empty stage and the loss of a node that never receives gas* (new): «En N de M escenarios», «Solo en este escenario», null when in all (or one scenario); «No tiene …» for the eight stages; `NO_INPUT_NODE_TYPES` equals the catalogue types no connection ends at (`ALLOWED_CONNECTIONS`: only `WELL`); a well without input «No aplica», with input its loss; a treatment plant and an unknown type «No hay dato».
+- *a loss reads with one decimal and a no-break space, and its bar uses one scale…* (new): `percentOneDecimal` («6,8 %», «0,0 %», «−1,5 %»); the bar is the loss over the largest of the comparison (1, 0.5, 0.2 across scenarios; null without a figure; 0 when nothing is lost).
+- Changed: the winner's conclusion (a missing row reads «No se puede calcular», not «Sin datos»); the old tie case (the TIR and recupero boxes stay); the loss without input (now a consumption, «No hay dato»); the chain (one decimal: «3,3 %», «2,0 %»); the partial node (adds the caption); *the chain box…* rewritten (grid `items-start`, nothing stretched, `NODE_MIN_HEIGHT` `min-h-45 xl:min-h-69` on boxes and empty stages, name `line-clamp-2`, caption, neutral «Mayor pérdida» and warn «Saturado» chips, the state borders, the 4px bar, the subtitle moved into the «i»).
+
+### `comparisonResult-browser.mjs` (extended)
+
+In the 18 runs: «Mejor por VAN» with its check beside «CONCLUSIÓN»; the VAN box's 1px border in the winner's colour (≥ 3:1 on white) and the other two and the card neutral, no shadow or gradient; cards of one height; the reading subtitles are gone from the page and the base is read in the «i» of the VAN box, leaders, pros and cons and ranges after choosing one; the chain's empty stage reads «No tiene compresión»; losses with one decimal; the partial node's caption («Solo en este escenario», «En 2 de 3», «En 4 de 8») with who has it in the tooltip; every node box and every empty stage 180px (276px from 1280px); at 1280px the two-pipeline stage is taller than a one-box stage (nothing stretched). New: a tie of 3 scenarios (saved) at 320/768/1280px: «Empate en el primer lugar por VAN» without marker or chip, three equal neutral boxes at 24/600, the VAN detail naming the three, TIR and recupero with the best of the tied, no «Versión» line on the two cards whose titles carry it, cards of one height, sections in order, headings without skips, chain cells of one height, no sideways scroll.

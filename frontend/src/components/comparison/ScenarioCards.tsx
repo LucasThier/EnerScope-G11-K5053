@@ -7,7 +7,8 @@ import { SeriesMarker } from './SeriesMarker';
 
 /**
  * One card per compared scenario, sharing the width in equal parts (the picker's grid: up to four a row, one under the
- * other on a phone): its colour and shape, its name, the version and simulation it was compared through, and whether that
+ * other on a phone) and all of one height (every row as tall as the tallest card): its colour and shape, its name, the
+ * version (unless the name already says it) and simulation it was compared through, and whether that
  * simulation was up to date. A saved comparison says what was true when it was saved. The scenario chosen in «Diferencias
  * contra» wears a neutral «Base» chip.
  */
@@ -17,7 +18,7 @@ export function ScenarioCards({ result, names, slots, saved, base }: {
   const stale = staleEvaluationIds(result);
   return <section aria-labelledby="compared-scenarios">
     <h2 id="compared-scenarios" className={`${blockHeading} sr-only`}>Escenarios comparados</h2>
-    <ul className="grid grid-cols-[repeat(auto-fit,minmax(max(13rem,calc((100%-2.25rem)/4)),1fr))] items-stretch gap-3">
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(max(13rem,calc((100%-2.25rem)/4)),1fr))] auto-rows-fr items-stretch gap-3">
       {result.scenarios.map((s, index) => {
         const slot = slots[index] ?? index;
         const status = simulationStatusLabel(stale.has(s.evaluationId), saved);
@@ -32,7 +33,7 @@ export function ScenarioCards({ result, names, slots, saved, base }: {
                 {base === s.evaluationId && <span className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${TONE_CLASSES.muted}`}>Base</span>}
               </div>
               <ul className="mt-1 text-sm text-ink-700">
-                {scenarioCardLines(s).map(line => <li key={line} className="break-words">{line}</li>)}
+                {scenarioCardLines(s, names[s.evaluationId]).map(line => <li key={line} className="break-words">{line}</li>)}
               </ul>
             </div>
             <ScenarioStatusChip label={status.label} tone={status.tone} hint={status.hint} wrap className="mt-auto w-fit" />

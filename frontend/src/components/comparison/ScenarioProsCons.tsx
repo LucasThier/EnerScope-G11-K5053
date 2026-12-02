@@ -30,14 +30,12 @@ export function ScenarioProsCons({ result, names, slots, base }: {
   const against = base === BEST_OF_EACH ? null : names[base];
 
   return <section aria-labelledby="pros-cons" className="space-y-4">
-    <div>
-      <div className="relative flex items-start gap-1">
-        <h2 id="pros-cons" className={blockHeading}>Ventajas y desventajas</h2>
-        <InfoPopover title="Cuándo una diferencia es relevante">{relevanceRuleText(result)}</InfoPopover>
-      </div>
-      <p className="mt-1 text-sm text-ink-500">
-        {against ? `Diferencias contra ${against}.` : 'El mejor y el último de cada indicador, contra el otro extremo.'}
-      </p>
+    <div className="relative flex items-start gap-1">
+      <h2 id="pros-cons" className={blockHeading}>Ventajas y desventajas</h2>
+      <InfoPopover title="Cómo se lee y cuándo una diferencia es relevante">
+        {against ? `Cada diferencia se mide contra ${against}.` : 'Cuenta el mejor y el último de cada indicador, cada uno contra el otro extremo.'}{' '}
+        {relevanceRuleText(result)}
+      </InfoPopover>
     </div>
     <ul className={GRID}>
       {all.map((entry, index) => {

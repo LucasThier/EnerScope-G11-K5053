@@ -45,12 +45,12 @@ export function NpvRanking({ result, names, slots, base }: {
 
   return <section aria-labelledby="npv-ranking">
     <Card className="flex flex-col gap-4">
-      <div>
-        <div className="relative flex items-start gap-1">
-          <h2 id="npv-ranking" className={blockHeading}>Valor que genera (VAN)</h2>
-          <InfoPopover title="Cuándo una diferencia es relevante">{relevanceRuleText(result)}</InfoPopover>
-        </div>
-        <p className="mt-1 text-sm text-ink-500">Ordenados por VAN medio. Diferencias contra {against}.</p>
+      {/* How to read the box (the order and what the differences are measured against) is in the «i», with the thresholds. */}
+      <div className="relative flex items-start gap-1">
+        <h2 id="npv-ranking" className={blockHeading}>Valor que genera (VAN)</h2>
+        <InfoPopover title="Cómo se ordena y cuándo una diferencia es relevante">
+          Los escenarios van del VAN medio más alto al más bajo, y cada diferencia se mide contra {against}. {relevanceRuleText(result)}
+        </InfoPopover>
       </div>
 
       <ol className="flex flex-col divide-y divide-ink-100">

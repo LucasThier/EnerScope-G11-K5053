@@ -2,7 +2,7 @@ import type { ComparisonResult } from '../../types/comparison';
 import type { NodeType } from '../../types/diagram';
 import { useTheme } from '../../hooks/useTheme';
 import {
-  CAPACITY, CAPACITY_NO_DATA_HELP, CHAIN_HELP, CHAIN_STAGES, SATURATED, TOP_LOSS, nodeTypeLabel, valueChain, type ChainNode,
+  CAPACITY, CAPACITY_NO_DATA_HELP, CHAIN_HELP, CHAIN_STAGES, SATURATED, TOP_LOSS, emptyStageText, nodeTypeLabel, valueChain, type ChainNode,
 } from '../../utils/comparison';
 import { specForType, verticalColor } from '../editor/nodeCatalog';
 import { NodeIcon } from '../editor/nodeIcons';
@@ -16,18 +16,27 @@ const GROUP_LABEL = 'text-xs font-medium uppercase tracking-wide text-ink-500';
 
 /**
  * From 1280px the eight stages are eight columns, aligned in every scenario (their names on one row above); below it each
- * scenario lists its stages one under the other (two a row from 768px), each with its name and only as tall as its nodes.
- * Nothing scrolls sideways. In the columns, the boxes of a row stretch to one height.
+ * scenario lists its stages one under the other (two a row from 768px), each with its name. Nothing scrolls sideways.
+ * Every cell is only as tall as what it holds (`items-start`): nothing stretches to the tallest cell of its row.
  */
-const STAGE_GRID = 'grid grid-cols-1 gap-2 md:grid-cols-2 md:items-start xl:grid-cols-8 xl:items-stretch';
+const STAGE_GRID = 'grid grid-cols-1 items-start gap-2 md:grid-cols-2 xl:grid-cols-8';
+
+/**
+ * The one minimum height of a node box and of an empty stage, fixed per layout: below 1280px the box is wide and its
+ * figures sit beside their labels (178px measured, 180px); from 1280px, a column of eight, the chips, the figures and
+ * the caption take two lines each (274px measured at 1280px, 276px). Every box and every empty stage of a layout is this tall.
+ * tests/comparisonResult-browser.mjs checks it.
+ */
+const NODE_MIN_HEIGHT = 'min-h-45 xl:min-h-69';
 
 /**
  * «Dónde se limita la cadena de valor»: one row per scenario and one column per stage. Each node is a box with the
  * colour and icon of its group of the value chain (the editor's), its name, «Pérdida» (losses over input, the mean
- * of the rounds) and «Capacidad» (input over the most it could take in; «No aplica» for types without a throughput
- * limit, «Sin dato» for simulations saved before it existed). The one that loses the most in its scenario wears
- * «Mayor pérdida»; one that uses 95 % or more of its capacity, «Saturado». A stage without nodes keeps its place with a
- * dash. The phase 2a decisions are in docs/considerations.md.
+ * of the rounds, with a bar on one scale for the whole comparison) and «Capacidad» (input over the most it could take
+ * in; «No aplica» for types without a throughput limit, «Sin dato» for simulations saved before it existed). The one
+ * that loses the most in its scenario wears «Mayor pérdida» and a darker border; one that uses 95 % or more of its
+ * capacity, «Saturado» and the warn border and tint. A stage without nodes keeps its place with a dashed «No tiene …».
+ * How to read it is in the «i». The phase 2a decisions are in docs/considerations.md.
  */
 export function ValueChain({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
   const { resolved } = useTheme();
@@ -36,12 +45,9 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
 
   return <section aria-labelledby="value-chain">
     <Card className="flex flex-col gap-4">
-      <div>
-        <div className="relative flex items-start gap-1">
-          <h2 id="value-chain" className={blockHeading}>Dónde se limita la cadena de valor</h2>
-          <InfoPopover title="Cómo se calculan la pérdida y la capacidad">{CHAIN_HELP}</InfoPopover>
-        </div>
-        <p className="mt-1 text-sm text-ink-500">Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa.</p>
+      <div className="relative flex items-start gap-1">
+        <h2 id="value-chain" className={blockHeading}>Dónde se limita la cadena de valor</h2>
+        <InfoPopover title="Cómo se calculan la pérdida y la capacidad">{CHAIN_HELP}</InfoPopover>
       </div>
 
       {!result.nodes.length ? <p className="text-sm text-ink-500">Las simulaciones no guardan los flujos por nodo.</p> : <>
@@ -66,8 +72,8 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
                 {lane.stages.map(stage => <li key={stage.id} className="flex min-w-0 flex-col gap-2">
                   <p className={`${GROUP_LABEL} xl:sr-only`}>{stage.label}</p>
                   {stage.nodes.length ? stage.nodes.map(nodeBox)
-                    : <p className="flex min-h-12 flex-1 items-center justify-center rounded-control border border-dashed border-ink-200 text-sm text-ink-500">
-                      <span aria-hidden="true">—</span><span className="sr-only">Sin nodos en esta etapa</span>
+                    : <p className={`${NODE_MIN_HEIGHT} flex items-center justify-center rounded-control border border-dashed border-ink-200 p-3 text-center text-sm text-ink-500`}>
+                      {emptyStageText(stage.label)}
                     </p>}
                 </li>)}
               </ol>
@@ -84,38 +90,50 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
 }
 
 /**
- * One node: its group's colour and icon (never the only signal: its stage and type are written too), its name, its loss
- * and capacity and, when it is in some chains only, which ones.
+ * One node: its group's colour and icon (never the only signal: its type is the icon's accessible name and, with the full
+ * name and which scenarios have it, the box's tooltip), its name on up to two lines, its loss with a bar and its capacity,
+ * and, when it is in some chains only, a short caption.
  *
- * The box is the same size whatever its figures say. Both chips always take their place (the one that does not apply
- * is invisible, so it is neither seen nor read), and the figures sit beside their label or under it depending only on
- * the width of the box (a container query), never on the length of the value; values never break.
+ * The box is the same size whatever its figures say: both chips always take their place (the one that does not apply
+ * is invisible, so it is neither seen nor read), the name keeps two lines, the caption one, and the figures sit beside
+ * their label or under it depending only on the width of the box (a container query), never on the length of the value.
  */
 function NodeBox({ node, colour }: { node: ChainNode; colour: string }) {
   const type = nodeTypeLabel(node.nodeType);
   const spec = node.nodeType ? specForType(node.nodeType as NodeType) : undefined;
-  return <div className="@container flex min-w-0 flex-1 flex-col gap-2 rounded-control border border-ink-200 bg-surface p-3">
+  const tooltip = [node.name, type, node.partial].filter(Boolean).join('\n');
+  // «Saturado» wears the warn border and tint; «Mayor pérdida» alone, the darker border. With both, the warn one (both chips show).
+  const state = node.capacity.saturated ? 'border-warn-700 bg-warn-50' : node.topLoss ? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface';
+  return <div title={tooltip} className={`@container ${NODE_MIN_HEIGHT} flex min-w-0 flex-col gap-2 rounded-control border p-3 ${state}`}>
     <div className="flex flex-wrap items-start gap-1">
-      <span role="img" aria-label={type ?? 'Nodo'} title={type ?? undefined}
-        className="mr-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-on-accent" style={{ background: colour }}>
-        {spec && <NodeIcon type={spec.type} className="h-4 w-4" />}
-      </span>
-      <ScenarioStatusChip label={TOP_LOSS} tone="warn" wrap className={node.topLoss ? '' : 'invisible'} />
+      <ScenarioStatusChip label={TOP_LOSS} tone="neutral" wrap className={node.topLoss ? '' : 'invisible'} />
       <ScenarioStatusChip label={SATURATED} tone="warn" wrap className={node.capacity.saturated ? '' : 'invisible'} />
     </div>
-    <p className="break-words text-sm font-medium text-ink-800">{node.name}</p>
-    <dl className="mt-auto flex flex-col gap-1">
-      <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} />
+    <div className="flex min-w-0 items-start gap-2">
+      <span role="img" aria-label={type ?? 'Nodo'}
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-on-accent" style={{ background: colour }}>
+        {spec && <NodeIcon type={spec.type} className="h-3.5 w-3.5" />}
+      </span>
+      <p className="line-clamp-2 min-h-10 min-w-0 break-words text-sm font-medium text-ink-800">{node.name}</p>
+    </div>
+    <dl className="flex flex-col gap-1">
+      <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} bar={node.lossBar ?? 0} />
       <Figure label={CAPACITY} value={node.capacity.text} strong={node.capacity.state === 'measured'} />
     </dl>
-    {node.partial && <p className="text-sm text-ink-500">{node.partial}</p>}
+    <p className="mt-auto min-h-4 break-words text-xs text-ink-500 xl:min-h-8">{node.presence}</p>
   </div>;
 }
 
-/** A label and its value: on one line from a box 11rem wide inside (176px), the value under the label below that. */
-function Figure({ label, value, strong }: { label: string; value: string; strong: boolean }) {
-  return <div className="flex flex-col @min-[11rem]:flex-row @min-[11rem]:items-baseline @min-[11rem]:justify-between @min-[11rem]:gap-x-2">
+/**
+ * A label and its value: on one line from a box 11rem wide inside (176px), the value under the label below that. The loss
+ * also has a 4px bar under it (decorative: the value is written), on the comparison's common scale.
+ */
+function Figure({ label, value, strong, bar }: { label: string; value: string; strong: boolean; bar?: number }) {
+  return <div className="flex flex-col @min-[11rem]:flex-row @min-[11rem]:flex-wrap @min-[11rem]:items-baseline @min-[11rem]:justify-between @min-[11rem]:gap-x-2">
     <dt className="whitespace-nowrap text-sm text-ink-500">{label}</dt>
     <dd className={`whitespace-nowrap text-sm tabular-nums ${strong ? 'font-semibold text-ink-800' : 'text-ink-500'}`}>{value}</dd>
+    {bar != null && <dd aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100 @min-[11rem]:basis-full">
+      <div className="h-full rounded-full bg-ink-500" style={{ width: `${Math.max(0, Math.min(1, bar)) * 100}%` }} />
+    </dd>}
   </div>;
 }

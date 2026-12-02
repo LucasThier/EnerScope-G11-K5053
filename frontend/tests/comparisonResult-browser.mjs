@@ -7,7 +7,10 @@
 // indicadores económicos», «Detalle completo» with only what no other section shows, and «Reportes detallados» (no
 // links yet); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Pérdida» and «Capacidad» («No aplica»,
 // «Sin dato» with one line under the scenario, «Sin capacidad») and «Saturado» next to «Mayor pérdida», and the box keeps its
-// size whatever it says. With 2, 3 and 8 scenarios, saved and unsaved, at 320,
+// size whatever it says. Batch 1d: the conclusion keeps its three boxes in a tie and wears «Mejor por VAN» and the winner's
+// colour on the VAN box only; the reading subtitles are in the «i»; a card leaves out «Versión» when its title says it; the
+// chain's cells do not stretch, every box and every empty stage («No tiene …») is one height, the loss has one decimal and a
+// bar, and a node of some chains says «En N de M escenarios». With 2, 3 (with and without a tie) and 8 scenarios, saved and unsaved, at 320,
 // 768 and 1280px: nothing scrolls sideways, every control of the screen's new top is 44px tall under 768px, the headings
 // keep their order and sizes, nothing is shown twice, and choosing a base changes the differences. Like every *-browser.mjs it is NOT part of `npm test`:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- comparisonResult
@@ -20,6 +23,13 @@ const { browser, APP } = await startBrowserApp();
 const user = { id: 'u1', mail: 'demo@enerscope.test', firstName: 'Demo', lastName: 'Admin', platformRole: 'ADMIN' };
 const when = '2026-12-01T12:00:00Z';
 const NAMES = ['Planta compresora nueva', 'Ampliación del gasoducto', 'Exportación por FLNG', 'Consumo industrial', 'Escenario E', 'Escenario F', 'Escenario G', 'Escenario H'];
+// WCAG contrast of two computed `rgb(…)` colours (a border against the surface: 3:1 for a non-text cue).
+const contrast = (a, b) => {
+  const lum = (c) => { const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => v / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
 const shot = (page, name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png`, fullPage: true }) : null);
 // The page scrolls inside <main>, so a full-page shot stops at the fold: the boxes of phases 1b-1 and 1b-2 get a shot of their own.
 const SECTIONS = ['npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports'];
@@ -36,11 +46,12 @@ const sectionShots = async (page, name, ids = SECTIONS) => {
   await page.setViewportSize(size);
 };
 
-function resultFor(count) {
+function resultFor(count, { tie = false } = {}) {
   const ids = Array.from({ length: count }, (_, i) => `e${i}`);
   const scenarios = ids.map((evaluationId, i) => ({
     evaluationId, projectId: 'p1', projectName: 'Demo - Cuenca Neuquina', versionId: `v${i % 2}`, versionName: i % 2 ? 'Versión B' : 'Versión A',
-    scenarioId: `s${i}`, scenarioName: NAMES[i], deleted: false, evaluatedAt: when, mode: i === 2 ? 'DETERMINISTIC' : 'PROBABILISTIC',
+    // In the tie, the first two share a name: their titles carry the version («Versión A · …»).
+    scenarioId: `s${i}`, scenarioName: tie && i === 1 ? NAMES[0] : NAMES[i], deleted: false, evaluatedAt: when, mode: i === 2 ? 'DETERMINISTIC' : 'PROBABILISTIC',
     rounds: i === 2 ? 1 : i === 1 ? 5 : 10, seed: null, currency: 'USD', startYear: 2027, years: 20, wacc: 0.1, bestIn: [],
   }));
   const ranked = (metric, unit, values, preference = 'HIGHER_IS_BETTER', status = {}) => {
@@ -53,8 +64,11 @@ function resultFor(count) {
         standing: v == null ? 'UNRANKED' : rank[i] === 1 ? 'BEST' : rank[i] === present.length ? 'WORST' : 'MIDDLE',
         value: { value: v, status: v == null ? status[i] ?? 'NOT_AVAILABLE' : 'AVAILABLE', availableRounds: 10, totalRounds: 10, distribution: null } })) };
   };
-  const npv = ids.map((_, i) => 1_850_000_000 - i * 210_000_000);
+  const npv = ids.map((_, i) => (tie ? 1_850_000_000 : 1_850_000_000 - i * 210_000_000));
   const npvRow = ranked('NPV', 'CURRENCY', npv);
+  // The same VAN in every scenario: one rank and «TIED» for all, as the backend gives it.
+  if (tie) npvRow.values.forEach((cell) => { cell.rank = 1; cell.standing = 'TIED'; });
+  if (tie) Object.assign(npvRow, { relevant: false, bestEvaluationIds: [], worstEvaluationIds: [] });
   // The spread of each probabilistic VAN: the lower ones dip below zero; the deterministic one (the third) has none.
   npvRow.values.forEach((cell, i) => {
     const v = npv[i];
@@ -147,7 +161,7 @@ function resultFor(count) {
   };
 }
 
-async function open(width, count, saved) {
+async function open(width, count, saved, options = {}) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
   await context.addInitScript((user) => {
     localStorage.setItem('accessToken', 't'); localStorage.setItem('refreshToken', 't'); localStorage.setItem('authUser', JSON.stringify(user));
@@ -155,7 +169,7 @@ async function open(width, count, saved) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const result = resultFor(count);
+  const result = resultFor(count, options);
   const answers = {
     '/auth/refresh': { user, accessToken: 't', refreshToken: 't' },
     '/projects': [{ id: 'p1', name: 'Demo - Cuenca Neuquina', organizationId: 'o1', organizationName: 'Org', memberCount: 1, lastModified: when, myRole: 'ADMIN' }],
@@ -191,12 +205,15 @@ try {
           const headings = [...main.querySelectorAll('h1, h2, h3')].map((el) => ({ level: Number(el.tagName[1]), text: el.textContent.trim(),
             size: parseFloat(getComputedStyle(el).fontSize), weight: getComputedStyle(el).fontWeight }));
           const cards = [...main.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li')].map((li) => ({ ...box(li).toJSON(), text: li.innerText }));
+          const conclusionSection = main.querySelector('section[aria-labelledby="comparison-conclusion"]');
+          const bestChip = [...conclusionSection.querySelectorAll('span')].find((el) => el.textContent === 'Mejor por VAN');
           const conclusion = main.querySelector('section[aria-labelledby="comparison-conclusion"]');
           const warning = [...main.querySelectorAll('div, section')].find((el) => el.firstElementChild?.textContent === 'Para leer con cuidado');
           const figures = [...conclusion.querySelectorAll('dl > div')].map((d) => ({
             label: parseFloat(getComputedStyle(d.querySelector('dt')).fontSize),
             value: [parseFloat(getComputedStyle(d.querySelector('dd')).fontSize), getComputedStyle(d.querySelector('dd')).fontWeight],
-            width: Math.round(box(d).width), text: d.innerText }));
+            width: Math.round(box(d).width), text: d.innerText, border: getComputedStyle(d).borderTopColor, borderWidth: getComputedStyle(d).borderTopWidth,
+            shadow: getComputedStyle(d).boxShadow, image: getComputedStyle(d).backgroundImage }));
           const npvBox = main.querySelector('section[aria-labelledby="npv-ranking"]');
           const leaders = main.querySelector('section[aria-labelledby="indicator-leaders"]');
           const pros = main.querySelector('section[aria-labelledby="pros-cons"]');
@@ -223,6 +240,9 @@ try {
               && el.getAttribute('role') !== 'region' && getComputedStyle(el).overflow !== 'visible' && el.scrollWidth > el.clientWidth)
               .map((el) => `${el.tagName.toLowerCase()}.${el.className.baseVal ?? el.className} «${el.textContent.slice(0, 40)}»`),
             headings, cards, figures, controls,
+            bestChip: bestChip ? { icon: !!bestChip.querySelector('svg[aria-hidden="true"]'), top: Math.round(box(bestChip).top),
+              kicker: Math.round(box(conclusionSection.querySelector('p')).top), kickerText: conclusionSection.querySelector('p').textContent } : null,
+            cardBorder: getComputedStyle(conclusionSection.firstElementChild).borderTopColor,
             select: select && { label: select.labels[0]?.textContent, value: select.value, options: [...select.options].map((o) => o.textContent),
               top: box(select).top },
             npvRows: [...npvBox.querySelectorAll('ol > li')].map((li) => ({ text: li.innerText.replace(/\u00a0/g, ' '), width: Math.round(box(li).width),
@@ -251,6 +271,9 @@ try {
                 stages: stages.map((st) => ({ label: st.firstElementChild.textContent, labelVisible: st.firstElementChild.getBoundingClientRect().width > 1,
                   labelSize: parseFloat(getComputedStyle(st.firstElementChild).fontSize), y: Math.round(box(st).y), x: Math.round(box(st).x),
                   dash: st.querySelector('p.border-dashed')?.innerText ?? null,
+                  dashHeight: st.querySelector('p.border-dashed') ? Math.round(box(st.querySelector('p.border-dashed')).height) : null,
+                  height: Math.round(box(st).height),
+                  titles: [...st.querySelectorAll(':scope > div')].map((b) => b.getAttribute('title')),
                   boxes: [...st.querySelectorAll(':scope > div')].map((b) => clean(b.innerText)) })),
                 heights: boxes.map((b) => Math.round(box(b).height)), single: stages.filter((st) => st.querySelectorAll(':scope > div').length === 1)
                   .map((st) => Math.round(box(st.querySelector(':scope > div')).height)),
@@ -319,6 +342,7 @@ try {
         assert.ok(rows.every((widths) => Math.max(...widths) - Math.min(...widths) <= 1), `${at}: cards of a row differ in width ${JSON.stringify(rows)}`);
         if (width === 320) assert.equal(rows.length, count, `${at}: one card a row`);
         if (width === 1280) assert.equal(rows[0].length, Math.min(count, 4), `${at}: cards in the first row`);
+        assert.ok(Math.max(...m.cards.map((c) => c.height)) - Math.min(...m.cards.map((c) => c.height)) <= 1, `${at}: cards differ in height`);
         for (const card of m.cards) {
           assert.match(card.text, /Versión: Versión [AB]\nSimulación del 01\/12\/2026\n((5|10) rondas|Determinista)/, `${at}: card detail`);
           assert.doesNotMatch(card.text, /Demo Admin|demo@/, `${at}: the card names a user`);
@@ -336,6 +360,16 @@ try {
         assert.ok(m.figures.every((f) => f.label === 14 && f.value[0] === 24 && f.value[1] === '600'), `${at}: ${JSON.stringify(m.figures)}`);
         assert.ok(Math.max(...m.figures.map((f) => f.width)) - Math.min(...m.figures.map((f) => f.width)) <= 1, `${at}: unequal boxes`);
         assert.match(m.figures[0].text, /más que el segundo, Ampliación del gasoducto/);
+        // «Mejor por VAN» with its check, beside «CONCLUSIÓN»; the winner's colour on the VAN box's 1px border only, never a
+        // shadow or a gradient; the other two boxes and the card keep the neutral border.
+        assert.ok(m.bestChip?.icon, `${at}: the «Mejor por VAN» chip and its check`);
+        assert.equal(m.bestChip.kickerText, 'Conclusión');
+        if (width >= 768) assert.ok(Math.abs(m.bestChip.top - m.bestChip.kicker) <= 4, `${at}: the chip is beside «CONCLUSIÓN»`);
+        assert.notEqual(m.figures[0].border, m.figures[1].border, `${at}: the VAN box wears the winner's colour`);
+        assert.equal(m.figures[1].border, m.figures[2].border);
+        assert.equal(m.figures[1].border, m.cardBorder, `${at}: the card takes no colour`);
+        assert.ok(m.figures.every((f) => f.borderWidth === '1px' && f.shadow === 'none' && f.image === 'none'), `${at}: ${JSON.stringify(m.figures)}`);
+        assert.ok(contrast(m.figures[0].border, 'rgb(255, 255, 255)') >= 3, `${at}: the VAN box's border is under 3:1 (${m.figures[0].border})`);
         // The second one has no TIR and the third one never recovers: the count is of the scenarios with a value.
         assert.match(m.figures[1].text, count === 2 ? /El único escenario con valor/ : new RegExp(`El mejor de ${count - 1} escenarios con valor`));
         assert.match(m.figures[2].text, count === 2 ? /El mejor de 2 escenarios$/ : new RegExp(`El mejor de ${count - 1} escenarios con valor`));
@@ -385,6 +419,10 @@ try {
         assert.match(m.legend, /Banda: de P10 a P90 \(8 de cada 10 rondas\)\nLínea: mediana\nForma del escenario: media\nCero/);
         assert.match(m.npvText, /Ver la tabla de valores/);
         assert.doesNotMatch(m.npvText, /5 % en montos/, `${at}: the thresholds are in the «i», not a subtitle`);
+        // The subtitles that only said how to read a block are in its «i».
+        assert.doesNotMatch(m.npvText, /Ordenados por VAN medio|Diferencias contra/, `${at}: the VAN box's subtitle`);
+        assert.doesNotMatch(m.text, /El mejor en cada indicador y su ventaja|contra el otro extremo|Ordenados del mejor al último|Qué parte de lo que le entra/,
+          `${at}: a reading subtitle is still shown`);
         // At 320px a name breaks between words, never inside one, and keeps a readable width.
         assert.ok(m.npvRows.every((r) => r.name.column >= 150 && r.name.longestWord < r.name.column - 20), `${at}: names ${JSON.stringify(m.npvRows.map((r) => r.name))}`);
         // «Líder por indicador»: nine rows in order, neutral names, «Sin diferencia relevante» instead of an invented leader.
@@ -442,7 +480,8 @@ try {
           assert.match(irrBox.plots.find((l) => l.startsWith(NAMES[2])), /sin variación \(una sola ronda\)/, `${at}: the deterministic one has no band`);
         }
         assert.match(m.rangeBoxes[3].text, /M u\./);
-        assert.match(m.rangesText, /Diferencias contra el mejor\./);
+        assert.doesNotMatch(m.rangesText, /Diferencias contra/);
+        // The payback's band note explains the chart, so it stays under it (asserted above).
         // «Más indicadores económicos»: one row per scenario, one column per indicator, value and difference.
         assert.deepEqual(m.moreHeader, ['Escenario', 'Retorno sobre la inversión (ROI)', 'Retorno anual sobre el capital (ROE)', 'Recupero descontado',
           'Costos operativos (OPEX)', 'Ingresos', 'Flujo de caja neto']);
@@ -463,6 +502,9 @@ try {
           assert.ok(m.lanes.every((l) => l.stages.every((s) => !s.labelVisible)), `${at}: the stage names repeat in every row`);
           // Every single box of a row is as tall as the others (a stacked stage shares the height).
           assert.ok(m.lanes.every((l) => Math.max(...l.single) - Math.min(...l.single) <= 1), `${at}: uneven boxes ${JSON.stringify(m.lanes.map((l) => l.single))}`);
+          // No cell stretches to its row: the stage with two pipelines is taller than the one with a single box.
+          assert.ok(m.lanes.every((l) => l.stages.find((s) => s.label === 'Transporte').height > l.stages.find((s) => s.label === 'Producción').height + 100),
+            `${at}: a cell is stretched`);
         } else {
           assert.deepEqual(m.stageHeader, [], `${at}: no stage row when the stages are stacked`);
           assert.ok(m.lanes.every((l) => l.stages.every((s) => s.labelVisible && s.labelSize === 12)), `${at}: each stage names itself`);
@@ -471,16 +513,22 @@ try {
         for (const [i, lane] of m.lanes.entries()) {
           const stage = (label) => lane.stages.find((s) => s.label === label);
           assert.equal(stage('Transporte').boxes.length, 2, `${at}: two pipelines stacked`);
-          assert.match(stage('Compresión').dash ?? '', /^—\s+Sin nodos en esta etapa$/, `${at}: an empty stage keeps its place with a dash`);
+          assert.equal(stage('Compresión').dash, 'No tiene compresión', `${at}: an empty stage keeps its place, dashed`);
           assert.equal(stage('Despacho').boxes.length, 2);
           assert.match(stage('Despacho').boxes.find((b) => b.startsWith('Consumo industrial')), /Pérdida\s*No hay dato/, `${at}: input 0`);
           // Exactly one «Mayor pérdida» per scenario: the liquefaction (6 % on land, 7,4 % on the FLNG unit).
           assert.equal(lane.top, 1, `${at}: lane ${i} has ${lane.top} «Mayor pérdida»`);
           assert.match(stage('Licuefacción').boxes[0], /Mayor pérdida/);
-          assert.match(lane.summary, /^Pierde más en (Planta de licuefacción Bahía Blanca|Unidad FLNG Golfo San Matías): (6,0|7,4)0 ?% de lo que le entra\.$/);
+          assert.match(lane.summary, /^Pierde más en (Planta de licuefacción Bahía Blanca|Unidad FLNG Golfo San Matías): (6,0|7,4) % de lo que le entra\.$/);
           assert.ok(lane.tiles.every((t) => t && t !== 'Nodo'), `${at}: a box without its type in words`);
-          if (count > 1) assert.match(stage('Licuefacción').boxes[0], /Solo en la cadena de «/, `${at}: a node of some chains says which`);
-          else assert.doesNotMatch(stage('Licuefacción').boxes[0], /Solo en la cadena/);
+          // A node of some chains: a short caption under it, who has it in its tooltip.
+          if (count > 1) {
+            const partOf = Math.ceil(count / 2) - (i % 2 && count % 2 ? 1 : 0);
+            assert.match(stage('Licuefacción').boxes[0], new RegExp(partOf === 1 ? 'Solo en este escenario' : `En ${partOf} de ${count} escenarios`), `${at}: lane ${i} caption`);
+            assert.match(stage('Licuefacción').titles[0], /Solo en la cadena de «/, `${at}: who has it, in the tooltip`);
+          }
+          assert.doesNotMatch(stage('Licuefacción').boxes[0], /Solo en la cadena/, `${at}: the long note is not shown`);
+          assert.match(stage('Transporte').boxes[0], /Pérdida\s*\d+,\d %/, `${at}: one decimal`);
         }
         // Phase 2a: loss and capacity in every box, «Saturado» where the use reaches 95 %, and a box the same size whatever it says.
         for (const [i, lane] of m.lanes.entries()) {
@@ -507,6 +555,11 @@ try {
         // stretch to the row, which the stage names and notes decide, and the two checks above already cover them).
         assert.equal(new Set(m.lanes.flatMap((l) => l.chipRows)).size, 1, `${at}: chip rows differ between scenarios`);
         assert.equal(new Set(m.lanes.flatMap((l) => l.figureBlocks)).size, 1, `${at}: figures differ between scenarios`);
+        // Every node box of the screen and every empty stage are one height (the fixed minimum of the layout).
+        const boxHeights = new Set(m.lanes.flatMap((l) => l.heights));
+        const dashHeights = new Set(m.lanes.flatMap((l) => l.stages.map((s) => s.dashHeight).filter((h) => h != null)));
+        assert.deepEqual([...boxHeights], [width >= 1280 ? 276 : 180], `${at}: box heights ${[...boxHeights]}`);
+        assert.deepEqual([...dashHeights], [...boxHeights], `${at}: an empty stage is not as tall as a box`);
         if (width < 1280) for (const name of ['Gasoducto Perito Moreno', 'Gasoducto dedicado a San Antonio Este']) {
           assert.equal(new Set(m.lanes.map((l) => l.byName[name].height)).size, 1, `${at}: «${name}» changes size: ${m.lanes.map((l) => l.byName[name].height)}`);
         }
@@ -556,17 +609,26 @@ try {
             overflow: document.documentElement.scrollWidth - innerWidth };
         });
         assert.deepEqual(after.cards.map((c) => /\nBase\n/.test(c)), NAMES.slice(0, count).map((_, i) => i === 1), `${at}: the base chip`);
-        assert.match(after.npvText, new RegExp(`Diferencias contra ${NAMES[1]}\\.`));
+        // The base, now in the «i» of each block.
+        const info = async (id) => {
+          const button = page.locator(`section[aria-labelledby="${id}"] h2 + span button[aria-label="Más información"]`);
+          await button.click();
+          const text = (await page.locator(`section[aria-labelledby="${id}"] [role="region"]`).first().innerText()).replace(/\u00a0/g, ' ');
+          await page.keyboard.press('Escape');
+          return text;
+        };
+        assert.match(await info('npv-ranking'), new RegExp(`del VAN medio más alto al más bajo, y cada diferencia se mide contra ${NAMES[1]}\\. Una diferencia es relevante desde`));
+        assert.match(await info('indicator-leaders'), new RegExp(`su ventaja contra ${NAMES[1]}\\.`));
+        assert.match(await info('pros-cons'), new RegExp(`Cada diferencia se mide contra ${NAMES[1]}\\.`));
+        assert.match(await info('indicator-ranges'), new RegExp(`cada diferencia se mide contra ${NAMES[1]}\\.`));
         assert.match(after.npvRows[0], /\+USD 210 M/);
         assert.match(after.npvRows[1], /\nBase(\n|$)/);
         assert.doesNotMatch(after.npvRows[0], /El mejor/);
-        assert.match(after.leadersText, new RegExp(`su ventaja contra ${NAMES[1]}\\.`));
         assert.match(after.leaderRows[0], /\+USD 210 M contra la base$/);
         // The new sections follow the same base.
         assert.match(after.prosCols[1], /Es la base/);
         assert.match(after.prosCols[0], /contra la base/);
         assert.doesNotMatch(after.prosCols.join('\n'), /contra el último|contra el mejor/);
-        assert.match(after.rangesText, new RegExp(`Diferencias contra ${NAMES[1]}\\.`));
         assert.ok(after.irrRows.some((r) => r.startsWith(NAMES[1]) && /\nBase$/.test(r)) || count < 2, `${at}: the base in a range`);
         assert.match(after.moreText, new RegExp(`Diferencias contra ${NAMES[1]}\\.`));
         assert.match(after.moreRows[0], /\+10 p\.p\./);
@@ -591,7 +653,57 @@ try {
       }
     }
   }
-  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes, the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss, capacity and «Saturado» in boxes of one size, the evolution with its tabs, «Más indicadores económicos», «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 and 8 scenarios.');
+  // A tie at the top (three scenarios, the same VAN; the first two share a name, so their titles carry the version).
+  for (const width of [320, 768, 1280]) {
+    const at = `${width}px, 3 escenarios con empate`;
+    const { context, page, errors } = await open(width, 3, true, { tie: true });
+    const t = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const box = (el) => el.getBoundingClientRect();
+      const conclusion = main.querySelector('section[aria-labelledby="comparison-conclusion"]');
+      const ids = ['compared-scenarios', 'comparison-conclusion', 'npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'value-chain',
+        'year-evolution', 'more-economic', 'detailed-reports'];
+      return {
+        overflow: Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth),
+        h2: conclusion.querySelector('h2').textContent.trim(),
+        conclusionText: conclusion.innerText.replace(/ /g, ' '),
+        figures: [...conclusion.querySelectorAll('dl > div')].map((d) => ({ width: Math.round(box(d).width), border: getComputedStyle(d).borderTopColor,
+          value: [parseFloat(getComputedStyle(d.querySelector('dd')).fontSize), getComputedStyle(d.querySelector('dd')).fontWeight], text: d.innerText.replace(/ /g, ' ') })),
+        cardBorder: getComputedStyle(conclusion.firstElementChild).borderTopColor,
+        marker: !!conclusion.querySelector('h2 svg'),
+        cards: [...main.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li')].map((li) => ({ text: li.innerText, height: Math.round(box(li).height) })),
+        tops: ids.map((id) => Math.round(box(main.querySelector(`section[aria-labelledby="${id}"]`)).top)),
+        levels: [...main.querySelectorAll('h1, h2, h3')].map((el) => Number(el.tagName[1])),
+        boxes: [...new Set([...main.querySelectorAll('section[aria-labelledby="value-chain"] ol > li > div, section[aria-labelledby="value-chain"] p.border-dashed')]
+          .map((el) => Math.round(box(el).height)))],
+      };
+    });
+    assert.ok(t.overflow <= 0, `${at}: sideways scroll ${t.overflow}px`);
+    assert.equal(t.h2, 'Empate en el primer lugar por VAN');
+    assert.ok(!t.marker, `${at}: a tie wears no scenario's shape`);
+    assert.doesNotMatch(t.conclusionText, /Mejor por VAN/, `${at}: a tie has no «Mejor por VAN»`);
+    // Three equal boxes, none in a scenario's colour; the VAN shared, TIR and recupero the best of the tied with who has it.
+    assert.equal(t.figures.length, 3);
+    assert.ok(Math.max(...t.figures.map((f) => f.width)) - Math.min(...t.figures.map((f) => f.width)) <= 1, `${at}: unequal boxes`);
+    assert.ok(t.figures.every((f) => f.border === t.cardBorder && f.value[0] === 24 && f.value[1] === '600'), `${at}: ${JSON.stringify(t.figures)}`);
+    assert.match(t.figures[0].text, /Versión A · Planta compresora nueva, Versión B · Planta compresora nueva y Exportación por FLNG generan el mismo valor\./);
+    assert.match(t.figures[1].text, /Versión A · Planta compresora nueva: el mejor de 2 escenarios con valor/);
+    assert.match(t.figures[2].text, /Versión A · Planta compresora nueva: el mejor de 2 escenarios con valor/);
+    // The cards: no «Versión» line where the title says it, and one height.
+    assert.doesNotMatch(t.cards[0].text, /Versión: /);
+    assert.doesNotMatch(t.cards[1].text, /Versión: /);
+    assert.match(t.cards[2].text, /Versión: Versión A/);
+    assert.ok(Math.max(...t.cards.map((c) => c.height)) - Math.min(...t.cards.map((c) => c.height)) <= 1, `${at}: cards differ in height`);
+    // Sections in order, headings never skip a level, chain cells of one height.
+    assert.ok(t.tops.every((top, i) => !i || top > t.tops[i - 1]), `${at}: section order ${t.tops}`);
+    t.levels.forEach((level, i) => { if (i) assert.ok(level <= t.levels[i - 1] + 1, `${at}: a heading skips a level`); });
+    assert.deepEqual(t.boxes, [width >= 1280 ? 276 : 180], `${at}: chain cells ${t.boxes}`);
+    console.log(`  ${at}: cajas de ${t.figures.map((f) => f.width).join('/')}px`);
+    await shot(page, `resultado-empate-3-${width}`);
+    assert.deepEqual(errors, [], at);
+    await context.close();
+  }
+  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
 } finally {
   await browser.close();
 }

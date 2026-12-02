@@ -149,6 +149,15 @@ function formatFinite(unit: MetricUnit, value: number, currency?: string | null)
 }
 
 /**
+ * A share with one decimal and a no-break space before the sign, the same in every browser: «6,8 %», «0,0 %», «−1,5 %».
+ * Intl's own percent style writes the space in some runtimes and not in others, so it is not used here.
+ */
+export function percentOneDecimal(value: number | null | undefined): string {
+  if (!finite(value)) return 'No disponible';
+  return withMinus(new Intl.NumberFormat('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value * 100)) + '\u00a0%';
+}
+
+/**
  * Short form for headline numbers and axes: whole units with separators below a million
  * ("USD 1.233", "USD 815"; cents only under 100) and "M" from a million up ("USD 1,3 M",
  * "45,6 M u."). Spanish has no natural short form for thousands, so "1,2 K" is avoided.
@@ -618,11 +627,22 @@ export function simulationStatusLabel(stale: boolean, saved: boolean): Simulatio
     : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.' };
 }
 
-/** «Versión: …», «Simulación del 29/11/2026» and «5 rondas» (or «determinista»): the detail of a scenario card. */
-export function scenarioCardLines(scenario: Pick<ComparedScenario, 'versionName' | 'evaluatedAt' | 'mode' | 'rounds'>): string[] {
+/** Whether the name a result shows (`scenarioNames`) already carries the version: «V1 · Base», or the version alone. */
+export function nameShowsVersion(versionName: string, name: string | null | undefined): boolean {
+  if (!name) return false;
+  return name === versionName || name.startsWith(`${versionName} · `) || name.startsWith(`${versionName} #`)
+    || name.startsWith(`${versionName}${DELETED_SUFFIX}`);
+}
+
+/**
+ * «Versión: …», «Simulación del 29/11/2026» and «5 rondas» (or «determinista»): the detail of a scenario card. When the
+ * card's title (`name`, from `scenarioNames`) already says the version, the «Versión» line is left out.
+ */
+export function scenarioCardLines(scenario: Pick<ComparedScenario, 'versionName' | 'evaluatedAt' | 'mode' | 'rounds'>, name?: string): string[] {
   const day = new Date(scenario.evaluatedAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const kind = simulationKind(scenario.mode, scenario.rounds);
-  return [`Versión: ${scenario.versionName}`, `Simulación del ${day}`, kind.charAt(0).toUpperCase() + kind.slice(1)];
+  const version = nameShowsVersion(scenario.versionName, name) ? [] : [`Versión: ${scenario.versionName}`];
+  return [...version, `Simulación del ${day}`, kind.charAt(0).toUpperCase() + kind.slice(1)];
 }
 
 /** The warnings of the «Para leer con cuidado» alert: all but the stale simulation, which its scenario card shows. */
@@ -669,21 +689,42 @@ export interface Conclusion {
   /** The winner, or the scenarios that share the first place, in the result's order. */
   evaluationIds: string[];
   npv: ConclusionFigure | null;
-  /** The winner's (null in a tie). */
+  /** The winner's; in a tie, the tied scenarios' shared figure, or the best of them with who has it. */
   irr: ConclusionFigure | null;
   payback: ConclusionFigure | null;
 }
 
 export const NO_OVERALL_WINNER = 'No hay un ganador general: el sistema no pondera un indicador contra otro.';
 
+/** Why a conclusion box has no figure: «No se recupera en el horizonte» (and every other real outcome) keeps its words; a missing one cannot be worked out. */
+function missingText(status: string): string {
+  return status === 'NOT_AVAILABLE' || !(status in STATUS_LABELS) ? NOT_COMPUTABLE : statusText(status);
+}
+
 function figure(row: MetricRow | undefined, evaluationId: string, unit: MetricUnit, currency?: string | null): ConclusionFigure {
   const cell = row?.values.find(c => c.evaluationId === evaluationId);
   const value = cell?.value.value;
   if (!finite(value)) {
     const status = cell?.value.status ?? 'NOT_AVAILABLE';
-    return { value: statusText(status), title: statusDetail(status), detail: null };
+    return { value: missingText(status), title: statusDetail(status), detail: null };
   }
   return { value: formatMetric(unit, value, currency), title: null, detail: positionText(row, evaluationId) };
+}
+
+/**
+ * The TIR or recupero box of a tie, which names no winner. When the tied scenarios share the figure (or the reason there
+ * is none), the box shows it with its usual position («Igual en los 3 escenarios» when every scenario has it). When they
+ * differ, it shows the best of them, with who has it and its usual position («B: el mejor de 3 escenarios»).
+ */
+function tieFigure(row: MetricRow | undefined, tied: string[], names: Record<string, string>, unit: MetricUnit, currency?: string | null): ConclusionFigure {
+  const figures = tied.map(id => ({ id, figure: figure(row, id, unit, currency), cell: row?.values.find(c => c.evaluationId === id) }));
+  const same = figures.every(f => f.cell?.value.value === figures[0].cell?.value.value && f.figure.value === figures[0].figure.value);
+  if (same) return figures[0].figure;
+  const withValue = figures.filter(f => f.cell && finite(f.cell.value.value) && f.cell.rank != null)
+    .sort((a, b) => (a.cell!.rank ?? 0) - (b.cell!.rank ?? 0));
+  const best = withValue[0] ?? figures[0];
+  const position = best.figure.detail;
+  return { ...best.figure, detail: position ? `${names[best.id]}: ${position.charAt(0).toLowerCase()}${position.slice(1)}` : names[best.id] };
 }
 
 /**
@@ -702,8 +743,10 @@ export function conclusion(result: Pick<ComparisonResult, 'metrics' | 'scenarios
     const order = result.scenarios.map(s => s.evaluationId).filter(id => top.includes(id));
     const list = order.map(id => names[id]);
     const together = list.length === 2 ? list.join(' y ') : `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}`;
-    return { kind: 'tie', evaluationIds: order, irr: null, payback: null,
-      npv: { ...npvValue, detail: `${together} generan el mismo valor.` } };
+    return { kind: 'tie', evaluationIds: order,
+      npv: { ...npvValue, detail: `${together} generan el mismo valor.` },
+      irr: tieFigure(metricRow(result, 'IRR'), order, names, 'FRACTION'),
+      payback: tieFigure(metricRow(result, 'SIMPLE_PAYBACK'), order, names, 'YEARS') };
   }
   let detail: string | null = null;
   if (best.runnerUpId && best.margin != null) {
@@ -1336,6 +1379,25 @@ export const NODE_STAGES: Record<string, ChainStageId> = {
 /** What a node box says when there is no loss to show: nothing came in, or the simulation did not keep the flows. */
 export const NO_DATA = 'No hay dato';
 
+/**
+ * The node types that never receive gas: the ones no connection of the editor's catalogue may end at
+ * (`ALLOWED_CONNECTIONS` in nodeCatalog.ts), today only the well. Without an input their loss «No aplica» instead of
+ * «No hay dato», which stays for a node that should have the figure and does not.
+ */
+export const NO_INPUT_NODE_TYPES: ReadonlySet<string> = new Set(['WELL']);
+export const LOSS_NOT_APPLICABLE = 'No aplica';
+
+/** The short line of a node that is in some of the compared chains only; who has it goes to the box's tooltip. */
+export function presenceCaption(present: number, total: number): string | null {
+  if (total <= 1 || present >= total) return null;
+  return present === 1 ? 'Solo en este escenario' : `En ${present} de ${total} escenarios`;
+}
+
+/** What a stage without nodes says in a scenario: «No tiene compresión». */
+export function emptyStageText(label: string): string {
+  return `No tiene ${label.toLowerCase()}`;
+}
+
 export const TOP_LOSS = 'Mayor pérdida';
 
 /**
@@ -1364,9 +1426,12 @@ export const CAPACITY_NO_DATA = 'Sin dato';
 export const CAPACITY_NONE = 'Sin capacidad';
 export const CAPACITY_NO_DATA_HELP = '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.';
 
-export const CHAIN_HELP = 'Cada nodo muestra qué parte de lo que le entra pierde: sus pérdidas sobre su entrada, con la media de las '
-  + 'rondas de cada una. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
-  + 'Si a un nodo no le entra gas, no hay dato. '
+export const CHAIN_HELP = 'Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa. '
+  + 'La pérdida son sus pérdidas sobre su entrada, con la media de las '
+  + 'rondas de cada una. La barra bajo la pérdida usa una sola escala para toda la comparación: la llena el nodo que más '
+  + 'pierde entre todos los escenarios. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
+  + 'Si a un nodo que recibe gas no le entra nada, no hay dato; un pozo no recibe gas, así que sin entrada su pérdida no aplica. '
+  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo. '
   + '«Capacidad» es cuánto de su capacidad usó: lo que procesa el nodo sobre lo máximo que podría procesar en las horas '
   + 'que opera, también con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
   + `conexiones, y licuefacción. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más.`;
@@ -1418,14 +1483,18 @@ export interface ChainNode {
   nodeType: string | null;
   /** Losses over input, or null when there is no figure. */
   lossRate: number | null;
-  /** The loss as the box shows it: a percent, or «No hay dato». */
+  /** The loss as the box shows it: a percent with one decimal, «No aplica» (a type that receives no gas) or «No hay dato». */
   loss: string;
+  /** The loss on the scale shared by the whole comparison (0–1: the largest loss of every scenario is 1); null without a loss. */
+  lossBar: number | null;
   /** The node that loses the largest share in its scenario (every one of them in a tie), only when it loses something. */
   topLoss: boolean;
   /** How much of its capacity it used, with the text the box shows and whether it is «Saturado». */
   capacity: CapacityUsage;
-  /** Present in only some of the compared chains: which ones, in plain words; null when it is in all of them. */
+  /** Present in only some of the compared chains: which ones, in plain words (the box's tooltip); null when it is in all of them. */
   partial: string | null;
+  /** The same, short, under the box: «En 2 de 3 escenarios» or «Solo en este escenario»; null when it is in all of them. */
+  presence: string | null;
 }
 
 export interface ChainLane {
@@ -1446,20 +1515,24 @@ export interface ChainLane {
  * is in some chains only says so (from the NODE_PARTIAL finding when there is one), and it never counts as zero.
  */
 export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' | 'findings'>, names: Record<string, string>): ChainLane[] {
-  const partialOf = (row: ComparisonResult['nodes'][number]): string | null => {
+  const presentIn = (row: ComparisonResult['nodes'][number]): string[] => {
     const finding = result.findings.find(f => f.type === 'NODE_PARTIAL' && f.nodeKey === row.nodeKey);
     const present = finding?.evaluationIds.length ? finding.evaluationIds : row.values.filter(c => c.present).map(c => c.evaluationId);
-    const order = result.scenarios.map(s => s.evaluationId).filter(id => present.includes(id));
-    return order.length < result.scenarios.length ? partialNodeNote(order.map(id => names[id] ?? id)) : null;
+    return result.scenarios.map(s => s.evaluationId).filter(id => present.includes(id));
   };
-  return result.scenarios.map(scenario => {
+  const partialOf = (order: string[]): string | null =>
+    order.length < result.scenarios.length ? partialNodeNote(order.map(id => names[id] ?? id)) : null;
+  const lanes = result.scenarios.map(scenario => {
     const nodes: ChainNode[] = result.nodes.flatMap(row => {
       const cell = row.values.find(c => c.evaluationId === scenario.evaluationId);
       if (!cell?.present) return [];
       const rate = lossRate(cell.flows);
+      const order = presentIn(row);
+      const missing = row.nodeType && NO_INPUT_NODE_TYPES.has(row.nodeType) ? LOSS_NOT_APPLICABLE : NO_DATA;
       return [{ nodeKey: row.nodeKey, name: row.name, nodeType: row.nodeType, lossRate: rate,
-        loss: rate == null ? NO_DATA : formatMetric('FRACTION', rate), topLoss: false,
-        capacity: capacityUsage(row.nodeType, cell.flows), partial: partialOf(row) }];
+        loss: rate == null ? missing : percentOneDecimal(rate), lossBar: null, topLoss: false,
+        capacity: capacityUsage(row.nodeType, cell.flows), partial: partialOf(order),
+        presence: presenceCaption(order.length, result.scenarios.length) }];
     });
     const highest = Math.max(0, ...nodes.map(n => n.lossRate ?? 0));
     const top = highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
@@ -1476,6 +1549,11 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       capacityNoData: nodes.some(n => n.capacity.state === 'noData'),
     };
   });
+  // One scale for every bar of the comparison: the largest loss of all the scenarios fills it.
+  const all = lanes.flatMap(lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged]);
+  const largest = Math.max(0, ...all.map(n => n.lossRate ?? 0));
+  all.forEach(node => { node.lossBar = node.lossRate == null ? null : largest > 0 ? node.lossRate / largest : 0; });
+  return lanes;
 }
 
 // ---------------------------------------------------------------- detailed reports

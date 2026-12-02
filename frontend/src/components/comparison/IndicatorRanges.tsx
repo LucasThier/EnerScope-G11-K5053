@@ -43,9 +43,11 @@ export function IndicatorRanges({ result, names, slots, base }: {
 
   return <section aria-labelledby="indicator-ranges" className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-      <div>
+      <div className="relative flex items-start gap-1">
         <h2 id="indicator-ranges" className={blockHeading}>Rango de cada indicador</h2>
-        <p className="mt-1 text-sm text-ink-500">Ordenados del mejor al último. Diferencias contra {against}.</p>
+        <InfoPopover title="Cómo se lee">
+          En cada indicador los escenarios van del mejor al último, y cada diferencia se mide contra {against}.
+        </InfoPopover>
       </div>
       <RangeLegend band={ranges.some(r => r.anyBand)} />
     </div>

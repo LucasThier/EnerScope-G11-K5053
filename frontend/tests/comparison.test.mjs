@@ -297,6 +297,24 @@ test('a scenario card says whether its simulation was up to date: when saved for
   assert.ok(resultApi.scenarioCardLines(sc('a')).every(line => !/usuario|por /i.test(line)));
 });
 
+test('a scenario card leaves out «Versión» when its title already says the version, and keeps it otherwise', () => {
+  const { scenarioCardLines, nameShowsVersion } = resultApi;
+  const twins = { scenarios: [sc('a', { scenarioName: 'Base' }), sc('b', { scenarioName: 'Base', versionName: 'V2' }), sc('c', { scenarioName: 'Otro' })] };
+  const names = scenarioNames(twins);
+  assert.deepEqual(names, { a: 'V1 · Base', b: 'V2 · Base', c: 'Otro' });
+  assert.deepEqual(scenarioCardLines(twins.scenarios[0], names.a), ['Simulación del 29/11/2026', '10 rondas']);
+  assert.deepEqual(scenarioCardLines(twins.scenarios[1], names.b), ['Simulación del 29/11/2026', '10 rondas']);
+  assert.deepEqual(scenarioCardLines(twins.scenarios[2], names.c), ['Versión: V1', 'Simulación del 29/11/2026', '10 rondas']);
+  // A result saved before scenarios existed shows the version as its name; two runs of one scenario carry «#n»; a deleted one «(eliminado)».
+  assert.equal(nameShowsVersion('V1', 'V1'), true);
+  assert.equal(nameShowsVersion('V1', 'V1 · Base #2'), true);
+  assert.equal(nameShowsVersion('V1', 'V1 (eliminado)'), true);
+  assert.equal(nameShowsVersion('V1', 'V10 · Base'), false, 'another version that starts alike');
+  assert.equal(nameShowsVersion('V1', 'Base'), false);
+  assert.equal(nameShowsVersion('V1', undefined), false);
+  assert.equal(scenarioCardLines(sc('a')).length, 3, 'without a name the line stays');
+});
+
 test('the stale simulation leaves «Para leer con cuidado» for its card; the other warnings stay', () => {
   const warnings = [{ code: 'STALE_EVALUATION', evaluationIds: ['a'] }, { code: 'DIFFERENT_CURRENCY', evaluationIds: ['a', 'b'] },
     { code: 'DIFFERENT_WACC', evaluationIds: ['b'] }, { code: 'DIFFERENT_ROUND_COUNT', evaluationIds: ['a'] }];
@@ -364,7 +382,7 @@ test('the conclusion names the highest VAN, its margin over the second, and the 
   const noIrrView = resultApi.conclusion(noIrr, names);
   assert.equal(noIrrView.irr.value, 'No se puede calcular');
   assert.equal(noIrrView.irr.title, resultApi.statusDetail('NON_CONVENTIONAL'));
-  assert.equal(noIrrView.payback.value, 'Sin datos', 'a missing row is no data');
+  assert.equal(noIrrView.payback.value, 'No se puede calcular', 'a missing row has no value');
 });
 
 test('equal VANs at the top are a tie with no winner; all-negative VANs say who loses least; no VAN means no conclusion', () => {
@@ -374,8 +392,8 @@ test('equal VANs at the top are a tie with no winner; all-negative VANs say who 
   assert.equal(tied.kind, 'tie');
   assert.deepEqual(tied.evaluationIds, ['a', 'c']);
   assert.equal(tied.npv.detail, 'A y C generan el mismo valor.');
-  assert.equal(tied.irr, null);
-  assert.equal(tied.payback, null);
+  // The three boxes stay: without the rows there is no value.
+  assert.deepEqual([tied.irr.value, tied.payback.value], ['No se puede calcular', 'No se puede calcular']);
 
   const negative = { scenarios: [sc('a'), sc('b')], metrics: [
     rowOf('NPV', 'CURRENCY', [cellOf('a', -100, 1, 'BEST'), cellOf('b', -400, 2, 'WORST')])] };
@@ -387,6 +405,57 @@ test('equal VANs at the top are a tie with no winner; all-negative VANs say who 
 
   const none = { scenarios: [sc('a'), sc('b')], metrics: [] };
   assert.deepEqual(resultApi.conclusion(none, scenarioNames(none)), { kind: 'none', evaluationIds: [], npv: null, irr: null, payback: null });
+});
+
+test('a tie keeps the three boxes: the shared VAN, and the TIR and recupero equal in all, or the best of the tied with who has it', () => {
+  // Three scenarios with the same VAN, TIR and recupero.
+  const three = { scenarios: [sc('a'), sc('b'), sc('c')], metrics: [
+    rowOf('NPV', 'CURRENCY', [cellOf('a', 900, 1, 'TIED'), cellOf('b', 900, 1, 'TIED'), cellOf('c', 900, 1, 'TIED')]),
+    rowOf('IRR', 'FRACTION', [cellOf('a', 0.12, 1, 'TIED'), cellOf('b', 0.12, 1, 'TIED'), cellOf('c', 0.12, 1, 'TIED')]),
+    rowOf('SIMPLE_PAYBACK', 'YEARS', [cellOf('a', 5, 1, 'TIED'), cellOf('b', 5, 1, 'TIED'), cellOf('c', 5, 1, 'TIED')], 'LOWER_IS_BETTER'),
+  ] };
+  const all = resultApi.conclusion(three, scenarioNames(three));
+  assert.equal(all.kind, 'tie');
+  assert.deepEqual(all.evaluationIds, ['a', 'b', 'c']);
+  assert.equal(nbsp(all.npv.value), 'USD 900');
+  assert.equal(all.npv.detail, 'A, B y C generan el mismo valor.');
+  assert.match(nbsp(all.irr.value), /^12,00 ?%$/);
+  assert.equal(all.irr.detail, 'Igual en los 3 escenarios');
+  assert.deepEqual([all.payback.value, all.payback.detail], ['5 años', 'Igual en los 3 escenarios']);
+
+  // Two scenarios with the same VAN but a different TIR, and a recupero only one of them has.
+  const two = { scenarios: [sc('a'), sc('b')], metrics: [
+    rowOf('NPV', 'CURRENCY', [cellOf('a', 900, 1, 'TIED'), cellOf('b', 900, 1, 'TIED')]),
+    rowOf('IRR', 'FRACTION', [cellOf('a', 0.1, 2, 'WORST'), cellOf('b', 0.2, 1, 'BEST')]),
+    rowOf('SIMPLE_PAYBACK', 'YEARS', [cellOf('a', 6, 1, 'BEST'), cellOf('b', null, null, 'UNRANKED', 'NOT_RECOVERED_WITHIN_HORIZON')], 'LOWER_IS_BETTER'),
+  ] };
+  const pair = resultApi.conclusion(two, scenarioNames(two));
+  assert.equal(pair.kind, 'tie');
+  assert.equal(pair.npv.detail, 'A y B generan el mismo valor.');
+  assert.match(nbsp(pair.irr.value), /^20,00 ?%$/);
+  assert.equal(pair.irr.detail, 'B: el mejor de 2 escenarios');
+  assert.deepEqual([pair.payback.value, pair.payback.detail], ['6 años', 'A: el único escenario con valor']);
+
+  // Neither recovers: the shared reason, with its own words.
+  const never = { ...two, metrics: [two.metrics[0], two.metrics[1], rowOf('SIMPLE_PAYBACK', 'YEARS', [
+    cellOf('a', null, null, 'UNRANKED', 'NOT_RECOVERED_WITHIN_HORIZON'), cellOf('b', null, null, 'UNRANKED', 'NOT_RECOVERED_WITHIN_HORIZON')], 'LOWER_IS_BETTER')] };
+  assert.deepEqual(Object.values(resultApi.conclusion(never, scenarioNames(never)).payback), ['No se recupera en el horizonte', null, null]);
+  // A tie at the top of three, the third one lower: the tied share their TIR.
+  const top2 = { scenarios: [sc('a'), sc('b'), sc('c')], metrics: [
+    rowOf('NPV', 'CURRENCY', [cellOf('a', 900, 1, 'BEST'), cellOf('b', 900, 1, 'BEST'), cellOf('c', 100, 3, 'WORST')]),
+    rowOf('IRR', 'FRACTION', [cellOf('a', 0.2, 1, 'BEST'), cellOf('b', 0.2, 1, 'BEST'), cellOf('c', 0.05, 3, 'WORST')]),
+  ] };
+  assert.equal(resultApi.conclusion(top2, scenarioNames(top2)).irr.detail, 'Empata en el primer lugar de 3 escenarios');
+});
+
+test('the conclusion source: «Mejor por VAN» with a check, the winner\'s colour on the VAN box border only, three equal boxes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/comparison/ComparisonConclusion.tsx', import.meta.url), 'utf8');
+  assert.match(source, /<ScenarioStatusChip label="Mejor por VAN" tone="good" icon=\{<CheckIcon /);
+  assert.match(source, /seriesColor\(slotOf\(winner\)\)\.border/);
+  assert.doesNotMatch(source, /\.tint|gradient|border-2|border-l-|shadow-(md|lg)/, 'no tint, gradient, side stripe or 2px border of its own');
+  assert.match(source, /text-2xl font-semibold/);
+  assert.match(source, /rounded-card border border-ink-100 bg-surface/, 'the card takes no scenario colour (a tie names no winner)');
 });
 
 test('«Diferencias contra» starts at the best of each indicator and measures against a chosen scenario', () => {
@@ -947,9 +1016,9 @@ test('a node loses its losses over its input; no input, no flows or no losses re
   assert.equal(lossRate(flows(null, 3)), null);
   assert.equal(lossRate(flows(100, null)), null);
   assert.equal(lossRate(null), null);
-  const [lane] = resultApi.valueChain({ scenarios: [sc('a')], nodes: [nodeRow('w', 'WELL', { a: flows(0, 0) })], findings: [] }, NAMES_ABC);
-  assert.equal(stageNodes(lane, 'production')[0].loss, NO_DATA);
-  assert.equal(stageNodes(lane, 'production')[0].topLoss, false);
+  const [lane] = resultApi.valueChain({ scenarios: [sc('a')], nodes: [nodeRow('i', 'INDUSTRIAL_CONSUMPTION', { a: flows(0, 0) })], findings: [] }, NAMES_ABC);
+  assert.equal(stageNodes(lane, 'dispatch')[0].loss, NO_DATA, 'a node that receives gas and got none');
+  assert.equal(stageNodes(lane, 'dispatch')[0].topLoss, false);
   assert.equal(lane.summary, 'No hay dato de pérdidas en este escenario.');
 });
 
@@ -965,11 +1034,11 @@ test('the chain: one lane per scenario, every stage kept (empty ones too), nodes
   assert.equal(a.stages.length, 8, 'a stage without nodes keeps its column');
   assert.deepEqual(a.stages.map(s => s.nodes.length), [1, 0, 0, 2, 0, 0, 0, 1]);
   assert.deepEqual(stageNodes(a, 'transport').map(n => n.name), ['Gasoducto 1', 'Conexión'], 'stacked in their stage');
-  assert.equal(nbsp(stageNodes(a, 'transport')[0].loss).replace(/\s*%/, ' %'), '3,33 %');
+  assert.equal(stageNodes(a, 'transport')[0].loss, '3,3\u00a0%', 'one decimal and a no-break space');
   assert.deepEqual(a.unstaged, []);
   // Only the largest share wears «Mayor pérdida», and the line under the name says where.
   assert.deepEqual(a.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name), ['Gasoducto 1']);
-  assert.match(nbsp(a.summary), /^Pierde más en Gasoducto 1: 3,33 ?% de lo que le entra\.$/);
+  assert.equal(nbsp(a.summary), 'Pierde más en Gasoducto 1: 3,3 % de lo que le entra.');
 });
 
 test('«Mayor pérdida»: every node in a tie at the top, none when nothing is lost', () => {
@@ -979,7 +1048,7 @@ test('«Mayor pérdida»: every node in a tie at the top, none when nothing is l
     nodeRow('w', 'WELL', { a: flows(100, 1) }, 'Pozos'),
   ] }, NAMES_ABC), 'a');
   assert.deepEqual(tied.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name), ['Planta', 'Compresora']);
-  assert.match(nbsp(tied.summary), /^Pierde más en Planta y Compresora: 2,00 ?% de lo que les entra\.$/);
+  assert.equal(nbsp(tied.summary), 'Pierde más en Planta y Compresora: 2,0 % de lo que les entra.');
   const none = laneOf(resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [
     nodeRow('w', 'WELL', { a: flows(100, 0) }), nodeRow('g', 'GATHERING_NETWORK', { a: flows(100, 0) }),
   ] }, NAMES_ABC), 'a');
@@ -1000,6 +1069,66 @@ test('a node in some chains only appears in those lanes, says which in plain wor
   assert.deepEqual(stageNodes(laneOf(lanes, 'b'), 'carriers').map(n => n.partial), ['Solo en la cadena de «Beta»']);
   assert.equal(stageNodes(laneOf(lanes, 'a'), 'production')[0].partial, null, 'in every chain: no note');
   assert.equal(resultApi.partialNodeNote(['A', 'B', 'C']), 'Solo en la cadena de «A», «B» y «C»');
+  // Under the box, short: in how many chains it is (`present` decides it when there is no finding); who has it goes to the tooltip.
+  assert.deepEqual(stageNodes(laneOf(lanes, 'a'), 'liquefaction').map(n => n.presence), ['En 2 de 3 escenarios']);
+  assert.deepEqual(stageNodes(laneOf(lanes, 'b'), 'carriers').map(n => n.presence), ['Solo en este escenario']);
+  assert.equal(stageNodes(laneOf(lanes, 'a'), 'production')[0].presence, null);
+});
+
+test('the presence caption, the empty stage and the loss of a node that never receives gas', async () => {
+  const { presenceCaption, emptyStageText, NO_INPUT_NODE_TYPES, LOSS_NOT_APPLICABLE, NO_DATA, CHAIN_STAGES } = resultApi;
+  assert.equal(presenceCaption(2, 3), 'En 2 de 3 escenarios');
+  assert.equal(presenceCaption(7, 8), 'En 7 de 8 escenarios');
+  assert.equal(presenceCaption(1, 3), 'Solo en este escenario');
+  assert.equal(presenceCaption(3, 3), null);
+  assert.equal(presenceCaption(1, 1), null, 'one scenario: nothing to compare');
+  assert.deepEqual(CHAIN_STAGES.map(s => emptyStageText(s.label)), ['No tiene producción', 'No tiene recolección', 'No tiene tratamiento',
+    'No tiene transporte', 'No tiene compresión', 'No tiene licuefacción', 'No tiene despacho', 'No tiene buques']);
+  // The types that never receive gas are those no connection of the editor's catalogue ends at: today only the well.
+  const { readFile } = await import('node:fs/promises');
+  const catalog = await readFile(new URL('../src/components/editor/nodeCatalog.ts', import.meta.url), 'utf8');
+  const block = catalog.slice(catalog.indexOf('const PIPELINE_TARGETS'), catalog.indexOf('};', catalog.indexOf('export const ALLOWED_CONNECTIONS')));
+  const targets = new Set([...block.matchAll(/'([A-Z_]+)'/g)].map(m => m[1]));
+  const types = [...(await readFile(new URL('../src/types/diagram.ts', import.meta.url), 'utf8'))
+    .match(/export type NodeType =([^;]+);/)[1].matchAll(/'([A-Z_]+)'/g)].map(m => m[1]);
+  assert.equal(types.length, 12);
+  assert.ok(types.every(t => catalog.includes(`type: '${t}'`)), 'every type is in the catalogue');
+  assert.deepEqual([...NO_INPUT_NODE_TYPES], types.filter(t => !targets.has(t)));
+  assert.deepEqual([...NO_INPUT_NODE_TYPES], ['WELL']);
+  // Without an input a well «No aplica»; every other type «No hay dato»; with an input a well shows its loss.
+  const [lane] = resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [
+    nodeRow('w0', 'WELL', { a: flows(0, 0) }, 'Pozo sin entrada'), nodeRow('w1', 'WELL', { a: null }, 'Pozo sin flujos'),
+    nodeRow('w2', 'WELL', { a: flows(200, 2) }, 'Pozo'), nodeRow('t', 'TREATMENT_PLANT', { a: flows(0, 0) }, 'Planta'),
+    nodeRow('x', null, { a: null }, 'Viejo'),
+  ] }, NAMES_ABC);
+  assert.deepEqual(stageNodes(lane, 'production').map(n => n.loss), [LOSS_NOT_APPLICABLE, LOSS_NOT_APPLICABLE, '1,0\u00a0%']);
+  assert.equal(stageNodes(lane, 'treatment')[0].loss, NO_DATA);
+  assert.equal(lane.unstaged[0].loss, NO_DATA, 'an unknown type is not assumed to receive no gas');
+  assert.equal(LOSS_NOT_APPLICABLE, 'No aplica');
+});
+
+test('a loss reads with one decimal and a no-break space, and its bar uses one scale for the whole comparison', () => {
+  const { percentOneDecimal } = resultApi;
+  assert.equal(percentOneDecimal(0.0679), '6,8\u00a0%');
+  assert.equal(percentOneDecimal(0.1), '10,0\u00a0%');
+  assert.equal(percentOneDecimal(0), '0,0\u00a0%');
+  assert.equal(percentOneDecimal(0.00049), '0,0\u00a0%');
+  assert.equal(percentOneDecimal(1), '100,0\u00a0%');
+  assert.equal(percentOneDecimal(-0.015), '−1,5\u00a0%');
+  assert.equal(percentOneDecimal(null), 'No disponible');
+  // 10 % in «a» is the largest of the comparison: it fills the bar; 5 % in «b» is half of it, though it is the largest of «b».
+  const lanes = resultApi.valueChain(chainResult([
+    nodeRow('t', 'TREATMENT_PLANT', { a: flows(100, 10), b: flows(100, 5), c: flows(100, 2) }, 'Planta'),
+    nodeRow('p', 'PIPELINE', { a: flows(100, 1), b: flows(100, 0), c: flows(0, 0) }, 'Gasoducto'),
+  ]), NAMES_ABC);
+  const bar = (id, stage) => stageNodes(laneOf(lanes, id), stage)[0].lossBar;
+  const round = v => (v == null ? v : Math.round(v * 1000) / 1000);
+  assert.deepEqual([bar('a', 'treatment'), bar('b', 'treatment'), bar('c', 'treatment')].map(round), [1, 0.5, 0.2]);
+  assert.deepEqual([bar('a', 'transport'), bar('b', 'transport'), bar('c', 'transport')].map(round), [0.1, 0, null], 'no loss figure, no bar');
+  assert.equal(stageNodes(laneOf(lanes, 'b'), 'treatment')[0].topLoss, true, '«Mayor pérdida» is still per scenario');
+  // Nothing lost anywhere: every bar empty, never divided by zero.
+  const none = resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [nodeRow('t', 'TREATMENT_PLANT', { a: flows(100, 0) })] }, NAMES_ABC);
+  assert.equal(stageNodes(none[0], 'treatment')[0].lossBar, 0);
 });
 
 test('a node of an unknown or missing type is listed apart, never dropped; no nodes at all is said plainly', () => {
@@ -1010,28 +1139,44 @@ test('a node of an unknown or missing type is listed apart, never dropped; no no
   assert.equal(empty.summary, 'La simulación no guarda los nodos de este escenario.');
 });
 
-test('the chain box: the group colour and icon with the stage and type in words, «Mayor pérdida» and «Saturado» as chips, the «i», loss and capacity', async () => {
+test('the chain box: compact cells of one height, chips reserved, loss with a bar, a dashed empty stage and the «i»', async () => {
   const { readFile } = await import('node:fs/promises');
   const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
   assert.match(chain, /<h2 id="value-chain" className=\{blockHeading\}>Dónde se limita la cadena de valor<\/h2>/);
   assert.match(chain, /<InfoPopover title="Cómo se calculan la pérdida y la capacidad">\{CHAIN_HELP\}<\/InfoPopover>/);
+  assert.doesNotMatch(chain, /Qué parte de lo que le entra pierde cada nodo/, 'the reading subtitle went to the «i»');
+  assert.match(resultApi.CHAIN_HELP, /^Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa\. /);
+  assert.match(resultApi.CHAIN_HELP, /una sola escala para toda la comparación/);
   assert.match(chain, /<h3 className=\{`\$\{subHeading\}/);
   assert.match(chain, /<SeriesMarker slot=/);
   assert.match(chain, /verticalColor\(resolved, /, 'the colour of the group (palette B), as the editor');
   assert.match(chain, /<NodeIcon type=/, 'a shape besides the colour');
-  assert.match(chain, /role="img" aria-label=\{type \?\? 'Nodo'\}/, 'the type in words');
-  assert.match(chain, /xl:grid-cols-8/);
+  assert.match(chain, /role="img" aria-label=\{type \?\? 'Nodo'\}/, 'the type in words for a screen reader');
+  assert.match(chain, /const tooltip = \[node\.name, type, node\.partial\]/, 'full name, type and which scenarios in the tooltip');
+  // The grid: eight columns from 1280px, two from 768px, nothing stretched.
+  assert.match(chain, /const STAGE_GRID = 'grid grid-cols-1 items-start gap-2 md:grid-cols-2 xl:grid-cols-8';/);
+  assert.doesNotMatch(chain, /items-stretch|flex-1/, 'no cell stretches');
+  assert.equal(chain.match(/h-full/g).length, 1, 'only the fill of the bar is as tall as its track');
   assert.match(chain, /xl:sr-only/, 'each stage names itself when the columns do not');
-  // Both chips always take their place (warn tone), invisible when they do not apply: the box keeps its size.
-  assert.match(chain, /<ScenarioStatusChip label=\{TOP_LOSS\} tone="warn" wrap className=\{node\.topLoss \? '' : 'invisible'\} \/>/);
+  // One minimum height for a box and an empty stage; the name on up to two lines, the caption on one.
+  assert.match(chain, /const NODE_MIN_HEIGHT = 'min-h-45 xl:min-h-69';/);
+  assert.match(chain, /\$\{NODE_MIN_HEIGHT\} flex items-center justify-center rounded-control border border-dashed border-ink-200/);
+  assert.match(chain, /\{emptyStageText\(stage\.label\)\}/);
+  assert.match(chain, /line-clamp-2 min-h-10/);
+  assert.match(chain, /mt-auto min-h-4 break-words text-xs text-ink-500 xl:min-h-8">\{node\.presence\}/, 'one line, two in a column of eight');
+  // Both chips always take their place, invisible when they do not apply; «Saturado» in warn, «Mayor pérdida» neutral.
+  assert.match(chain, /<ScenarioStatusChip label=\{TOP_LOSS\} tone="neutral" wrap className=\{node\.topLoss \? '' : 'invisible'\} \/>/);
   assert.match(chain, /<ScenarioStatusChip label=\{SATURATED\} tone="warn" wrap className=\{node\.capacity\.saturated \? '' : 'invisible'\} \/>/);
-  // The figures: loss and capacity at once; beside or under their label by the width of the box, never by the value.
-  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\}/);
+  assert.match(chain, /node\.capacity\.saturated \? 'border-warn-700 bg-warn-50' : node\.topLoss \? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface'/);
+  // The figures, and a 4px decorative bar under the loss.
+  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\} strong=\{node\.lossRate != null\} bar=\{node\.lossBar \?\? 0\} \/>/);
   assert.match(chain, /<Figure label=\{CAPACITY\} value=\{node\.capacity\.text\}/);
-  assert.match(chain, /@container flex min-w-0 flex-1 flex-col/);
+  assert.match(chain, /aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100/);
+  assert.match(chain, /@container /);
   assert.match(chain, /@min-\[11rem\]:flex-row/);
   assert.match(chain, /<dd className=\{`whitespace-nowrap /, 'a value never breaks');
   assert.match(chain, /\{lane\.capacityNoData && <p className="mt-1 text-sm text-ink-500">\{CAPACITY_NO_DATA_HELP\}<\/p>\}/);
+  assert.match(chain, /Otros nodos/);
   assert.doesNotMatch(chain, /text-\[(10|11|13|15|17)px\]|text-(xl|2xl)/, 'sizes outside the scale');
 });
 

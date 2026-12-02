@@ -35,12 +35,11 @@ export function IndicatorLeaders({ result, names, slots, base }: {
 
   return <section aria-labelledby="indicator-leaders">
     <Card className="flex flex-col gap-4">
-      <div>
-        <div className="relative flex items-start gap-1">
-          <h2 id="indicator-leaders" className={blockHeading}>Líder por indicador</h2>
-          <InfoPopover title="Cuándo una diferencia es relevante">{relevanceRuleText(result)}</InfoPopover>
-        </div>
-        <p className="mt-1 text-sm text-ink-500">El mejor en cada indicador y su ventaja contra {against}.</p>
+      <div className="relative flex items-start gap-1">
+        <h2 id="indicator-leaders" className={blockHeading}>Líder por indicador</h2>
+        <InfoPopover title="Cómo se lee y cuándo una diferencia es relevante">
+          Cada fila muestra el mejor escenario en ese indicador y su ventaja contra {against}. {relevanceRuleText(result)}
+        </InfoPopover>
       </div>
       {GROUPS.map(({ group, label, help }) => {
         const ofGroup = rows.filter(r => r.group === group);
