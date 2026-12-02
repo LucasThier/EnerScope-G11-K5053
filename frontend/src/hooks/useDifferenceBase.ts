@@ -13,7 +13,7 @@ import {
 /**
  * «Diferencias contra» of a comparison result: screen state, never saved. It starts at the best of each indicator; a base
  * that is not one of the result's scenarios reads as that start. `ComparisonResults` mounts it: its selector feeds the VAN
- * box and «Líder por indicador».
+ * box, «Líder por indicador», «Ventajas y desventajas», «Rango de cada indicador» and «Más indicadores económicos».
  */
 export function useDifferenceBase(result: Pick<ComparisonResult, 'scenarios' | 'metrics'>) {
   const [chosen, setBase] = useState<DifferenceBase>(BEST_OF_EACH);

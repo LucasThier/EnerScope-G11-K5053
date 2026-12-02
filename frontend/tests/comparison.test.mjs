@@ -724,13 +724,223 @@ test('the result screen mounts «Diferencias contra» as screen state, before th
   assert.match(results, /<SelectField label="Diferencias contra" density="compact"/);
   assert.match(results, /differenceBaseOptions\(result\)/);
   assert.doesNotMatch(results, /useSearchParams|localStorage|sessionStorage|navigate\(/, 'the base is never saved nor put in the address');
-  const order = ['<ScenarioCards', 'label="Diferencias contra"', '<ComparisonConclusion', '<NpvRanking', '<IndicatorLeaders', 'id="key-indicators"']
+  const order = ['<ScenarioCards', 'label="Diferencias contra"', '<ComparisonConclusion', '<NpvRanking', '<IndicatorLeaders',
+    '<ScenarioProsCons', '<IndicatorRanges', '<MoreIndicators', '<KeyFindings', '<ComparisonChart', '<ComparisonDetails']
     .map(mark => results.indexOf(mark));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `order ${order}`);
-  // The VAN bars leave «Indicadores clave»: the VAN box shows it with its range.
-  assert.match(results, /KEY_METRICS\.filter\(metric => metric !== 'NPV'\)/);
+  // Phase 1b-2: the ranges of each indicator and «Más indicadores económicos» replace «Indicadores clave» and «Más indicadores».
+  for (const section of ['ScenarioProsCons', 'IndicatorRanges', 'MoreIndicators']) {
+    assert.match(results, new RegExp(`<${section} result=\\{result\\} names=\\{names\\} slots=\\{slots\\} base=\\{base\\} />`), section);
+  }
+  await assert.rejects(access(new URL('MetricBars.tsx', dir)), 'the bars were replaced by the ranges');
+  assert.doesNotMatch(results, /MetricBars|key-indicators|Indicadores clave|more-indicators|KEY_METRICS|SECONDARY_METRICS/);
   await assert.rejects(access(new URL('ExecutiveSummary.tsx', dir)), 'the ranking card was replaced');
   assert.doesNotMatch(results, /ExecutiveSummary/);
   // The scenario chosen as base wears a neutral chip on its card.
   assert.match(await readFile(new URL('ScenarioCards.tsx', dir), 'utf8'), /base === s\.evaluationId && <span className=\{`[^`]*\$\{TONE_CLASSES\.muted\}`\}>Base<\/span>/);
+});
+
+// ---------------------------------------------------------------- phase 1b-2
+
+// Node's ICU may or may not put a (narrow) space before «%».
+const pct = (text) => nbsp(text).replace(/\s*%/g, ' %');
+const withWorst = (row) => ({ ...row, worstEvaluationIds: row.values.filter(c => c.standing === 'WORST').map(c => c.evaluationId) });
+const partial = (cell, availableRounds) => ({ ...cell, value: { ...cell.value, availableRounds } });
+const itemsOf = (entry) => ({
+  pros: entry.pros.map(i => [i.key, nbsp(i.difference.text), i.difference.tone, i.against]),
+  cons: entry.cons.map(i => [i.key, nbsp(i.difference.text), i.difference.tone, i.against]),
+  notCounted: entry.notCounted.map(n => [n.key, n.text]),
+});
+const prosConsResult = () => ({ ...thresholds,
+  scenarios: [sc('a'), sc('b'), sc('c')],
+  metrics: [
+    withWorst(rowOf('NPV', 'CURRENCY', [probCell('a', 1000, 1, 'BEST', dist(300, 950, 1700, 1000)), probCell('b', 800, 2, 'MIDDLE', dist(200, 790, 1400, 800)),
+      probCell('c', 500, 3, 'WORST', dist(-100, 480, 1100, 500))])),
+    // 0,6 p.p. between the best and the last: not relevant, on no side.
+    withWorst(rowOf('IRR', 'FRACTION', [cellOf('a', 0.205, 1, 'BEST'), cellOf('b', 0.2, 2, 'MIDDLE'), cellOf('c', 0.199, 3, 'WORST')])),
+    withWorst(rowOf('SIMPLE_PAYBACK', 'YEARS', [cellOf('a', 5, 1, 'BEST'), cellOf('b', 7, 2, 'WORST'), cellOf('c', null, null, 'UNRANKED', 'NOT_RECOVERED_WITHIN_HORIZON')], 'LOWER_IS_BETTER')),
+    // A tie at the top: both are the best.
+    withWorst(rowOf('CAPEX', 'CURRENCY', [cellOf('a', 900, 3, 'WORST'), cellOf('b', 500, 1, 'BEST'), cellOf('c', 500, 1, 'BEST')], 'LOWER_IS_BETTER')),
+    { ...rowOf('EXPORTED_VOLUME', 'SIMULATOR_UNIT', ['a', 'b', 'c'].map(id => cellOf(id, 7, 1, 'TIED'))), bestEvaluationIds: ['a', 'b', 'c'], relevant: false },
+    rowOf('EVENTS', 'COUNT', ['a', 'b', 'c'].map(id => cellOf(id, null, null, 'UNRANKED', 'NON_CONVENTIONAL')), 'LOWER_IS_BETTER'),
+  ],
+});
+
+test('«Ventajas y desventajas» without a base: the best (against the last) and the last (against the best), only with a relevant gap', () => {
+  const { prosCons, prosConsByScenario, BEST_OF_EACH, NPV_P10, LEADER_INDICATORS } = resultApi;
+  const result = prosConsResult();
+  const [a, b, c] = prosConsByScenario(result, BEST_OF_EACH);
+  assert.deepEqual([a, b, c].map(e => [e.evaluationId, e.isBase]), [['a', false], ['b', false], ['c', false]]);
+  assert.deepEqual(itemsOf(a), {
+    pros: [['NPV', '+USD 500', 'good', 'contra el último'], ['SIMPLE_PAYBACK', '−2 años', 'good', 'contra el último'], [NPV_P10, '+USD 400', 'good', 'contra el último']],
+    cons: [['CAPEX', '+USD 400', 'bad', 'contra el mejor']],
+    notCounted: [['EVENTS', 'No se puede calcular']],
+  });
+  // In the middle of the VAN: nothing; tied at the top of the CAPEX: an advantage, like the other winner.
+  assert.deepEqual(itemsOf(b), {
+    pros: [['CAPEX', '−USD 400', 'good', 'contra el último']],
+    cons: [['SIMPLE_PAYBACK', '+2 años', 'bad', 'contra el mejor']],
+    notCounted: [['EVENTS', 'No se puede calcular']],
+  });
+  // Without a payback: it counts neither for nor against, and says why («No se recupera» stays a result of its own).
+  assert.deepEqual(itemsOf(c), {
+    pros: [['CAPEX', '−USD 400', 'good', 'contra el último']],
+    cons: [['NPV', '−USD 500', 'bad', 'contra el mejor'], [NPV_P10, '−USD 400', 'bad', 'contra el mejor']],
+    notCounted: [['SIMPLE_PAYBACK', 'No se recupera en el horizonte'], ['EVENTS', 'No se puede calcular']],
+  });
+  // The item: the neutral name, the value (compact, with the full figure) and the group.
+  assert.deepEqual([a.pros[0].label, nbsp(a.pros[0].value), nbsp(a.pros[0].valueTitle), a.pros[0].group], ['Valor que genera (VAN)', 'USD 1.000', 'USD 1.000,00', 'economic']);
+  for (const entry of [a, b, c]) for (const item of [...entry.pros, ...entry.cons]) {
+    assert.equal(item.label, LEADER_INDICATORS.find(i => i.key === item.key).label);
+    assert.doesNotMatch(item.label + item.against, /\b(más|menos|mayor|menor)\b/i, 'a label that judges');
+  }
+  // A base that is gone reads as the best of each indicator.
+  assert.deepEqual(itemsOf(prosCons(result, 'a', 'gone')), itemsOf(a));
+});
+
+test('«Ventajas y desventajas» against a chosen base: relevant differences against its value; the base has no list', () => {
+  const { prosConsByScenario, NPV_P10 } = resultApi;
+  const result = prosConsResult();
+  const [a, b, c] = prosConsByScenario(result, 'b');
+  assert.deepEqual([b.isBase, b.pros, b.cons, b.notCounted], [true, [], [], []]);
+  // 0,5 p.p. of TIR is not relevant; 2 years of payback are; a CAPEX 80 % higher is against.
+  assert.deepEqual(itemsOf(a), {
+    pros: [['NPV', '+USD 200', 'good', 'contra la base'], ['SIMPLE_PAYBACK', '−2 años', 'good', 'contra la base'], [NPV_P10, '+USD 100', 'good', 'contra la base']],
+    cons: [['CAPEX', '+USD 400', 'bad', 'contra la base']],
+    notCounted: [['EVENTS', 'No se puede calcular']],
+  });
+  // Equal CAPEX: neither side.
+  assert.deepEqual(itemsOf(c), {
+    pros: [],
+    cons: [['NPV', '−USD 300', 'bad', 'contra la base'], [NPV_P10, '−USD 300', 'bad', 'contra la base']],
+    notCounted: [['SIMPLE_PAYBACK', 'No se recupera en el horizonte'], ['EVENTS', 'No se puede calcular']],
+  });
+  // A base without a value: nothing to measure against, and it is not the scenario's fault.
+  const vsC = prosConsByScenario(result, 'c');
+  assert.ok(!vsC[0].pros.concat(vsC[0].cons).some(i => i.key === 'SIMPLE_PAYBACK'));
+  assert.ok(!vsC[0].notCounted.some(n => n.key === 'SIMPLE_PAYBACK'));
+  // A small gap against the base (2 %) is left out.
+  const close = { ...thresholds, scenarios: [sc('a'), sc('b')], metrics: [withWorst(rowOf('NPV', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 980, 2, 'WORST')]))] };
+  assert.deepEqual(prosConsByScenario(close, 'b').map(itemsOf), [{ pros: [], cons: [], notCounted: [] }, { pros: [], cons: [], notCounted: [] }]);
+  assert.deepEqual(prosConsByScenario(close, 'best').map(itemsOf), [{ pros: [], cons: [], notCounted: [] }, { pros: [], cons: [], notCounted: [] }]);
+});
+
+test('«Ventajas y desventajas» with two deterministic scenarios, all ties and different currencies', () => {
+  const { prosConsByScenario, BEST_OF_EACH, NPV_P10 } = resultApi;
+  // Two scenarios: one side each. A deterministic simulation has no P10, and does not list it as missing.
+  const two = { ...thresholds, scenarios: [sc('a', { mode: 'DETERMINISTIC', rounds: 1 }), sc('b', { mode: 'DETERMINISTIC', rounds: 1 })],
+    metrics: [withWorst(rowOf('NPV', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 500, 2, 'WORST')]))] };
+  assert.deepEqual(prosConsByScenario(two, BEST_OF_EACH).map(itemsOf), [
+    { pros: [['NPV', '+USD 500', 'good', 'contra el último']], cons: [], notCounted: [] },
+    { pros: [], cons: [['NPV', '−USD 500', 'bad', 'contra el mejor']], notCounted: [] },
+  ]);
+  // Every scenario equal: no side at all.
+  const tied = { ...thresholds, scenarios: [sc('a'), sc('b')],
+    metrics: [{ ...rowOf('NPV', 'CURRENCY', [cellOf('a', 5, 1, 'TIED'), cellOf('b', 5, 1, 'TIED')]), relevant: false }] };
+  assert.deepEqual(prosConsByScenario(tied, BEST_OF_EACH).map(itemsOf), [{ pros: [], cons: [], notCounted: [] }, { pros: [], cons: [], notCounted: [] }]);
+  // Different currencies: the amounts do not count, the rates still do.
+  const currencies = { ...thresholds, scenarios: [sc('a'), sc('b', { currency: 'ARS' })],
+    metrics: [{ ...rowOf('NPV', 'CURRENCY', [cellOf('a', 5, null, 'NOT_COMPARABLE'), cellOf('b', 7, null, 'NOT_COMPARABLE')]), bestEvaluationIds: [], relevant: false },
+      withWorst(rowOf('IRR', 'FRACTION', [cellOf('a', 0.2, 1, 'BEST'), cellOf('b', 0.1, 2, 'WORST')]))] };
+  for (const base of [BEST_OF_EACH, 'b']) {
+    const [a] = prosConsByScenario(currencies, base);
+    assert.deepEqual(a.notCounted.map(n => [n.key, n.text]), [['NPV', 'No comparable'], [NPV_P10, 'No comparable']], base);
+    assert.deepEqual(a.pros.map(i => [i.key, nbsp(i.difference.text)]), [['IRR', '+10 p.p.']], base);
+  }
+});
+
+const rangesResult = () => ({ ...thresholds,
+  scenarios: [sc('a'), sc('b'), sc('c', { mode: 'DETERMINISTIC', rounds: 1 })],
+  metrics: [
+    withWorst(rowOf('NPV', 'CURRENCY', [cellOf('a', 9, 1, 'BEST'), cellOf('b', 5, 2, 'MIDDLE'), cellOf('c', 1, 3, 'WORST')])),
+    withWorst(rowOf('IRR', 'FRACTION', [probCell('a', 0.1, 2, 'WORST', dist(0.05, 0.1, 0.16, 0.1)), probCell('b', 0.2, 1, 'BEST', dist(0.12, 0.2, 0.3, 0.2)),
+      cellOf('c', null, null, 'UNRANKED', 'NON_CONVENTIONAL')])),
+    // The payback of the first one: 7 of its 10 rounds recover.
+    withWorst(rowOf('SIMPLE_PAYBACK', 'YEARS', [partial(probCell('a', 6, 3, 'WORST', dist(5, 6, 8, 6)), 7), probCell('b', 4, 1, 'BEST', dist(3, 4, 5, 4)),
+      cellOf('c', 5, 2, 'MIDDLE')], 'LOWER_IS_BETTER')),
+    withWorst(rowOf('PRODUCED_VOLUME', 'SIMULATOR_UNIT', [cellOf('a', 12_000_000, 1, 'BEST'), cellOf('b', 10_000_000, 2, 'WORST'), cellOf('c', 11_000_000, 2, 'MIDDLE')])),
+  ],
+});
+
+test('the range of each indicator: every indicator of the leaders but the VAN, best first, its scale with zero and its difference', () => {
+  const { RANGE_INDICATORS, indicatorRanges, PAYBACK_BAND_NOTE, BEST_OF_EACH, rangeLabel, npvRanking } = resultApi;
+  assert.deepEqual(RANGE_INDICATORS.map(i => [i.metric, i.group]), [['IRR', 'economic'], ['SIMPLE_PAYBACK', 'economic'], ['CAPEX', 'economic'],
+    ['PRODUCED_VOLUME', 'operational'], ['EXPORTED_VOLUME', 'operational'], ['LOSSES', 'operational'], ['EVENTS', 'operational']]);
+  assert.ok(RANGE_INDICATORS.every(i => !/\b(más|menos|mayor|menor)\b/i.test(i.label)));
+
+  const ranges = indicatorRanges(rangesResult(), BEST_OF_EACH);
+  // The VAN has its own box; indicators the result lacks are left out.
+  assert.deepEqual(ranges.map(r => r.metric), ['IRR', 'SIMPLE_PAYBACK', 'PRODUCED_VOLUME']);
+  const [irr, payback, produced] = ranges;
+  assert.deepEqual([irr.label, irr.group, irr.unit, irr.comparable, irr.anyBand], ['Rentabilidad anual (TIR)', 'economic', 'FRACTION', true, true]);
+  // Best first; the one without a TIR last, with why, and no range.
+  assert.deepEqual(irr.rows.map(r => [r.evaluationId, r.value, r.status, r.range && r.range.low]), [['b', 0.2, 'AVAILABLE', 0.12], ['a', 0.1, 'AVAILABLE', 0.05], ['c', null, 'NON_CONVENTIONAL', null]]);
+  assert.deepEqual(irr.rows.map(r => r.chip && [nbsp(r.chip.text), r.chip.tone]), [['El mejor', 'good'], ['−10 p.p.', 'bad'], null]);
+  // The scale holds zero and every value drawn.
+  assert.deepEqual([irr.scale.min, irr.scale.max], [0, 0.3]);
+  assert.equal(irr.conditionalNote, null);
+  // The payback's band comes from the rounds that recover only; the deterministic one has a single point.
+  assert.equal(payback.conditionalNote, PAYBACK_BAND_NOTE);
+  assert.deepEqual(payback.rows.map(r => [r.evaluationId, r.roundsNote, r.rounds, r.singleRound]),
+    [['b', null, '10', false], ['c', null, '1 (sin variación)', true], ['a', 'Media de 7 de 10 rondas', '7 de 10', false]]);
+  // Volumes: no band (deterministic cells), still one scale with zero.
+  assert.deepEqual([produced.group, produced.anyBand, produced.scale.min, produced.scale.max], ['operational', false, 0, 12_000_000]);
+  // Against a chosen base.
+  const vsA = indicatorRanges(rangesResult(), 'a');
+  assert.deepEqual(vsA[0].rows.map(r => r.chip && [nbsp(r.chip.text), r.chip.tone]), [['+10 p.p.', 'good'], ['Base', 'muted'], null]);
+  assert.deepEqual(vsA[1].rows.map(r => r.chip && [nbsp(r.chip.text), r.chip.tone]), [['−2 años', 'good'], ['−1 año', 'good'], ['Base', 'muted']]);
+  // The label of a range, in the indicator's unit; the VAN's rows say their rounds too.
+  assert.equal(pct(rangeLabel('B', irr.rows[0].range, 'FRACTION')), 'B: media 20,00 %; 8 de cada 10 rondas entre 12,00 % y 30,00 %; mediana 20,00 %');
+  assert.equal(nbsp(rangeLabel('C', payback.rows[1].range, 'YEARS')), 'C: 5 años, sin variación (una sola ronda)');
+  // The VAN box shares the rows: a deterministic VAN says so in its rounds.
+  assert.deepEqual(npvRanking(rangesResult(), BEST_OF_EACH).rows.map(r => [r.position, r.rounds]),
+    [['1.º', '1 (sin variación)'], ['2.º', '1 (sin variación)'], ['3.º', '1 (sin variación)']]);
+});
+
+test('the range of an amount in different currencies has no common scale and no differences', () => {
+  const { indicatorRanges } = resultApi;
+  const result = { ...thresholds, scenarios: [sc('a'), sc('b', { currency: 'ARS' })],
+    metrics: [{ ...rowOf('CAPEX', 'CURRENCY', [probCell('a', 5, null, 'NOT_COMPARABLE', dist(4, 5, 6, 5)), probCell('b', 7, null, 'NOT_COMPARABLE', dist(6, 7, 8, 7))], 'LOWER_IS_BETTER'), bestEvaluationIds: [] }] };
+  for (const base of ['best', 'a']) {
+    const [capex] = indicatorRanges(result, base);
+    assert.deepEqual([capex.metric, capex.comparable, capex.scale], ['CAPEX', false, null]);
+    assert.deepEqual(capex.rows.map(r => [r.evaluationId, r.value, r.chip]), [['a', 5, null], ['b', 7, null]], 'in the result order, without chips');
+  }
+});
+
+test('«Más indicadores económicos»: ROI, ROE, recupero descontado, OPEX, ingresos y flujo neto, one row per scenario', () => {
+  const { MORE_ECONOMIC_METRICS, moreIndicators, BEST_OF_EACH } = resultApi;
+  assert.deepEqual(MORE_ECONOMIC_METRICS, ['ROI', 'ROE', 'DISCOUNTED_PAYBACK', 'OPEX', 'REVENUE', 'NET_CASH_FLOW']);
+  const result = { ...thresholds, scenarios: [sc('a'), sc('b')],
+    metrics: [
+      withWorst(rowOf('ROI', 'FRACTION', [cellOf('a', 1.5, 1, 'BEST'), cellOf('b', 1.2, 2, 'WORST')])),
+      rowOf('ROE', 'FRACTION', [cellOf('a', null, null, 'UNRANKED', 'NO_INVESTMENT'), cellOf('b', 0.1, null, 'UNRANKED')]),
+      withWorst(rowOf('DISCOUNTED_PAYBACK', 'YEARS', [partial(probCell('a', 9, 2, 'WORST', dist(8, 9, 11, 9)), 6), probCell('b', 6, 1, 'BEST', dist(5, 6, 7, 6))], 'LOWER_IS_BETTER')),
+      withWorst(rowOf('OPEX', 'CURRENCY', [cellOf('a', 1000, 1, 'BEST'), cellOf('b', 1020, 2, 'WORST')], 'LOWER_IS_BETTER')),
+      { ...rowOf('NET_CASH_FLOW', 'CURRENCY', [cellOf('a', 50, null, 'NOT_COMPARABLE'), cellOf('b', 60, null, 'NOT_COMPARABLE')]), bestEvaluationIds: [] },
+    ] };
+  const table = moreIndicators(result, BEST_OF_EACH);
+  // Only the indicators the result has, with their plain titles.
+  assert.deepEqual(table.columns.map(c => c.label), ['Retorno sobre la inversión (ROI)', 'Retorno anual sobre el capital (ROE)', 'Recupero descontado',
+    'Costos operativos (OPEX)', 'Flujo de caja neto']);
+  assert.deepEqual(table.rows.map(r => r.evaluationId), ['a', 'b']);
+  const cells = (row) => row.cells.map(c => [c.metric, pct(c.text), c.missing, c.chip && [nbsp(c.chip.text), c.chip.tone], c.note]);
+  assert.deepEqual(cells(table.rows[0]), [
+    ['ROI', '150,00 %', false, ['El mejor', 'good'], null],
+    ['ROE', 'Sin inversión', true, null, null],
+    ['DISCOUNTED_PAYBACK', '9 años', false, ['+3 años', 'bad'], 'Media de 6 de 10 rondas'],
+    ['OPEX', 'USD 1.000', false, ['El mejor', 'good'], null],
+    ['NET_CASH_FLOW', 'USD 50', false, null, 'No comparable'],
+  ]);
+  // A 2 % OPEX gap is grey; a ROI 30 p.p. lower is red.
+  assert.deepEqual(cells(table.rows[1]).map(c => c[3]), [['−30 p.p.', 'bad'], null, ['El mejor', 'good'], ['+USD 20', 'muted'], null]);
+  // Against a chosen base: the base reads «Base», the others their signed difference.
+  const vsB = moreIndicators(result, 'b');
+  assert.deepEqual(cells(vsB.rows[0]).map(c => c[3]), [['+30 p.p.', 'good'], null, ['+3 años', 'bad'], ['−USD 20', 'muted'], null]);
+  // The base's own ROE is «Base»; the amounts in different currencies have no chip.
+  assert.deepEqual(cells(vsB.rows[1]).map(c => c[3]), [['Base', 'muted'], ['Base', 'muted'], ['Base', 'muted'], ['Base', 'muted'], null]);
+  // A ROE that cannot be worked out keeps its reason for the tooltip.
+  const irrLike = moreIndicators({ ...result, metrics: [rowOf('ROE', 'FRACTION', [cellOf('a', null, null, 'UNRANKED', 'NUMERICAL_FAILURE'), cellOf('b', 0.1, null, 'UNRANKED')])] }, BEST_OF_EACH);
+  assert.deepEqual([irrLike.rows[0].cells[0].text, irrLike.rows[0].cells[0].title], ['No se puede calcular', 'El cálculo numérico no llegó a un resultado.']);
+  assert.deepEqual(moreIndicators({ ...result, metrics: [] }, BEST_OF_EACH).columns, []);
 });

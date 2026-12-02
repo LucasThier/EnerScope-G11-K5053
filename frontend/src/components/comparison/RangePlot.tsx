@@ -1,4 +1,5 @@
-import { seriesColor, seriesShapePath, type NpvRange, type RangeScale } from '../../utils/comparison';
+import type { MetricUnit } from '../../types/comparison';
+import { compactMetric, seriesColor, seriesShapePath, type NpvRange, type RangeScale } from '../../utils/comparison';
 
 /**
  * One scenario's range on a scale shared by its box: the band from P10 to P90, a line at the median and the scenario's
@@ -22,4 +23,31 @@ export function RangePlot({ range, scale, slot, label }: { range: NpvRange | nul
       <path d={seriesShapePath(slot)} className={`${color.fill} stroke-surface`} strokeWidth={1.5} paintOrder="stroke" />
     </svg>}
   </div>;
+}
+
+/**
+ * The ends of a shared scale and its zero, in the indicator's unit, to sit right under the ranges (same `mx-2`). The
+ * zero's label is left out near an end. Decorative: each range's label and the table say the figures.
+ */
+export function RangeAxis({ scale, unit, currency, className = '' }: { scale: RangeScale; unit: MetricUnit; currency?: string | null; className?: string }) {
+  const showZero = scale.min < 0 && scale.max > 0 && scale.zero > 0.2 && scale.zero < 0.8;
+  return <div aria-hidden="true" className={`relative mx-2 h-4 text-xs text-ink-500 tabular-nums ${className}`}>
+    <span className="absolute left-0">{compactMetric(unit, scale.min, currency)}</span>
+    {showZero && <span className="absolute -translate-x-1/2" style={{ left: `${scale.zero * 100}%` }}>0</span>}
+    <span className="absolute right-0">{compactMetric(unit, scale.max, currency)}</span>
+  </div>;
+}
+
+/** What each mark of a range means. The band and the median are named only when some scenario has them. */
+export function RangeLegend({ band }: { band: boolean }) {
+  return <ul aria-label="Referencias del gráfico" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-500">
+    {band && <li className="flex items-center gap-1.5">
+      <span aria-hidden="true" className="h-2.5 w-5 rounded-full bg-ink-500 opacity-40" />Banda: de P10 a P90 (8 de cada 10 rondas)</li>}
+    {band && <li className="flex items-center gap-1.5">
+      <span aria-hidden="true" className="h-3.5 w-0.5 rounded-full bg-ink-800" />Línea: mediana</li>}
+    <li className="flex items-center gap-1.5">
+      <svg aria-hidden="true" width={12} height={12} viewBox="0 0 12 12" className="fill-ink-500"><path d={seriesShapePath(0)} /></svg>
+      Forma del escenario: media</li>
+    <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3.5 w-px bg-ink-400" />Cero</li>
+  </ul>;
 }

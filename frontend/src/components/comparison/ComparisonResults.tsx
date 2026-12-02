@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import type { ComparisonResult, MetricCell, MetricRow, NodeCell } from '../../types/comparison';
 import {
-  KEY_METRICS,
   differenceBaseOptions,
-  SECONDARY_METRICS,
   STANDING_LABELS,
   TONE_CLASSES,
   DELETED_NOTE,
@@ -28,22 +26,22 @@ import { Alert } from '../ui/Alert';
 import { ComparisonChart } from './ComparisonChart';
 import { ComparisonConclusion } from './ComparisonConclusion';
 import { IndicatorLeaders } from './IndicatorLeaders';
+import { IndicatorRanges } from './IndicatorRanges';
 import { KeyFindings } from './KeyFindings';
-import { MetricBars } from './MetricBars';
+import { MoreIndicators } from './MoreIndicators';
 import { NpvRanking } from './NpvRanking';
 import { ScenarioCards } from './ScenarioCards';
+import { ScenarioProsCons } from './ScenarioProsCons';
 import { SelectField } from '../ui/SelectField';
 import { useDifferenceBase } from '../../hooks/useDifferenceBase';
-import { blockHeading, subHeading } from '../ui/headingClasses';
+import { subHeading } from '../ui/headingClasses';
 import { disclosureClasses } from '../ui/disclosureClasses';
-
-/** «Indicadores clave» keeps its bars until phase 1b-2 replaces it; the VAN has its own box with its range above. */
-const KEY_BAR_METRICS = KEY_METRICS.filter(metric => metric !== 'NPV');
 
 /**
  * A comparison result, densest at the bottom: the compared scenarios, «Diferencias contra», what to read with care, the
- * conclusion, the VAN of each scenario with its range, the leader of each indicator, the other headline indicators, what
- * matters most in words, the yearly evolution, the second layer of indicators, and finally every number in tables.
+ * conclusion, the VAN of each scenario with its range, the leader of each indicator, the pros and cons of each scenario,
+ * the range of every other headline indicator, the other economic indicators in a table, what matters most in words, the
+ * yearly evolution, and finally every number in tables.
  * Scenarios are compared with each other; «Diferencias contra» only changes what the differences are measured against
  * (screen state: never saved, never in the address). `saved`: the result belongs to a saved comparison (its simulations'
  * state is the one it had when saved).
@@ -83,24 +81,16 @@ export function ComparisonResults({ result, slots: carried, saved }: { result: C
 
     <IndicatorLeaders result={result} names={names} slots={slots} base={base} />
 
-    <section aria-labelledby="key-indicators" className="space-y-4">
-      <h2 id="key-indicators" className={blockHeading}>Indicadores clave</h2>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {KEY_BAR_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} slots={slots} />)}
-      </div>
-    </section>
+    <ScenarioProsCons result={result} names={names} slots={slots} base={base} />
+
+    <IndicatorRanges result={result} names={names} slots={slots} base={base} />
+
+    <MoreIndicators result={result} names={names} slots={slots} base={base} />
 
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] xl:items-start">
       <KeyFindings findings={result.findings} />
       <ComparisonChart result={result} names={names} slots={slots} />
     </div>
-
-    <section aria-labelledby="more-indicators" className="space-y-4">
-      <h2 id="more-indicators" className={blockHeading}>Más indicadores</h2>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {SECONDARY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} slots={slots} size="sm" />)}
-      </div>
-    </section>
 
     <ComparisonDetails result={result} names={names} slots={slots} />
   </div>;

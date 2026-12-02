@@ -8,11 +8,9 @@ import {
   npvRangeLabel,
   npvRanking,
   relevanceRuleText,
-  seriesShapePath,
   statusDetail,
   statusText,
   type DifferenceBase,
-  type RangeScale,
 } from '../../utils/comparison';
 import { Card } from '../ui/Card';
 import { InfoPopover } from '../ui/InfoPopover';
@@ -20,7 +18,7 @@ import { disclosureClasses } from '../ui/disclosureClasses';
 import { focusRing } from '../ui/focusClasses';
 import { blockHeading } from '../ui/headingClasses';
 import { tableBodyCellCompact, tableHeaderCellCompact } from '../ui/tableClasses';
-import { RangePlot } from './RangePlot';
+import { RangeAxis, RangeLegend, RangePlot } from './RangePlot';
 import { SeriesMarker } from './SeriesMarker';
 
 /**
@@ -84,9 +82,11 @@ export function NpvRanking({ result, names, slots, base }: {
         })}
       </ol>
 
-      {view.scale && <Axis scale={view.scale} currency={currencyOf(view.rows[0].evaluationId)} />}
+      {view.scale && <div className={`${ROW_GRID} -mt-2`}>
+        <RangeAxis scale={view.scale} unit="CURRENCY" currency={currencyOf(view.rows[0].evaluationId)} className={PLOT_CELL} />
+      </div>}
       {!view.comparable && <p className="text-sm text-ink-500">Los escenarios usan monedas distintas: sus valores no se ponen en una escala común.</p>}
-      {view.scale && <Legend band={view.anyBand} />}
+      {view.scale && <RangeLegend band={view.anyBand} />}
 
       <details className="border-t border-ink-100 pt-1">
         <summary className={disclosureClasses}>Ver la tabla de valores</summary>
@@ -102,7 +102,6 @@ export function NpvRanking({ result, names, slots, base }: {
             <tbody>
               {view.rows.map(row => {
                 const currency = currencyOf(row.evaluationId);
-                const cell = result.metrics.find(m => m.metric === 'NPV')!.values.find(c => c.evaluationId === row.evaluationId)!;
                 const money = (value: number | null | undefined) => (value == null ? '—' : formatMetric('CURRENCY', value, currency));
                 return <tr key={row.evaluationId} className="border-b border-ink-100 align-top">
                   <th scope="row" className={`${tableBodyCellCompact} font-medium text-ink-800`}>{names[row.evaluationId]}</th>
@@ -110,8 +109,7 @@ export function NpvRanking({ result, names, slots, base }: {
                   <td className={`${tableBodyCellCompact} tabular-nums`}>{money(row.range?.median)}</td>
                   <td className={`${tableBodyCellCompact} tabular-nums`}>{row.value == null ? statusText(row.status) : money(row.value)}</td>
                   <td className={`${tableBodyCellCompact} tabular-nums`}>{money(row.range?.high)}</td>
-                  <td className={`${tableBodyCellCompact} tabular-nums`}>{row.singleRound ? '1 (sin variación)'
-                    : cell.value.availableRounds < cell.value.totalRounds ? `${cell.value.availableRounds} de ${cell.value.totalRounds}` : cell.value.totalRounds}</td>
+                  <td className={`${tableBodyCellCompact} tabular-nums`}>{row.rounds}</td>
                 </tr>;
               })}
             </tbody>
@@ -120,30 +118,4 @@ export function NpvRanking({ result, names, slots, base }: {
       </details>
     </Card>
   </section>;
-}
-
-/** The ends of the shared scale and its zero, under the ranges' column. The zero's label is left out near an end. */
-function Axis({ scale, currency }: { scale: RangeScale; currency?: string | null }) {
-  const showZero = scale.min < 0 && scale.max > 0 && scale.zero > 0.2 && scale.zero < 0.8;
-  return <div aria-hidden="true" className={`${ROW_GRID} -mt-2`}>
-    <div className={`${PLOT_CELL} relative mx-2 h-4 text-xs text-ink-500 tabular-nums`}>
-      <span className="absolute left-0">{compactMetric('CURRENCY', scale.min, currency)}</span>
-      {showZero && <span className="absolute -translate-x-1/2" style={{ left: `${scale.zero * 100}%` }}>0</span>}
-      <span className="absolute right-0">{compactMetric('CURRENCY', scale.max, currency)}</span>
-    </div>
-  </div>;
-}
-
-/** What each mark means. The band and the median are named only when some scenario has them. */
-function Legend({ band }: { band: boolean }) {
-  return <ul aria-label="Referencias del gráfico" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-500">
-    {band && <li className="flex items-center gap-1.5">
-      <span aria-hidden="true" className="h-2.5 w-5 rounded-full bg-ink-500 opacity-40" />Banda: de P10 a P90 (8 de cada 10 rondas)</li>}
-    {band && <li className="flex items-center gap-1.5">
-      <span aria-hidden="true" className="h-3.5 w-0.5 rounded-full bg-ink-800" />Línea: mediana</li>}
-    <li className="flex items-center gap-1.5">
-      <svg aria-hidden="true" width={12} height={12} viewBox="0 0 12 12" className="fill-ink-500"><path d={seriesShapePath(0)} /></svg>
-      Forma del escenario: media</li>
-    <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3.5 w-px bg-ink-400" />Cero</li>
-  </ul>;
 }

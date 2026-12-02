@@ -146,11 +146,15 @@ test('the selection screen and the result colour their scenarios from slots, not
   assert.doesNotMatch(read('components/comparison/ScenarioTile.tsx'), /seriesColor\(position\)/);
 });
 
-test('charts and legends carry a stroke pattern, a marker shape and a bar fill; headers, chip and panel carry the colour only', () => {
+test('charts and legends carry a stroke pattern and a marker shape; headers, chip and panel carry the colour only', () => {
   const chart = read('components/comparison/ComparisonChart.tsx');
   assert.match(chart, /strokeDasharray=\{color\.dash\}/);
   assert.match(chart, /<SeriesMarker slot=/);
-  assert.match(read('components/comparison/MetricBars.tsx'), /seriesBarBackground\(/);
+  // The ranges (they replaced the bars) draw each scenario's mean with its shape, and name it with its marker.
+  assert.match(read('components/comparison/RangePlot.tsx'), /<path d=\{seriesShapePath\(slot\)\}/);
+  for (const file of ['IndicatorRanges', 'ScenarioProsCons', 'MoreIndicators', 'NpvRanking']) {
+    assert.match(read(`components/comparison/${file}.tsx`), /<SeriesMarker slot=/, file);
+  }
   assert.doesNotMatch(read('components/comparison/SelectionPanel.tsx'), /SeriesMarker/);
   assert.doesNotMatch(read('components/comparison/ScenarioTile.tsx'), /SeriesMarker/);
   assert.doesNotMatch(read('components/comparison/ComparisonResults.tsx'), /SeriesMarker/);
