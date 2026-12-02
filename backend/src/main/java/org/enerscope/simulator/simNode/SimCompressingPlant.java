@@ -34,22 +34,18 @@ public class SimCompressingPlant extends SimBaseNode{
         ToDeliver toProcess;
         maxPossibleProduced += maxCompressionCapacity;
 
-        if(amountToTake >= maxCompressionCapacity){
-            toProcess = takeEqualAmounts(nodesBefore,maxCompressionCapacity);
+        float actualCapacity = maxCompressionCapacity - toDeliver.getAmount();
+
+        if(amountToTake >= actualCapacity){
+            toProcess = takeEqualAmounts(nodesBefore,actualCapacity);
         } else {
             toProcess = calculateAndTakeAll(nodesBefore);
         }
 
         float loss = ( processWaste + gasConsumption ) /100;
-        float lost;
+        float lost = actualCapacity * (loss);
 
-        if(toProcess.getAmount() >= maxCompressionCapacity){
-            lost = maxCompressionCapacity * (loss);
-            toDeliver = new ToDeliver(maxCompressionCapacity  - lost,toProcess.getContaminant());
-        } else {
-            lost = toProcess.getAmount() * (loss);
-            toDeliver = new ToDeliver(toProcess.getAmount()  - lost,toProcess.getContaminant());
-        }
+        toDeliver.mix(toProcess);
 
         totalLost += lost;
         measuredLosses += lost;
