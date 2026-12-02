@@ -779,8 +779,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   | `label-caps` | `text-xs font-medium uppercase tracking-wide text-ink-500` | table headers, definition labels |
 
   Outside the scale: **display**, only the sign-in headline and title
-  (`clamp(...)`, in `LoginPage`), and **micro**, `text-[11px]`, only for badges,
-  a small caption and the sidebar's section titles. No new size without a role
+  (`clamp(...)`, in `LoginPage`), and **micro**, `text-[11px]`, only for badges
+  and a small caption. No new size without a role
   here; `tests/uiLegibility.test.mjs` pins where an arbitrary pixel size may
   appear. `ink-500` is the floor for text: `ink-300` / `ink-400` are for borders,
   icons and placeholders, and the same test fails on one used as a text colour.
