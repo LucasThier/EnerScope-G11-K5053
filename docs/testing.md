@@ -3642,6 +3642,16 @@ npm run test:browser -- --bail                      # stop at the first failure
 (set `PLAYWRIGHT_MODULE` in the last two as well). It prints pass/fail per script and exits non-zero if any fails. A
 single script also runs on its own with `node tests/<name>-browser.mjs`.
 
+**Unstable scripts (2026-12-02 review).** `csvImportDuplicates` failed now and then in full runs (passing when repeated
+alone) and `valueChainEditor` once timed out at 470 s in a full run (it takes about 41 s). It could **not be
+reproduced**: `csvImportDuplicates` 10/10 alone, 10/10 with the page CPU 4× and 8× slower (`BROWSER_CPU_THROTTLE`) and
+12/12 with six copies in parallel; `valueChainEditor` 5/5 alone (41–43 s) and 6/6 in parallel (58–63 s);
+`comparisonsLayout` 5/5; full suite 23 of 23. No test was changed. Suspects, **deduced from the code and not
+measured:** `csvImportDuplicates` case 4 drives a fake clock with a real 50 ms pause per 3 s step and then asserts an
+exact read count (22), which a loaded machine can break; `valueChainEditor` has fixed `waitForTimeout` pauses
+(300–800 ms). The 470 s one is far past the 180 s limit of the runner, so it points to a hung machine rather than a
+slow assertion. If either fails again, repeat it alone before treating it as a regression.
+
 - **Requirements:** Playwright (**not** a project dependency; last run with 1.64.1, and `PLAYWRIGHT_MODULE` is only
   needed if `playwright` does not resolve) and an installed Chrome (`PW_CHANNEL=chromium` uses Playwright's own).
 - **Server:** each script starts its own Vite and headless Chrome (`tests/browserHarness.mjs`) and closes both. Do not
