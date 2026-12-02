@@ -23,6 +23,8 @@ interface NodeTypeMenuProps {
   /** A type was chosen: the menu has closed; the page opens the form for it. */
   onPick: (type: NodeType) => void;
   disabled?: boolean;
+  /** On a narrow canvas only the «+» shows; the name stays for assistive technology and as a tooltip. */
+  iconOnly?: boolean;
 }
 
 /**
@@ -35,7 +37,7 @@ interface NodeTypeMenuProps {
  * and hands the type to the page, whose form then takes the focus.
  * Shown only to who may edit; the page decides that.
  */
-export function NodeTypeMenu({ onPick, disabled = false }: NodeTypeMenuProps) {
+export function NodeTypeMenu({ onPick, disabled = false, iconOnly = false }: NodeTypeMenuProps) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
@@ -135,9 +137,10 @@ export function NodeTypeMenu({ onPick, disabled = false }: NodeTypeMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        title={iconOnly ? 'Agregar nodo' : undefined}
       >
         <PlusIcon className="h-4 w-4" />
-        Agregar nodo
+        {iconOnly ? <span className="sr-only">Agregar nodo</span> : 'Agregar nodo'}
       </button>
       {open && (
         <NodeTypeMenuList
