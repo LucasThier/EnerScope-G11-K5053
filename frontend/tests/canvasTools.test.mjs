@@ -244,5 +244,8 @@ test('the screen\'s h1 is in the page, not in the top bar, and the rejected-conn
   assert.doesNotMatch(source('components/layout/TopBar.tsx'), /<h1\b/);
   assert.match(editor, /setConnectError\(null\)\}\s*className=\{chipClasses\('warn'\)\}\s*>\s*Cerrar/);
   assert.match(editor, /setConnectingFrom\(null\)\}\s*className=\{chipClasses\('brand'\)\}/);
-  assert.match(source('components/ui/chipClasses.ts'), /'relative inline-flex min-h-6 min-w-6 items-center justify-center whitespace-nowrap /);
+  // The chip classes are a template: `wrap` swaps whitespace-nowrap for text-left, and nowrap stays the default.
+  const chips = source('components/ui/chipClasses.ts');
+  assert.match(chips, /`relative inline-flex min-h-6 min-w-6 items-center justify-center gap-1 \$\{wrap \? 'text-left' : 'whitespace-nowrap'\} rounded-full /);
+  assert.match(chips, /wrap = false/);
 });

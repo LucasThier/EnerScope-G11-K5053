@@ -93,7 +93,8 @@ test('the investment node selector offers only the scenario nodes plus the saved
 
 test('only the economic form wears the 44px dense fields; the shared 48px control is untouched', () => {
   const dense = files.filter(f => /density="dense"/.test(f.source)).map(f => f.name).sort();
-  assert.deepEqual(dense, ['components/economics/denseFields.tsx']);
+  // Allowed: the economic form's fields, and the name field of the comparison's selection panel (a deliberate 44px target).
+  assert.deepEqual(dense, ['components/comparison/SelectionPanel.tsx', 'components/economics/denseFields.tsx']);
   const users = files.filter(f => /from '\.\/denseFields'/.test(f.source)).map(f => f.name).sort();
   assert.deepEqual(users, ['components/economics/DistributionEditor.tsx', 'components/economics/EconomicEditor.tsx']);
   const css = readFileSync(path.resolve(root, 'components/ui/controlClasses.ts'), 'utf8');

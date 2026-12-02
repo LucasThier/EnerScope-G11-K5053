@@ -82,7 +82,7 @@ test('the scenario count reads in singular and plural', () => {
 
 test('the index is titled Configuración de escenarios', () => {
   const page = readFileSync(resolve(root, 'pages/ConfigurationPage.tsx'), 'utf8');
-  assert.match(page, /<PageHeader spaced=\{false\} title="Configuración de escenarios" \/>/);
+  assert.match(page, /<PageHeader\s+spaced=\{false\}\s+title="Configuración de escenarios"(?:\s+helpText=(?:"[^"]*"|\{[^}]*\}))?\s*\/>/);
 });
 
 test('the form is titled after its scenario and goes back to the index by name', () => {
