@@ -56,6 +56,8 @@ public class ScenarioMetricsExtractor {
 
     public static final String NO_INVESTMENT = "NO_INVESTMENT";
     private static final MathContext MC = MathContext.DECIMAL128;
+    /** input, output, exported, losses, operating hours, events and capacity, in that order. */
+    private static final int FLOW_FIELDS = 7;
 
     private final EconomicStatisticsCalculator statistics;
 
@@ -272,7 +274,7 @@ public class ScenarioMetricsExtractor {
             for (AnnualNodeMetrics metric : raw) {
                 BigDecimal[] sum = sums.computeIfAbsent(metric.nodeId(), ignored -> zeros());
                 BigDecimal[] values = {metric.input(), metric.output(), metric.exported(), metric.losses(),
-                        metric.operatingHours(), metric.events()};
+                        metric.operatingHours(), metric.events(), metric.capacity()};
                 for (int i = 0; i < values.length; i++) {
                     sum[i] = sum[i] == null || values[i] == null ? null : sum[i].add(values[i]);
                 }
@@ -281,24 +283,38 @@ public class ScenarioMetricsExtractor {
                 List<List<BigDecimal>> fields = totals.get(id);
                 if (fields == null) {
                     fields = new ArrayList<>();
-                    for (int i = 0; i < 6; i++) fields.add(new ArrayList<>());
+                    for (int i = 0; i < FLOW_FIELDS; i++) fields.add(new ArrayList<>());
                     totals.put(id, fields);
                 }
-                for (int i = 0; i < 6; i++) fields.get(i).add(sum[i]);
+                for (int i = 0; i < FLOW_FIELDS; i++) fields.get(i).add(sum[i]);
             });
         }
         Map<String, ScenarioMetrics.Node> nodes = new LinkedHashMap<>();
         totals.forEach((id, fields) -> {
             NodeInfo node = info.getOrDefault(id, new NodeInfo(id.toString(), null, null));
-            NodeFlowDTO flows = fields == null ? null : new NodeFlowDTO(mean(fields.get(0)), mean(fields.get(1)),
-                    mean(fields.get(2)), mean(fields.get(3)), mean(fields.get(4)), mean(fields.get(5)));
+            NodeFlowDTO flows = null;
+            if (fields != null) {
+                BigDecimal input = mean(fields.get(0));
+                BigDecimal capacity = mean(fields.get(6));
+                flows = new NodeFlowDTO(input, mean(fields.get(1)), mean(fields.get(2)), mean(fields.get(3)),
+                        mean(fields.get(4)), mean(fields.get(5)), capacity, capacityUse(input, capacity));
+            }
             nodes.put(node.key(), new ScenarioMetrics.Node(node.key(), node.name(), node.nodeType(), flows));
         });
         return nodes;
     }
 
+    /**
+     * The share of its capacity a node used: what it took in over the most it could have taken in, both means over
+     * the rounds (like the loss share, losses over input). Null without either figure or when the capacity is zero.
+     */
+    static BigDecimal capacityUse(BigDecimal input, BigDecimal capacity) {
+        if (input == null || capacity == null || capacity.signum() <= 0) return null;
+        return input.divide(capacity, MC);
+    }
+
     private static BigDecimal[] zeros() {
-        BigDecimal[] values = new BigDecimal[6];
+        BigDecimal[] values = new BigDecimal[FLOW_FIELDS];
         Arrays.fill(values, BigDecimal.ZERO);
         return values;
     }

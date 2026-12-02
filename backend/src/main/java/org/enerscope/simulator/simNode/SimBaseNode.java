@@ -29,6 +29,12 @@ public abstract class  SimBaseNode {
     protected float maxPossibleProduced;
     protected double measuredInput, measuredOutput, measuredExported, measuredLosses;
     protected long measuredOperatingHours, measuredEvents;
+    /**
+     * The hourly capacity added over the hours the node operated, in double precision so yearly differences stay
+     * exact over a long horizon (the float {@link #maxPossibleProduced} accumulates the same amounts for the
+     * per-round result). Only grows in nodes that are {@link #capacityBound()}.
+     */
+    protected double measuredCapacity;
     protected float stepOutput;
     protected boolean calendarControlled;
     protected int operatingAgeHours = -1;
@@ -106,6 +112,20 @@ public abstract class  SimBaseNode {
 
     protected void maintenanceCompleted() {}
 
+    /**
+     * Whether the node has a real throughput limit, so that what it takes in over {@link #measuredCapacity} is how
+     * much of its capacity it used. True for gathering networks, treatment plants, compressing plants, pipelines,
+     * pipeline connections and liquefaction plants. False for wells (their maximum is their production potential),
+     * carriers (what they loaded), seaport terminals (their storage) and consumptions (what they requested).
+     */
+    public boolean capacityBound() { return false; }
+
+    /** Adds one operating hour's capacity to both accumulators; the float one keeps its exact previous value. */
+    protected void addCapacity(float hourly) {
+        maxPossibleProduced += hourly;
+        measuredCapacity += hourly;
+    }
+
     protected void activeAction(int time){}
     protected void inactiveAction(int time){
         checkInactivity(time);
@@ -172,6 +192,7 @@ public abstract class  SimBaseNode {
     public void reset(){
         measuredInput = measuredOutput = measuredExported = measuredLosses = 0;
         measuredOperatingHours = measuredEvents = 0;
+        measuredCapacity = 0;
         stepOutput = 0;
         timeSinceLastMaintenance = 0;
         flagOfInactivity = null;

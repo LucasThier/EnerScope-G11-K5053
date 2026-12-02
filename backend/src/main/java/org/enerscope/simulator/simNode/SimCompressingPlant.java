@@ -32,7 +32,7 @@ public class SimCompressingPlant extends SimBaseNode{
     protected void activeAction(int time){
         float amountToTake =  (float) nodesBefore.stream().mapToDouble(simBaseNode -> simBaseNode.getToDeliver().getAmount()).sum();
         ToDeliver toProcess;
-        maxPossibleProduced += maxCompressionCapacity;
+        addCapacity(maxCompressionCapacity);
 
         // Back-pressure: only the free capacity is taken from upstream, so gas nobody withdrew is never overwritten.
         float actualCapacity = Math.max(0, maxCompressionCapacity - toDeliver.getAmount());
@@ -55,6 +55,8 @@ public class SimCompressingPlant extends SimBaseNode{
         measuredLosses += lost;
         stepOutput = delivered;
     }
+    @Override public boolean capacityBound() { return true; }
+
     @Override
     public boolean readyToBeProcessed(int time) {
         return nodesBefore.stream().allMatch(node -> node.getLastSimulatedTime() == time);
