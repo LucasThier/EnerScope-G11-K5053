@@ -10,6 +10,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -334,6 +335,30 @@ class ScenarioMigrationIT {
         String script = Files.readString(Path.of("src/main/resources/db/migration/V29__comparison_item_stale.sql"), StandardCharsets.UTF_8);
         statement.execute(script);
         assertEquals(before, rowsPerTable());
+    }
+
+    // ------------------------------------------------------------------ V31
+
+    @Test
+    void v31AddsOnlyIndexesAndIsRepeatable() throws Exception {
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("30").load().migrate();
+        Map<String, Long> before = rowsPerTable();
+        long indexesBefore = count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'");
+        Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
+
+        assertEquals(1, all.migrate().migrationsExecuted, "only V31 is left to apply");
+
+        assertEquals(before, rowsPerTable(), "no row may be lost or added");
+        assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"));
+        for (String index : List.of("idx_version_project", "idx_version_parent", "idx_versionxnode_node",
+                "idx_investment_cost_component_cost", "idx_economic_job_scenario_status")) {
+            assertEquals(1, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema
+                    + "' AND indexname = '" + index + "'"), index);
+        }
+        String script = Files.readString(Path.of("src/main/resources/db/migration/V31__add_missing_indexes.sql"), StandardCharsets.UTF_8);
+        statement.execute(script);
+        assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"),
+                "running it again adds nothing");
     }
 
     @Test

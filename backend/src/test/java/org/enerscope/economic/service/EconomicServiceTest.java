@@ -53,6 +53,7 @@ class EconomicServiceTest {
         user=User.fromJwtClaims(UUID.randomUUID(),"reader@example.com","Reader","User");
         project=new Project("Example","Example",new Organization("Example"));project.addVersion(holder.version);
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        org.enerscope.testsupport.ProjectVersions.answerActiveVersionFromFindById(projects);
         when(projects.findIdByVersionId(holder.version.getId())).thenReturn(Optional.of(projectId));
         when(projectMembers.findByProjectIdAndUserId(eq(projectId),any())).thenAnswer(call->project.getMembers().stream()
                 .filter(m->m.getUser().getId().equals(call.getArgument(1))).findFirst());

@@ -138,6 +138,9 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   run against real data. Entry *E1*; usage in `docs/scenario-comparison.md`.
 - **Other endpoints that return entities** still fail with `spring.jpa.open-in-view=false`; the flag stays at its
   default `true` until they return DTOs (see the "Debts still open" and `GET /version/{id}` entries of 2026-11-15).
+  `GET /version/{id}` itself returns a DTO since 2026-12-02 (*Read performance*).
+- **Scenario status is recomputed on every listing** (and polled every 2.5 s while simulating): the largest read cost
+  left after 2026-12-02 (*Read performance*, last point).
 
 ## Log
 
@@ -4331,3 +4334,47 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
 - 2026-12-02 — **Panel «Tu comparación» legible (solo front).** A 17rem las filas se leían «Version_A · Esce…» (truncadas, prohibido). Ahora cada fila es el nombre del escenario (semibold) y debajo «Versión: X», con `wrap-anywhere` y sin `truncate` (tampoco en «Simulando», «Falta simular» ni «Con una simulación del historial»); el botón «Quitar …» conserva su nombre accesible. Panel de 20rem (`lg:` y `xl:`), sticky desde 1280px, cajas con mínimo de 13rem: a 1280px la grilla mide 652px y caben 3 cajas de 209px (3×208 + 2×12 = 648). Medido con 3 escenarios (grilla / caja / panel): 1280 → 652/209/320; 1366 → 738/238/320; 1536 → 908/295/320; 1920 → 1260/412/320. **No resuelto:** el placeholder del nombre por defecto («A · Escenario base vs B · …») sigue cortándose dentro de un `<input>`; un campo de varias líneas obliga a cambiar `TextField`, el Enter que compara y la altura del campo, así que se dejó. Tests: `comparisonsLayout-browser.mjs` (filas con 3 y 8 elegidos a 1280, 1536, 1920 y 375px: sin ellipsis, sin scrollWidth de más, nombre y versión completos; ancho del panel 20–22rem en vez de 17–20rem; el orden de los elegidos ahora se lee de los botones «Quitar …», no del texto de las filas, que ya no lleva «Versión · Escenario» junto).
 
 - 2026-12-02 — **Cadena de valor: versión mapa en 2D y 3D (solo front).** *Mapa* (`MapView.tsx`) ofrece las acciones del *Diagrama* sobre la posición geográfica: clic selecciona nodo o conexión; doble clic en un nodo lo edita; Suprimir pide eliminar el nodo o la conexión elegidos (con `DeletionRequest`, el mismo diálogo); doble clic en el mapa vacío abre el formulario de creación en ese punto, y «Agregar nodo» (ahora también en el mapa) crea en el centro de la vista. El nodo se guarda con esa `geographicalPosition` (`buildCreatePayload` acepta `geo`) y una posición de diagrama libre debajo de los demás (`diagramPositionForMapNode`). Arrastrar un marcador mueve el nodo y un nodo sin ubicación se elige en *Referencias* → *Sin ubicación* y se ubica con un clic. *Proyección* pasa a **2D** (plano, norte arriba, sin rotación) y **3D** (globo, inclinado 50°, rotable). **Elementos distinguibles a simple vista** (`mapModel.ts`): instalación = insignia redonda con el ícono del tipo; nodo de la red de gasoductos (`PIPELINE`, `PIPELINE_CONECTION`) = rombo; una conexión con al menos un extremo en esa red es un **gasoducto** (caño grueso con borde oscuro, color de Transporte y brillo) y cualquier otra un **enlace** fino punteado; ambos llevan flechas de flujo y siguen el círculo máximo. Se eligió la regla «al menos un extremo» porque la API no tipa las conexiones y el gasoducto es un nodo, no una arista. **Modelos 3D:** en el globo cada nodo es un modelo low-poly de su tipo (`nodeModels.ts`, mallas procedurales, sin archivos) en el color de su grupo, dibujado por una capa WebGL propia (`NodeModelsLayer.ts`, usa el preludio de proyección de MapLibre 5/6, así que sirve en globo y en plano) a tamaño de pantalla constante (24 px a zoom 3 → 42 px desde zoom 6) y oculto del lado lejano del globo; el marcador queda como anillo en la base y sigue siendo el que recibe clic, arrastre y foco. Si la capa falla, el mapa vuelve a las insignias 2D. Se descartó cargar glTF (peso, licencias, otra dependencia). **Bug previo arreglado:** con las dependencias pre-empaquetadas de Vite, el worker de MapLibre fallaba (`ERR_FAILED`) y ninguna capa GeoJSON se dibujaba (las conexiones nunca se veían en el mapa); ahora se importa con `?worker&url`, `setWorkerUrl` y `worker.format: 'es'` en `vite.config.ts`. **Otros:** el atenuado del mapa base pasó del filtro CSS del canvas a la pintura del raster (saturación y brillo; en oscuro el brillo se invierte), para no teñir líneas ni modelos; la atribución empieza plegada (el «i» desplegado chocaba con la fila inferior a 1280 px); con el lienzo angosto «Agregar nodo» y «Referencias» muestran solo su ícono (con nombre accesible). Tests: `mapModel.test.mjs`, `nodeModels.test.mjs`, `mapView-browser.mjs` (ver `docs/testing.md`).
+- 2026-12-02 — **Read performance: lists and lookups that loaded whole graphs, missing indexes.** Found by reading the
+  code, not by profiling production; nothing was measured on real data. (1) **`GET /projects/{id}/versions`**
+  (`VersionQueryService.list`, used by five screens of the front, often only for a version's name) walked
+  `project.getVersions()` and each `getNodeSnapshot()`: every node entity of every version, one version at a time, with
+  the ~13 subtype tables of `BaseNode` (`JOINED`). It now runs two projection queries —
+  `ProjectRepository.findActiveVersionRows` and `VersionRepository.findCurrentNodeRows` (all versions at once, `REMOVED`
+  nodes left out in SQL) — and reads the caller's membership with `findByProjectIdAndUserId` instead of loading every
+  member. The response is unchanged. `VersionQueryServiceDatabaseTest` pins that the number of statements does not grow
+  with the number of versions. (2) **Looking up one version of a project** (`EconomicService.authorize`, so every
+  economic/scenario endpoint behind it, `ScenarioAccess`, `ScenarioComparisonService`, `ProjectService.saveVersion`) no
+  longer filters `project.getVersions()` in memory: `ProjectRepository.findActiveVersion(projectId, versionId)` /
+  `EconomicService.activeVersionOf`. Same answers (inactive or foreign version: not found). Still loading every version,
+  because they need them all: `ScenarioStatusService.list`, `ScenarioConfigurationService.readiness`,
+  `VersionAccessService.resolveForProject`. (3) **Lazy where eager was wasteful:** the three `Version` references of `VersionConflict` (listing conflicts loaded
+  three versions per row). **Tried and reverted, both caught by the tests:** (a) `Version.parentVersion` lazy. On
+  PostgreSQL, `VersionService.lockScenario` / `EconomicService.lock` (`refresh(version, PESSIMISTIC_WRITE)`) then took
+  follow-on locks row by row over the cascaded history (`select id … for update` per `connection_change` and
+  `node_connection`): editing a node went from 10 to 67 statements (`VersionEditCostPostgreSqlIT`; H2 does not show it).
+  Making it lazy needs the row lock redone first (e.g. `lock` the row, then a plain `refresh`), measured on PostgreSQL.
+  Its cost today: loading one version loads its ancestors, one select per level; the hot lists no longer load `Version`
+  entities (points 1 and 2). (b) `ConnectionChange.changedConnection/resultConnection` lazy. The proxies it creates are
+  the same instances the version's `connectionSnapshot` then holds in that session, and `EconomicInputCodec.freeze`
+  serializes the snapshot with its own `ObjectMapper`: simulations failed (`No serializer found for
+  ByteBuddyInterceptor`, `BrokenGraphScenarioTest`), and even with the proxy fields ignored a frozen snapshot could stop
+  matching a stored one. **Rule: an entity that ends up in a node or connection snapshot must not be reachable through a
+  lazy to-one.** **Deliberately left eager:** `NodeChange.changedNode/resultNode` — `BaseNode` is an
+  abstract `JOINED` hierarchy, so a lazy proxy is a `BaseNode` and not a `Well`: merges put those nodes into snapshots
+  and the simulator, the investment-cost strategies and `VersionService` branch on the concrete class (`instanceof`), so a proxy there would be a
+  silent wrong answer; and `BaseNode.type/investmentCost/graphData` and `Well.declineCurve`, which every reader of a node
+  needs (diagram, simulation, economics) and which Hibernate joins in the same statement, so lazy would turn one query
+  into N. (4) **`GET /version/{id}` returns `VersionResponseDTO`**, built inside the read transaction: same shape as
+  before except that `parentVersion` (the whole parent, with its snapshots, history and own parent up to the root) is
+  now `parentVersionId`. No screen of the front calls it (checked); `version-get.json` (golden) was regenerated.
+  `PATCH /version/{id}`, `PATCH /version/merge/{id}` and `POST /version/createtest` still return the entity (the front
+  ignores their bodies). (5) **`V31__add_missing_indexes.sql`** (written as V30; renumbered when master's `V30__plant_storage_and_well_maintenance` arrived): 25 indexes on foreign keys and lookup columns that had
+  none — notably `version(versions_id)` (the project's versions), `version(parent_version_id)`, `node_change` /
+  `connection_change` by version, the reverse side of `versionXNode` / `versionXConnection`,
+  `investment_cost_component(components_id)`, `base_node(identity_id)`, the ends and identity of `node_connection`, and
+  `economic_job(scenario_id, status)`. Only `CREATE INDEX IF NOT EXISTS`, inside Flyway's transaction (not
+  `CONCURRENTLY`: it locks writes on each table while it builds; fine at the current sizes, plan a quiet moment on a big
+  database). Checked on PostgreSQL 16 from V1 to V31 and re-run. **Not done here (biggest remaining cost):** the status
+  of every scenario is recomputed on each listing, and the Escenarios and Comparar screens poll every 2.5 s while
+  something simulates — per scenario it reads *every* evaluation and job (with their JSON) to keep the newest, and
+  freezes and canonicalizes the version's nodes twice (`ScenarioService.dtos`, `ScenarioStatusService.list`).
