@@ -4348,3 +4348,4 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   version without a parent shows the *Base* chip and the green accent; the *Sin versión padre* chip is gone (the option
   of the new-version modal keeps that text, since there it is an action, not a state). The accent is a 4px `::before`
   bar inside the row's left padding, so all rows share box, padding and text x (no inset shadow).
+- 2026-12-02, Comparar escenarios (tarjeta compacta, solo front): en cada tarjeta de la lista el checkbox (zona táctil de 44 px) va en la misma fila que el título (`scenarioName` tal cual, sin la versión) y «Versión: …» debajo; «Elegido» ya no ocupa una línea sino que va fuera del flujo sobre el borde superior, así que elegir no cambia el alto; menos padding y el estado junto a la fecha y rondas. Tarjeta de 246 a 196 px a 1280 px; el select de 44 px, la grilla y el nombre accesible del checkbox no cambian.

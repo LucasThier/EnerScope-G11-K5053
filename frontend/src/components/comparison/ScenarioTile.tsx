@@ -44,27 +44,28 @@ export function ScenarioTile({ scenario, slot, disabled, starting, error, missin
 
   return <li className={`relative flex min-w-0 flex-col rounded-card border shadow-raise transition-colors motion-reduce:transition-none ${
     selected ? `${color.border} ${color.tint} ring-2 ${color.ring}` : 'border-ink-100 bg-surface hover:border-ink-300'}`}>
-    {/* The checkbox and, when chosen, «Elegido» share the first line, so choosing a box never narrows its name or changes its height. */}
-    <label className={`flex flex-1 flex-col gap-1 px-3 pb-2 pt-3 ${pointer}`}>
-      <span className="flex min-h-6 items-center justify-between gap-2">
+    {/* «Elegido» sits on the card's top border, out of the flow: choosing a box never narrows its name or changes its height. */}
+    {selected && <span className="absolute -top-2.5 right-3 flex items-center gap-1.5 rounded-full border border-ink-100 bg-surface px-2 text-sm font-medium leading-5 text-ink-700">
+      <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.bg}`} />
+      Elegido
+    </span>}
+    {/* One row: the checkbox (a 44px touch zone) beside the scenario name and, under it, its version. */}
+    <label className={`flex min-h-11 flex-1 items-center gap-1 pl-1 pr-3 pt-2 ${pointer}`}>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center">
         <input id={checkboxId} type="checkbox" className="h-5 w-5 shrink-0 accent-brand-800" checked={selected}
           aria-label={`Comparar ${scenarioLabel(scenario)}`}
           disabled={disabled && !selected} onChange={onToggle} />
-        {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 text-sm font-medium leading-6 text-ink-700">
-          <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.bg}`} />
-          Elegido
-        </span>}
       </span>
       <span className="min-w-0">
         {/* Names are free text: they wrap instead of being cut, also without a space to break at. */}
         <span className="block break-words text-base font-semibold leading-6 text-ink-800">{scenario.scenarioName}</span>
-        <span className="mt-0.5 block break-words text-sm leading-5 text-ink-600">Versión: {scenario.versionName}</span>
+        <span className="block break-words text-sm leading-5 text-ink-600">Versión: {scenario.versionName}</span>
       </span>
     </label>
 
     {choice}
 
-    {(error || missing || (needsRun && (blocked || !scenario.canSimulate))) && !simulating && <div className="flex flex-col gap-1.5 px-3 pb-2">
+    {(error || missing || (needsRun && (blocked || !scenario.canSimulate))) && !simulating && <div className="flex flex-col gap-1.5 px-3 pb-1.5">
       {error && <p className="text-xs text-danger-700">{error}</p>}
       {missing && <ScenarioIncompleteAlert missing={missing} />}
       {needsRun && (blocked ? <p id={reasonId} className="break-words text-xs text-ink-600">
@@ -79,9 +80,9 @@ export function ScenarioTile({ scenario, slot, disabled, starting, error, missin
     </div>}
 
     {/* The foot: the state and, beside it, the way to simulate. A long state sends the button to a second line. */}
-    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+    <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 pb-2">
       {/* A second label of the checkbox: a click on the state still selects the card. */}
-      <label htmlFor={checkboxId} className={`flex min-w-0 flex-col gap-1 ${pointer}`}>
+      <label htmlFor={checkboxId} className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 ${pointer}`}>
         <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-semibold ${
           TONE_CLASSES[simulating ? 'neutral' : view.tone]}`}>
           {simulating ? <Spinner className="h-3.5 w-3.5 shrink-0" /> : <Icon className="h-3.5 w-3.5 shrink-0" />}

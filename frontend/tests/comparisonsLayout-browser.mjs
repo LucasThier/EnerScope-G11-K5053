@@ -104,6 +104,13 @@ try {
       assert.equal((await line.innerText()).trim(), `Versión: ${version}`);
     }
     assert.equal(await page.getByRole('group', { name: 'Versión: demo' }).count(), 1, 'the group keeps its accessible name');
+    // The checkbox shares the row of the title (its 44px zone beside the name), not a line of its own above it.
+    const row = await page.locator('main section[aria-labelledby="scenario-catalog"] li').first().evaluate((li) => {
+      const zone = li.querySelector('input').parentElement.getBoundingClientRect();
+      const title = [...li.querySelectorAll('span.block')].find((s) => s.textContent === 'Escenario base').getBoundingClientRect();
+      return { zone: [Math.round(zone.width), Math.round(zone.height)], sameRow: title.top >= zone.top - 1 && title.bottom <= zone.bottom + 1, right: title.left >= zone.right - 1 };
+    });
+    assert.deepEqual(row, { zone: [44, 44], sameRow: true, right: true }, 'the checkbox is on the title row with a 44px zone');
 
     // No new and no lost text, and the same accessible names in the same order.
     const text = (await page.locator('main').innerText()).split('\n').map((line) => line.trim()).filter(Boolean);
