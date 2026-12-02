@@ -8,7 +8,7 @@ import { CashFlowChart } from './CashFlowChart';
 import { downloadCsv, economicCsv } from '../../utils/resultsCsv';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { blockHeading, subHeading } from '../ui/headingClasses';
+import { blockHeading } from '../ui/headingClasses';
 import { disclosureClasses } from '../ui/disclosureClasses';
 
 const labels: Record<string, string> = {
@@ -79,15 +79,14 @@ export function EconomicResults({ evaluation, active = true, round }: { evaluati
     <Card className="relative"><div className="absolute right-6 top-6"><Button variant="secondary" disabled={!periods.length} onClick={() => downloadCsv('resultados-economicos-' + evaluation.id + (round ? '-ronda-' + round : ''), economicCsv(evaluation, round))}>Descargar CSV</Button></div><details><summary className={`pr-36 ${disclosureClasses}`}>Ver detalle anual</summary><div className="mt-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className={blockHeading}>Flujos anuales · {currency ?? 'Moneda no disponible'}</h2><Button variant="link" onClick={() => setBreakdown(!breakdown)}>{breakdown ? 'Ver resumen' : 'Ver desglose contable'}</Button></div>
       <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th className={tableHeaderCellCompact}>Año / período</th>{columns.map(([key,label]) => <th className={`${tableHeaderCellCompact} text-right`} key={key}>{label}</th>)}</tr></thead><tbody>{periods.map(p => <tr key={p.period} className="border-t border-ink-100"><th className={`${tableBodyCellCompact} whitespace-nowrap text-left`}>{p.year} / {p.period === 0 ? 'Inicial' : p.period}</th>{columns.map(([key]) => <td className={`${tableBodyCellCompact} whitespace-nowrap tabular-nums`} key={key}>{money(p[key],currency)}</td>)}</tr>)}</tbody></table></div>
       <p className="mt-3 text-xs text-ink-500">Los períodos de recupero corresponden al cierre anual, sin interpolación. El VAN se muestra redondeado hacia arriba a la unidad; los flujos conservan sus decimales.</p>
-    {!!sales.length && <section className="mt-4"><h3 className={subHeading}>Ingresos por volumen distribuido</h3>
+    </div></details></Card>
+    {!!sales.length && <Card><details><summary className={disclosureClasses}>Ingresos por volumen distribuido</summary>
       <div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr>
         {['Consumo','Concepto','Año','Estación','Entrega','Importe'].map(label => <th className={tableHeaderCellCompact} key={label}>{label}</th>)}
       </tr></thead><tbody>{sales.map(s => <tr key={s.id} className="border-t border-ink-100">
         <td>{evaluation.snapshot.physicalNodes?.find(n => n.id === s.nodeId)?.name ?? s.nodeId}</td>
         <td>{s.concept}</td><td>{s.recognitionDate.slice(0,4)}</td><td>{s.season}</td><td>{s.kind}</td><td>{money(s.amount,currency)}</td>
-      </tr>)}</tbody></table></div></section>}
-    </div></details>
-    </Card>
+      </tr>)}</tbody></table></div></details></Card>}
     <Card><details><summary className={disclosureClasses}>Ver configuración utilizada</summary><div className="mt-4">{configuration ? <ConfigurationSummary configuration={configuration} /> : <p>No hay configuración guardada disponible.</p>}</div></details></Card>
   </div>;
 }

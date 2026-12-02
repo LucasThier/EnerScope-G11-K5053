@@ -2649,6 +2649,7 @@ Frontend total: 30 unit cases (20 economic editor/formatting, 8 operational, 2 c
 - economicChart.test.mjs — unit: cash flow scale contains mixed, positive, negative and zero flows with a finite baseline.
 - economicChart.test.mjs — unit: recovery timeline merges coincident recoveries and excludes unavailable or out of horizon markers.
 - results-browser.mjs — browser: grouped summary, collapsible accounting detail and preserved chart animation, tooltip, keyboard and responsive behavior.
+- results-browser.mjs — browser: distributed revenue starts collapsed, opens with Enter and stays visible when annual detail is toggled independently.
 
 - results-browser.mjs — browser: ten-year evaluation has 11 bars; coincident recoveries share a marker; unavailable TIR and payback preserve explanations, negative VAN retains its minus sign, and no recovery marker is invented. Mobile overflow checked for both horizons.
 

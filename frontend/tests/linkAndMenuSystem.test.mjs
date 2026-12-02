@@ -148,10 +148,10 @@ test('one clickable chip: 24px drawn, 40px of area and 44px under 768px', () => 
 test('one <summary>: every one but the sign-in’s, with its marker and no `flex`', () => {
   has(disclosureClasses, ...TOUCH, ...RING, 'text-sm', 'font-semibold', 'text-ink-800');
   assert.doesNotMatch(disclosureClasses, /(?<![\w-])(?:flex|list-none)(?![\w-])/);
-  assert.deepEqual(uses(/<summary\b/g), { ComparisonChart: 1, ComparisonResults: 1, EconomicResults: 3,
+  assert.deepEqual(uses(/<summary\b/g), { ComparisonChart: 1, ComparisonResults: 1, EconomicResults: 4,
     ImportVersionCsvModal: 1, LoginForm: 1, OperationalResults: 1, ProbabilisticResults: 1, SummaryVisuals: 1 });
   assert.deepEqual(uses(/<summary className=(?:\{disclosureClasses\}|\{`(?:[\w-]+ )?\$\{disclosureClasses\}`\})/g), {
-    ComparisonChart: 1, ComparisonResults: 1, EconomicResults: 3, ImportVersionCsvModal: 1, OperationalResults: 1,
+    ComparisonChart: 1, ComparisonResults: 1, EconomicResults: 4, ImportVersionCsvModal: 1, OperationalResults: 1,
     ProbabilisticResults: 1, SummaryVisuals: 1 });
 });
 

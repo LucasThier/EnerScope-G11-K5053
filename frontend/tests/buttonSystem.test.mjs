@@ -132,7 +132,7 @@ const FOCUS_RINGS = {
   'components/comparison/PreviousComparisons.tsx': { Link: 1 },
   'components/comparison/ScenarioTile.tsx': { Link: 2 },
   'components/economics/EconomicEditor.tsx': { button: 3 },
-  'components/economics/EconomicResults.tsx': { summary: 3 },
+  'components/economics/EconomicResults.tsx': { summary: 4 },
   'components/economics/OperationalResults.tsx': { summary: 1 },
   'components/versionRoles/VersionRolesTab.tsx': { Link: 1 },
   'pages/ComparisonResultPage.tsx': { Link: 2 },
