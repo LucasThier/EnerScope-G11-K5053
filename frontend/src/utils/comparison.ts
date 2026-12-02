@@ -209,17 +209,17 @@ export const DASHES: (string | undefined)[] = [undefined, '7 4', '2 3', '9 3 2 3
 
 /**
  * Scenario identity colours, one per slot (0–7). Spelled out in full so Tailwind generates them. Identity only: text stays in
- * ink tokens. `tint` is the chosen card's ground, `dash` is the non-colour signal of the line charts.
+ * ink tokens. `tint` is the chosen card's ground, `bar` the 4px side bar of the conclusion (a `before:` layer), `dash` is the non-colour signal of the line charts.
  */
 const SERIES = [
-  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0] },
-  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1] },
-  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2] },
-  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3] },
-  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4] },
-  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5] },
-  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6] },
-  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7] },
+  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', bar: 'before:bg-series-1', dash: DASHES[0] },
+  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', bar: 'before:bg-series-2', dash: DASHES[1] },
+  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', bar: 'before:bg-series-3', dash: DASHES[2] },
+  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', bar: 'before:bg-series-4', dash: DASHES[3] },
+  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', bar: 'before:bg-series-5', dash: DASHES[4] },
+  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', bar: 'before:bg-series-6', dash: DASHES[5] },
+  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', bar: 'before:bg-series-7', dash: DASHES[6] },
+  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', bar: 'before:bg-series-8', dash: DASHES[7] },
 ];
 
 /** The colour (and chart signals) of the scenario in `slot` (0–7). Never cycled: the cap is eight. */
@@ -681,6 +681,8 @@ export interface ConclusionFigure {
   title: string | null;
   /** Under the figure: the margin over the second (VAN) or the position (TIR, recupero). */
   detail: string | null;
+  /** The part of `detail` shown in bold (the VAN margin over the second), spelled the way it appears in it. */
+  strong?: string;
 }
 
 export interface Conclusion {
@@ -749,17 +751,19 @@ export function conclusion(result: Pick<ComparisonResult, 'metrics' | 'scenarios
       payback: tieFigure(metricRow(result, 'SIMPLE_PAYBACK'), order, names, 'YEARS') };
   }
   let detail: string | null = null;
+  let strong: string | undefined;
   if (best.runnerUpId && best.margin != null) {
-    const margin = formatMetric('CURRENCY', best.margin, currency);
+    const margin = compactMetric('CURRENCY', best.margin, currency);
     const percent = best.relative != null && best.relative > 0 && !best.allNegative
       ? ` (${new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 0 }).format(best.relative)} más)` : '';
+    strong = margin;
     detail = best.allNegative
       ? `Es el que menos valor pierde: ${margin} menos que el segundo, ${names[best.runnerUpId]}.`
       : `${margin} más que el segundo, ${names[best.runnerUpId]}${percent}.`;
   } else if (npvRow.values.length > 1) detail = 'El único escenario con valor';
   return {
     kind: 'winner', evaluationIds: [best.evaluationId],
-    npv: { ...npvValue, detail },
+    npv: { ...npvValue, detail, strong },
     irr: figure(metricRow(result, 'IRR'), best.evaluationId, 'FRACTION'),
     payback: figure(metricRow(result, 'SIMPLE_PAYBACK'), best.evaluationId, 'YEARS'),
   };

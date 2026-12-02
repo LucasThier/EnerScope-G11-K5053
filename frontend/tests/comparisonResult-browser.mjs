@@ -8,13 +8,13 @@
 // links yet); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Pérdida» and «Capacidad» («No aplica»,
 // «Sin dato» with one line under the scenario, «Sin capacidad») and «Saturado» next to «Mayor pérdida», and the box keeps its
 // size whatever it says. Batch 1d: the conclusion keeps its three boxes in a tie and wears «Mejor por VAN» and the winner's
-// colour on the VAN box only; the reading subtitles are in the «i»; a card leaves out «Versión» when its title says it; the
+// colour on the VAN box only (batch 1e: on the whole card, with a 4px bar, and the cards of the scenarios framed in theirs); the reading subtitles are in the «i»; a card leaves out «Versión» when its title says it; the
 // chain's cells do not stretch, every box and every empty stage («No tiene …») is one height, the loss has one decimal and a
 // bar, and a node of some chains says «En N de M escenarios». With 2, 3 (with and without a tie) and 8 scenarios, saved and unsaved, at 320,
 // 768 and 1280px: nothing scrolls sideways, every control of the screen's new top is 44px tall under 768px, the headings
 // keep their order and sizes, nothing is shown twice, and choosing a base changes the differences. Like every *-browser.mjs it is NOT part of `npm test`:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- comparisonResult
-// SHOT_DIR=/some/dir also saves full-page screenshots.
+// SHOT_DIR=/some/dir also saves full-page screenshots (NO_SECTION_SHOTS=1 leaves out the one-per-section ones).
 import assert from 'node:assert/strict';
 import { projectAccess, startBrowserApp } from './browserHarness.mjs';
 
@@ -34,7 +34,7 @@ const shot = (page, name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${
 // The page scrolls inside <main>, so a full-page shot stops at the fold: the boxes of phases 1b-1 and 1b-2 get a shot of their own.
 const SECTIONS = ['npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports'];
 const sectionShots = async (page, name, ids = SECTIONS) => {
-  if (!process.env.SHOT_DIR) return;
+  if (!process.env.SHOT_DIR || process.env.NO_SECTION_SHOTS) return;
   const size = page.viewportSize();
   for (const id of ids) {
     // A section taller than the window would be cut: the window grows to hold it for the shot, at the same width.
@@ -243,6 +243,15 @@ try {
             bestChip: bestChip ? { icon: !!bestChip.querySelector('svg[aria-hidden="true"]'), top: Math.round(box(bestChip).top),
               kicker: Math.round(box(conclusionSection.querySelector('p')).top), kickerText: conclusionSection.querySelector('p').textContent } : null,
             cardBorder: getComputedStyle(conclusionSection.firstElementChild).borderTopColor,
+            strongWeights: [...new Set([...conclusionSection.querySelectorAll('dd strong')].map((e) => getComputedStyle(e).fontWeight))],
+            cardBorderWidth: getComputedStyle(conclusionSection.firstElementChild).borderTopWidth,
+            cardBar: (() => { const b = getComputedStyle(conclusionSection.firstElementChild, '::before'); const c = conclusionSection.firstElementChild;
+              return { width: b.width, left: b.left, position: b.position, color: b.backgroundColor, paddingLeft: getComputedStyle(c).paddingLeft,
+                h2Left: Math.round(box(c.querySelector('h2')).left - box(c).left) }; })(),
+            scenarioFrames: [...main.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li > div')].map((d) => ({
+              border: getComputedStyle(d).borderTopColor, width: getComputedStyle(d).borderTopWidth, bg: getComputedStyle(d).backgroundColor,
+              shadow: getComputedStyle(d).boxShadow, image: getComputedStyle(d).backgroundImage, marker: !!d.querySelector('h3 svg'),
+              name: d.querySelector('h3').textContent.trim() })),
             select: select && { label: select.labels[0]?.textContent, value: select.value, options: [...select.options].map((o) => o.textContent),
               top: box(select).top },
             npvRows: [...npvBox.querySelectorAll('ol > li')].map((li) => ({ text: li.innerText.replace(/\u00a0/g, ' '), width: Math.round(box(li).width),
@@ -360,16 +369,34 @@ try {
         assert.ok(m.figures.every((f) => f.label === 14 && f.value[0] === 24 && f.value[1] === '600'), `${at}: ${JSON.stringify(m.figures)}`);
         assert.ok(Math.max(...m.figures.map((f) => f.width)) - Math.min(...m.figures.map((f) => f.width)) <= 1, `${at}: unequal boxes`);
         assert.match(m.figures[0].text, /más que el segundo, Ampliación del gasoducto/);
-        // «Mejor por VAN» with its check, beside «CONCLUSIÓN»; the winner's colour on the VAN box's 1px border only, never a
-        // shadow or a gradient; the other two boxes and the card keep the neutral border.
+        // «Mejor por VAN» with its check, beside «CONCLUSIÓN»; the winner's colour frames the whole card (1px border and a 4px bar
+        // inside the padding, the content not moved) and the VAN box; TIR and recupero stay neutral; no gradient.
         assert.ok(m.bestChip?.icon, `${at}: the «Mejor por VAN» chip and its check`);
         assert.equal(m.bestChip.kickerText, 'Conclusión');
         if (width >= 768) assert.ok(Math.abs(m.bestChip.top - m.bestChip.kicker) <= 4, `${at}: the chip is beside «CONCLUSIÓN»`);
         assert.notEqual(m.figures[0].border, m.figures[1].border, `${at}: the VAN box wears the winner's colour`);
-        assert.equal(m.figures[1].border, m.figures[2].border);
-        assert.equal(m.figures[1].border, m.cardBorder, `${at}: the card takes no colour`);
+        assert.equal(m.figures[1].border, m.figures[2].border, `${at}: TIR and recupero are neutral`);
+        assert.equal(m.figures[0].border, m.cardBorder, `${at}: the card is framed in the winner's colour`);
+        assert.equal(m.cardBorderWidth, '1px');
+        assert.deepEqual([m.cardBar.width, m.cardBar.left, m.cardBar.position], ['4px', '0px', 'absolute'], `${at}: the 4px side bar ${JSON.stringify(m.cardBar)}`);
+        assert.equal(m.cardBar.color, m.cardBorder, `${at}: the bar is the same colour as the frame`);
+        assert.equal(m.cardBar.h2Left, 25, `${at}: the bar does not move the content (padding 24 + border 1): ${m.cardBar.h2Left}`);
         assert.ok(m.figures.every((f) => f.borderWidth === '1px' && f.shadow === 'none' && f.image === 'none'), `${at}: ${JSON.stringify(m.figures)}`);
-        assert.ok(contrast(m.figures[0].border, 'rgb(255, 255, 255)') >= 3, `${at}: the VAN box's border is under 3:1 (${m.figures[0].border})`);
+        assert.ok(contrast(m.figures[0].border, 'rgb(255, 255, 255)') >= 3, `${at}: the winner's border is under 3:1 (${m.figures[0].border})`);
+        // The detail of the VAN: compact like the figure, the difference in semibold.
+        assert.match(m.figures[0].text, /USD[\s\u00a0][\d.,]+([\s\u00a0]M)? más que el segundo/, `${at}: compact difference`);
+        assert.doesNotMatch(m.figures[0].text, /,\d\d más que/, `${at}: no cents in the difference`);
+        assert.deepEqual(m.strongWeights, ['600'], `${at}: the difference is semibold`);
+        // Every scenario card: 1px frame and soft tint of its own colour (all of the up-to-eight pass 3:1), marker and name kept, no shadow change.
+        assert.equal(m.scenarioFrames.length, count);
+        assert.equal(new Set(m.scenarioFrames.map((f) => f.border)).size, count, `${at}: each card has its own colour`);
+        for (const f of m.scenarioFrames) {
+          assert.equal(f.width, '1px');
+          assert.ok(contrast(f.border, 'rgb(255, 255, 255)') >= 3, `${at}: card border under 3:1 (${f.border})`);
+          assert.notEqual(f.bg, 'rgb(255, 255, 255)', `${at}: the card is tinted`);
+          assert.ok(f.marker && f.name, `${at}: marker and name stay`);
+          assert.equal(f.image, 'none');
+        }
         // The second one has no TIR and the third one never recovers: the count is of the scenarios with a value.
         assert.match(m.figures[1].text, count === 2 ? /El único escenario con valor/ : new RegExp(`El mejor de ${count - 1} escenarios con valor`));
         assert.match(m.figures[2].text, count === 2 ? /El mejor de 2 escenarios$/ : new RegExp(`El mejor de ${count - 1} escenarios con valor`));
@@ -670,6 +697,7 @@ try {
         figures: [...conclusion.querySelectorAll('dl > div')].map((d) => ({ width: Math.round(box(d).width), border: getComputedStyle(d).borderTopColor,
           value: [parseFloat(getComputedStyle(d.querySelector('dd')).fontSize), getComputedStyle(d.querySelector('dd')).fontWeight], text: d.innerText.replace(/ /g, ' ') })),
         cardBorder: getComputedStyle(conclusion.firstElementChild).borderTopColor,
+        cardBarContent: getComputedStyle(conclusion.firstElementChild, '::before').content,
         marker: !!conclusion.querySelector('h2 svg'),
         cards: [...main.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li')].map((li) => ({ text: li.innerText, height: Math.round(box(li).height) })),
         tops: ids.map((id) => Math.round(box(main.querySelector(`section[aria-labelledby="${id}"]`)).top)),
@@ -680,7 +708,9 @@ try {
     });
     assert.ok(t.overflow <= 0, `${at}: sideways scroll ${t.overflow}px`);
     assert.equal(t.h2, 'Empate en el primer lugar por VAN');
+    await shot(page, `resultado-empate-3-${width}`);
     assert.ok(!t.marker, `${at}: a tie wears no scenario's shape`);
+    assert.ok(t.cardBarContent === 'none' || t.cardBarContent === 'normal', `${at}: a tie's card has no side bar (${t.cardBarContent})`);
     assert.doesNotMatch(t.conclusionText, /Mejor por VAN/, `${at}: a tie has no «Mejor por VAN»`);
     // Three equal boxes, none in a scenario's colour; the VAN shared, TIR and recupero the best of the tied with who has it.
     assert.equal(t.figures.length, 3);

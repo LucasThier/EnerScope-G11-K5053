@@ -161,9 +161,10 @@ and content follow proposal A of the redesign mockup; every style comes from the
 3. **Diferencias contra** (screen state, never saved): «El mejor de cada indicador» or one scenario, which then
    wears «Base»; every difference below is measured against it.
 4. **Para leer con cuidado**: the comparability `warnings` but the stale simulation (its card says it).
-5. **Conclusión**: the scenario with the highest NPV, with a «Mejor por VAN» chip and its colour on the NPV box's
-   border only, and three equal boxes: NPV and its margin over the second, IRR and payback with their position. A tie
-   («Empate en el primer lugar por VAN») names no winner and takes no colour, but keeps the three boxes: the shared NPV
+5. **Conclusión**: the scenario with the highest NPV, with a «Mejor por VAN» chip and its colour framing the whole
+   card (1px border plus a 4px left bar inside the padding) and the NPV box's border (IRR and payback stay neutral), and
+   three equal boxes: NPV and its margin over the second (both in the compact form of the figure, the difference in bold), IRR and payback with their position. A tie
+   («Empate en el primer lugar por VAN») names no winner and its card stays neutral, but keeps the three boxes: the shared NPV
    («A, B y C generan el mismo valor»), and the IRR and payback shared by the tied scenarios («Igual en los N
    escenarios») or, when they differ, the best of them with who has it («B: el mejor de 3 escenarios»). Without a
    value, «No se puede calcular» («No se recupera en el horizonte» keeps its words). «No hay un ganador general».

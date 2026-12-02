@@ -371,7 +371,12 @@ test('the conclusion names the highest VAN, its margin over the second, and the 
   assert.deepEqual(view.evaluationIds, ['a']);
   assert.equal(nbsp(view.npv.value), 'USD 1,3 M');
   assert.equal(nbsp(view.npv.title), 'USD 1.300.000,00');
-  assert.equal(nbsp(view.npv.detail), 'USD 300.000,00 más que el segundo, B (30% más).');
+  assert.equal(nbsp(view.npv.detail), 'USD 300.000 más que el segundo, B (30% más).');
+  assert.equal(nbsp(view.npv.strong), 'USD 300.000', 'the difference is the part shown in bold');
+  // Over a million the difference takes the same compact form as the figure, never «USD 42.103.409,18».
+  const big = { ...result, metrics: [rowOf('NPV', 'CURRENCY', [cellOf('a', 50_000_000, 1, 'BEST'), cellOf('b', 7_896_590.82, 2, 'MIDDLE'), cellOf('c', 500_000, 3, 'WORST')]), ...result.metrics.slice(1)] };
+  const bigView = resultApi.conclusion(big, scenarioNames(big));
+  assert.match(nbsp(bigView.npv.detail), /^USD 42,1 M más que el segundo, B/, nbsp(bigView.npv.detail));
   assert.equal(view.irr.detail, '2.º de 3 escenarios');
   assert.equal(view.payback.value, 'No se recupera en el horizonte');
   assert.equal(view.payback.detail, null);
@@ -397,7 +402,7 @@ test('equal VANs at the top are a tie with no winner; all-negative VANs say who 
 
   const negative = { scenarios: [sc('a'), sc('b')], metrics: [
     rowOf('NPV', 'CURRENCY', [cellOf('a', -100, 1, 'BEST'), cellOf('b', -400, 2, 'WORST')])] };
-  assert.equal(nbsp(resultApi.conclusion(negative, scenarioNames(negative)).npv.detail), 'Es el que menos valor pierde: USD 300,00 menos que el segundo, B.');
+  assert.equal(nbsp(resultApi.conclusion(negative, scenarioNames(negative)).npv.detail), 'Es el que menos valor pierde: USD 300 menos que el segundo, B.');
 
   const alone = { scenarios: [sc('a'), sc('b')], metrics: [
     rowOf('NPV', 'CURRENCY', [cellOf('a', 100, 1, 'BEST'), cellOf('b', null, null, 'UNRANKED', 'NOT_AVAILABLE')])] };
@@ -448,15 +453,28 @@ test('a tie keeps the three boxes: the shared VAN, and the TIR and recupero equa
   assert.equal(resultApi.conclusion(top2, scenarioNames(top2)).irr.detail, 'Empata en el primer lugar de 3 escenarios');
 });
 
-test('the conclusion source: «Mejor por VAN» with a check, the winner\'s colour on the VAN box border only, three equal boxes', async () => {
+test('the conclusion source: «Mejor por VAN» with a check, the winner\'s colour frames the card (border + 4px side bar) and the VAN box, three equal boxes', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/components/comparison/ComparisonConclusion.tsx', import.meta.url), 'utf8');
   assert.match(source, /<ScenarioStatusChip label="Mejor por VAN" tone="good" icon=\{<CheckIcon /);
-  assert.match(source, /seriesColor\(slotOf\(winner\)\)\.border/);
-  assert.doesNotMatch(source, /\.tint|gradient|border-2|border-l-|shadow-(md|lg)/, 'no tint, gradient, side stripe or 2px border of its own');
+  assert.match(source, /seriesColor\(slotOf\(winner\)\)/);
+  assert.match(source, /border=\{color\?\.border\}/, 'the VAN box keeps the winner\'s border; TIR and recupero get none');
+  assert.match(source, /\$\{color\.border\} \$\{color\.bar\} before:absolute before:inset-y-0 before:left-0 before:w-1 before:rounded-l-card/, 'the card: 1px border and a 4px bar inside the padding');
+  assert.match(source, /: 'border-ink-100'/, 'a tie (no winner) leaves the card neutral');
+  assert.doesNotMatch(source, /\.tint|gradient|border-2|shadow-(md|lg)/, 'no tint, gradient, 2px border or new shadow');
   assert.match(source, /text-2xl font-semibold/);
-  assert.match(source, /rounded-card border border-ink-100 bg-surface/, 'the card takes no scenario colour (a tie names no winner)');
+  assert.match(source, /<strong className="font-semibold/, 'the difference is bold');
 });
+
+test('the scenario cards wear the frame and soft tint of their scenario colour, like the picker\'s tile', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/comparison/ScenarioCards.tsx', import.meta.url), 'utf8');
+  assert.match(source, /border p-6 shadow-raise \$\{color\.border\} \$\{color\.tint\}/);
+  assert.match(source, /<SeriesMarker slot=\{slot\}/, 'the marker stays: the colour is never the only signal');
+  assert.doesNotMatch(source, /gradient|ring-|border-2/);
+  for (let i = 1; i <= 8; i++) assert.equal(resultApi.seriesColor(i - 1).bar, `before:bg-series-${i}`);
+});
+
 
 test('«Diferencias contra» starts at the best of each indicator and measures against a chosen scenario', () => {
   const { differencesAgainst, BEST_OF_EACH, resolveDifferenceBase, differenceBaseOptions } = resultApi;

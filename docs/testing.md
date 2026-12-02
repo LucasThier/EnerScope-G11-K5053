@@ -6082,6 +6082,12 @@ chart's name, the units «i» on the volumes. «Detalle completo» holds only ta
 «Reportes detallados» has four 16px cards with «Próximamente» and nothing to click. With `SHOT_DIR`, section shots of
 every section (saved) and of the chain and the evolution (unsaved, 3 and 8 scenarios).
 
+## Comparación: color del escenario en tarjetas y conclusión (tanda 1e) — 2026-12-02
+
+Solo frontend. `comparison.test.mjs` 58 → **59** casos: reescrito el de la fuente de la conclusión (marco y barra de 4 px del ganador, caja del VAN con su borde, tie neutro, diferencia en negrita), nuevo «the scenario cards wear the frame and soft tint…» (borde + tinte por escenario, marcador, `bar` de los 8 slots), y el de la conclusión con ganador fija el detalle compacto (`USD 300 más que…`, `strong`, y `USD 42,1 M` sobre un millón); el de «menos valor pierde» pasa de `USD 300,00` a `USD 300`.
+`comparisonResult-browser.mjs` (mismos 18 + 6 corridas): tarjeta de la conclusión con borde de 1 px del color del ganador, barra de 4 px sin correr el contenido (h2 a 25 px), TIR/recupero neutras, detalle compacto en `600`; cada tarjeta de escenario con borde de 1 px (≥ 3:1 sobre blanco, un color distinto por tarjeta, también con 8), tinte, marcador y nombre; el empate sin barra. `NO_SECTION_SHOTS=1` omite las capturas por sección.
+**Corrida:** `npm test` 936 de 936 (935 antes), `tsc -b`, `eslint .` y `npm run build` limpios, `comparisonResult` 1 de 1. Backend y `test:browser` completo no corridos.
+
 ## Hourly flows and distributed income
 
 The acceptance run on 2026-12-01 passed 2,013 backend tests across 124 Surefire classes and 848 frontend tests. The production frontend build and the economic configuration browser script also passed. The browser case selects distribution mode, activates one consumer, enters four seasonal rates and a route quota, and checks the saved values after reload.
