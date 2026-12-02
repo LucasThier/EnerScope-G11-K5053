@@ -187,11 +187,8 @@ export function ProjectTeamPage() {
         back={{ to: '/projects', label: '← Proyectos' }}
         title={SCREEN_TITLE}
         description={project?.name}
+        helpText="Quiénes integran el proyecto y qué puede hacer cada persona en cada versión. Los Administradores del proyecto gestionan el equipo, asignan los roles de cada versión y administran todas las versiones."
       >
-        <p className="mt-3 text-sm text-ink-500">
-          Quiénes integran el proyecto y qué puede hacer cada persona en cada versión. Los Administradores del proyecto
-          gestionan el equipo, asignan los roles de cada versión y administran todas las versiones.
-        </p>
         {callerRoleLabel && (
           <p className="mt-1 text-sm text-ink-700">
             Tu rol en el proyecto:{' '}

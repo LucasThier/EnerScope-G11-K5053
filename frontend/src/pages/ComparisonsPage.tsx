@@ -37,6 +37,10 @@ function groupLayout(count: number) {
 
 type Catalog = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; scenarios: ComparableScenario[] };
 
+/** The explanation behind the «i» next to the title. */
+const COMPARISONS_HELP =
+  'Elegí los escenarios que querés comparar, de la misma versión o de versiones distintas. De cada uno se usa su última simulación, o la que elijas de su historial. Si un escenario cambió o nunca se simuló, podés simularlo desde acá.';
+
 export function ComparisonsPage() {
   const { projectId = '' } = useParams();
   // Remount per project so nothing of one project leaks into another.
@@ -195,7 +199,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
       spaced={false}
       className="max-w-3xl"
       title="Comparar escenarios"
-      description="Elegí qué escenarios querés poner lado a lado, de la misma versión o de versiones distintas del proyecto. De cada uno se usa la última simulación, salvo que elijas otra de su historial; si un escenario cambió o nunca se simuló, lo podés simular acá mismo."
+      helpText={COMPARISONS_HELP}
     />
 
     {selectionNote && <Alert tone="info">{selectionNote}</Alert>}

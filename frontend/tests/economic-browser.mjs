@@ -131,6 +131,9 @@ try {
  // Clean form: «Guardar» and «Descartar cambios» are both disabled, so the focus goes from the title to the first box.
  assert.equal(await save().isDisabled(),true);assert.equal(await discard().isDisabled(),true);
  await page.locator('h1').evaluate(el=>{el.tabIndex=-1;el.focus();});
+ // Title, then its «Más información» button (named by aria-label, so it has no text), then what comes next.
+ const infoFocused=()=>page.evaluate(()=>document.activeElement.getAttribute('aria-label'));
+ await page.keyboard.press('Tab');assert.equal(await infoFocused(),'Más información');
  await page.keyboard.press('Tab');assert.equal(await focused(),'Versionado');
  await box('Versión').getByRole('link',{name:'Versionado',exact:true}).focus();
  await page.keyboard.press('Tab');assert.equal(await focused(),'Editar operación en la versión');
@@ -232,6 +235,7 @@ try {
  assert.equal(await save().isDisabled(),false);assert.equal(await discard().isDisabled(),false);
  // With changes the header buttons come first in the focus order, before the boxes.
  await page.locator('h1').evaluate(el=>{el.tabIndex=-1;el.focus();});
+ await page.keyboard.press('Tab');assert.equal(await infoFocused(),'Más información');
  await page.keyboard.press('Tab');assert.equal(await focused(),'Descartar cambios');
  await page.keyboard.press('Tab');assert.equal(await focused(),'Guardar');
  await page.keyboard.press('Tab');assert.equal(await focused(),'Versionado');

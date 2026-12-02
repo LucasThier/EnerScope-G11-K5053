@@ -155,6 +155,7 @@ function VersionsWorkspace({ projectId }: { projectId?: string }) {
         back={{ to: '/projects', label: '← Proyectos' }}
         title="Versionado"
         description={project?.name ?? 'el proyecto'}
+        helpText="Cada versión puede partir de otra y guarda sus propios cambios. Desde acá creás versiones, las mergeás en su versión padre, resolvés conflictos e importás datos por CSV."
         actions={
           !error &&
           canCreateVersion && (

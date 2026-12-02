@@ -104,7 +104,7 @@ export function AdminUsersPage() {
     <div>
       <PageHeader
         title="Gestión de usuarios"
-        description="Todas las cuentas de la plataforma, incluidas las inactivas y las que no pertenecen a ninguna organización."
+        helpText="Todas las cuentas de la plataforma, incluidas las inactivas y las que no pertenecen a ninguna organización."
         actions={
           <Button onClick={() => setIsModalOpen(true)}>
             <PlusIcon className="h-4 w-4" />

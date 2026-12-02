@@ -224,7 +224,7 @@ async function simulations() {
       const header = (i, count) => [versions[i].name, `Actualizada 28/11/2026 · ${count}`, 'Ver detalle de la versión'];
       const row = (name, status, simulated, byDefault = true) => [name, ...(byDefault ? ['Por defecto'] : []), status, simulated, 'Simular', 'Ver resultados'];
       assert.deepEqual(lines, [
-        'Simulación de escenarios', 'Simulá un escenario o abrí sus resultados. Cada versión es la base física de la red de sus escenarios.',
+        'Simulación de escenarios',
         ...header(0, '1 escenario'), ...row('Escenario base', 'Al día', '12/11/2026 · 5 rondas'),
         ...header(1, '2 escenarios'), ...row('Escenario base', 'Al día', '12/11/2026 · 5 rondas'), ...row('Demo - Sexto', 'Sin simular', 'Sin simulaciones', false),
         ...header(2, '0 escenarios'), 'Esta versión no tiene escenarios visibles.',

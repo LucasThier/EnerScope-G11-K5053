@@ -29,16 +29,15 @@ const MIXED = [
   scenario('Cami', 1, { status: 'SIMULATING', job: { status: 'RUNNING', completedRounds: 2, rounds: 10 } }),
 ];
 
-/** The visible text of `main` for ONE_EACH before the change, without its «Paso 1 de 2». */
+/** The visible text of `main` for ONE_EACH (the old intro paragraph now lives in the «Más información» box), without its «Paso 1 de 2». */
 const card = (version) => [`Versión (base física): ${version}`, 'Escenario base', `Versión: ${version} · escenario por defecto`, 'Sin simular', 'Simular ahora'];
 const TEXT_BEFORE = [
   'Comparar escenarios',
-  'Elegí qué escenarios querés poner lado a lado, de la misma versión o de versiones distintas del proyecto. De cada uno se usa la última simulación, salvo que elijas otra de su historial; si un escenario cambió o nunca se simuló, lo podés simular acá mismo.',
   'Buscar escenario', 'Escenarios de este proyecto', ...card('demo'), ...card('Cami'), ...card('cami'),
   'Tu comparación', 'Elegí entre 2 y 8 escenarios de la lista.', 'Nombre de la comparación', 'Comparar escenarios', 'Elegí al menos 2 escenarios para comparar.',
   'Comparaciones anteriores', 'Todavía no se hizo ninguna comparación en este proyecto.',
 ];
-const NAMES_BEFORE = ['Buscar escenario', ...['demo', 'Cami', 'cami'].flatMap((v) => [`Comparar ${v} · Escenario base`, 'Simular ahora']), 'Nombre de la comparación', 'Comparar escenarios'];
+const NAMES_BEFORE = ['Más información', 'Buscar escenario', ...['demo', 'Cami', 'cami'].flatMap((v) => [`Comparar ${v} · Escenario base`, 'Simular ahora']), 'Nombre de la comparación', 'Comparar escenarios'];
 
 async function open(width, scenarios, { path = '/projects/p1/comparisons', scheme = 'light', extra = {} } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion: 'reduce', colorScheme: scheme });
@@ -256,7 +255,53 @@ try {
     await context.close();
   }
 
-  console.log('PASS: no step line; the title where Inicio has it; one column on a phone, two at 1280 and three at 1920; wrapped names and 44px targets; same text and names; selection from two to eight.');
+  {
+  const HELP = 'Elegí los escenarios que querés comparar, de la misma versión o de versiones distintas. De cada uno se usa su última simulación, o la que elijas de su historial. Si un escenario cambió o nunca se simuló, podés simularlo desde acá.';
+  // The «Más información» box next to the title: opens with click, Enter or Space; Escape, a second click and a click
+  // outside close it; the focus goes back to the button; the text is whole and nothing scrolls sideways.
+  for (const width of [1280, 768, 375, 320]) {
+    const { context, page, errors } = await open(width, ONE_EACH);
+    const at = `at ${width}px`;
+    const button = page.getByRole('button', { name: 'Más información', exact: true });
+    const box = page.getByRole('region', { name: 'Comparar escenarios' });
+    assert.equal(await page.getByText('Elegí qué escenarios querés poner lado a lado').count(), 0, `the old paragraph is gone ${at}`);
+    assert.equal(await button.getAttribute('aria-expanded'), 'false', at);
+    const size = await button.boundingBox();
+    assert.ok(size.width >= 44 && size.height >= 44, `44px target ${at}`);
+    const h1 = await page.locator('main h1').boundingBox();
+    assert.ok(Math.abs((size.y + size.height / 2) - (h1.y + h1.height / 2)) <= 2, `aligned with the title ${at}`);
+    assert.equal(await box.count(), 0, at);
+  
+    await button.click();
+    await box.waitFor();
+    assert.equal(await button.getAttribute('aria-expanded'), 'true', at);
+    assert.equal((await box.innerText()).trim(), HELP, `the whole text ${at}`);
+    const fit = await box.evaluate((el) => {
+      const card = el.parentElement.getBoundingClientRect();
+      return { left: card.left, right: card.right, width: card.width, clipped: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+        overflow: document.documentElement.scrollWidth - innerWidth, color: getComputedStyle(el).color };
+    });
+    assert.ok(fit.left >= 0 && fit.right <= width && fit.width <= 24 * 16 + 1, `inside the screen and at most 24rem ${at}`);
+    assert.ok(!fit.clipped && fit.overflow <= 0, `no truncation or sideways scroll ${at}`);
+  
+    await button.click();
+    assert.equal(await box.count(), 0, `a second click closes ${at}`);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await box.waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await box.count(), 0, `Escape closes ${at}`);
+    assert.ok(await button.evaluate((el) => el === document.activeElement), `the focus returns to the button ${at}`);
+    await page.keyboard.press('Space');
+    await box.waitFor();
+    await page.locator('main h1').click();
+    assert.equal(await box.count(), 0, `a click outside closes ${at}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  }
+
+  console.log('PASS: no step line; the title where Inicio has it; one column on a phone, two at 1280 and three at 1920; wrapped names and 44px targets; same text and names; the «Más información» box; selection from two to eight.');
 } finally {
   await browser.close();
 }

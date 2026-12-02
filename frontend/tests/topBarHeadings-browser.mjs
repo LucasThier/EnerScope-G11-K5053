@@ -262,7 +262,7 @@ async function visit(width, screen, check, systemColorScheme) {
   if (screen.status) await page.getByText(screen.status, { exact: true }).waitFor();
   if (screen.name.endsWith('error')) await page.getByRole('alert').first().waitFor();
   await checkHeading(page, width, screen.title, at);
-  if (screen.subtitle) assert.equal(await page.locator('h1 + p').innerText(), screen.subtitle, `${at}: subtitle`);
+  if (screen.subtitle) assert.equal(await page.locator(':is(h1, div:has(> h1)) + p').innerText(), screen.subtitle, `${at}: subtitle`);
   await check(page, at);
   await shot(page, `${width}${systemColorScheme ? `-sistema-${systemColorScheme}` : ''}-${screen.name.replaceAll(/[ ,]+/g, '-')}`);
   assert.deepEqual(errors, [], at);

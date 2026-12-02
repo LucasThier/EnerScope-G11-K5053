@@ -171,6 +171,7 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  <PageHeader spaced={false}
   back={{to:projectVersionsPath(projectId),label:'← Escenarios'}}
   title="Configuración de escenario"
+  helpText="Acá configurás la parte económica del escenario: inversión, ingresos, costos e impuestos. Los valores de operación de los nodos (capacidades, pérdidas, fechas de puesta en marcha, mantenimiento…) pertenecen a la versión, no al escenario: se editan en cada nodo."
   actions={<div ref={setActionsSlot} className="flex flex-wrap items-center gap-3"/>}/>
  <AccessFailureAlert message={accessFailure} onRetry={()=>void retryAccess()}/>
  {!canEdit&&!accessFailure&&permissions.reasons.edit&&<Alert>{permissions.reasons.edit}</Alert>}

@@ -43,7 +43,7 @@ export function WorkspacePage() {
         spaced={false}
         className="lg:col-span-12"
         title="Tu espacio de trabajo"
-        description="Accesos directos a la actividad reciente."
+        helpText="Accesos directos a la actividad reciente."
       />
 
       <div className="min-w-0 lg:col-span-8">
