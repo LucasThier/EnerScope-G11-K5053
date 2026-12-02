@@ -714,8 +714,11 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   - Screen reader texts (node `aria-label`, canvas help) and the delete rules
     are in `components/editor/diagramInteraction.ts`. The help only offers what
     the person's permissions allow.
-  - Light category colours (`VERTICAL_COLORS`) must clear 3:1
-    (`tests/nodeColorContrast.test.mjs`).
+  - Nodes are painted by the colour of their **group** (`GROUP_COLORS` in
+    `components/editor/nodeCatalog.ts`: Extracción y tratamiento, Transporte,
+    Licuefacción y exportación, Consumo), through the one shared `verticalColor()`. Light group
+    colours must clear 3:1 and stay ΔE ≥ 25 apart (≥ 15 for deuteranopia/protanopia)
+    (`tests/nodeColorContrast.test.mjs`, `tests/groupColors.test.mjs`).
 - **Surfaces come from tokens.** `body` carries the page background in
   `index.css`; a full-height page container must use `bg-ink-50` rather than a
   hard-coded white, so a change to the token reaches every screen.
@@ -1010,7 +1013,7 @@ chip). Scenarios are compared with each other — there is no reference — : a 
 scenario ranked by value, the four key indicators as bars ordered best first with
 each one's distance to the best, the most important differences in plain words, the yearly chart
 with a hover crosshair, more indicators in smaller cards and, collapsed, the full
-detail tables. Scenario colours are the `series-1…8` tokens in `src/index.css`.
+detail tables. Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern, a marker shape and a bar fill per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
 
 Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 `src/components/comparison/*`, `src/api/comparisons.ts`, `src/types/comparison.ts`

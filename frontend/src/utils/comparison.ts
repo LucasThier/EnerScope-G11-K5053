@@ -210,24 +210,115 @@ export const TONE_CLASSES: Record<Tone, string> = {
   muted: 'border-ink-200 bg-ink-50 text-ink-600',
 };
 
-/**
- * Scenario identity colours, in the validated categorical order. Spelled out in full
- * so Tailwind generates them. Identity only: text stays in ink tokens.
- */
-const SERIES = [
-  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1' },
-  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2' },
-  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3' },
-  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4' },
-  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5' },
-  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6' },
-  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7' },
-  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8' },
+/** Stroke pattern per slot (SVG `stroke-dasharray`): the line charts do not tell scenarios by colour alone. */
+export const DASHES: (string | undefined)[] = [undefined, '7 4', '2 3', '9 3 2 3', '12 5', '4 2', '1 4', '6 2 2 2 2 2'];
+
+const STRIPE = 'rgba(255,255,255,.62)';
+/** Bar fill per slot (a CSS `background-image` laid over the slot's colour); slot 1 is solid. */
+export const PATTERNS: (string | undefined)[] = [
+  undefined,
+  `repeating-linear-gradient(45deg,${STRIPE} 0 2px,transparent 2px 5px)`,
+  `radial-gradient(${STRIPE} 1.3px,transparent 1.6px) 0 0/5px 5px`,
+  `repeating-linear-gradient(0deg,${STRIPE} 0 2px,transparent 2px 5px)`,
+  `repeating-linear-gradient(45deg,${STRIPE} 0 1.5px,transparent 1.5px 5px),repeating-linear-gradient(-45deg,${STRIPE} 0 1.5px,transparent 1.5px 5px)`,
+  `repeating-linear-gradient(90deg,${STRIPE} 0 2px,transparent 2px 5px)`,
+  `repeating-linear-gradient(-45deg,${STRIPE} 0 2px,transparent 2px 5px)`,
+  `conic-gradient(${STRIPE} 25%,transparent 0 50%,${STRIPE} 0 75%,transparent 0) 0 0/6px 6px`,
 ];
 
-/** The colour of the scenario at `index` (selection order). Never cycled: the cap is eight. */
-export function seriesColor(index: number) {
-  return SERIES[Math.min(Math.max(index, 0), SERIES.length - 1)];
+/**
+ * Scenario identity colours, one per slot (0–7). Spelled out in full so Tailwind generates them. Identity only: text stays in
+ * ink tokens. `tint` is the chosen card's ground, `dash` and `pattern` are the non-colour signals of the charts.
+ */
+const SERIES = [
+  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0], pattern: PATTERNS[0] },
+  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1], pattern: PATTERNS[1] },
+  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2], pattern: PATTERNS[2] },
+  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3], pattern: PATTERNS[3] },
+  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4], pattern: PATTERNS[4] },
+  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5], pattern: PATTERNS[5] },
+  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6], pattern: PATTERNS[6] },
+  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7], pattern: PATTERNS[7] },
+];
+
+/** The colour (and chart signals) of the scenario in `slot` (0–7). Never cycled: the cap is eight. */
+export function seriesColor(slot: number) {
+  return SERIES[Math.min(Math.max(slot, 0), SERIES.length - 1)];
+}
+
+/** CSS `background` of a chart bar in `slot`: its pattern over its colour (slot 1 is a solid colour). */
+export function seriesBarBackground(slot: number): string | undefined {
+  const index = Math.min(Math.max(slot, 0), SERIES.length - 1);
+  const pattern = PATTERNS[index];
+  return pattern ? `${pattern},var(--color-series-${index + 1})` : undefined;
+}
+
+/** One shape per slot (circle, square, triangle, diamond, cross, star, inverted triangle, hexagon), in a 12×12 box. */
+const SHAPES: string[] = [
+  'M6 .5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z',
+  'M.5 .5h11v11h-11Z',
+  'M6 .5 11.5 11.5H.5Z',
+  'M6 .5 11.5 6 6 11.5.5 6Z',
+  'M4.3 .5h3.4v3.8h3.8v3.4H7.7v3.8H4.3V7.7H.5V4.3h3.8Z',
+  'M2.4.5 6 4.6 9.6.5 11.5 2.4 7.4 6l4.1 3.6-1.9 1.9L6 7.4l-3.6 4.1L.5 9.6 4.6 6 .5 2.4Z',
+  'M.5.5h11L6 11.5Z',
+  'M3 .5h6l2.5 5.5L9 11.5H3L.5 6Z',
+];
+
+/** The outline of the shape of `slot`, in a 12×12 box (for charts that place it themselves). */
+export function seriesShapePath(slot: number): string {
+  return SHAPES[Math.min(Math.max(slot, 0), SHAPES.length - 1)];
+}
+
+/** Which of the eight slots (colours) each chosen scenario holds, by scenario id. */
+export type ScenarioSlots = Record<string, number>;
+
+/** The first free slot, or -1 when all eight are taken. */
+export function firstFreeSlot(taken: Iterable<number>): number {
+  const used = new Set(taken);
+  for (let slot = 0; slot < MAX_SCENARIOS; slot++) if (!used.has(slot)) return slot;
+  return -1;
+}
+
+/** The scenario takes the first free slot when it is chosen, and keeps it; a scenario that already has one, or no free slot, changes nothing. */
+export function assignSlot(slots: ScenarioSlots, scenarioId: string): ScenarioSlots {
+  if (scenarioId in slots) return slots;
+  const slot = firstFreeSlot(Object.values(slots));
+  return slot < 0 ? slots : { ...slots, [scenarioId]: slot };
+}
+
+/** Deselecting frees the slot; the others keep theirs. */
+export function releaseSlot(slots: ScenarioSlots, scenarioId: string): ScenarioSlots {
+  if (!(scenarioId in slots)) return slots;
+  const next = { ...slots };
+  delete next[scenarioId];
+  return next;
+}
+
+/** Slots given in order: the derived, stable map for a selection that arrives without one (a link, a saved comparison). */
+export function slotsInOrder(scenarioIds: string[]): ScenarioSlots {
+  return scenarioIds.slice(0, MAX_SCENARIOS).reduce<ScenarioSlots>((slots, id) => assignSlot(slots, id), {});
+}
+
+/**
+ * The slot of each scenario of a result, in the result's order. The slots the selection screen carried over are kept
+ * (when valid and not repeated), so a scenario has the same colour in both screens; the rest take the first free slot
+ * in the order of the comparison.
+ */
+export function resultSlots(scenarios: { scenarioId: string | null }[], carried?: ScenarioSlots | null): number[] {
+  const result: number[] = scenarios.map(() => -1);
+  const used = new Set<number>();
+  scenarios.forEach((s, i) => {
+    const slot = s.scenarioId && carried ? carried[s.scenarioId] : undefined;
+    if (Number.isInteger(slot) && slot! >= 0 && slot! < MAX_SCENARIOS && !used.has(slot!)) { result[i] = slot!; used.add(slot!); }
+  });
+  return result.map(slot => {
+    if (slot >= 0) return slot;
+    const free = firstFreeSlot(used);
+    const next = free < 0 ? MAX_SCENARIOS - 1 : free;
+    used.add(next);
+    return next;
+  });
 }
 
 export interface MetricGroup { category: MetricCategory; label: string; rows: MetricRow[] }

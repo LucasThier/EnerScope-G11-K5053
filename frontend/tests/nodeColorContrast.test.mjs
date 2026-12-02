@@ -11,7 +11,7 @@ import { createLoader } from './loadModule.mjs';
  * under the on-accent icon. The grounds are read from index.css.
  */
 const root = fileURLToPath(new URL('../src/', import.meta.url));
-const { VERTICAL_COLORS, FALLBACK_VERTICAL_COLOR } = createLoader()(resolve(root, 'components/editor/nodeCatalog.ts'));
+const { GROUP_COLORS, FALLBACK_VERTICAL_COLOR } = createLoader()(resolve(root, 'components/editor/nodeCatalog.ts'));
 const css = readFileSync(resolve(root, 'index.css'), 'utf8');
 
 // The first declaration of a token is the light one; the dark block comes later.
@@ -26,7 +26,7 @@ function ratio(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const colours = { ...VERTICAL_COLORS.light, FALLBACK: FALLBACK_VERTICAL_COLOR.light };
+const colours = { ...GROUP_COLORS.light, FALLBACK: FALLBACK_VERTICAL_COLOR.light };
 
 for (const [ground, use] of [['page', 'the canvas'], ['surface', 'the node card'], ['on-accent', 'its icon']]) {
   test(`every light category colour clears 3:1 against ${use} (${ground})`, () => {
@@ -37,8 +37,8 @@ for (const [ground, use] of [['page', 'the canvas'], ['surface', 'the node card'
   });
 }
 
-test('each light category keeps its own colour', () => {
-  const values = Object.values(VERTICAL_COLORS.light);
+test('each light group keeps its own colour', () => {
+  const values = Object.values(GROUP_COLORS.light);
   assert.equal(new Set(values).size, values.length);
 });
 

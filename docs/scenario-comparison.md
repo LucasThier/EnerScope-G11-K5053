@@ -171,9 +171,14 @@ to least important, getting denser as it goes down:
    a version); each column header adds «Versión: X · N nodos» (`chainNodeCounts`); there is
    no explanatory line above the table. No extra request and no contract change.
 
-Scenario colours are the `--color-series-1…8` tokens (validated categorical
-palette, light and dark), assigned in the order the scenarios were picked, and
-never used for text. Colour follows the scenario, never its rank.
+Scenario colours are the `--color-series-1…8` tokens (palette A of the colour study in
+the light theme: `#298e5c #2020b6 #1c879c #828217 #302277 #206bb6 #523d5c #774d22`; the dark values
+are unchanged), used only by this screen and never for text. A scenario takes the **first free
+slot** when it is chosen and keeps it until it is removed; the others do not move and the freed slot
+is reused. The selection screen passes its slot map to the result in the navigation state (no
+backend change); a result opened from a link or the history derives slots by the order of the
+comparison. Colour follows the scenario, never its rank. In the charts and their legends each slot
+also has its own stroke pattern, marker shape and bar fill.
 
 ## API
 

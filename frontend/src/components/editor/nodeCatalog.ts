@@ -169,7 +169,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
 ];
 
 export interface NodeTypeGroup {
-  id: string;
+  id: NodeGroupId;
   /** Short heading shown over the group. */
   label: string;
   /** The categories it gathers; its node types follow the catalogue's order. */
@@ -259,22 +259,26 @@ export const DECLINE_LABELS: Record<DeclineDistribution['type'], string> = {
   UNIFORM: 'Uniforme',
 };
 
-/** Palette colour per vertical (from the brand tokens). Each one clears 3:1 as a non-text colour. */
-export const VERTICAL_COLORS: Record<ResolvedTheme, Record<Vertical, string>> = {
-  light: {
-    EXTRACTION: '#5a9d39',
-    TRANSPORTATION: '#3f8130',
-    LIQUEFACTION: '#47922f',
-    EXPORT: '#326626',
-    INTERNAL_CONSUMPTION: '#6f767f',
-  },
-  dark: {
-    EXTRACTION: '#8fd86b',
-    TRANSPORTATION: '#71bd5e',
-    LIQUEFACTION: '#80c968',
-    EXPORT: '#63b05a',
-    INTERNAL_CONSUMPTION: '#9aa5b0',
-  },
+/** The id of each group of {@link NODE_TYPE_GROUPS}; a group is the unit that owns a colour. */
+export type NodeGroupId = 'extraction' | 'transport' | 'export' | 'consumption';
+
+/**
+ * Colour of each group of the value chain (icon tile, node border, minimap, map pin, legend). Every node of a group shares
+ * one colour; the groups are not shaded by vertical any more. Light values clear 3:1 against white and the page (tested in
+ * nodeColorContrast); the dark values are the ones the theme already used.
+ */
+export const GROUP_COLORS: Record<ResolvedTheme, Record<NodeGroupId, string>> = {
+  light: { extraction: '#3c7c27', transport: '#3b86b8', export: '#2f2a8c', consumption: '#7a3a6a' },
+  dark: { extraction: '#8fd86b', transport: '#71bd5e', export: '#80c968', consumption: '#9aa5b0' },
+};
+
+/** The group each vertical belongs to (it mirrors {@link NODE_TYPE_GROUPS}, which is built from the same data). */
+export const VERTICAL_GROUP: Record<Vertical, NodeGroupId> = {
+  EXTRACTION: 'extraction',
+  TRANSPORTATION: 'transport',
+  LIQUEFACTION: 'export',
+  EXPORT: 'export',
+  INTERNAL_CONSUMPTION: 'consumption',
 };
 
 export const FALLBACK_VERTICAL_COLOR: Record<ResolvedTheme, string> = {
@@ -282,10 +286,15 @@ export const FALLBACK_VERTICAL_COLOR: Record<ResolvedTheme, string> = {
   dark: '#9aa5b0',
 };
 
+/** The colour of a group. */
+export function groupColor(theme: ResolvedTheme, group: NodeGroupId): string {
+  return GROUP_COLORS[theme][group];
+}
+
+/** The one shared way to paint a node: by the colour of its group (neutral when the vertical is unknown). */
 export function verticalColor(theme: ResolvedTheme, vertical: Vertical | undefined): string {
-  return (
-    (vertical ? VERTICAL_COLORS[theme][vertical] : undefined) ?? FALLBACK_VERTICAL_COLOR[theme]
-  );
+  const group = vertical ? VERTICAL_GROUP[vertical] : undefined;
+  return group ? GROUP_COLORS[theme][group] : FALLBACK_VERTICAL_COLOR[theme];
 }
 
 export const CONNECTION_COLORS: Record<ResolvedTheme, string> = {

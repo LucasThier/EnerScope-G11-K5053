@@ -84,7 +84,7 @@ the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and
 
 | Case | What it verifies |
 | --- | --- |
-| every light category colour clears 3:1 against the canvas (`page`) | `VERTICAL_COLORS.light` and the fallback. |
+| every light category colour clears 3:1 against the canvas (`page`) | `GROUP_COLORS.light` and the fallback. |
 | every light category colour clears 3:1 against the node card (`surface`) | Same colours. |
 | every light category colour clears 3:1 against its icon (`on-accent`) | Same colours. |
 | each light category keeps its own colour | No two categories share a value. |
@@ -3138,7 +3138,7 @@ Scenarios are compared with each other; there is no reference scenario.
 | `the headline says when two scenarios tie, when every NPV is negative, and when there is none` | Ties, all-negative NPVs, a single NPV and no NPV at all. |
 | `bar scales always include zero so negative values grow to the left` | Shared bar scale with zero inside it; no values → no scale. |
 | `headline numbers are compact but rates and years keep their full form` | "USD 1,3 M" from a million, "USD 1.233" / "USD -418" / "USD 42,5" below; rates and years unchanged. |
-| `scenario colours follow the position and never cycle past the palette` | Position → `series-n` classes; the cap is 8. |
+| `scenario colours follow the slot and never cycle past the palette` | Slot → `series-n` classes; the cap is 8. |
 | `comparing needs two to eight scenarios, all simulated and up to date` | The Compare button's rule and its reason; which pending scenarios can be simulated from the screen and which are blocked. |
 | `scenario status reads in plain words, with progress and failed runs` | Tile labels for up to date / changed / never simulated / simulating (with rounds) and a failed last run. |
 | `the selection round-trips through the URL and the request keeps its order` | `?escenarios=project:version,…` round trip (duplicates and broken parts dropped), the request order, and (E1) scenarios of any other project are dropped when the project is given. |
@@ -5987,3 +5987,5 @@ economicDraft.test.mjs adds one round-trip case for destination eligibility, sea
 - 2026-12-02 — Tanda P2: `EconomicInputCodecScopeTest` (nueva, unit, 6: nodos exactos de la versión sin REMOVED ni duplicados, nodos de otras versiones/proyectos fuera, conexión a nodo ajeno rechazada, PROPOSED/PENDING se simulan, nodo sin configuración se simula, nodo repetido rechazado); `ScenarioComparisonCalculatorTest` +1 (`eachScenarioKeepsOnlyItsOwnChainAndSharedNodesAreListedOnce`); `comparison.test.mjs` +1 (`chainNodeCounts`).
 
 - 2026-12-02 — P2b: `ScenarioMigrationIT.v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` aplica exactamente V29 (`target("29")`) y ya no depende de la última migración; sin cambio de conteos.
+
+- 2026-12-02 — Tanda Q (colores): `scenarioColors.test.mjs` (nueva, unit, 21: paleta A con el puesto 7 en `#523d5c`, contraste ≥ 3:1 contra blanco, página y tinte, texto ≥ 4,5:1 sobre el tinte, ΔE ≥ 25 normal y ≥ 15 deuteranopia/protanopia, lejos del rojo de error, primer puesto libre / conserva / libera / máximo 8, mismo mapa en selección y resultado, señales sin color solo en gráficos), `groupColors.test.mjs` (nueva, unit, 9: cada nodo del catálogo tiene grupo y color, un color por grupo, contraste y ΔE de los 4 grupos) y `colorMath.mjs` (ayudante: contraste, ΔE CIE76, matrices de Machado). `nodeColorContrast.test.mjs` y `comparison.test.mjs` leen ahora `GROUP_COLORS` y el nombre «slot». Navegador: `colors-browser.mjs` (nuevo: 3 escenarios, quitar el segundo, reutilizar el puesto, resultado con los mismos colores a 1280 y 375 px, 8 escenarios y el noveno bloqueado, y 4 grupos de nodos en la cadena de valor).

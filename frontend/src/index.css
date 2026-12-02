@@ -110,18 +110,28 @@
      - hero-* is the sign-in plate, which is a dark panel in both themes.
      - sample-* are the swatches that picture each theme in Configuración, so
        they must not follow the theme being pictured. */
-  /* Chart series (scenario identity in comparisons). Validated categorical order:
-     adjacent-pair CVD and normal-vision separation pass in both themes (dataviz
-     validator). Three light steps sit under 3:1 on white, so every mark carries a
-     visible text label. Identity only: never for text, status or surfaces. */
-  --color-series-1: #2a78d6;
-  --color-series-2: #eb6834;
-  --color-series-3: #1baf7a;
-  --color-series-4: #eda100;
-  --color-series-5: #e87ba4;
-  --color-series-6: #008300;
-  --color-series-7: #6250d6;
-  --color-series-8: #e34948;
+  /* Chart series (scenario identity in comparisons, Comparaciones only). Light values
+     are palette A of the colour study: each clears 3:1 on white (tested in
+     scenarioColors), position 7 is a muted plum so it never reads as the error red,
+     and every pair stays apart for normal vision and for deuteranopia/protanopia.
+     -tint is the colour at 7% (light) on the surface, for the chosen card. Identity
+     only: never for text, status or surfaces. Dark values are unchanged. */
+  --color-series-1: #298e5c;
+  --color-series-2: #2020b6;
+  --color-series-3: #1c879c;
+  --color-series-4: #828217;
+  --color-series-5: #302277;
+  --color-series-6: #206bb6;
+  --color-series-7: #523d5c;
+  --color-series-8: #774d22;
+  --color-series-1-tint: #f0f7f4;
+  --color-series-2-tint: #efeffa;
+  --color-series-3-tint: #eff7f8;
+  --color-series-4-tint: #f6f6ef;
+  --color-series-5-tint: #f1f0f5;
+  --color-series-6-tint: #eff5fa;
+  --color-series-7-tint: #f3f1f4;
+  --color-series-8-tint: #f5f3f0;
   --color-page: #f5f7f9;
   --color-surface: #ffffff;
   --color-raised: #ffffff;
@@ -353,6 +363,14 @@ html[data-theme='dark'] {
   --color-series-6: #008300;
   --color-series-7: #9085e9;
   --color-series-8: #e66767;
+  --color-series-1-tint: #21344a;
+  --color-series-2-tint: #3a2c2b;
+  --color-series-3-tint: #1c3837;
+  --color-series-4-tint: #383425;
+  --color-series-5-tint: #3a2b3a;
+  --color-series-6-tint: #183325;
+  --color-series-7-tint: #2f344a;
+  --color-series-8-tint: #3c2f35;
   --color-page: #0b0f12;
   --color-surface: #1c242c;
   --color-raised: #26323e;

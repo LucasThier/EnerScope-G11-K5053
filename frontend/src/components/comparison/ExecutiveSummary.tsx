@@ -9,10 +9,10 @@ import { Card } from '../ui/Card';
  * much it leads the next one, its return and payback, and every scenario ranked by the
  * value it creates. No scenario is a reference.
  */
-export function ExecutiveSummary({ result, names }: { result: ComparisonResult; names: Record<string, string> }) {
+export function ExecutiveSummary({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
   const best = headline(result);
   const leader = best ? result.scenarios.find(s => s.evaluationId === best.evaluationId) : undefined;
-  const indexOf = (id: string) => result.scenarios.findIndex(s => s.evaluationId === id);
+  const indexOf = (id: string) => { const i = result.scenarios.findIndex(s => s.evaluationId === id); return slots[i] ?? i; };
   const currency = leader?.currency;
   const npvRow = metricRow(result, 'NPV');
   const irr = metricRow(result, 'IRR')?.values.find(c => c.evaluationId === best?.evaluationId);

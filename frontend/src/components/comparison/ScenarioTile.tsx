@@ -16,8 +16,8 @@ const TOUCH_LINK = 'max-md:inline-flex max-md:min-h-11 max-md:items-center';
 
 interface ScenarioTileProps {
   scenario: ComparableScenario;
-  /** Position in the selection (it decides the colour), or -1 when not selected. */
-  position: number;
+  /** The colour slot of the chosen scenario (0–7), or -1 when not selected. */
+  slot: number;
   disabled: boolean;
   starting: boolean;
   error: string | null;
@@ -30,10 +30,11 @@ interface ScenarioTileProps {
 }
 
 /** One scenario in the picker: select it, see whether its latest simulation is usable, simulate it in place. */
-export function ScenarioTile({ scenario, position, disabled, starting, error, missing, choice, onToggle, onSimulate }: ScenarioTileProps) {
+export function ScenarioTile({ scenario, slot, disabled, starting, error, missing, choice, onToggle, onSimulate }: ScenarioTileProps) {
   const reasonId = useId();
   const checkboxId = useId();
-  const selected = position >= 0;
+  const selected = slot >= 0;
+  const color = seriesColor(slot);
   const pointer = disabled && !selected ? 'cursor-not-allowed opacity-60' : 'cursor-pointer';
   const view = scenarioStatusView(scenario);
   const simulating = scenario.status === 'SIMULATING' || starting;
@@ -42,7 +43,7 @@ export function ScenarioTile({ scenario, position, disabled, starting, error, mi
   const Icon = view.tone === 'good' ? CheckIcon : view.tone === 'bad' ? AlertIcon : InfoIcon;
 
   return <li className={`relative flex min-w-0 flex-col rounded-card border shadow-raise transition-colors motion-reduce:transition-none ${
-    selected ? 'border-brand-700 bg-brand-50 ring-2 ring-brand-700' : 'border-ink-100 bg-surface hover:border-ink-300'}`}>
+    selected ? `${color.border} ${color.tint} ring-2 ${color.ring}` : 'border-ink-100 bg-surface hover:border-ink-300'}`}>
     <label className={`flex flex-1 items-start gap-3 px-3 pb-2 pt-3 ${pointer}`}>
       <input id={checkboxId} type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-800" checked={selected}
         aria-label={`Comparar ${scenarioLabel(scenario)}`}
@@ -52,7 +53,7 @@ export function ScenarioTile({ scenario, position, disabled, starting, error, mi
           {/* Names are free text: they wrap instead of being cut, also without a space to break at. */}
           <span className="block min-w-0 break-words text-base font-semibold leading-6 text-ink-800">{scenario.scenarioName}</span>
           {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-700">
-            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${seriesColor(position).bg}`} />
+            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.bg}`} />
             Elegido
           </span>}
         </span>

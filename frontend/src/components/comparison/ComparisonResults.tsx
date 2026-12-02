@@ -18,6 +18,8 @@ import {
   scenarioNames,
   chainNodeCounts,
   seriesColor,
+  resultSlots,
+  type ScenarioSlots,
   standingTone,
   staleEvaluationIds,
   usedSimulationText,
@@ -38,8 +40,10 @@ import { disclosureClasses } from '../ui/disclosureClasses';
  * indicators, and finally every number in tables. Scenarios are compared with each
  * other; none is a reference.
  */
-export function ComparisonResults({ result }: { result: ComparisonResult }) {
+export function ComparisonResults({ result, slots: carried }: { result: ComparisonResult; slots?: ScenarioSlots | null }) {
   const names = scenarioNames(result);
+  // The colour of each scenario: the slot it had on the selection screen, or one derived from the order of the comparison.
+  const slots = resultSlots(result.scenarios, carried);
   const gone = deletedCount(result);
   return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
@@ -53,35 +57,35 @@ export function ComparisonResults({ result }: { result: ComparisonResult }) {
       </ul>
     </Alert>}
 
-    <UsedSimulations result={result} names={names} />
+    <UsedSimulations result={result} names={names} slots={slots} />
 
-    <ExecutiveSummary result={result} names={names} />
+    <ExecutiveSummary result={result} names={names} slots={slots} />
 
     <section aria-labelledby="key-indicators" className="space-y-4">
       <h2 id="key-indicators" className={blockHeading}>Indicadores clave</h2>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {KEY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} />)}
+        {KEY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} slots={slots} />)}
       </div>
     </section>
 
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] xl:items-start">
       <KeyFindings findings={result.findings} />
-      <ComparisonChart result={result} names={names} />
+      <ComparisonChart result={result} names={names} slots={slots} />
     </div>
 
     <section aria-labelledby="more-indicators" className="space-y-4">
       <h2 id="more-indicators" className={blockHeading}>Más indicadores</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {SECONDARY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} size="sm" />)}
+        {SECONDARY_METRICS.map(metric => <MetricBars key={metric} result={result} metric={metric} names={names} slots={slots} size="sm" />)}
       </div>
     </section>
 
-    <ComparisonDetails result={result} names={names} />
+    <ComparisonDetails result={result} names={names} slots={slots} />
   </div>;
 }
 
 /** Which saved simulation each scenario was compared through. */
-function UsedSimulations({ result, names }: { result: ComparisonResult; names: Record<string, string> }) {
+function UsedSimulations({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
   const stale = staleEvaluationIds(result);
   return <section aria-labelledby="used-simulations" className="space-y-3">
     <h2 id="used-simulations" className={blockHeading}>Simulaciones usadas</h2>
@@ -89,7 +93,7 @@ function UsedSimulations({ result, names }: { result: ComparisonResult; names: R
       <ul className="divide-y divide-ink-100">
         {result.scenarios.map((s, index) => <li key={s.evaluationId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-sm">
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(index).bg}`} />
+            <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(slots[index] ?? index).bg}`} />
             <span className="truncate font-medium text-ink-800">{names[s.evaluationId]}</span>
           </span>
           {stale.has(s.evaluationId) && <ScenarioStatusChip label="Anterior a un cambio" tone="warn" hint={STALE_EVALUATION_NOTICE} />}
@@ -109,7 +113,7 @@ function StandingChip({ row, cell, currency }: { row: MetricRow; cell: MetricCel
 }
 
 /** Every indicator and every node, for whoever needs the exact figures. Collapsed by default. */
-function ComparisonDetails({ result, names }: { result: ComparisonResult; names: Record<string, string> }) {
+function ComparisonDetails({ result, names, slots }: { result: ComparisonResult; names: Record<string, string>; slots: number[] }) {
   const [relevantNodesOnly, setRelevantNodesOnly] = useState(false);
   const currencyOf = (evaluationId: string) => result.scenarios.find(s => s.evaluationId === evaluationId)?.currency;
   const groups = groupMetrics(result.metrics);
@@ -119,7 +123,7 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
     <th scope="col" className="p-3 font-semibold text-ink-700">&nbsp;</th>
     {result.scenarios.map((s, index) => <th key={s.evaluationId} scope="col" className="p-3 font-semibold text-ink-700">
       <span className="flex items-center gap-2">
-        <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(index).bg}`} />{names[s.evaluationId]}
+        <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(slots[index] ?? index).bg}`} />{names[s.evaluationId]}
       </span>
       <span className="block text-xs font-normal text-ink-500">Versión: {s.versionName} · {chainCounts[s.evaluationId]} {chainCounts[s.evaluationId] === 1 ? 'nodo' : 'nodos'}</span>
     </th>)}
@@ -128,7 +132,7 @@ function ComparisonDetails({ result, names }: { result: ComparisonResult; names:
     <th scope="col" className="p-3 font-semibold text-ink-700">&nbsp;</th>
     {result.scenarios.map((s, index) => <th key={s.evaluationId} scope="col" className="p-3 font-semibold text-ink-700">
       <span className="flex items-center gap-2">
-        <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(index).bg}`} />{names[s.evaluationId]}
+        <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${seriesColor(slots[index] ?? index).bg}`} />{names[s.evaluationId]}
       </span>
     </th>)}
   </tr>;

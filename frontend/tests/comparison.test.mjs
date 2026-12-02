@@ -188,7 +188,7 @@ test('headline numbers are compact but rates and years keep their full form', ()
   assert.equal(compactMetric('CURRENCY', null, 'USD'), 'No disponible');
 });
 
-test('scenario colours follow the position and never cycle past the palette', () => {
+test('scenario colours follow the slot and never cycle past the palette', () => {
   assert.equal(seriesColor(0).bg, 'bg-series-1');
   assert.equal(seriesColor(7).stroke, 'stroke-series-8');
   assert.equal(seriesColor(12).bg, 'bg-series-8');
