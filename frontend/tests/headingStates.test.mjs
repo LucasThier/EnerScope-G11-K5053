@@ -58,6 +58,7 @@ const hooks = {
   useGuardedProjectAccess: access,
   useProjectAccess: access,
   useAuth: () => ({ user: { id: 'u1', platformRole: 'USER' } }),
+  useTheme: () => ({ resolved: 'light' }),
   useOwnedOrganizations: () => ({ owned: [], loading: false }),
   useCsvUserImport: () => ({ reset() {} }),
   useVersions: () => ({ versions: [], loading: world.loading, error: world.error, errorStatus: null, reload() {}, deleteVersion() {}, mergeVersion() {} }),

@@ -42,11 +42,13 @@ export function SelectionPanel({ selected, slots, starting, choices, comparing, 
         className="flex items-center gap-3 rounded-control border border-ink-100 bg-surface px-3 py-2">
         <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${seriesColor(slots[scenario.scenarioId] ?? index).bg}`} />
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm font-medium text-ink-800 md:truncate">{scenarioLabel(scenario)}</span>
+          {/* Names are free text: they wrap, also without a space to break at, and are never cut with «…». */}
+          <span className="block wrap-anywhere text-sm font-semibold text-ink-800">{scenario.scenarioName}</span>
+          <span className="block wrap-anywhere text-sm leading-5 text-ink-600">Versión: {scenario.versionName}</span>
           {scenario.status === 'SIMULATING' || starting[scenario.scenarioId]
-            ? <span className="block truncate text-xs text-danger-700">Simulando</span>
-            : choices[scenario.scenarioId] ? <span className="block truncate text-xs text-ink-500">Con una simulación del historial</span>
-            : scenario.status !== 'UP_TO_DATE' && <span className="block truncate text-xs text-danger-700">Falta simular</span>}
+            ? <span className="block wrap-anywhere text-xs text-danger-700">Simulando</span>
+            : choices[scenario.scenarioId] ? <span className="block wrap-anywhere text-xs text-ink-500">Con una simulación del historial</span>
+            : scenario.status !== 'UP_TO_DATE' && <span className="block wrap-anywhere text-xs text-danger-700">Falta simular</span>}
         </span>
         <IconButton label={`Quitar ${scenarioLabel(scenario)}`} onClick={() => onRemove(scenario.scenarioId)}
           className="-my-1.5 -mr-2">

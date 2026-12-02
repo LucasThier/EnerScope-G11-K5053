@@ -44,19 +44,20 @@ export function ScenarioTile({ scenario, slot, disabled, starting, error, missin
 
   return <li className={`relative flex min-w-0 flex-col rounded-card border shadow-raise transition-colors motion-reduce:transition-none ${
     selected ? `${color.border} ${color.tint} ring-2 ${color.ring}` : 'border-ink-100 bg-surface hover:border-ink-300'}`}>
-    <label className={`flex flex-1 items-start gap-3 px-3 pb-2 pt-3 ${pointer}`}>
-      <input id={checkboxId} type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-800" checked={selected}
-        aria-label={`Comparar ${scenarioLabel(scenario)}`}
-        disabled={disabled && !selected} onChange={onToggle} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-start justify-between gap-2">
-          {/* Names are free text: they wrap instead of being cut, also without a space to break at. */}
-          <span className="block min-w-0 break-words text-base font-semibold leading-6 text-ink-800">{scenario.scenarioName}</span>
-          {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 py-0.5 text-sm font-medium text-ink-700">
-            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.bg}`} />
-            Elegido
-          </span>}
-        </span>
+    {/* The checkbox and, when chosen, «Elegido» share the first line, so choosing a box never narrows its name or changes its height. */}
+    <label className={`flex flex-1 flex-col gap-1 px-3 pb-2 pt-3 ${pointer}`}>
+      <span className="flex min-h-6 items-center justify-between gap-2">
+        <input id={checkboxId} type="checkbox" className="h-5 w-5 shrink-0 accent-brand-800" checked={selected}
+          aria-label={`Comparar ${scenarioLabel(scenario)}`}
+          disabled={disabled && !selected} onChange={onToggle} />
+        {selected && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink-50 px-2 text-sm font-medium leading-6 text-ink-700">
+          <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.bg}`} />
+          Elegido
+        </span>}
+      </span>
+      <span className="min-w-0">
+        {/* Names are free text: they wrap instead of being cut, also without a space to break at. */}
+        <span className="block break-words text-base font-semibold leading-6 text-ink-800">{scenario.scenarioName}</span>
         <span className="mt-0.5 block break-words text-sm leading-5 text-ink-600">Versión: {scenario.versionName}</span>
       </span>
     </label>

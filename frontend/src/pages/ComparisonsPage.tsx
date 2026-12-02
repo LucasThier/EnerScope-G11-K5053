@@ -6,7 +6,7 @@ import { getErrorMessage, getErrorStatus, getScenarioIncomplete } from '../api/e
 import { PreviousComparisons } from '../components/comparison/PreviousComparisons';
 import { ScenarioTile } from '../components/comparison/ScenarioTile';
 import { SelectionPanel } from '../components/comparison/SelectionPanel';
-import { SimulationChoice } from '../components/comparison/SimulationChoice';
+import { SimulationChoice, SimulationChoicePreview } from '../components/comparison/SimulationChoice';
 import { Alert } from '../components/ui/Alert';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -195,9 +195,9 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
 
     {selectionNote && <Alert tone="info">{selectionNote}</Alert>}
 
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start xl:gap-x-5">
       <section aria-labelledby="scenario-catalog" className="flex min-w-0 flex-col gap-6">
-        <SearchField label="Buscar escenario" className="h-11" value={filter} onChange={event => setFilter(event.target.value)} />
+        <SearchField label="Buscar escenario" className="h-11" wrapperClassName="w-full max-w-[24rem]" value={filter} onChange={event => setFilter(event.target.value)} />
         <h2 id="scenario-catalog" className="sr-only">Escenarios de este proyecto</h2>
 
         {!catalog || catalog.status === 'loading' ? <p role="status" className="text-sm text-ink-500">Cargando escenarios…</p>
@@ -205,7 +205,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
               <Button variant="secondary" size="compact" onClick={() => loadCatalog(projectId)}>Reintentar</Button></Alert>
           : !catalog.scenarios.length ? <Card><p className="text-sm text-ink-500">Este proyecto todavía no tiene escenarios.</p></Card>
           : !visible.length ? <p className="text-sm text-ink-500">Ningún escenario coincide con la búsqueda.</p>
-          : <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] items-stretch gap-4">
+          : <div className={`grid grid-cols-[repeat(auto-fit,minmax(max(13rem,calc((100%-2.25rem)/4)),1fr))] items-stretch gap-3 ${visible.length === 1 ? 'max-w-[28rem]' : ''}`}>
               {/* One group per version, contiguous, named for a screen reader only: the grid has no visible group titles. */}
               {groups.map(group => <div key={group.versionId} role="group" aria-labelledby={`version-${group.versionId}`} className="contents">
                 <span id={`version-${group.versionId}`} className="sr-only">Versión: {group.versionName}</span>
@@ -215,10 +215,11 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
                     return <ScenarioTile key={scenario.scenarioId} scenario={scenario} slot={position >= 0 ? slots[scenario.scenarioId] ?? position : -1}
                       disabled={selection.length >= MAX_SCENARIOS} starting={!!starting[scenario.scenarioId]}
                       error={simulationErrors[scenario.scenarioId] ?? null} missing={refusals[scenario.scenarioId] ?? null}
-                      choice={position >= 0 && scenario.latestEvaluationId && <SimulationChoice projectId={scenario.projectId}
+                      choice={scenario.latestEvaluationId && (position >= 0 ? <SimulationChoice projectId={scenario.projectId}
                         scenarioId={scenario.scenarioId} scenarioName={scenario.scenarioName}
                         refreshKey={`${scenario.latestEvaluationId} ${scenario.status}`}
-                        value={choices[scenario.scenarioId]} onChange={id => choose(scenario.scenarioId, id)} />}
+                        value={choices[scenario.scenarioId]} onChange={id => choose(scenario.scenarioId, id)} />
+                        : <SimulationChoicePreview scenarioName={scenario.scenarioName} />)}
                       onToggle={() => toggle(scenario)} onSimulate={() => simulate(scenario)} />;
                   })}
                 </ul>
@@ -226,7 +227,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
             </div>}
       </section>
 
-      <aside className="lg:sticky lg:top-4">
+      <aside className="xl:sticky xl:top-4">
         <SelectionPanel selected={selected} slots={slots} starting={starting} choices={choices} comparing={comparing}
           name={name} onNameChange={setName} nameable={canEdit}
           onRemove={remove}

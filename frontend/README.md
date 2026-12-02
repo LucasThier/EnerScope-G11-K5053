@@ -986,8 +986,11 @@ Configuration starts at `/projects/:projectId/scenario-configurations` (versions
 `ComparisonsPage`), so versions with one or two sit side by side. A card is the checkbox and name, *Versión: …* under
 them and, at the foot, the state beside *Simular ahora* (a long state sends the button to a second line); the state is a
 second label of the checkbox, so clicking it still selects. A selected card has a green edge and a soft green fill.
-Under 768px: one column, 44px targets, and long names wrap here and in *Tu comparación*. *Tu comparación* is sticky
-from `lg`.
+Under 768px: one column, 44px targets, and long names wrap here and in *Tu comparación*. *Tu comparación* (20rem; each chosen scenario is its name and *Versión: …* on two lines, wrapped, never cut) is
+sticky from `xl` (1280px). The boxes are `repeat(auto-fit, minmax(max(13rem, …/4), 1fr))` (they share the whole width; a lone box is at most 28rem): three side by side at 1280, 1366 and
+1536px, up to four from 1536px. The checkbox and *Elegido* share the box's first line and an unchosen box with a history
+shows the selector disabled (`SimulationChoicePreview`, no history read), so choosing never changes a box's height. The search field is
+at most 24rem wide (the whole width on a phone).
 
 The first screen, `/projects/:projectId/comparisons`:
 pick 2–8 scenarios of **the project in the URL** (no project selector; search over scenario
