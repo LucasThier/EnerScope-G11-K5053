@@ -484,8 +484,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   **top right** the **«?»** help (`CanvasHelp.tsx`, 40px, `aria-expanded`; a
   popover that Escape closes, giving the focus back, as does a click outside;
   its text, in `canvasHelpText.ts`, only lists what the person may do);
-  **bottom left** the zoom; **bottom middle** **Agregar nodo** (diagram, only
-  for who may edit) or *Proyección* (map); **bottom right** *Minimapa*. From
+  **bottom left** the zoom; **bottom middle** **Agregar nodo** (only for who may
+  edit; on the map *Proyección* 2D/3D sits to its left); **bottom right**
+  *Minimapa* (diagram) or *Referencias* (map). From
   600px of canvas the top row is a three-column grid (`TOOL_ROW_GRID`): the
   middle is centred while the sides leave room and pushed aside, never
   overlapped, when they do not (the docked panel at 1280×720 and 1024×768).
@@ -583,7 +584,32 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   is folded behind a *Minimapa* button (bottom right, `aria-expanded`), kept per
   person in this browser (`valueChainMinimapOpen:<userId>`); the zoom controls
   are zoom in, zoom out and fit (no lock). On the map, MapLibre's zoom is at
-  the bottom left and its attribution is compact (an «i» button).
+  the bottom left and its attribution is compact and folded (an «i» button).
+  **Mapa** (`MapView.tsx`, MapLibre GL) offers the diagram's actions on the
+  nodes' geographic positions: click selects (node or connection), double click
+  on a node edits it, Delete removes the selected node or connection, a double
+  click on empty map opens the create form at that point (`onCreateAt`; the
+  node is saved there and gets a free diagram spot, `diagramPositionForMapNode`),
+  **Agregar nodo** creates at the centre of the view, markers are dragged to
+  move a node, *Conectar* works from the node panel, and a node with no position
+  is chosen under *Referencias* → *Sin ubicación* and placed with a click.
+  *Proyección* switches **2D** (flat, north up) and **3D** (globe, tilted 50°,
+  rotatable). The three kinds of element read apart at a glance
+  (`mapModel.ts`): a **facility** is a round badge with its type icon; a
+  **pipeline-network node** (`PIPELINE`, `PIPELINE_CONECTION`) a diamond; a
+  connection that touches the pipeline network is a **gasoducto** — a thick
+  pipe with dark casing, the transport colour and a light sheen — and any
+  other connection a thin dashed **link**; both carry flow arrows and follow a
+  great circle. In 3D each node is also a small low-poly model of its type
+  (`nodeModels.ts`, drawn by the custom WebGL layer `NodeModelsLayer.ts`) in
+  its group colour, at a constant screen size (24px at zoom 3 up to 42px from
+  zoom 6), with the marker as a ring at its base; if the layer fails the map
+  keeps the 2D badges. Removed nodes are grey and faded, the selection is
+  amber. Labels appear from zoom 7 or on the selected node. The basemap is
+  muted (and inverted in the dark theme) through its raster paint. The
+  *Referencias* panel (`MapLegend.tsx`) explains the shapes and the stage
+  colours. MapLibre's worker is loaded through Vite (`?worker&url` and
+  `setWorkerUrl`); without it no GeoJSON layer (lines) ever rendered.
   `tests/canvasLayout-browser.mjs` checks the slots and the overlaps at
   1440×800, 1280×720 and 1024×768, with the node panel closed and open, the
   open menu, help, connect hint and minimap, in the diagram and on the map

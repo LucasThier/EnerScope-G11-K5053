@@ -231,8 +231,8 @@ try {
     await formPanel.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await panelLocator.waitFor();
 
-    // On the map, with the panel still open: the projection takes the bottom middle, MapLibre's zoom the bottom
-    // left; nothing meets.
+    // On the map, with the panel still open: the projection and «Agregar nodo» share the bottom middle, MapLibre's zoom
+    // the bottom left, «Referencias» the bottom right; nothing meets.
     await page.getByRole('button', { name: 'Mapa', exact: true }).click();
     await page.locator('.maplibregl-ctrl-zoom-in').waitFor();
     await page.waitForTimeout(400);
@@ -241,16 +241,19 @@ try {
       version: await box(card(page, 'top-left')),
       view: await box(card(page, 'top-center')),
       help: await box(card(page, 'top-right')),
-      projection: await box(card(page, 'bottom-center')),
+      projection: await box(card(page, 'bottom-center').first()),
+      addNode: await box(card(page, 'bottom-center').nth(1)),
       zoom: await box(page.locator('.maplibregl-ctrl-zoom-in').locator('xpath=..')),
       attribution: await box(page.locator('.maplibregl-ctrl-attrib')),
+      legend: await box(page.getByRole('button', { name: /Referencias/ })),
       panel,
     };
-    assert.equal(await page.getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 0, `${label}: «Agregar nodo» on the map`);
-    assert.equal(await card(page, 'bottom-center').getByRole('group', { name: 'Proyección' }).count(), 1);
+    assert.equal(await card(page, 'bottom-center').getByRole('button', { name: 'Agregar nodo', exact: true }).count(), 1, `${label}: «Agregar nodo» on the map`);
+    assert.equal(await card(page, 'bottom-center').first().getByRole('group', { name: 'Proyección' }).count(), 1);
     noneMeet(`${label} map`, mapTools);
     assert.ok(mapTools.zoom.x - mapCanvas.x <= 16 && mapCanvas.y + mapCanvas.height - (mapTools.zoom.y + mapTools.zoom.height) <= 16, `${label}: the map zoom is not at the bottom left`);
-    assert.ok(Math.abs(middle(mapTools.projection) - (mapCanvas.x + mapCanvas.width / 2)) <= 1, `${label}: the projection is off centre`);
+    const row = { x: mapTools.projection.x, width: mapTools.addNode.x + mapTools.addNode.width - mapTools.projection.x };
+    assert.ok(Math.abs(middle(row) - (mapCanvas.x + mapCanvas.width / 2)) <= 1, `${label}: the bottom row is off centre`);
     await page.getByRole('button', { name: 'Diagrama', exact: true }).click();
     await page.locator('.react-flow__node').first().waitFor();
 
@@ -356,7 +359,9 @@ try {
       await page.waitForTimeout(400);
       const mapTools = {
         version: await box(card(page, 'top-left')), view: await box(card(page, 'top-center')), help: await box(card(page, 'top-right')),
-        projection: await box(card(page, 'bottom-center')), zoom: await box(page.locator('.maplibregl-ctrl-zoom-in').locator('xpath=..')),
+        projection: await box(card(page, 'bottom-center').first()), addNode: await box(card(page, 'bottom-center').nth(1)),
+        zoom: await box(page.locator('.maplibregl-ctrl-zoom-in').locator('xpath=..')),
+        legend: await box(page.getByRole('button', { name: /Referencias/ })),
       };
       for (const [name, tool] of Object.entries(mapTools)) assert.ok(inside(tool, window_), `${label} map: ${name} is cut off`);
       noneMeet(`${label} map`, mapTools);
@@ -365,7 +370,7 @@ try {
     }
     console.log(`${width}×${height}: no control cut off or covered, no sideways overflow`);
   }
-  console.log('PASS: version, view, help, zoom, «Agregar nodo» and «Minimapa» in their slots; no palette; none of them, the open menu, the help, the connect hint, the open minimap and the docked panel meet, at three window sizes, in the diagram and on the map; the selected node stays visible; overlay below them.');
+  console.log('PASS: version, view, help, zoom, «Agregar nodo», «Minimapa» and, on the map, the projection and «Referencias» in their slots; no palette; none of them, the open menu, the help, the connect hint, the open minimap and the docked panel meet, at three window sizes, in the diagram and on the map; the selected node stays visible; overlay below them.');
 } finally {
   await browser.close();
 }

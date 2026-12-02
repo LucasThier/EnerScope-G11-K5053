@@ -88,13 +88,14 @@ test('the icon button is a 44×44 box with a focus ring, a disabled look and the
   assert.ok(tokens(iconButtonClasses('neutral', 'bar')).includes('rounded-xl'));
 });
 
-test('no button wears the dark neutral fill: only the avatar and the chart tooltips use it', () => {
+test('no button wears the dark neutral fill: only the avatar and the chart and map tooltips use it', () => {
   const users = Object.fromEntries(files
     .map((file) => [file.name, (file.source.match(/bg-fill-neutral(?:-strong)?\b/g) ?? []).length])
     .filter(([, count]) => count > 0));
   assert.deepEqual(users, {
     'components/economics/CashFlowChart.tsx': 1,
     'components/economics/OperationalResults.tsx': 1,
+    'components/editor/MapView.tsx': 1,
     'components/ui/Avatar.tsx': 1,
   });
   assert.deepEqual(files.filter((file) => /variant=(?:"outline"|\{'outline'\})|buttonClasses\('outline'/.test(file.source)).map((f) => f.name), []);

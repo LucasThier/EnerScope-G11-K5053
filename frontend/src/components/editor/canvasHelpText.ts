@@ -20,12 +20,23 @@ export const HELP_TITLE = { diagram: 'Cómo usar el diagrama', map: 'Cómo usar 
 export function canvasHelpItems({ mode, canEdit, canEditConnections }: HelpContext): HelpItem[] {
   if (mode === 'map') {
     const items: HelpItem[] = [
-      { term: 'Ver datos', text: 'Hacé clic en un marcador: sus datos se abren en el panel de la derecha.' },
+      { term: 'Ver datos', text: 'Hacé clic en un nodo: sus datos se abren en el panel de la derecha. Con Tab llegás a cada nodo y Enter lo selecciona.' },
+      { term: 'Elementos', text: 'Círculo: instalación. Rombo: nodo de gasoducto. Línea gruesa: tramo de gasoducto. Línea punteada: otra conexión. Las flechas marcan el sentido del flujo; «Referencias», abajo a la derecha, explica cada uno.' },
+      { term: '2D y 3D', text: 'Abajo al centro: 2D es el mapa plano; 3D muestra el globo inclinado con un modelo de cada instalación. En 3D, arrastrá con el botón derecho (o Ctrl) para girar e inclinar.' },
     ];
     if (canEdit) {
       items.push(
-        { term: 'Mover', text: 'Arrastrá el marcador hasta su nueva ubicación.' },
-        { term: 'Ubicar', text: 'Con un nodo sin ubicación seleccionado, hacé clic en el mapa.' },
+        { term: 'Agregar', text: 'Botón «Agregar nodo», abajo al centro: el nodo se ubica en el medio del mapa. También con doble clic en el mapa, que lo ubica en ese punto.' },
+        { term: 'Mover', text: 'Arrastrá el nodo hasta su nueva ubicación.' },
+        { term: 'Ubicar', text: 'Con un nodo sin ubicación seleccionado (están en «Referencias»), hacé clic en el mapa.' },
+        { term: 'Editar', text: 'Doble clic en un nodo abre su formulario.' },
+        { term: 'Eliminar', text: 'Seleccioná el nodo y presioná Suprimir; antes se pide confirmación.' },
+      );
+    }
+    if (canEditConnections) {
+      items.push(
+        { term: 'Conectar', text: 'Usá «Conectar con otro nodo…» en el panel y hacé clic en el nodo de destino.' },
+        { term: 'Quitar conexión', text: 'Hacé clic en la línea y elegí «Quitar conexión», o doble clic sobre ella; antes se pide confirmación.' },
       );
     }
     items.push({ term: 'Navegar', text: 'Arrastrá el mapa para desplazarte y usá los controles de zoom.' });
