@@ -9,6 +9,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -32,17 +33,17 @@ import org.hibernate.annotations.OnDeleteAction;
 @Table(name = "version_conflict")
 public class VersionConflict extends BaseEntity {
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "merged_version_id", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Version mergedVersion;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "source_version_id", nullable = true)
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private Version sourceVersion;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "conflicting_version_id", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Version conflictingVersion;

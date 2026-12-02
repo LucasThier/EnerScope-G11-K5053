@@ -62,7 +62,7 @@ public class ScenarioAccess {
         Scenario scenario = scenarios.findById(scenarioId).filter(Scenario::isActive)
                 .orElseThrow(() -> new EntityNotFoundException("Scenario not found"));
         UUID versionId = scenario.getVersion().getId();
-        Version version = project.getVersions().stream().filter(v -> v.getId().equals(versionId) && v.isActive()).findFirst()
+        Version version = economics.activeVersionOf(projectId, versionId)
                 .orElseThrow(() -> new EntityNotFoundException("Scenario not found"));
         return new Resolved(scenario, version);
     }
