@@ -129,6 +129,8 @@ and which ones have incomplete data.
 
 ## Screens
 
+**Comparison name (S14, front only).** «Tu comparación» has an optional «Nombre de la comparación» field (max 120, trimmed, placeholder = the default «A vs B» once two scenarios are chosen; shown only to members who can save). It goes in `ComparisonRequestDTO.name`; blank is not sent and the backend names the comparison after its scenarios. The result page titles itself with the saved name, and «Comparaciones anteriores» lists comparisons by it. The backend has no rename endpoint yet.
+
 **Step 1 — choose** (`/projects/:projectId/comparisons`). A search over the project's scenarios (by scenario or version name), shown **grouped by version** ("Versión (base física): …") as tiles with the status of each scenario ("Simulación
 al día", "Cambió desde la última simulación", "Sin simular", "Simulando… 4 de 10
 rondas"). A tile can be simulated from there (10 rounds) when it needs it and the

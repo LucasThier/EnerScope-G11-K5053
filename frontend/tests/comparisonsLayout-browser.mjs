@@ -35,10 +35,10 @@ const TEXT_BEFORE = [
   'Comparar escenarios',
   'Elegí qué escenarios querés poner lado a lado, de la misma versión o de versiones distintas del proyecto. De cada uno se usa la última simulación, salvo que elijas otra de su historial; si un escenario cambió o nunca se simuló, lo podés simular acá mismo.',
   'Buscar escenario', 'Escenarios de este proyecto', ...card('demo'), ...card('Cami'), ...card('cami'),
-  'Tu comparación', 'Elegí entre 2 y 8 escenarios de la lista.', 'Comparar escenarios', 'Elegí al menos 2 escenarios para comparar.',
+  'Tu comparación', 'Elegí entre 2 y 8 escenarios de la lista.', 'Nombre de la comparación', 'Comparar escenarios', 'Elegí al menos 2 escenarios para comparar.',
   'Comparaciones anteriores', 'Todavía no se hizo ninguna comparación en este proyecto.',
 ];
-const NAMES_BEFORE = ['Buscar escenario', ...['demo', 'Cami', 'cami'].flatMap((v) => [`Comparar ${v} · Escenario base`, 'Simular ahora']), 'Comparar escenarios'];
+const NAMES_BEFORE = ['Buscar escenario', ...['demo', 'Cami', 'cami'].flatMap((v) => [`Comparar ${v} · Escenario base`, 'Simular ahora']), 'Nombre de la comparación', 'Comparar escenarios'];
 
 async function open(width, scenarios, { path = '/projects/p1/comparisons', scheme = 'light', extra = {} } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion: 'reduce', colorScheme: scheme });
@@ -205,6 +205,54 @@ try {
     await page.getByText('8 de hasta 8 escenarios, comparados entre sí.').waitFor();
     assert.equal(await page.locator('main aside').evaluate((el) => getComputedStyle(el).position), 'sticky');
     assert.deepEqual(errors, [], scheme);
+    await context.close();
+  }
+
+  // The comparison's name (AJ-08): the placeholder is the default name, the typed one is trimmed and sent, a blank one is not
+  // sent, the field stops at 120, and the result shows the whole name as its title.
+  {
+    const ready = many(['demo', 2, { status: 'UP_TO_DATE', latestEvaluationId: 'e', latestEvaluatedAt: when }]);
+    const { context, page, errors } = await open(1280, ready);
+    const sent = [];
+    const result = { scenarios: [], metrics: [], nodes: [], annual: [], findings: [], warnings: [] };
+    const LONG_NAME = 'N'.repeat(10) + ' '.repeat(1) + 'ombre largo '.repeat(10);
+    let saved = null;
+    await page.route('**/api/v1/projects/p1/comparisons**', (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.replace('/api/v1', '');
+      if (request.method() === 'POST' && path === '/projects/p1/comparisons') {
+        const body = request.postDataJSON(); sent.push(body);
+        saved = { id: 'c9', name: body.name ?? 'Escenario base vs Escenario 1', createdAt: when, result };
+        return route.fulfill({ json: { success: true, data: saved, message: 'OK' } });
+      }
+      if (path === '/projects/p1/comparisons/c9') return route.fulfill({ json: { success: true, data: saved, message: 'OK' } });
+      return route.fallback();
+    });
+    const field = page.getByLabel('Nombre de la comparación');
+    assert.equal(await field.getAttribute('placeholder'), null, 'no default name before there are two scenarios');
+    assert.equal((await field.boundingBox()).height, 44);
+    await page.getByRole('checkbox').nth(0).check();
+    await page.getByRole('checkbox').nth(1).check();
+    assert.equal(await field.getAttribute('placeholder'), 'Escenario base vs Escenario 1');
+    assert.equal(await field.getAttribute('maxlength'), '120');
+    await field.fill('x'.repeat(130));
+    assert.equal((await field.inputValue()).length, 120, 'the field stops at the backend maximum');
+    await field.fill('');
+    await page.getByRole('button', { name: 'Comparar escenarios' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Escenario base vs Escenario 1' }).waitFor();
+    assert.deepEqual(sent[0], { items: [{ scenarioId: 'demo-0' }, { scenarioId: 'demo-1' }] }, 'blank: no name is sent');
+
+    await page.goBack();
+    await page.getByRole('checkbox').nth(0).check();
+    await page.getByRole('checkbox').nth(1).check();
+    await field.fill(`  ${LONG_NAME.slice(0, 118)}  `);
+    await field.press('Enter');
+    const title = page.getByRole('heading', { level: 1 });
+    await title.filter({ hasText: LONG_NAME.slice(0, 20) }).waitFor();
+    assert.equal(sent[1].name, LONG_NAME.slice(0, 118).trim(), 'the name is trimmed');
+    assert.equal(await title.innerText(), sent[1].name, 'the whole name, no «…»');
+    assert.ok(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).textOverflow !== 'ellipsis'), 'the title wraps');
+    assert.deepEqual(errors, []);
     await context.close();
   }
 

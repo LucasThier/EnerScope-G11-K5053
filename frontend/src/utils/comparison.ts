@@ -632,9 +632,19 @@ export function selectionCheck(selected: ComparableScenario[], choices: Simulati
   return { canCompare: reason === null, reason, toSimulate, blocked };
 }
 
-/** The request for the selected scenarios; their order only decides their colours. */
-export function toRequest(scenarioIds: string[], choices: SimulationChoices = {}): ComparisonRequest {
-  return { items: scenarioIds.map(scenarioId => choices[scenarioId] ? { scenarioId, evaluationId: choices[scenarioId] } : { scenarioId }) };
+/** Longest comparison name the backend accepts (`scenario_comparison.name`, 120). */
+export const COMPARISON_NAME_MAX = 120;
+
+/** The name the backend gives a comparison without one: its scenario names joined ("Base vs Ampliación"). */
+export function defaultComparisonName(scenarios: { scenarioName?: string | null; versionName: string }[]): string {
+  return scenarios.map(s => s.scenarioName || s.versionName).join(' vs ');
+}
+
+/** The request for the selected scenarios; their order only decides their colours. A blank name is left out (the backend names it). */
+export function toRequest(scenarioIds: string[], choices: SimulationChoices = {}, name = ''): ComparisonRequest {
+  const items = scenarioIds.map(scenarioId => choices[scenarioId] ? { scenarioId, evaluationId: choices[scenarioId] } : { scenarioId });
+  const trimmed = name.trim();
+  return trimmed ? { name: trimmed, items } : { items };
 }
 
 export interface SelectionRef { projectId: string; scenarioId: string }

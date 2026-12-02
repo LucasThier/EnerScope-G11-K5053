@@ -1061,4 +1061,4 @@ scenario is `OUTDATED`; it is re-read with the rest when a run ends (`onJobSettl
 - The configuration header says *Última simulación: Al día* and *Configuración: Completa/Incompleta* apart; the scenario
   list adds a *Configuración incompleta* chip next to the simulation status (`configurationStatusView`).
 - New volume rules default the commercial unit to **Mt**, with the hint *Mt = millones de toneladas (cantidad anual)*.
-
+- **Comparison name.** «Comparar escenarios» has an optional «Nombre de la comparación» field (`SelectionPanel`, max `COMPARISON_NAME_MAX` = 120, trimmed, placeholder = the default «A vs B»); `toRequest(ids, choices, name)` sends it only when not blank, and the result page title shows it.

@@ -8,7 +8,7 @@ const {
   formatMetric, cellText, roundsNote, gapText, rankLabel, standingTone, byRank, findingTone, groupMetrics, scenarioNames,
   lineSegments, chartScale, toRequest, nodeTypeLabel, compactMetric, headline, barScale, seriesColor,
   scenarioStatusView, selectionCheck, selectionToQuery, selectionFromQuery, MAX_SCENARIOS,
-  deletedCount, chainNodeCounts, scenarioLabel, DELETED_NOTE, groupByVersion, filterScenarios, resolveSelection, selectionNotice,
+  deletedCount, chainNodeCounts, scenarioLabel, DELETED_NOTE, COMPARISON_NAME_MAX, defaultComparisonName, groupByVersion, filterScenarios, resolveSelection, selectionNotice,
 } = load(fileURLToPath(new URL('../src/utils/comparison.ts', import.meta.url)));
 
 const value = (v, status = 'AVAILABLE', availableRounds = 1, totalRounds = 1) => ({ value: v, status, availableRounds, totalRounds, distribution: null });
@@ -274,4 +274,12 @@ test('each scenario chain is told apart by how many nodes it has in the node tab
   };
   assert.deepEqual(chainNodeCounts(result), { a: 2, b: 2, c: 0 });
   assert.deepEqual(chainNodeCounts({ scenarios: [{ evaluationId: 'a' }], nodes: [] }), { a: 0 });
+});
+
+test('the comparison name is trimmed, left out when blank and defaults to the scenario names joined by vs', () => {
+  assert.equal(COMPARISON_NAME_MAX, 120);
+  assert.deepEqual(toRequest(['a', 'b'], {}, '  Mi comparación  '), { name: 'Mi comparación', items: [{ scenarioId: 'a' }, { scenarioId: 'b' }] });
+  assert.deepEqual(toRequest(['a'], {}, '   '), { items: [{ scenarioId: 'a' }] });
+  assert.deepEqual(toRequest(['a']), { items: [{ scenarioId: 'a' }] });
+  assert.equal(defaultComparisonName([{ scenarioName: 'Base', versionName: 'V1' }, { scenarioName: null, versionName: 'V2' }]), 'Base vs V2');
 });

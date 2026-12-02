@@ -1,7 +1,8 @@
 import type { ComparableScenario } from '../../types/comparison';
-import { MAX_SCENARIOS, MIN_SCENARIOS, scenarioLabel, selectionCheck, seriesColor, type ScenarioSlots, type SimulationChoices } from '../../utils/comparison';
+import { COMPARISON_NAME_MAX, MAX_SCENARIOS, MIN_SCENARIOS, defaultComparisonName, scenarioLabel, selectionCheck, seriesColor, type ScenarioSlots, type SimulationChoices } from '../../utils/comparison';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { TextField } from '../ui/TextField';
 import { CloseIcon } from '../ui/icons';
 import { IconButton } from '../ui/IconButton';
 import { blockHeading } from '../ui/headingClasses';
@@ -15,13 +16,17 @@ interface SelectionPanelProps {
   /** The simulation chosen per scenario; the rest are compared through their latest one. */
   choices: SimulationChoices;
   comparing: boolean;
+  /** The name typed for the comparison; blank means the backend's default. Only saved comparisons are named. */
+  name: string;
+  onNameChange: (name: string) => void;
+  nameable: boolean;
   onRemove: (scenarioId: string) => void;
   onSimulatePending: (scenarios: ComparableScenario[]) => void;
   onCompare: () => void;
 }
 
 /** "Tu comparación": the chosen scenarios in order, what is still missing and the Compare button. */
-export function SelectionPanel({ selected, slots, starting, choices, comparing, onRemove, onSimulatePending, onCompare }: SelectionPanelProps) {
+export function SelectionPanel({ selected, slots, starting, choices, comparing, name, onNameChange, nameable, onRemove, onSimulatePending, onCompare }: SelectionPanelProps) {
   const check = selectionCheck(selected.map(s => starting[s.scenarioId] ? { ...s, status: 'SIMULATING' as const } : s), choices);
   return <Card className="flex flex-col gap-4">
     <div>
@@ -57,6 +62,11 @@ export function SelectionPanel({ selected, slots, starting, choices, comparing, 
       {check.blocked.map(scenarioLabel).join(', ')} no se {check.blocked.length === 1 ? 'puede' : 'pueden'} simular
       desde acá: revisá el motivo en cada escenario o tus permisos.
     </p>}
+
+    {nameable && <TextField label="Nombre de la comparación" value={name} maxLength={COMPARISON_NAME_MAX} density="dense"
+      placeholder={selected.length >= MIN_SCENARIOS ? defaultComparisonName(selected) : undefined}
+      onChange={event => onNameChange(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter' && check.canCompare && !comparing) { event.preventDefault(); onCompare(); } }} />}
 
     <div className="flex flex-col gap-2">
       <Button className="w-full" onClick={onCompare} loading={comparing} disabled={!check.canCompare}>Comparar escenarios</Button>

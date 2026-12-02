@@ -68,6 +68,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
   const [refusals, setRefusals] = useState<Record<string, NonNullable<ReturnType<typeof getScenarioIncomplete>>>>({});
   const [choices, setChoices] = useState<SimulationChoices>({});
   const [comparing, setComparing] = useState(false);
+  const [name, setName] = useState('');
   const [compareError, setCompareError] = useState('');
   const [history, setHistory] = useState<ComparisonSummary[] | null>(null);
   const [deleting, setDeleting] = useState<ComparisonSummary | null>(null);
@@ -169,7 +170,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
   async function compare() {
     setComparing(true); setCompareError('');
     try {
-      const request = toRequest(selection.map(s => s.scenarioId), choices);
+      const request = toRequest(selection.map(s => s.scenarioId), choices, canEdit ? name : '');
       if (canEdit) {
         const run = await comparisonsApi.save(projectId, request);
         navigate(`/projects/${projectId}/comparisons/${run.id}`, { state: { slots } });
@@ -236,6 +237,7 @@ function ComparisonSelection({ projectId }: { projectId: string }) {
 
       <aside className="lg:sticky lg:top-4">
         <SelectionPanel selected={selected} slots={slots} starting={starting} choices={choices} comparing={comparing}
+          name={name} onNameChange={setName} nameable={canEdit}
           onRemove={remove}
           onSimulatePending={pending => pending.forEach(scenario => { void simulate(scenario); })}
           onCompare={compare} />
