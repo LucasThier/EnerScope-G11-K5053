@@ -40,19 +40,30 @@ test('an empty state puts its action underneath, 16px below the message, and onl
   assert.equal(flat(without.props.children).filter((node) => node && node.type === 'div').length, 0);
 });
 
-test('a loading state is announced as a status and looks like the empty state', () => {
-  const tree = LoadingState({ children: 'Cargando proyectos…' });
+test('a loading state is the system spinner and "Cargando <what>…", announced once as a polite status', () => {
+  const tree = LoadingState({ what: 'proyectos' });
   assert.equal(tree.type, 'p');
   assert.equal(tree.props.role, 'status');
+  assert.equal(tree.props['aria-live'], 'polite');
   for (const required of ['px-4', 'py-8', 'text-center', 'text-sm', 'text-ink-500']) {
     assert.ok(tokens(tree).includes(required), `${required} missing`);
   }
-  assert.equal(tree.props.children, 'Cargando proyectos…');
+  const [spinner, label] = flat(tree.props.children);
+  assert.equal(label, 'Cargando proyectos…');
+  assert.equal(spinner.props['aria-hidden'], 'true', 'the spinner is not read out: the text already says it');
 });
 
-test('a custom class is appended to both', () => {
+test('a loading state that holds the whole page is centred in the viewport', () => {
+  const tree = LoadingState({ what: 'sesión', fullScreen: true });
+  assert.equal(tree.type, 'div');
+  for (const required of ['min-h-screen', 'items-center', 'justify-center', 'bg-page']) {
+    assert.ok(tokens(tree).includes(required), `${required} missing`);
+  }
+  assert.equal(flat(tree.props.children)[0].props.role, 'status');
+});
+
+test('a custom class is appended to the empty state', () => {
   assert.ok(tokens(EmptyState({ children: 'x', className: 'max-w-sm' })).includes('max-w-sm'));
-  assert.ok(tokens(LoadingState({ children: 'x', className: 'max-w-sm' })).includes('max-w-sm'));
 });
 
 function walk(directory) {

@@ -177,7 +177,7 @@ const NESTED = [
   { name: 'simulación de la versión', path: `${base1}/versions/v1/simulations`, title: `Simulación de escenarios: ${NAME}`, levels: SIMULATION_UP, back: backTo('← Simulaciones', SIMULATION_UP) },
   { name: 'historial', path: `${scenarioPath}/history`, title: NAME, subtitle: `Versión: ${NAME}`, levels: EVALUATION_UP, back: BACK_EVALUATION },
   { name: 'resultados', path: `${scenarioPath}/results`, title: NAME, subtitle: `Versión: ${NAME}`, levels: EVALUATION_UP, back: BACK_EVALUATION },
-  { name: 'comparación, carga', path: `${base1}/comparisons/c1`, overrides: { '/projects/p1/comparisons/c1': never }, title: 'Resultado de la comparación', status: 'Cargando la comparación…', levels: COMPARISON_UP, back: BACK_COMPARISON },
+  { name: 'comparación, carga', path: `${base1}/comparisons/c1`, overrides: { '/projects/p1/comparisons/c1': never }, title: 'Resultado de la comparación', status: 'Cargando comparaciones…', levels: COMPARISON_UP, back: BACK_COMPARISON },
   { name: 'comparación, error', path: `${base1}/comparisons/c1`, overrides: { '/projects/p1/comparisons/c1': broken }, title: 'Resultado de la comparación', levels: COMPARISON_UP, back: null },
   { name: 'comparación, cargada', path: `${base1}/comparisons/c1`, title: NAME, levels: COMPARISON_UP, back: BACK_COMPARISON },
   { name: 'versionado, carga', path: `${base1}/versions`, overrides: { '/projects/p1/versions': never }, title: 'Versionado', levels: [], back: BACK_PROJECTS },

@@ -17,6 +17,7 @@ import { getErrorMessage } from '../../api/errors';
 import { MEMBER_TYPE_LABELS } from './memberTypeLabels';
 import type { OrganizationMemberType, UserListItem, UserSearchResult } from '../../types/auth';
 import { menuItemClasses } from '../ui/menuItemClasses';
+import { loadingText } from '../ui/loadingText';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -220,7 +221,7 @@ export function AddOrganizationMemberCard({
             {suggestions.length === 0 ? (
               <li className="px-3 py-2 text-sm text-ink-500">
                 {candidates.length === 0
-                  ? 'Cargando cuentas…'
+                  ? loadingText('cuentas')
                   : 'Ninguna cuenta disponible coincide con la búsqueda.'}
               </li>
             ) : (

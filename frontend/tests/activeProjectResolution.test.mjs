@@ -22,7 +22,7 @@ function load(path) {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => (typeof type === 'function' ? type(props) : { type, props }) };
     if (name === 'react-router-dom') return { Navigate: props => ({ navigate: props.to }), Outlet: () => 'outlet', useMatch: () => matchProject(state.pathname) };
     if (name.endsWith('/useActiveProject')) return { PROJECT_ROUTE_PATTERN: '/projects/:projectId/*', useActiveProject: () => ({ projects: state.projects, storedProjectId: state.stored, isLoading: state.loading, error: state.error }) };
-    if (name.endsWith('/PageLoader')) return { PageLoader: () => 'loader' };
+    if (name.endsWith('/LoadingState')) return { LoadingState: () => 'loader' };
     if (!name.startsWith('.')) return require(name);
     const base = resolve(dirname(path), name);
     return load([base + '.ts', base + '.tsx', base + '/index.tsx'].find(existsSync));

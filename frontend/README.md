@@ -749,8 +749,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
     numeric table). The header is the small uppercase `ink-500` label. Add
     `align-top`, `whitespace-nowrap` or `text-right` where the table is written.
   - "Nothing here" inside a card or section is `<EmptyState action={…}>`;
-    "still loading" is `<LoadingState>` (a `role="status"` paragraph). A whole
-    screen waiting is `PageLoader`; a spinner beside a label is `Spinner`.
+    "still loading" is `<LoadingState what="versiones" />` (the `Spinner` and
+    «Cargando versiones…», one `role="status"` paragraph; `fullScreen` for a page
+    waiting on the session). Options and sidebar labels use `loadingText(what)`.
   - `tests/pageHeader.test.mjs`, `tableClasses.test.mjs` and `emptyState.test.mjs`
     fail on a hand-written `<h1>`, table-cell copy or `px-4 py-8 text-center`.
 - **The economic flow uses the same controls as the rest of the app.**

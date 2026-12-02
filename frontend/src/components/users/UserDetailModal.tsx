@@ -12,6 +12,7 @@ import {
   userStatusLabel,
 } from '../../utils/userDetail';
 import type { UserDetail, UserListItem } from '../../types/auth';
+import { LoadingState } from '../ui/LoadingState';
 
 interface UserDetailModalProps {
   user: UserListItem | null;
@@ -102,7 +103,7 @@ export function UserDetailModal({
       size="lg"
     >
       {loading && !detail ? (
-        <p className="py-6 text-center text-sm text-ink-500">Cargando detalle…</p>
+        <LoadingState what="datos del usuario" />
       ) : error ? (
         <div className="flex flex-col items-start gap-3">
           <Alert tone="error">{error}</Alert>

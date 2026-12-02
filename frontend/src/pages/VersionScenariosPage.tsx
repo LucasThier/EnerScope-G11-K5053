@@ -122,7 +122,7 @@ function Workspace({ projectId, versionId, mode }: { projectId: string; versionI
     <AccessFailureAlert message={accessFailure} onRetry={() => void retryAccess()} />
     {error && <Alert tone="error">{error}{' '}<Button variant="secondary" size="compact" onClick={() => setRetry(n => n + 1)}>Reintentar</Button></Alert>}
 
-    {!error && scenarios === null ? <LoadingState>Cargando escenarios…</LoadingState> : scenarios && (
+    {!error && scenarios === null ? <LoadingState what="escenarios" /> : scenarios && (
       <Card>
         {!scenarios.length ? <EmptyState>Esta versión todavía no tiene escenarios.</EmptyState> : (
           <div className="overflow-x-auto">

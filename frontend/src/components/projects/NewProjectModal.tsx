@@ -8,6 +8,7 @@ import { TextField } from '../ui/TextField';
 import { projectsApi } from '../../api/projects';
 import { getErrorMessage } from '../../api/errors';
 import { useOrganizations } from '../../hooks/useOrganizations';
+import { loadingText } from '../ui/loadingText';
 
 interface NewProjectModalProps {
   open: boolean;
@@ -109,7 +110,7 @@ export function NewProjectModal({ open, onClose, onCreated }: NewProjectModalPro
           onChange={(e) => setOrganizationId(e.target.value)}
         >
           <option value="">
-            {loadingOrganizations ? 'Cargando organizaciones…' : 'Elegí una organización'}
+            {loadingOrganizations ? loadingText('organizaciones') : 'Elegí una organización'}
           </option>
           {organizations.map((organization) => (
             <option key={organization.id} value={organization.id}>

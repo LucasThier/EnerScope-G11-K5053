@@ -9,6 +9,7 @@ import { formatDateShort } from '../../utils/date';
 import { hasReliableRecency, sortByRecency } from '../../utils/recentProjects';
 import { blockHeading } from '../ui/headingClasses';
 import { ActionLink } from '../ui/ActionLink';
+import { loadingText } from '../ui/loadingText';
 
 const RECENT_COUNT = 3;
 
@@ -37,7 +38,7 @@ export function RecentProjectsList() {
 
       {isLoading ? (
         <ul role="status" className="px-3 pb-3">
-          <span className="sr-only">Cargando proyectos</span>
+          <span className="sr-only">{loadingText('proyectos')}</span>
           {Array.from({ length: 3 }, (_, index) => (
             <li key={index} className="flex items-center gap-3 px-3 py-3">
               <div className="h-10 w-10 rounded-control bg-ink-100 motion-safe:animate-pulse" />

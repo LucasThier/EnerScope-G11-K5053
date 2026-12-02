@@ -3,6 +3,7 @@ import { Card } from '../ui/Card';
 import { FolderIcon } from '../ui/icons';
 import { useActiveProject } from '../../hooks/useActiveProject';
 import { ActionLink } from '../ui/ActionLink';
+import { loadingText } from '../ui/loadingText';
 
 /** The one indicator Inicio keeps: how many projects the person can open, and the way to the full list. */
 export function ProjectsCounter() {
@@ -20,7 +21,7 @@ export function ProjectsCounter() {
         <p className="text-sm text-ink-700">Proyectos</p>
         {isLoading ? (
           <div role="status" className="my-1 h-8 w-12 rounded-control bg-ink-100 motion-safe:animate-pulse">
-            <span className="sr-only">Cargando proyectos</span>
+            <span className="sr-only">{loadingText('proyectos')}</span>
           </div>
         ) : error ? (
           <Alert tone="error" className="mt-1">

@@ -68,7 +68,7 @@ function VersionsWorkspace({ projectId }: { projectId: string }) {
       <Alert tone="error">{error}{' '}
         <Button variant="secondary" size="compact" onClick={() => { setState({ index: null, error: '' }); setRetry(n => n + 1); }}>Reintentar</Button>
       </Alert>
-    ) : !index || accessLoading ? <LoadingState>Cargando versiones…</LoadingState>
+    ) : !index || accessLoading ? <LoadingState what="versiones" />
       : emptyReason ? <Card><EmptyState>{emptyReason}</EmptyState></Card>
       : <>
         <SearchField label="Buscar versión" placeholder="Buscar versión" value={search} onChange={e => setSearch(e.target.value)} />

@@ -143,7 +143,7 @@ export function OrganizationTeamPage() {
 
       <Card padded={false} className="overflow-hidden">
         {loading ? (
-          <LoadingState>Cargando integrantes…</LoadingState>
+          <LoadingState what="integrantes" />
         ) : error ? (
           <div className="px-4 py-6">
             <Alert tone="error">{error}</Alert>

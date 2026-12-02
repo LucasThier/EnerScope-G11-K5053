@@ -7,6 +7,7 @@ import { projectsApi } from '../../api/projects';
 import { getErrorMessage } from '../../api/errors';
 import { EDITOR_LIMITS, EXECUTIVE_LIMITS, PROJECT_MEMBER_TYPE_LABELS } from './projectMemberTypeLabels';
 import type { ProjectMemberCandidate, ProjectMemberType } from '../../types/project';
+import { loadingText } from '../ui/loadingText';
 
 interface AddProjectMemberCardProps {
   projectId: string;
@@ -110,7 +111,7 @@ export function AddProjectMemberCard({ projectId, onAdded }: AddProjectMemberCar
               disabled={loading || error !== null}
             >
               <option value="">
-                {loading ? 'Cargando personas…' : `Elegí una persona (${candidates.length})`}
+                {loading ? loadingText('personas') : `Elegí una persona (${candidates.length})`}
               </option>
               {candidates.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
