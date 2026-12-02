@@ -45,7 +45,6 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
   highlight?: boolean;
   disabled: boolean; save: (simulate: boolean) => void; busy: boolean; dirty: boolean; discard: () => void;
 }) {
-  const [replacingRule, setReplacingRule] = useState<string>();
   const [distributionOpen, setDistributionOpen] = useState(!!d.surplusRoutes?.length || d.rules.some(r => r.driver === 'DISTRIBUTED_VOLUME'));
   const [section, setSection] = useState<Section>('General');
   const [assetNodeFilterRaw, setAssetNodeFilter] = useState('*');
@@ -149,8 +148,8 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
             <Button variant="secondary" onClick={addAsset}>Agregar activo</Button>
           </>}
           {(section === 'Ingresos' || section === 'Costos') && <>
-            {section === 'Ingresos' && <><Button variant="secondary" onClick={() => { setReplacingRule(undefined); setDistributionOpen(!distributionOpen); }} aria-expanded={distributionOpen}>Por volumen distribuido</Button>
-              {distributionOpen && <DistributionEditor replacingRule={replacingRule} onReplaced={() => setReplacingRule(undefined)} draft={d} nodes={nodes} connections={connections} onChange={onChange}/>}</>}
+            {section === 'Ingresos' && <><Button variant="secondary" onClick={() => setDistributionOpen(!distributionOpen)} aria-expanded={distributionOpen}>Por volumen distribuido</Button>
+              {distributionOpen && <DistributionEditor draft={d} nodes={nodes} connections={connections} onChange={onChange}/>}</>}
             {d.rules.filter(r => r.driver !== 'DISTRIBUTED_VOLUME' && r.direction === (section === 'Ingresos' ? 'INCOME' : 'EXPENSE')).map((r, i) => {
               const update = (patch: Partial<RuleDraft>) => updateRule({ ...r, ...patch });
               const eligibleNodes = nodesForDriver(nodes, r.driver);
@@ -162,7 +161,7 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
               };
               const isOpen = !!expanded[r.id];
               const own = ruleIssues(issues, r.id);
-              const modalityLabel = { FIXED: 'Monto anual fijo', OUTPUT_VOLUME: 'Por volumen producido', EXPORTED_VOLUME: 'Por volumen exportado', DISTRIBUTED_VOLUME: 'Por volumen distribuido' }[r.driver];
+              const modalityLabel = { FIXED: 'Monto anual fijo', OUTPUT_VOLUME: 'Por volumen producido', EXPORTED_VOLUME: 'Por volumen exportado' }[r.driver as 'FIXED' | 'OUTPUT_VOLUME' | 'EXPORTED_VOLUME'];
               const valueLabel = (r.driver === 'FIXED' ? 'Monto anual' : 'Tarifa por unidad') + ' (' + d.currency + ')';
               const title = (section === 'Ingresos' ? 'Ingreso' : 'Costo') + ' ' + (i + 1);
               return <CollapsibleBlock key={r.id} id={r.id} title={title} open={isOpen} issues={own}
@@ -170,14 +169,9 @@ export function EconomicEditor({ draft: d, onChange, nodes, connections = [], di
                 summary={[r.concept, modalityLabel, r.value ? valueLabel + ': ' + r.value : ''].filter(Boolean).join(' · ')}
                 action={<Button variant="ghost" onClick={() => onChange({ ...d, rules: d.rules.filter(old => old.id !== r.id) })}>Quitar</Button>}>
                 <TextField label="Concepto" maxLength={120} value={r.concept} error={mark('rules.' + r.id + '.concept')} onChange={e => update({ concept: e.target.value })} />
-                <SelectField label="Modalidad" value={r.driver} onChange={e => {
-                    if (e.target.value === 'DISTRIBUTED_VOLUME') {
-                      setDistributionOpen(true);
-                      setReplacingRule(r.id);
-                    } else changeSource(changeRuleDriver(r, e.target.value as RuleDraft['driver'], nodes));
-                  }}>
+                <SelectField label="Modalidad" value={r.driver} onChange={e => changeSource(changeRuleDriver(r, e.target.value as RuleDraft['driver'], nodes))}>
                   <option value="FIXED">Monto anual fijo</option><option value="OUTPUT_VOLUME">Por volumen producido</option>
-                  {section === 'Ingresos' && <><option value="EXPORTED_VOLUME">Por volumen exportado</option><option value="DISTRIBUTED_VOLUME">Por volumen distribuido</option></>}
+                  {section === 'Ingresos' && <><option value="EXPORTED_VOLUME">Por volumen exportado</option></>}
                 </SelectField>
                 {r.driver !== 'FIXED' && <><SelectField label="Nodo" value={selectedNodeIsEligible ? r.nodeId : ''} error={mark('rules.' + r.id + '.nodeId')} onChange={e => changeSource({ nodeId: e.target.value })}><option value="">Seleccioná un nodo</option>{eligibleNodes.map(n => <option key={n.id} value={n.id}>{n.name} · {n.type === 'LNG_CAMER' ? 'Buque' : n.type}</option>)}</SelectField>
                   {r.driver === 'EXPORTED_VOLUME' && !eligibleNodes.length && <p role="status" className="text-sm text-ink-600">Este escenario no tiene buques para calcular ingresos por exportación.</p>}

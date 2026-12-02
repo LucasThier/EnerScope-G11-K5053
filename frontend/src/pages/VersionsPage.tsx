@@ -6,7 +6,6 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { PageLoader } from '../components/ui/PageLoader';
 import { PlusIcon } from '../components/ui/icons';
 import { DeleteVersionDialog } from '../components/versions/DeleteVersionDialog';
 import { MergeVersionDialog } from '../components/versions/MergeVersionDialog';
@@ -31,6 +30,7 @@ import { useVersionConflicts } from '../hooks/useVersionConflicts';
 import { useVersions } from '../hooks/useVersions';
 import { buildVersionTree, getDescendants } from '../utils/versionTree';
 import type { VersionSummary } from '../types/diagram';
+import { LoadingState } from '../components/ui/LoadingState';
 
 interface PendingDeletion {
   version: VersionSummary;
@@ -144,7 +144,7 @@ function VersionsWorkspace({ projectId }: { projectId?: string }) {
           title="Versionado"
           description={project?.name}
         />
-        <PageLoader height="min-h-64" />
+        <LoadingState what="versiones" />
       </div>
     );
   }

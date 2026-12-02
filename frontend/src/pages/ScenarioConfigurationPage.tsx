@@ -31,6 +31,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { Alert } from '../components/ui/Alert';
 import { blockHeading, subHeading } from '../components/ui/headingClasses';
 import { textLinkClasses } from '../components/ui/linkClasses';
+import { LoadingState } from '../components/ui/LoadingState';
 
 export function ScenarioConfigurationPage() {
  const {projectId='',versionId='',scenarioId=''}=useParams();
@@ -149,7 +150,7 @@ function Workspace({projectId,versionId,scenarioId}:{projectId:string;versionId:
  }
  if(!snapshot||!form||!scenario)return <div className="space-y-6">
   <PageHeader spaced={false} back={{to:projectVersionsPath(projectId),label:'← Escenarios'}} title="Configuración de escenario"/>
-  {error?<Alert tone="error">{error}</Alert>:<p role="status">Cargando configuración…</p>}
+  {error?<Alert tone="error">{error}</Alert>:<LoadingState what="configuración" />}
  </div>;
  const disabled=!canEdit||conflict;
  const status=scenarioStatusView(scenario.status);

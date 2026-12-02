@@ -125,7 +125,7 @@ test('an organization without projects says so and links to Proyectos for who ma
   assert.match(links[0], /focus-visible:ring-focus/);
   // Described by its organization's heading.
   const heading = links[0].match(/aria-describedby="([^"]+)"/)[1];
-  assert.ok(markup.includes(`id="${heading}" class="break-words px-3 pb-1 pt-2 text-sm font-semibold text-ink-500">Vacía</p>`));
+  assert.ok(markup.includes(`id="${heading}" class="break-words px-3 pb-1 pt-2 text-sm font-medium text-ink-500">Vacía</p>`));
   assert.doesNotMatch(markup, /Crear proyecto|Nuevo proyecto/);
   assert.match(markup, /role="menuitemradio" aria-checked="true"[^>]*>.*Demo/);
 });

@@ -271,4 +271,21 @@ class ScenarioComparisonCalculatorTest {
         assertThrows(IllegalArgumentException.class, () -> calculator.compare(List.of(scenario("A", Map.of())), null, null));
         assertThrows(IllegalArgumentException.class, () -> calculator.compare(null, null, null));
     }
+    @Test
+    void eachNodeCellCarriesItsCapacityAndUseUnchanged() throws Exception {
+        var base = scenario("Base", "USD", 10, EvaluationMode.DETERMINISTIC, Map.of(),
+                Map.of("t1", limitedNode("t1", "Planta", "960", "1000", "0.96")));
+        var other = scenario("Alternativa", "USD", 10, EvaluationMode.DETERMINISTIC, Map.of(),
+                Map.of("t1", node("t1", "Planta", "500")));
+        var result = compare(base, other);
+
+        var cells = result.nodes().getFirst().values();
+        assertEquals(0, bd("1000").compareTo(cells.get(0).flows().capacity()));
+        assertEquals(0, bd("0.96").compareTo(cells.get(0).flows().capacityUse()));
+        assertNull(cells.get(1).flows().capacity());
+        assertNull(cells.get(1).flows().capacityUse());
+        // The JSON contract always names both fields, null included, so the page can tell «Sin dato» apart.
+        String json = MAPPER.writeValueAsString(cells.get(1).flows());
+        assertTrue(json.contains("\"capacity\":null") && json.contains("\"capacityUse\":null"), json);
+    }
 }

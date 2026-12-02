@@ -70,6 +70,7 @@ import { IconButton } from '../components/ui/IconButton';
 import type { NodeDetail, NodeType, VersionSummary } from '../types/diagram';
 import { chipClasses } from '../components/ui/chipClasses';
 import { selectCompact } from '../components/ui/controlClasses';
+import { LoadingState } from '../components/ui/LoadingState';
 
 type Mode = 'diagram' | 'map';
 type Projection = MapProjection;
@@ -145,7 +146,7 @@ export function EditorPage() {
   const { activeProject, isLoading } = useActiveProject();
   // A reload of the list keeps the workspace, and what is typed in it, mounted. One is asked for from here when the
   // project's access answers 403: unmounting would ask again on every remount, in a loop.
-  if (isLoading && !activeProject) return <p role="status">Cargando proyectos…</p>;
+  if (isLoading && !activeProject) return <LoadingState what="proyectos" />;
   return <EditorWorkspace key={activeProject?.id ?? 'empty'} />;
 }
 function EditorWorkspace() {
@@ -873,9 +874,7 @@ function EditorWorkspace() {
                 {selectorError ? null : canvasMessage}
               </div>
             ) : !diagram ? (
-              <div className="flex h-full w-full items-center justify-center">
-                <Spinner className="h-6 w-6 text-brand-600" />
-              </div>
+              <LoadingState what="nodos y conexiones" />
             ) : (
               <div className="absolute inset-0">
                 {mode === 'diagram' ? (
@@ -979,9 +978,7 @@ function EditorWorkspace() {
                   }
                 />
               ) : (
-                <div className="flex items-center justify-center p-8">
-                  <Spinner className="h-6 w-6 text-brand-600" />
-                </div>
+                <LoadingState what="datos del nodo" />
               )
             ) : selectedNode ? (
               <NodeDataPanel

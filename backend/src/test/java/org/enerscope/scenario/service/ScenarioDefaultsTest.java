@@ -17,13 +17,21 @@ class ScenarioDefaultsTest {
     final org.enerscope.version.model.Version version = EconomicExample.version();
 
     @Test
-    void createsTheEscenarioBaseOfAVersionThatHasNone() {
+    void createsTheDefaultScenarioOfAVersionThatHasNone() {
         var created = defaults.forVersion(version);
 
-        assertEquals("Escenario base", created.getName());
+        assertEquals("Escenario Economic example", created.getName());
         assertTrue(created.isDefaultScenario());
         assertSame(version, created.getVersion());
         verify(repository).saveAndFlush(created);
+    }
+
+    @Test
+    void theDefaultNameIsCutToTheMaximumAndFallsBackWhenTheVersionHasNoName() {
+        assertEquals(Scenario.NAME_MAX, Scenario.defaultNameFor("x".repeat(500)).length());
+        assertEquals("Escenario Version_A", Scenario.defaultNameFor("  Version_A "));
+        assertEquals("Escenario base", Scenario.defaultNameFor(" "));
+        assertEquals("Escenario base", Scenario.defaultNameFor(null));
     }
 
     @Test

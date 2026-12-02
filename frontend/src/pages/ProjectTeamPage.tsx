@@ -4,7 +4,6 @@ import { Alert } from '../components/ui/Alert';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Modal } from '../components/ui/Modal';
-import { PageLoader } from '../components/ui/PageLoader';
 import { TabPanel, Tabs } from '../components/ui/Tabs';
 import { MembersTable } from '../components/members/MembersTable';
 import { VersionRolesTab } from '../components/versionRoles/VersionRolesTab';
@@ -28,6 +27,7 @@ import { AccessFailureAlert } from '../components/versionRoles/AccessFailureAler
 import { lastProjectAdminReason } from '../utils/membershipGuards';
 import { callerProjectRoleLabel } from '../utils/versionRoles';
 import type { ProjectMember, ProjectMemberType } from '../types/project';
+import { LoadingState } from '../components/ui/LoadingState';
 
 const countsAsAdmin = (member: ProjectMember) => member.memberType === 'ADMIN' && member.active;
 
@@ -168,7 +168,7 @@ export function ProjectTeamPage() {
           title={SCREEN_TITLE}
           description={project?.name}
         />
-        <PageLoader height="min-h-64" />
+        <LoadingState what="integrantes" />
       </div>
     );
   }

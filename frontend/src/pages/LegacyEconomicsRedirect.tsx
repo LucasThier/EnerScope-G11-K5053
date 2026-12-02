@@ -6,6 +6,7 @@ import { Alert } from '../components/ui/Alert';
 import { defaultScenarioOf } from '../utils/scenarioRules';
 import { legacyEconomicsTarget, parseLegacyEconomicsPath, projectVersionsPath, versionScenariosPath } from '../utils/scenarioRoutes';
 import { textLinkClasses } from '../components/ui/linkClasses';
+import { LoadingState } from '../components/ui/LoadingState';
 
 /**
  * The version-level economics routes of earlier releases (`/versions/:v/economics/...`) now lead to the version's
@@ -36,5 +37,5 @@ export function LegacyEconomicsRedirect() {
   if (current?.error) {
     return <Alert tone="error">{current.error} <Link className={textLinkClasses('inherit')} to={projectVersionsPath(route.projectId)}>Volver a las versiones</Link></Alert>;
   }
-  return <p role="status">Abriendo el escenario…</p>;
+  return <LoadingState what="escenarios" />;
 }

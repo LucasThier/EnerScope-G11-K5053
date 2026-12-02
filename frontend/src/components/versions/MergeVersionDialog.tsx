@@ -15,6 +15,7 @@ import {
   withDescription,
 } from './conflictLabels';
 import type { VersionConflict, VersionSummary } from '../../types/diagram';
+import { LoadingState } from '../ui/LoadingState';
 
 interface MergeVersionDialogProps {
   version: VersionSummary | null;
@@ -178,10 +179,7 @@ export function MergeVersionDialog({
             </p>
 
             {loadingConflicts ? (
-              <div className="flex items-center gap-2 text-sm text-ink-500">
-                <Spinner className="h-4 w-4" />
-                Consultando conflictos…
-              </div>
+              <LoadingState what="conflictos" />
             ) : groups.length === 0 ? (
               <p className="text-sm text-ink-500">Sin conflictos detectados.</p>
             ) : (

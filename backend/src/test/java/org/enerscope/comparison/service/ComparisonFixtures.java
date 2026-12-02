@@ -90,6 +90,15 @@ final class ComparisonFixtures {
                 new AnnualNodeMetrics(PLANT, 1, bd(wellOutput), bd(plantOutput), bd(plantOutput), bd("3"), bd("8500"), bd("1")));
     }
 
+    /** {@link #raw} with the most the plant could have taken in during the year (null for a saved-before snapshot). */
+    static List<AnnualNodeMetrics> raw(String wellOutput, String plantOutput, String plantCapacity) {
+        BigDecimal zero = BigDecimal.ZERO;
+        return List.of(
+                new AnnualNodeMetrics(WELL, 1, zero, bd(wellOutput), zero, bd("1"), bd("8000"), bd("2")),
+                new AnnualNodeMetrics(PLANT, 1, bd(wellOutput), bd(plantOutput), bd(plantOutput), bd("3"), bd("8500"), bd("1"),
+                        null, plantCapacity == null ? null : bd(plantCapacity)));
+    }
+
     static JsonNode nodes() {
         ArrayNode nodes = MAPPER.createArrayNode();
         nodes.addObject().put("id", WELL.toString()).put("identityId", WELL_IDENTITY.toString()).put("name", "Pozo 1")
@@ -148,6 +157,13 @@ final class ComparisonFixtures {
                 metrics.versionName(), UUID.randomUUID(), scenarioName, deleted, metrics.evaluatedAt(), metrics.mode(),
                 metrics.rounds(), metrics.currency(), metrics.startYear(), metrics.years(), metrics.wacc(),
                 metrics.simulationAlgorithm(), metrics.simulationCalculationVersion(), metrics.seed(), metrics.metrics(), metrics.nodes(), metrics.annual());
+    }
+
+    /** A treatment plant that took in {@code input} out of a {@code capacity} it could have taken in. */
+    static ScenarioMetrics.Node limitedNode(String key, String name, String input, String capacity, String use) {
+        BigDecimal zero = BigDecimal.ZERO;
+        return new ScenarioMetrics.Node(key, name, "TREATMENT_PLANT",
+                new NodeFlowDTO(bd(input), bd(input), zero, zero, zero, zero, bd(capacity), bd(use)));
     }
 
     static ScenarioMetrics.Node node(String key, String name, String output) {

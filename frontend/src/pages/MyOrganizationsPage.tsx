@@ -6,10 +6,10 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { BuildingIcon } from '../components/ui/icons';
-import { Spinner } from '../components/ui/Spinner';
 import { MEMBER_TYPE_LABELS } from '../components/organizations/memberTypeLabels';
 import { useActiveProject } from '../hooks/useActiveProject';
 import { useMyOrganizations } from '../hooks/useMyOrganizations';
+import { LoadingState } from '../components/ui/LoadingState';
 
 export function MyOrganizationsPage() {
   const { memberships, loading, error, reload } = useMyOrganizations();
@@ -42,9 +42,7 @@ export function MyOrganizationsPage() {
 
       <Card padded={false}>
         {loading ? (
-          <div className="flex items-center justify-center py-10">
-            <Spinner />
-          </div>
+          <LoadingState what="organizaciones" />
         ) : error ? (
           <div className="p-6">
             <Alert tone="error">{error}</Alert>

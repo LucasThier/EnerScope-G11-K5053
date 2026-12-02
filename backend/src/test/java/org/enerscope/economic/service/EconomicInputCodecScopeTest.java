@@ -108,4 +108,15 @@ class EconomicInputCodecScopeTest {
         var version = version("Dup", repeated, repeated);
         assertThrows(IllegalArgumentException.class, () -> codec.freeze(version, EconomicExample.configuration(), 1, 7));
     }
+
+    @Test
+    void thawingAnInputFrozenWithAnotherCalculationVersionExplainsToRunAgain() {
+        var input = codec.freeze(version("Old", node(NodeStateEnum.RUNNING)), EconomicExample.configuration(), 1, 7);
+        var old = new org.enerscope.economic.dto.FrozenEconomicInput(input.configuration(), input.name(), input.nodes(),
+                input.connections(), new org.enerscope.economic.model.results.SimulationMetadata(1, "7",
+                        input.simulation().algorithm(), input.simulation().calculationVersion() - 1));
+        var failure = assertThrows(IllegalArgumentException.class, () -> codec.thaw(old));
+        assertEquals("El cálculo de la simulación cambió desde que se encoló este trabajo. Volvé a simular el escenario.",
+                failure.getMessage());
+    }
 }

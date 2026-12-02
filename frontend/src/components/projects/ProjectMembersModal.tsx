@@ -15,6 +15,7 @@ import { formatDate } from '../../utils/date';
 import type { ProjectMember, ProjectSummary } from '../../types/project';
 import { subHeading } from '../ui/headingClasses';
 import { ActionLink } from '../ui/ActionLink';
+import { LoadingState } from '../ui/LoadingState';
 
 interface ProjectMembersModalProps {
   project: ProjectSummary | null;
@@ -97,7 +98,7 @@ export function ProjectMembersModal({ project, onClose }: ProjectMembersModalPro
 
       <div className="mt-3">
         {loading ? (
-          <p className="py-6 text-center text-sm text-ink-500">Cargando integrantes…</p>
+          <LoadingState what="integrantes" />
         ) : error ? (
           <Alert tone="error">{error}</Alert>
         ) : members.length === 0 ? (

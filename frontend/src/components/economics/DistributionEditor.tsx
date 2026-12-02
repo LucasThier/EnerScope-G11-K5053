@@ -6,8 +6,7 @@ import type { SurplusRoute } from '../../types/economics';
 const seasons = ['Verano', 'Otoño', 'Invierno', 'Primavera'];
 type Connection = Pick<SurplusRoute, 'plantId' | 'consumptionId'>;
 
-export function DistributionEditor({ draft, nodes, connections, onChange, replacingRule, onReplaced }: {
-  replacingRule?: string; onReplaced: () => void;
+export function DistributionEditor({ draft, nodes, connections, onChange }: {
   draft: EconomicDraft; nodes: ReadinessNode[]; connections: Connection[]; onChange: (d: EconomicDraft) => void;
 }) {
   const consumers = nodes.filter(n => n.type === 'INTERNAL_CONSUMPTION' || n.type === 'INDUSTRIAL_CONSUMPTION');
@@ -17,22 +16,18 @@ export function DistributionEditor({ draft, nodes, connections, onChange, replac
     onChange({ ...draft, surplusRoutes: quota === null ? rest : [...rest, { ...edge, normalQuota: quota }] });
   }
   function enable(node: ReadinessNode) {
-    const previous = draft.rules.find(r => r.id === replacingRule);
-    const retained = draft.rules.filter(r => r !== previous);
-    const base = previous?.concept || 'Distribución · ' + node.name.slice(0, 89);
+    const base = 'Distribución · ' + node.name.slice(0, 89);
     let concept = base;
-    for (let i = 2; retained.some(r => r.concept === concept); i++) concept = base + ' (' + i + ')';
-    const tariffs = Array.from({ length: node.type === 'INTERNAL_CONSUMPTION' ? 4 : 1 }, () => ({ normal: previous?.value ?? '', surplus: '' }));
-    onChange({ ...draft, rules: [...retained, { id: previous?.id ?? crypto.randomUUID(), concept, direction: 'INCOME', driver: 'DISTRIBUTED_VOLUME',
-      nodeId: node.id, unit: previous?.unit || 'unidad de gas', factor: previous?.factor || '1', from: previous?.from ?? String(Number(draft.startYear) + 1),
-      to: previous?.to ?? String(Number(draft.startYear) + Number(draft.years)), value: tariffs[0].normal, tariffs }] });
-    onReplaced();
+    for (let i = 2; draft.rules.some(r => r.concept === concept); i++) concept = base + ' (' + i + ')';
+    const tariffs = Array.from({ length: node.type === 'INTERNAL_CONSUMPTION' ? 4 : 1 }, () => ({ normal: '', surplus: '' }));
+    onChange({ ...draft, rules: [...draft.rules, { id: crypto.randomUUID(), concept, direction: 'INCOME', driver: 'DISTRIBUTED_VOLUME',
+      nodeId: node.id, unit: 'unidad de gas', factor: '1', from: String(Number(draft.startYear) + 1),
+      to: String(Number(draft.startYear) + Number(draft.years)), value: tariffs[0].normal, tariffs }] });
   }
   function update(row: RuleDraft, patch: Partial<RuleDraft>) {
     onChange({ ...draft, rules: draft.rules.map(r => r.id === row.id ? { ...r, ...patch } : r) });
   }
   return <div className="space-y-4">
-    {replacingRule && <p>Elegí un consumo para aplicar esta modalidad al ingreso seleccionado.</p>}
     {!consumers.length && <p>El escenario no tiene nodos de consumo.</p>}
     {consumers.map(node => {
       const rules = draft.rules.filter(r => r.driver === 'DISTRIBUTED_VOLUME' && r.nodeId === node.id);

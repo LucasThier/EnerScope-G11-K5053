@@ -2,7 +2,7 @@
 // itself (the page's h1 names where one is). Names are never cut. Real widths, wrapping, overflow and keyboard:
 // topBarHeadings-browser.mjs.
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -201,23 +201,50 @@ test('the trail gives way in order: the organization first, then a second line',
   }
 });
 
-test('the three icons are decoration: hidden from screen readers, nothing to focus or click, only from md', () => {
+test('the magnifier and the bell are decoration: hidden from screen readers, nothing to focus or click, only from md', () => {
   const bar = render('/app');
-  const [, attributes, icons] = bar.match(/<div (aria-hidden="true" data-topbar-decorations="true"[^>]*)>((?:<svg\b.*?<\/svg>){3})<\/div><button>USUARIO/);
+  // Changed with the guide link: the question mark left this container, which now holds two icons (it held three).
+  const [, attributes, icons] = bar.match(/<div (aria-hidden="true" data-topbar-decorations="true"[^>]*)>((?:<svg\b.*?<\/svg>){2})<\/div><a /);
   const classes = attributes.match(/class="([^"]*)"/)[1].split(' ');
-  for (const wanted of ['hidden', 'md:flex', 'shrink-0', 'gap-6', 'text-ink-500']) assert.ok(classes.includes(wanted), wanted);
+  for (const wanted of ['flex', 'gap-6', 'text-ink-500']) assert.ok(classes.includes(wanted), wanted);
   assert.doesNotMatch(attributes + icons, /<(?:button|a)\b|role=|tabindex|focusable|<title|aria-label|hover:|cursor-/);
-  // In order: magnifier, bell, question mark.
-  assert.deepEqual([...icons.matchAll(/<svg\b.*?<\/svg>/g)].map(([svg]) => ['m20 20-3.5-3.5', 'M10 21h4', 'M12 17h.01'].find((d) => svg.includes(d))), ['m20 20-3.5-3.5', 'M10 21h4', 'M12 17h.01']);
+  // In order: magnifier, bell.
+  assert.deepEqual([...icons.matchAll(/<svg\b.*?<\/svg>/g)].map(([svg]) => ['m20 20-3.5-3.5', 'M10 21h4'].find((d) => svg.includes(d))), ['m20 20-3.5-3.5', 'M10 21h4']);
+  // The row (decorations and guide link) is what hides under md and does not shrink.
+  const row = bar.match(/<div data-topbar-icons="true" class="([^"]*)">/)[1].split(' ');
+  for (const wanted of ['hidden', 'md:flex', 'shrink-0']) assert.ok(row.includes(wanted), wanted);
   const code = readFileSync(resolve(root, 'components/layout/TopBarDecorations.tsx'), 'utf8');
   assert.doesNotMatch(code, /onClick|onKey|use[A-Z]\w*\(|Api\b|fetch\(/);
   assert.match(code, /DECORATIVE on purpose[\s\S]*?button with an `aria-label`/);
 });
 
+test('the question mark is a link to the user guide: a new tab, noopener noreferrer, named «Guía de uso»', () => {
+  const bar = render('/app');
+  const [, tag, icon] = bar.match(/<a ([^>]*data-topbar-guide="true"[^>]*)>(<svg\b.*?<\/svg>)<\/a>/);
+  assert.match(tag, /\shref="\/guia\/index\.html"|^href="\/guia\/index\.html"/, 'the file is explicit, so the SPA router never takes the address');
+  assert.match(tag, /\starget="_blank"/);
+  const rel = tag.match(/\srel="([^"]*)"/)[1].split(' ');
+  assert.ok(rel.includes('noopener') && rel.includes('noreferrer'), rel.join(' '));
+  assert.match(tag, /\saria-label="Guía de uso"/);
+  assert.ok(icon.includes('M12 17h.01'), 'the icon is the question mark');
+  assert.match(icon, /aria-hidden="true"/, 'the name comes from the link, not from the drawing');
+  // The 44px area, the radius and the focus ring of the icon button, and a hover that works on an <a>.
+  const classes = tag.match(/class="([^"]*)"/)[1].split(' ');
+  for (const wanted of ['h-11', 'w-11', 'rounded-xl', 'focus-visible:ring-2', 'focus-visible:ring-focus', 'hover:bg-nav-hover']) assert.ok(classes.includes(wanted), wanted);
+  // It is a plain <a>: a router <Link> would take /guia/index.html as a route of the SPA instead of loading the file.
+  const code = readFileSync(resolve(root, 'components/layout/TopBarDecorations.tsx'), 'utf8');
+  assert.doesNotMatch(code, /react-router/);
+  assert.match(code, /GUIDE_HREF = '\/guia\/index\.html'/);
+  // The guide is a static file in public/ that the app serves as it is, and no route of the router starts with /guia.
+  assert.ok(existsSync(fileURLToPath(new URL('../public/guia/index.html', import.meta.url))));
+  assert.doesNotMatch(readFileSync(resolve(root, 'App.tsx'), 'utf8'), /path="\/?guia\b/);
+});
+
 test('the room of the trail is what the icons leave: the same names give way sooner beside them', () => {
-  // The icons (3 × 20px and two gaps of 24px) plus the 16px to the user menu, outside the nav that `useTrailFit` measures.
-  const decorations = 3 * 20 + 2 * 24 + 16;
-  assert.match(render('/app'), /<\/nav><div class="flex shrink-0 items-center gap-4 [^"]*"><div aria-hidden="true"/);
+  // Changed with the guide link: two icons of 20px with a 24px gap, 12px, the 44px link, and the 16px to the user menu, outside
+  // the nav that `useTrailFit` measures (it was 3 × 20 + 2 × 24 + 16 when the question mark was a bare icon).
+  const decorations = 2 * 20 + 24 + 12 + 44 + 16;
+  assert.match(render('/app'), /<\/nav><div class="flex shrink-0 items-center gap-4 [^"]*"><div data-topbar-icons="true"/);
   const measure = (fit) => ({ full: 500, compact: 300 })[fit];
   assert.equal(fitTrail(560, measure), 'full');
   assert.equal(fitTrail(560 - decorations, measure), 'compact');

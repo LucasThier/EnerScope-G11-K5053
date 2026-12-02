@@ -133,4 +133,58 @@ class ScenarioMetricsExtractorTest {
         assertEquals(MetricValueDTO.NOT_AVAILABLE, metrics.metric(NPV).status());
         assertTrue(metrics.incomplete());
     }
+    @Test
+    void capacityUseIsInputOverCapacityOnlyForNodesWithALimit() {
+        var result = result("1", new IrrResult(IrrStatus.CALCULATED, bd("0.1")), recovered(1));
+        var metrics = extractor.extract(source(deterministic(configuration("USD", 2030, 1, "0.1"), result,
+                raw("100", "90", "400")), List.of()));
+
+        var plant = metrics.nodes().get(PLANT_IDENTITY.toString()).flows();
+        assertEquals(0, bd("400").compareTo(plant.capacity()));
+        // What it took in (100) over the most it could have taken in (400), not what it delivered (90).
+        assertEquals(0, bd("0.25").compareTo(plant.capacityUse()));
+        var well = metrics.nodes().get(WELL_IDENTITY.toString()).flows();
+        assertNull(well.capacity());
+        assertNull(well.capacityUse());
+    }
+
+    @Test
+    void probabilisticCapacityUseIsMeanInputOverMeanCapacityLikeTheLossShare() {
+        var first = new EconomicRoundResult(1, "1",
+                raw("100", "90", "200"), result("100", new IrrResult(IrrStatus.CALCULATED, bd("0.10")), recovered(1)));
+        var second = new EconomicRoundResult(2, "2",
+                raw("300", "270", "400"), result("300", new IrrResult(IrrStatus.CALCULATED, bd("0.10")), recovered(1)));
+        var metrics = extractor.extract(source(probabilistic(configuration("USD", 2030, 1, "0.1")), List.of(first, second)));
+
+        var plant = metrics.nodes().get(PLANT_IDENTITY.toString()).flows();
+        assertEquals(0, bd("300").compareTo(plant.capacity()));
+        // Mean input 200 over mean capacity 300 — not the mean of the shares, (0.5 + 0.75) / 2 = 0.625.
+        assertEquals(0, bd("200").divide(bd("300"), java.math.MathContext.DECIMAL128).compareTo(plant.capacityUse()));
+    }
+
+    @Test
+    void zeroCapacityKeepsTheCapacityButHasNoUse() {
+        var result = result("1", new IrrResult(IrrStatus.CALCULATED, bd("0.1")), recovered(1));
+        var metrics = extractor.extract(source(deterministic(configuration("USD", 2030, 1, "0.1"), result,
+                raw("100", "90", "0")), List.of()));
+
+        var plant = metrics.nodes().get(PLANT_IDENTITY.toString()).flows();
+        assertEquals(0, BigDecimal.ZERO.compareTo(plant.capacity()));
+        assertNull(plant.capacityUse());
+    }
+
+    @Test
+    void aSnapshotSavedBeforeTheCapacityHasNoCapacityDataButKeepsItsFlows() throws Exception {
+        String saved = "[{\"nodeId\":\"" + PLANT + "\",\"period\":1,\"input\":100,\"output\":90,\"exported\":90,"
+                + "\"losses\":3,\"operatingHours\":8500,\"events\":1}]";
+        List<org.enerscope.simulator.AnnualNodeMetrics> raw = MAPPER.readValue(saved,
+                new com.fasterxml.jackson.core.type.TypeReference<>() {});
+        var result = result("1", new IrrResult(IrrStatus.CALCULATED, bd("0.1")), recovered(1));
+        var metrics = extractor.extract(source(deterministic(configuration("USD", 2030, 1, "0.1"), result, raw), List.of()));
+
+        var plant = metrics.nodes().get(PLANT_IDENTITY.toString()).flows();
+        assertEquals(0, bd("100").compareTo(plant.input()));
+        assertNull(plant.capacity());
+        assertNull(plant.capacityUse());
+    }
 }

@@ -43,7 +43,7 @@ public class SimPipeline extends SimBaseNode{
         float capacity = Math.min(maxFlowCapacity * a - toDeliver.getAmount() -
                 (float) inTransitQueue.stream().mapToDouble(inTransitBatch -> inTransitBatch.getToDeliver().getAmount()).sum(), maxFlowCapacity);
         float toGather = (float) nodesBefore.stream().mapToDouble(simBaseNode -> simBaseNode.getToDeliver().getAmount()).sum();
-        maxPossibleProduced += maxFlowCapacity;
+        addCapacity(maxFlowCapacity);
 
         TransitBatch transitBatch =new TransitBatch();
         transitBatch.setTimeOfArrival(time + travelTimeInHours);
@@ -78,6 +78,8 @@ public class SimPipeline extends SimBaseNode{
             toDeliver.mix(toMix);
         }
     }
+
+    @Override public boolean capacityBound() { return true; }
 
     @Override
     public boolean readyToBeProcessed(int time) {

@@ -80,7 +80,7 @@ public class EconomicInputCodec {
     public Version thaw(FrozenEconomicInput input) {
         if (!Simulator.ALGORITHM.equals(input.simulation().algorithm())
                 || input.simulation().calculationVersion() != Simulator.CALCULATION_VERSION)
-            throw new IllegalArgumentException("Unsupported simulation version");
+            throw new IllegalArgumentException("El cálculo de la simulación cambió desde que se encoló este trabajo. Volvé a simular el escenario.");
         List<BaseNode> nodes = input.nodes().stream().map(n -> {
             var type = TYPES.stream().filter(t -> t.getSimpleName().equals(n.type())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Unsupported physical type"));

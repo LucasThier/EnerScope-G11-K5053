@@ -17,9 +17,23 @@ import org.enerscope.version.model.Version;
 @Getter
 @NoArgsConstructor
 public class Scenario extends BaseEntity {
-    /** Name of the default scenario; the only name the application ever generates itself. */
+    /** Fallback name of the default scenario, used only when its version has no usable name. */
     public static final String DEFAULT_NAME = "Escenario base";
+    public static final String DEFAULT_NAME_PREFIX = "Escenario ";
     public static final int NAME_MAX = 120;
+
+    /**
+     * Name given once, at creation, to the default scenario of a version: "Escenario " + the version's name, cut to
+     * {@link #NAME_MAX} characters. It never follows a later rename of the version.
+     */
+    public static String defaultNameFor(String versionName) {
+        String name = versionName == null ? "" : versionName.trim();
+        if (name.isEmpty()) {
+            return DEFAULT_NAME;
+        }
+        String full = DEFAULT_NAME_PREFIX + name;
+        return full.length() <= NAME_MAX ? full : full.substring(0, NAME_MAX).stripTrailing();
+    }
 
     /** Deleting a version row deletes its scenarios, as V26's foreign key does on PostgreSQL (the schema H2 builds says so too). */
     @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)

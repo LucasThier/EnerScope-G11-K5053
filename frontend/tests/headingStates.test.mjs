@@ -128,21 +128,21 @@ test('the scenario configuration has its h1 while it loads and when it fails', a
   const params = { projectId: 'p1', versionId: 'v1', scenarioId: 's1' };
   const loading = mount(page('ScenarioConfigurationPage'), {}, { params }).render();
   assert.equal(header(loading).title, 'Configuración de escenario');
-  assert.match(text(loading), /Cargando configuración…/);
+  assert.equal(byType(loading, 'LoadingState')[0].props.what, 'configuración');
 
   const screen = mount(page('ScenarioConfigurationPage'), {}, { params, api: fails });
   screen.render();
   const failed = await screen.settle();
   assert.equal(header(failed).title, 'Configuración de escenario');
   assert.equal(text(byType(failed, 'Alert')[0]), 'No se pudo cargar la configuración.');
-  assert.doesNotMatch(text(failed), /Cargando/);
+  assert.equal(byType(failed, 'LoadingState').length, 0);
 });
 
 test('the comparison result has its h1 while it loads and when it fails, and keeps the way back', async () => {
   const params = { projectId: 'p1', comparisonId: 'c1' };
   const loading = mount(page('ComparisonResultPage'), {}, { params }).render();
   assert.equal(header(loading).title, 'Resultado de la comparación');
-  assert.match(text(loading), /Cargando la comparación…/);
+  assert.equal(byType(loading, 'LoadingState')[0].props.what, 'comparaciones');
 
   const screen = mount(page('ComparisonResultPage'), {}, { params, api: fails });
   screen.render();
@@ -159,13 +159,14 @@ test('an unsaved comparison that is gone has its h1 too', () => {
   assert.equal(header(gone.render()).title, 'Resultado de la comparación');
 });
 
-test('versioning keeps its header over the loader, which no longer takes the whole screen height', () => {
+test('versioning keeps its header over the loader, which does not take the whole screen', () => {
   const tree = mount(page('VersionsPage'), {}, { params: { projectId: 'p1' }, projects: [{ id: 'p1', name: 'Cuenca' }], loading: true }).render();
   const props = header(tree);
   assert.equal(props.title, 'Versionado');
   assert.equal(props.description, 'Cuenca');
   assert.deepEqual(props.back, { to: '/projects', label: '← Proyectos' });
-  assert.notEqual(byType(tree, 'PageLoader')[0].props.height, 'min-h-screen');
+  assert.equal(byType(tree, 'LoadingState')[0].props.what, 'versiones');
+  assert.ok(!byType(tree, 'LoadingState')[0].props.fullScreen);
 });
 
 test('versioning with a failed list keeps the same h1', () => {
@@ -187,7 +188,7 @@ test('the project team is titled with the screen while it loads, with the projec
   const params = { projectId: 'p1' };
   const unknown = mount(page('ProjectTeamPage'), {}, { params }).render();
   teamHeader(unknown, undefined);
-  assert.equal(byType(unknown, 'PageLoader').length, 1);
+  assert.equal(byType(unknown, 'LoadingState')[0].props.what, 'integrantes');
   teamHeader(mount(page('ProjectTeamPage'), {}, { params, projects: named }).render(), 'Cuenca');
 });
 

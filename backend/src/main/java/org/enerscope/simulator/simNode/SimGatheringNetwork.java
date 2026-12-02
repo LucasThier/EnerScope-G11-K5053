@@ -31,7 +31,7 @@ public class SimGatheringNetwork extends SimBaseNode{
         float capacity = maxTransportCapacity - toDeliver.getAmount();
         float toGather = (float) simWells.stream().mapToDouble(simWell -> simWell.getToDeliver().getAmount()).sum();
 
-        maxPossibleProduced += maxTransportCapacity;
+        addCapacity(maxTransportCapacity);
 
         if (toGather >= capacity){
             received = takeEqualAmounts(simWells,capacity);
@@ -47,6 +47,8 @@ public class SimGatheringNetwork extends SimBaseNode{
         toDeliver.mix(received);
 
     }
+
+    @Override public boolean capacityBound() { return true; }
 
     @Override
     public void addPreviousNode(SimBaseNode simBaseNode){

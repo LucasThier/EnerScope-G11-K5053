@@ -35,8 +35,10 @@ public class SimTreatmentPlant extends SimDispatchPlant{
         qualityLoss += removed;
         totalDischarged += removed;
         toDeliver.mix(batch);
-        maxPossibleProduced += maxTreatmentCapacity;
+        addCapacity(maxTreatmentCapacity);
     }
+
+    @Override public boolean capacityBound() { return true; }
 
     @Override protected String product() { return "TreatedGas"; }
 
