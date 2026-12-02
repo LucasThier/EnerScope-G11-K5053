@@ -5,8 +5,8 @@ import { createLoader } from './loadModule.mjs';
 
 const load = createLoader();
 const {
-  formatMetric, cellText, roundsNote, gapText, rankLabel, standingTone, byRank, findingTone, groupMetrics, scenarioNames,
-  lineSegments, chartScale, toRequest, nodeTypeLabel, compactMetric, headline, barScale, seriesColor,
+  formatMetric, cellText, roundsNote, rankLabel, byRank, scenarioNames,
+  lineSegments, chartScale, toRequest, nodeTypeLabel, compactMetric, headline, seriesColor,
   scenarioStatusView, selectionCheck, selectionToQuery, selectionFromQuery, MAX_SCENARIOS,
   deletedCount, chainNodeCounts, scenarioLabel, DELETED_NOTE, COMPARISON_NAME_MAX, defaultComparisonName, groupByVersion, inScreenOrder, filterScenarios, resolveSelection, selectionNotice,
 } = load(fileURLToPath(new URL('../src/utils/comparison.ts', import.meta.url)));
@@ -23,6 +23,11 @@ test('values are formatted by unit and missing values are never shown as zero', 
   assert.equal(formatMetric('CURRENCY', 1500.5, null), '1.500,50');
   assert.equal(formatMetric('CURRENCY', null, 'USD'), 'No disponible');
   assert.equal(formatMetric('SIMULATOR_UNIT', Number.NaN), 'No disponible');
+  // Every negative on the screen uses the minus sign (U+2212), never the hyphen Intl writes.
+  assert.match(nbsp(formatMetric('CURRENCY', -1234.5, 'USD')), /^−USD 1\.234,50$/);
+  assert.match(nbsp(formatMetric('FRACTION', -0.05)), /^−5,00 ?%$/);
+  assert.equal(formatMetric('YEARS', -1.5), '−1,5 años');
+  assert.ok(['CURRENCY', 'FRACTION', 'YEARS', 'HOURS', 'COUNT', 'SIMULATOR_UNIT'].every(unit => !formatMetric(unit, -3, 'USD').includes('-')));
   assert.equal(cellText({ unit: 'YEARS' }, { value: value(null, 'NOT_RECOVERED_WITHIN_HORIZON') }), 'No se recupera en el horizonte');
   assert.equal(cellText({ unit: 'FRACTION' }, { value: value(null, 'NO_INVESTMENT') }), 'Sin inversión');
   assert.equal(cellText({ unit: 'FRACTION' }, { value: value(null, 'SOMETHING_NEW') }), 'No disponible');
@@ -35,46 +40,11 @@ test('probabilistic means say how many rounds they cover', () => {
   assert.equal(roundsNote({ value: value(null, 'NO_SIGN_CHANGE', 0, 10) }), null);
 });
 
-test('the distance to the best reads in plain words and in the indicator unit', () => {
-  const higher = { unit: 'CURRENCY', preference: 'HIGHER_IS_BETTER' };
-  assert.equal(nbsp(gapText(higher, { standing: 'WORST', gapToBest: 514 }, 'USD')), 'USD 514 menos que el mejor');
-  assert.equal(gapText(higher, { standing: 'BEST', gapToBest: 0 }, 'USD'), 'El mejor');
-  assert.equal(gapText(higher, { standing: 'TIED', gapToBest: 0 }, 'USD'), 'Igual en todos');
-  assert.equal(gapText({ unit: 'YEARS', preference: 'LOWER_IS_BETTER' }, { standing: 'MIDDLE', gapToBest: 1 }), '1 año más que el mejor');
-  assert.equal(gapText({ unit: 'FRACTION', preference: 'HIGHER_IS_BETTER' }, { standing: 'WORST', gapToBest: 0.0873 }), '8,73 p.p. menos que el mejor');
-  assert.match(nbsp(gapText({ unit: 'CURRENCY', preference: 'LOWER_IS_BETTER' }, { standing: 'WORST', gapToBest: 800 }, 'USD')), /^USD 800 más que el mejor$/);
-  assert.equal(gapText(higher, { standing: 'UNRANKED', gapToBest: null }), null);
-  assert.equal(gapText(higher, { standing: 'NOT_COMPARABLE', gapToBest: null }), null);
-});
-
 test('ranks read as ordinals and cells sort best first, unranked last', () => {
   assert.equal(rankLabel(1), '1.º');
   assert.equal(rankLabel(null), null);
   const cells = [{ id: 'a', rank: 3 }, { id: 'b', rank: null }, { id: 'c', rank: 1 }, { id: 'd', rank: 1 }];
   assert.deepEqual(byRank(cells).map(c => c.id), ['c', 'd', 'a', 'b']);
-});
-
-test('positions and findings map to tones', () => {
-  assert.equal(standingTone('BEST'), 'good');
-  assert.equal(standingTone('WORST'), 'bad');
-  assert.equal(standingTone('MIDDLE'), 'muted');
-  assert.equal(findingTone('NPV_SIGN_SPLIT'), 'bad');
-  assert.equal(findingTone('AVAILABILITY_SPLIT'), 'bad');
-  assert.equal(findingTone('LARGE_GAP'), 'neutral');
-  assert.equal(findingTone('NODE_PARTIAL'), 'muted');
-});
-
-test('indicators are grouped in a fixed category order and can be limited to relevant ones', () => {
-  const rows = [
-    { metric: 'LOSSES', category: 'PHYSICAL', relevant: false },
-    { metric: 'CAPEX', category: 'COST', relevant: true },
-    { metric: 'NPV', category: 'FINANCIAL', relevant: true },
-    { metric: 'IRR', category: 'FINANCIAL', relevant: false },
-  ];
-  assert.deepEqual(groupMetrics(rows).map(g => g.category), ['FINANCIAL', 'COST', 'PHYSICAL']);
-  const relevant = groupMetrics(rows, true);
-  assert.deepEqual(relevant.map(g => g.category), ['FINANCIAL', 'COST']);
-  assert.deepEqual(relevant[0].rows.map(r => r.metric), ['NPV']);
 });
 
 test('two evaluations of the same version get distinguishable names', () => {
@@ -166,22 +136,13 @@ test('the headline says when two scenarios tie, when every NPV is negative, and 
   assert.equal(headline({ metrics: [{ metric: 'NPV', values: [cell('a', null, 'UNRANKED', 'NOT_AVAILABLE')] }] }), null);
 });
 
-test('bar scales always include zero so negative values grow to the left', () => {
-  const mixed = barScale([-400, 600, null]);
-  assert.equal(mixed.zero, 0.4);
-  assert.equal(mixed.position(600), 1);
-  assert.equal(mixed.position(-400), 0);
-  const positive = barScale([50, 100]);
-  assert.equal(positive.zero, 0);
-  assert.equal(positive.position(50), 0.5);
-  assert.equal(barScale([null, undefined]), null);
-  assert.ok(barScale([0]).position(0) >= 0);
-});
-
 test('headline numbers are compact but rates and years keep their full form', () => {
   assert.match(nbsp(compactMetric('CURRENCY', 1250000, 'USD')), /^USD 1,3\s?M/);
   assert.equal(compactMetric('CURRENCY', 1233.03, 'USD'), 'USD 1.233');
-  assert.equal(compactMetric('CURRENCY', -418.03, 'USD'), 'USD -418');
+  // Negatives start with the minus sign (U+2212), before the currency: as formatMetric and signedDifference.
+  assert.equal(compactMetric('CURRENCY', -418.03, 'USD'), '−USD 418');
+  assert.match(nbsp(compactMetric('CURRENCY', -500_000_000, 'USD')), /^−USD 500 M$/);
+  assert.match(nbsp(compactMetric('SIMULATOR_UNIT', -12_300_000)), /^−12,3 M u\.$/);
   assert.equal(compactMetric('CURRENCY', 42.5, 'USD'), 'USD 42,5');
   assert.equal(compactMetric('YEARS', 3), '3 años');
   assert.match(nbsp(compactMetric('FRACTION', 0.2356)), /^23,56 ?%$/);
@@ -589,8 +550,8 @@ test('the VAN box orders by mean VAN with shared positions, the relevant count a
   assert.deepEqual(againstD.rows.slice(0, 3).map(r => r.chip.tone), ['good', 'good', 'good']);
 
   assert.equal(nbsp(npvRangeLabel('A', best.rows[2].range, 'USD')),
-    'A: media USD 960,00; 8 de cada 10 rondas entre -USD 200,00 y USD 2.000,00; mediana USD 900,00');
-  assert.equal(nbsp(npvRangeLabel('D', best.rows[3].range, 'USD')), 'D: -USD 400,00, sin variación (una sola ronda)');
+    'A: media USD 960,00; 8 de cada 10 rondas entre −USD 200,00 y USD 2.000,00; mediana USD 900,00');
+  assert.equal(nbsp(npvRangeLabel('D', best.rows[3].range, 'USD')), 'D: −USD 400,00, sin variación (una sola ronda)');
   assert.equal(npvRangeLabel('E', null, 'USD'), 'E: sin valor');
 });
 
@@ -716,7 +677,7 @@ test('«Líder por indicador» with deterministic simulations, a single scenario
   assert.deepEqual(leaderRows(currencies, BEST_OF_EACH).map(r => [r.key, r.kind]), [['NPV', 'notComparable'], [NPV_P10, 'notComparable']]);
 });
 
-test('the result screen mounts «Diferencias contra» as screen state, before the conclusion, and the VAN box replaces the ranking card', async () => {
+test('the result screen mounts «Diferencias contra» as screen state and the sections in the order of the mockup', async () => {
   const { readFile, access } = await import('node:fs/promises');
   const dir = new URL('../src/components/comparison/', import.meta.url);
   const results = await readFile(new URL('ComparisonResults.tsx', dir), 'utf8');
@@ -724,11 +685,11 @@ test('the result screen mounts «Diferencias contra» as screen state, before th
   assert.match(results, /<SelectField label="Diferencias contra" density="compact"/);
   assert.match(results, /differenceBaseOptions\(result\)/);
   assert.doesNotMatch(results, /useSearchParams|localStorage|sessionStorage|navigate\(/, 'the base is never saved nor put in the address');
+  // Phase 1c: the value chain and the evolution after the ranges, then «Más indicadores económicos», what is shown nowhere else and the reports.
   const order = ['<ScenarioCards', 'label="Diferencias contra"', '<ComparisonConclusion', '<NpvRanking', '<IndicatorLeaders',
-    '<ScenarioProsCons', '<IndicatorRanges', '<MoreIndicators', '<KeyFindings', '<ComparisonChart', '<ComparisonDetails']
+    '<ScenarioProsCons', '<IndicatorRanges', '<ValueChain', '<ComparisonChart', '<MoreIndicators', '<ComparisonDetails', '<DetailedReports']
     .map(mark => results.indexOf(mark));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `order ${order}`);
-  // Phase 1b-2: the ranges of each indicator and «Más indicadores económicos» replace «Indicadores clave» and «Más indicadores».
   for (const section of ['ScenarioProsCons', 'IndicatorRanges', 'MoreIndicators']) {
     assert.match(results, new RegExp(`<${section} result=\\{result\\} names=\\{names\\} slots=\\{slots\\} base=\\{base\\} />`), section);
   }
@@ -736,6 +697,14 @@ test('the result screen mounts «Diferencias contra» as screen state, before th
   assert.doesNotMatch(results, /MetricBars|key-indicators|Indicadores clave|more-indicators|KEY_METRICS|SECONDARY_METRICS/);
   await assert.rejects(access(new URL('ExecutiveSummary.tsx', dir)), 'the ranking card was replaced');
   assert.doesNotMatch(results, /ExecutiveSummary/);
+  // «Lo más importante» left: the leaders, the pros and cons and the chain say all it said. The evolution has its own card.
+  await assert.rejects(access(new URL('KeyFindings.tsx', dir)), '«Lo más importante» was removed');
+  assert.doesNotMatch(results, /KeyFindings|Lo más importante|findings/);
+  assert.doesNotMatch(results, /xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1\.6fr\)\]/, 'the evolution no longer shares a row');
+  // «Detalle completo» keeps only what no other section shows: taxes, operating hours and the flows per node; no «X menos que el mejor».
+  assert.match(results, /const DETAIL_METRICS: ComparisonMetric\[\] = \['TAXES', 'OPERATING_HOURS'\];/);
+  assert.doesNotMatch(results, /StandingChip|gapText|groupMetrics|que el mejor/);
+  assert.match(results, /Flujos por nodo/);
   // The scenario chosen as base wears a neutral chip on its card.
   assert.match(await readFile(new URL('ScenarioCards.tsx', dir), 'utf8'), /base === s\.evaluationId && <span className=\{`[^`]*\$\{TONE_CLASSES\.muted\}`\}>Base<\/span>/);
 });
@@ -943,4 +912,184 @@ test('«Más indicadores económicos»: ROI, ROE, recupero descontado, OPEX, ing
   const irrLike = moreIndicators({ ...result, metrics: [rowOf('ROE', 'FRACTION', [cellOf('a', null, null, 'UNRANKED', 'NUMERICAL_FAILURE'), cellOf('b', 0.1, null, 'UNRANKED')])] }, BEST_OF_EACH);
   assert.deepEqual([irrLike.rows[0].cells[0].text, irrLike.rows[0].cells[0].title], ['No se puede calcular', 'El cálculo numérico no llegó a un resultado.']);
   assert.deepEqual(moreIndicators({ ...result, metrics: [] }, BEST_OF_EACH).columns, []);
+});
+
+// ---------------------------------------------------------------- phase 1c
+
+const flows = (input, losses) => ({ input, output: input == null ? null : input - (losses ?? 0), exported: null, losses, operatingHours: 8000, events: 1 });
+const nodeRow = (nodeKey, nodeType, cells, name = nodeKey) => ({ nodeKey, name, nodeType, relevant: true,
+  values: Object.entries(cells).map(([evaluationId, f]) => ({ evaluationId, present: f !== undefined, flows: f ?? null })) });
+const chainResult = (nodes, findings = []) => ({ scenarios: [sc('a'), sc('b'), sc('c')], nodes, findings });
+const NAMES_ABC = { a: 'Alfa', b: 'Beta', c: 'Gama' };
+const laneOf = (lanes, id) => lanes.find(l => l.evaluationId === id);
+const stageNodes = (lane, stage) => lane.stages.find(s => s.id === stage).nodes;
+
+test('every node type of the catalogue has a chain stage, in the order the gas goes through them', async () => {
+  const { CHAIN_STAGES, NODE_STAGES } = resultApi;
+  assert.deepEqual(CHAIN_STAGES.map(s => s.label), ['Producción', 'Recolección', 'Tratamiento', 'Transporte', 'Compresión', 'Licuefacción', 'Despacho', 'Buques']);
+  const { readFile } = await import('node:fs/promises');
+  const types = [...(await readFile(new URL('../src/types/diagram.ts', import.meta.url), 'utf8'))
+    .match(/export type NodeType =([^;]+);/)[1].matchAll(/'([A-Z_]+)'/g)].map(m => m[1]);
+  assert.equal(types.length, 12);
+  assert.deepEqual(types.filter(type => !NODE_STAGES[type]), [], 'a node type without a stage');
+  assert.deepEqual([NODE_STAGES.PIPELINE, NODE_STAGES.PIPELINE_CONECTION], ['transport', 'transport']);
+  assert.deepEqual([NODE_STAGES.GROUND_LIQUEFACTION_PLANT, NODE_STAGES.FLNG_UNIT], ['liquefaction', 'liquefaction']);
+  assert.deepEqual([NODE_STAGES.SEAPORT_TERMINAL, NODE_STAGES.INDUSTRIAL_CONSUMPTION, NODE_STAGES.INTERNAL_CONSUMPTION], ['dispatch', 'dispatch', 'dispatch']);
+  assert.equal(NODE_STAGES.LNG_CAMER, 'carriers');
+});
+
+test('a node loses its losses over its input; no input, no flows or no losses read «No hay dato», never zero', () => {
+  const { lossRate, NO_DATA } = resultApi;
+  assert.equal(lossRate(flows(200, 5)), 0.025);
+  assert.equal(lossRate(flows(200, 0)), 0);
+  assert.equal(lossRate(flows(0, 0)), null, 'nothing comes in');
+  assert.equal(lossRate(flows(0, 3)), null);
+  assert.equal(lossRate(flows(null, 3)), null);
+  assert.equal(lossRate(flows(100, null)), null);
+  assert.equal(lossRate(null), null);
+  const [lane] = resultApi.valueChain({ scenarios: [sc('a')], nodes: [nodeRow('w', 'WELL', { a: flows(0, 0) })], findings: [] }, NAMES_ABC);
+  assert.equal(stageNodes(lane, 'production')[0].loss, NO_DATA);
+  assert.equal(stageNodes(lane, 'production')[0].topLoss, false);
+  assert.equal(lane.summary, 'No hay dato de pérdidas en este escenario.');
+});
+
+test('the chain: one lane per scenario, every stage kept (empty ones too), nodes of a stage stacked in the result order', () => {
+  const lanes = resultApi.valueChain(chainResult([
+    nodeRow('w', 'WELL', { a: flows(1000, 4), b: flows(1000, 4), c: flows(1000, 4) }, 'Pozos'),
+    nodeRow('p1', 'PIPELINE', { a: flows(900, 30), b: flows(900, 30), c: flows(900, 30) }, 'Gasoducto 1'),
+    nodeRow('p2', 'PIPELINE_CONECTION', { a: flows(400, 8), b: flows(400, 8), c: flows(400, 8) }, 'Conexión'),
+    nodeRow('ship', 'LNG_CAMER', { a: flows(300, 2), b: flows(300, 2), c: flows(300, 2) }, 'Buques'),
+  ]), NAMES_ABC);
+  assert.deepEqual(lanes.map(l => l.evaluationId), ['a', 'b', 'c']);
+  const a = laneOf(lanes, 'a');
+  assert.equal(a.stages.length, 8, 'a stage without nodes keeps its column');
+  assert.deepEqual(a.stages.map(s => s.nodes.length), [1, 0, 0, 2, 0, 0, 0, 1]);
+  assert.deepEqual(stageNodes(a, 'transport').map(n => n.name), ['Gasoducto 1', 'Conexión'], 'stacked in their stage');
+  assert.equal(nbsp(stageNodes(a, 'transport')[0].loss).replace(/\s*%/, ' %'), '3,33 %');
+  assert.deepEqual(a.unstaged, []);
+  // Only the largest share wears «Mayor pérdida», and the line under the name says where.
+  assert.deepEqual(a.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name), ['Gasoducto 1']);
+  assert.match(nbsp(a.summary), /^Pierde más en Gasoducto 1: 3,33 ?% de lo que le entra\.$/);
+});
+
+test('«Mayor pérdida»: every node in a tie at the top, none when nothing is lost', () => {
+  const tied = laneOf(resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [
+    nodeRow('t', 'TREATMENT_PLANT', { a: flows(100, 2) }, 'Planta'),
+    nodeRow('c', 'COMPRESSING_PLANT', { a: flows(50, 1) }, 'Compresora'),
+    nodeRow('w', 'WELL', { a: flows(100, 1) }, 'Pozos'),
+  ] }, NAMES_ABC), 'a');
+  assert.deepEqual(tied.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name), ['Planta', 'Compresora']);
+  assert.match(nbsp(tied.summary), /^Pierde más en Planta y Compresora: 2,00 ?% de lo que les entra\.$/);
+  const none = laneOf(resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [
+    nodeRow('w', 'WELL', { a: flows(100, 0) }), nodeRow('g', 'GATHERING_NETWORK', { a: flows(100, 0) }),
+  ] }, NAMES_ABC), 'a');
+  assert.deepEqual(none.stages.flatMap(s => s.nodes).filter(n => n.topLoss), [], 'a loss of 0 is never the largest');
+  assert.equal(none.summary, 'Ningún nodo pierde gas.');
+});
+
+test('a node in some chains only appears in those lanes, says which in plain words and never counts as zero', () => {
+  const finding = { type: 'NODE_PARTIAL', evaluationIds: ['a', 'c'], metric: null, nodeKey: 'flng', relativeGap: null, message: 'Nodo «FLNG»: solo está en Alfa y Gama.' };
+  const lanes = resultApi.valueChain(chainResult([
+    nodeRow('w', 'WELL', { a: flows(100, 1), b: flows(100, 1), c: flows(100, 1) }),
+    nodeRow('flng', 'FLNG_UNIT', { a: flows(80, 6), b: undefined, c: flows(80, 6) }, 'FLNG'),
+    // No finding for this one: the presence of its cells tells.
+    nodeRow('ship', 'LNG_CAMER', { a: undefined, b: flows(50, 1), c: undefined }, 'Buque'),
+  ], [finding]), NAMES_ABC);
+  assert.deepEqual(stageNodes(laneOf(lanes, 'a'), 'liquefaction').map(n => n.partial), ['Solo en la cadena de «Alfa» y «Gama»']);
+  assert.deepEqual(stageNodes(laneOf(lanes, 'b'), 'liquefaction'), [], 'absent: not a node at zero');
+  assert.deepEqual(stageNodes(laneOf(lanes, 'b'), 'carriers').map(n => n.partial), ['Solo en la cadena de «Beta»']);
+  assert.equal(stageNodes(laneOf(lanes, 'a'), 'production')[0].partial, null, 'in every chain: no note');
+  assert.equal(resultApi.partialNodeNote(['A', 'B', 'C']), 'Solo en la cadena de «A», «B» y «C»');
+});
+
+test('a node of an unknown or missing type is listed apart, never dropped; no nodes at all is said plainly', () => {
+  const [lane] = resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [nodeRow('x', null, { a: flows(10, 1) }, 'Viejo'), nodeRow('y', 'NEW_TYPE', { a: flows(10, 0) }, 'Nuevo')] }, NAMES_ABC);
+  assert.deepEqual(lane.unstaged.map(n => n.name), ['Viejo', 'Nuevo']);
+  assert.ok(lane.stages.every(s => !s.nodes.length));
+  const [empty] = resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [] }, NAMES_ABC);
+  assert.equal(empty.summary, 'La simulación no guarda los nodos de este escenario.');
+});
+
+test('the chain box: the group colour and icon with the stage and type in words, «Mayor pérdida» as a chip, the «i», room for capacity', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
+  assert.match(chain, /<h2 id="value-chain" className=\{blockHeading\}>Dónde se limita la cadena de valor<\/h2>/);
+  assert.match(chain, /<InfoPopover title="Cómo se calcula la pérdida">\{CHAIN_HELP\}<\/InfoPopover>/);
+  assert.match(chain, /<h3 className=\{`\$\{subHeading\}/);
+  assert.match(chain, /<SeriesMarker slot=/);
+  assert.match(chain, /<ScenarioStatusChip label=\{TOP_LOSS\}/);
+  assert.match(chain, /verticalColor\(resolved, /, 'the colour of the group (palette B), as the editor');
+  assert.match(chain, /<NodeIcon type=/, 'a shape besides the colour');
+  assert.match(chain, /role="img" aria-label=\{type \?\? 'Nodo'\}/, 'the type in words');
+  assert.match(chain, /xl:grid-cols-8/);
+  assert.match(chain, /xl:sr-only/, 'each stage names itself when the columns do not');
+  assert.match(chain, /min-h-10/, 'the figures keep room for capacity (phase 2)');
+  assert.doesNotMatch(chain, /[>'"]\s*(Capacidad|Saturado)/, 'capacity arrives in phase 2 (only the comments name it)');
+  assert.doesNotMatch(chain, /text-\[(10|11|13|15|17)px\]|text-(xl|2xl)/, 'sizes outside the scale');
+});
+
+test('«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data', () => {
+  const { SERIES_FIELDS, hasAnnualData } = resultApi;
+  assert.deepEqual(SERIES_FIELDS.map(f => [f.field, f.tab, f.unit]), [
+    ['cumulativeCashFlow', 'Recupero de la inversión', 'CURRENCY'], ['cashFlow', 'Flujo de caja anual', 'CURRENCY'],
+    ['producedVolume', 'Volumen producido', 'SIMULATOR_UNIT'], ['exportedVolume', 'Volumen exportado', 'SIMULATOR_UNIT']]);
+  assert.match(SERIES_FIELDS[0].description, /Donde la línea cruza el cero, se recuperó lo invertido\./);
+  assert.equal(hasAnnualData([]), false);
+  assert.equal(hasAnnualData([{ points: [] }, { points: [{ year: 2027, cashFlow: null, cumulativeCashFlow: null, producedVolume: null, exportedVolume: null }] }]), false);
+  assert.equal(hasAnnualData([{ points: [{ year: 2027, cashFlow: null, cumulativeCashFlow: null, producedVolume: 3, exportedVolume: null }] }]), true);
+});
+
+test('the names at the end of the lines never overlap, stay near their line and inside the chart', () => {
+  const { placeEndLabels, wrapName } = resultApi;
+  // Apart enough: each one where its line ends (centred on it).
+  assert.deepEqual(placeEndLabels([{ id: 'a', y: 50, lines: 1 }, { id: 'b', y: 200, lines: 1 }], 0, 300, 16), { a: 42, b: 192 });
+  // Eight lines ending at the same value: stacked, 2px apart, in order, none above the top nor under the bottom.
+  const eight = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, y: 280, lines: i % 2 ? 2 : 1 }));
+  const tops = placeEndLabels(eight, 0, 300, 16);
+  const boxes = eight.map(l => ({ top: tops[l.id], bottom: tops[l.id] + l.lines * 16 })).sort((x, y) => x.top - y.top);
+  boxes.forEach((box, i) => { if (i) assert.ok(box.top >= boxes[i - 1].bottom, `overlap ${JSON.stringify(boxes)}`); });
+  assert.ok(boxes[0].top >= 0 && boxes.at(-1).bottom <= 300, JSON.stringify(boxes));
+  assert.deepEqual(placeEndLabels([], 0, 300, 16), {});
+  // Names break between words, never inside one.
+  assert.deepEqual(wrapName('Ampliación del gasoducto', 20), ['Ampliación del', 'gasoducto']);
+  assert.deepEqual(wrapName('Supercalifragilísticoespialidoso', 20), ['Supercalifragilísticoespialidoso']);
+});
+
+test('the evolution chart: one card with its tabs, names at the end of the lines in 12px ink, the legend and the table of values', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const chart = await readFile(new URL('../src/components/comparison/ComparisonChart.tsx', import.meta.url), 'utf8');
+  assert.match(chart, /<h2 id="year-evolution" className=\{blockHeading\}>Evolución año por año<\/h2>/);
+  assert.match(chart, /segmentGroupClasses\(\)/);
+  assert.match(chart, /segmentClasses\(field === f\.field\)\}>\{f\.tab\}/);
+  assert.match(chart, /className="fill-ink-700 text-xs"/, 'the names at the end: 12px, an ink fill');
+  assert.match(chart, /placeEndLabels\(/);
+  assert.match(chart, /aria-label="Referencias"/, 'the legend with the shapes stays');
+  assert.match(chart, /Ver la tabla de valores/);
+  assert.match(chart, /Las simulaciones no guardan datos año por año\./);
+  assert.match(chart, /volume && <InfoPopover title="Unidades del simulador">\{SIMULATOR_UNIT_HELP\}<\/InfoPopover>/);
+  // Drawn at its real width: no viewBox stretched over the page, so 12px is 12px.
+  assert.match(chart, /viewBox=\{`0 0 \$\{width\} \$\{height\}`\}/);
+  assert.doesNotMatch(chart, /text-\[(10|11|13|15|17)px\]|font-size/);
+});
+
+test('«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route', async () => {
+  const { DETAILED_REPORTS, COMING_SOON } = resultApi;
+  assert.deepEqual(DETAILED_REPORTS.map(r => r.title), ['Todos los indicadores', 'Flujos por nodo', 'Rondas y semillas', 'Año por año']);
+  assert.ok(DETAILED_REPORTS.every(r => r.to === null && r.text.endsWith('.')));
+  assert.equal(COMING_SOON, 'Próximamente');
+  const { readFile } = await import('node:fs/promises');
+  const reports = await readFile(new URL('../src/components/comparison/DetailedReports.tsx', import.meta.url), 'utf8');
+  assert.match(reports, /<h2 id="detailed-reports" className=\{blockHeading\}>Reportes detallados<\/h2>/);
+  assert.match(reports, /report\.to \? <Link to=\{report\.to\}/, 'a link only with a route');
+  assert.match(reports, /<ScenarioStatusChip label=\{COMING_SOON\} tone="neutral"/);
+  assert.doesNotMatch(reports, /href=|tabIndex|onClick/, 'not clickable, not focusable');
+  const nav = await readFile(new URL('../src/components/layout/navItems.tsx', import.meta.url), 'utf8');
+  assert.match(nav, /\{ label: 'Reportes', icon: <ReportIcon \/>, availability: 'soon' \}/, 'when Reportes gets a route, give the reports theirs');
+});
+
+test('a difference and every figure of the screen write negatives with the minus sign, never a hyphen', () => {
+  const { signedDifference, MINUS } = resultApi;
+  assert.equal(MINUS, '−');
+  assert.equal(signedDifference('FRACTION', -0.015), `${MINUS}1,5 p.p.`);
+  assert.ok(!nbsp(resultApi.compactMetric('CURRENCY', -2_000_000, 'USD')).includes('-'));
 });

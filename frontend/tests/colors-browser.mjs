@@ -41,7 +41,11 @@ const compared = (ids) => ids.map((id) => {
     deleted: false, evaluatedAt: when, mode: 'DETERMINISTIC', rounds: 1, seed: null, currency: 'USD', startYear: 2030, years: 3, wacc: 0.1, bestIn: [] };
 });
 const resultFor = (ids) => ({
-  relevanceThreshold: 0.05, rateThreshold: 0.01, scenarios: compared(ids), metrics: [], nodes: [], warnings: [], findings: [],
+  relevanceThreshold: 0.05, rateThreshold: 0.01, scenarios: compared(ids), nodes: [], warnings: [], findings: [],
+  // Taxes are shown only in «Detalle completo», whose column headers carry each scenario's colour.
+  metrics: [{ metric: 'TAXES', label: 'Impuestos', category: 'CASH_FLOW', unit: 'CURRENCY', preference: 'NEUTRAL', bestEvaluationIds: [],
+    worstEvaluationIds: [], relevant: false, values: ids.map((id) => ({ evaluationId: `e${id.slice(1)}`, rank: null, gapToBest: null,
+      relativeGapToBest: null, standing: 'UNRANKED', value: { value: 100, status: 'AVAILABLE', availableRounds: 1, totalRounds: 1, distribution: null } })) }],
   annual: ids.map((id) => ({ evaluationId: `e${id.slice(1)}`, points: [2030, 2031, 2032, 2033].map((year, t) => ({
     year, cashFlow: t * 10, cumulativeCashFlow: t * 25 * (Number(id.slice(1)) + 1), producedVolume: 1, exportedVolume: 1 })) })),
 });
@@ -116,7 +120,7 @@ try {
     const dots = await page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="compared-scenarios"] > ul > li')].map((li) =>
       [li.textContent, getComputedStyle(li.querySelector('h3 svg')).fill]));
     assert.deepEqual(dots.map((d) => d[1]), [0, 2, 1].map((i) => rgb(SLOTS[i])), `${at}: the result keeps the colours of the selection`);
-    await page.locator('details > summary').first().click();
+    await page.locator('details > summary', { hasText: 'Detalle completo' }).click();
     const headers = await page.evaluate(() => [...document.querySelectorAll('details thead')].flatMap((thead) =>
       [...thead.querySelectorAll('th span[aria-hidden]')].map((dot) => getComputedStyle(dot).backgroundColor)));
     assert.ok(headers.length >= 3, `${at}: column headers carry the colour`);

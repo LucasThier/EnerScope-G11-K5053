@@ -4,8 +4,6 @@ import type {
   ComparisonRequest,
   ComparisonResult,
   ComparedScenario,
-  FindingType,
-  MetricCategory,
   MetricCell,
   MetricRow,
   MetricUnit,
@@ -27,14 +25,6 @@ export const MIN_SCENARIOS = 2;
 export const PREVIEW_ID = 'sin-guardar';
 /** The categorical palette identifies eight scenarios; the backend enforces the same cap. */
 export const MAX_SCENARIOS = 8;
-
-export const CATEGORY_LABELS: Record<MetricCategory, string> = {
-  FINANCIAL: 'Indicadores financieros',
-  COST: 'Costos (CAPEX / OPEX)',
-  CASH_FLOW: 'Flujo de caja',
-  PHYSICAL: 'Resultados físicos',
-};
-const CATEGORY_ORDER: MetricCategory[] = ['FINANCIAL', 'COST', 'CASH_FLOW', 'PHYSICAL'];
 
 export const STANDING_LABELS: Record<Standing, string> = {
   BEST: 'El mejor',
@@ -120,8 +110,20 @@ export function statusDetail(status: string | null | undefined): string | null {
   return (status && STATUS_DETAILS[status]) || null;
 }
 
+/** The minus sign of the result screen: U+2212, never the hyphen Intl writes («−USD 500 M», «−1,5 p.p.», «−3,40 %»). */
+export const MINUS = '\u2212';
+
+/** Intl writes a negative number with a hyphen; the screen writes every negative with {@link MINUS}. */
+function withMinus(text: string): string {
+  return text.replace('-', MINUS);
+}
+
 export function formatMetric(unit: MetricUnit, value: number | null | undefined, currency?: string | null): string {
   if (!finite(value)) return 'No disponible';
+  return withMinus(formatFinite(unit, value, currency));
+}
+
+function formatFinite(unit: MetricUnit, value: number, currency?: string | null): string {
   switch (unit) {
     case 'CURRENCY':
       if (currency) {
@@ -146,21 +148,24 @@ export function formatMetric(unit: MetricUnit, value: number | null | undefined,
 }
 
 /**
- * Short form for headline numbers and bars: whole units with separators below a million
+ * Short form for headline numbers and axes: whole units with separators below a million
  * ("USD 1.233", "USD 815"; cents only under 100) and "M" from a million up ("USD 1,3 M",
  * "45,6 M u."). Spanish has no natural short form for thousands, so "1,2 K" is avoided.
+ * A negative one starts with the minus sign, before the currency: "−USD 418".
  */
 export function compactMetric(unit: MetricUnit, value: number | null | undefined, currency?: string | null): string {
   if (!finite(value)) return 'No disponible';
   if (unit === 'FRACTION' || unit === 'YEARS') return formatMetric(unit, value, currency);
+  // The sign goes first, before the currency too, as in formatMetric and signedDifference: «−USD 500 M».
+  const sign = value < 0 ? MINUS : '';
   const size = Math.abs(value);
   const compact = size >= 1_000_000
-    ? new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
-    : NUMBER(size >= 100 ? 0 : 2).format(value);
-  if (unit === 'CURRENCY') return (currency ? currency + ' ' : '') + compact;
-  if (unit === 'HOURS') return compact + ' h';
-  if (unit === 'COUNT') return compact;
-  return compact + ' u.';
+    ? new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 }).format(size)
+    : NUMBER(size >= 100 ? 0 : 2).format(size);
+  if (unit === 'CURRENCY') return sign + (currency ? currency + ' ' : '') + compact;
+  if (unit === 'HOURS') return sign + compact + ' h';
+  if (unit === 'COUNT') return sign + compact;
+  return sign + compact + ' u.';
 }
 
 /** The cell's value, or why there is none. */
@@ -175,43 +180,12 @@ export function roundsNote(cell: Pick<MetricCell, 'value'>): string | null {
   return availableRounds === totalRounds ? `Media de ${roundsLabel(totalRounds)}` : `Media de ${availableRounds} de ${roundsLabel(totalRounds)}`;
 }
 
-/**
- * How far a value is from the best one, in plain words and in the indicator's unit:
- * "USD 514 menos que el mejor", "1 año más que el mejor", "8,73 p.p. menos que el mejor".
- * The best one reads "El mejor"; unranked values have no text.
- */
-export function gapText(row: Pick<MetricRow, 'unit' | 'preference'>, cell: Pick<MetricCell, 'standing' | 'gapToBest'>,
-                        currency?: string | null): string | null {
-  if (cell.standing === 'BEST') return 'El mejor';
-  if (cell.standing === 'TIED') return 'Igual en todos';
-  if ((cell.standing !== 'MIDDLE' && cell.standing !== 'WORST') || !finite(cell.gapToBest)) return null;
-  const gap = cell.gapToBest;
-  const direction = row.preference === 'LOWER_IS_BETTER' ? 'más' : 'menos';
-  const amount = row.unit === 'FRACTION' ? NUMBER(2).format(gap * 100) + ' p.p.'
-    : row.unit === 'YEARS' ? NUMBER(1).format(gap) + (gap === 1 ? ' año' : ' años')
-    : compactMetric(row.unit, gap, currency);
-  return `${amount} ${direction} que el mejor`;
-}
-
 /** "1.º", "2.º"… for ranked values. */
 export function rankLabel(rank: number | null | undefined): string | null {
   return rank == null ? null : `${rank}.º`;
 }
 
 export type Tone = 'good' | 'bad' | 'neutral' | 'muted';
-
-export function standingTone(standing: Standing): Tone {
-  if (standing === 'BEST') return 'good';
-  if (standing === 'WORST') return 'bad';
-  return 'muted';
-}
-
-/** Losing value or never recovering the investment is a warning; other gaps are information. */
-export function findingTone(type: FindingType): Tone {
-  if (type === 'NPV_SIGN_SPLIT' || type === 'AVAILABILITY_SPLIT') return 'bad';
-  if (type === 'LARGE_GAP') return 'neutral';
-  return 'muted';
-}
 
 export const TONE_CLASSES: Record<Tone, string> = {
   good: 'border-brand-200 bg-brand-50 text-brand-800',
@@ -223,32 +197,19 @@ export const TONE_CLASSES: Record<Tone, string> = {
 /** Stroke pattern per slot (SVG `stroke-dasharray`): the line charts do not tell scenarios by colour alone. */
 export const DASHES: (string | undefined)[] = [undefined, '7 4', '2 3', '9 3 2 3', '12 5', '4 2', '1 4', '6 2 2 2 2 2'];
 
-const STRIPE = 'rgba(255,255,255,.62)';
-/** Bar fill per slot (a CSS `background-image` laid over the slot's colour); slot 1 is solid. */
-export const PATTERNS: (string | undefined)[] = [
-  undefined,
-  `repeating-linear-gradient(45deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `radial-gradient(${STRIPE} 1.3px,transparent 1.6px) 0 0/5px 5px`,
-  `repeating-linear-gradient(0deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `repeating-linear-gradient(45deg,${STRIPE} 0 1.5px,transparent 1.5px 5px),repeating-linear-gradient(-45deg,${STRIPE} 0 1.5px,transparent 1.5px 5px)`,
-  `repeating-linear-gradient(90deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `repeating-linear-gradient(-45deg,${STRIPE} 0 2px,transparent 2px 5px)`,
-  `conic-gradient(${STRIPE} 25%,transparent 0 50%,${STRIPE} 0 75%,transparent 0) 0 0/6px 6px`,
-];
-
 /**
  * Scenario identity colours, one per slot (0–7). Spelled out in full so Tailwind generates them. Identity only: text stays in
- * ink tokens. `tint` is the chosen card's ground, `dash` and `pattern` are the non-colour signals of the charts.
+ * ink tokens. `tint` is the chosen card's ground, `dash` is the non-colour signal of the line charts.
  */
 const SERIES = [
-  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0], pattern: PATTERNS[0] },
-  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1], pattern: PATTERNS[1] },
-  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2], pattern: PATTERNS[2] },
-  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3], pattern: PATTERNS[3] },
-  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4], pattern: PATTERNS[4] },
-  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5], pattern: PATTERNS[5] },
-  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6], pattern: PATTERNS[6] },
-  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7], pattern: PATTERNS[7] },
+  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0] },
+  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1] },
+  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2] },
+  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3] },
+  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4] },
+  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5] },
+  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6] },
+  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7] },
 ];
 
 /** The colour (and chart signals) of the scenario in `slot` (0–7). Never cycled: the cap is eight. */
@@ -256,14 +217,6 @@ export function seriesColor(slot: number) {
   return SERIES[Math.min(Math.max(slot, 0), SERIES.length - 1)];
 }
 
-/** CSS `background` of a chart bar in `slot`: its pattern over its colour (slot 1 is a solid colour). */
-export function seriesBarBackground(slot: number): string | undefined {
-  const index = Math.min(Math.max(slot, 0), SERIES.length - 1);
-  const pattern = PATTERNS[index];
-  return pattern ? `${pattern},var(--color-series-${index + 1})` : undefined;
-}
-
-/** One shape per slot (circle, square, triangle, diamond, cross, star, inverted triangle, hexagon), in a 12×12 box. */
 const SHAPES: string[] = [
   'M6 .5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z',
   'M.5 .5h11v11h-11Z',
@@ -329,17 +282,6 @@ export function resultSlots(scenarios: { scenarioId: string | null }[], carried?
     used.add(next);
     return next;
   });
-}
-
-export interface MetricGroup { category: MetricCategory; label: string; rows: MetricRow[] }
-
-/** Rows grouped by category in a fixed order; empty groups are dropped. */
-export function groupMetrics(rows: MetricRow[], relevantOnly = false): MetricGroup[] {
-  return CATEGORY_ORDER.map(category => ({
-    category,
-    label: CATEGORY_LABELS[category],
-    rows: rows.filter(row => row.category === category && (!relevantOnly || row.relevant)),
-  })).filter(group => group.rows.length > 0);
 }
 
 /** The label of a deleted scenario in a saved comparison. */
@@ -467,35 +409,67 @@ export function byRank<T extends Pick<MetricCell, 'rank'>>(cells: T[]): T[] {
     .map(entry => entry.cell);
 }
 
-// ---------------------------------------------------------------- bars
-
-export interface BarScale {
-  /** Where zero sits, 0..1 from the left. */
-  zero: number;
-  /** Position of a value, 0..1 from the left. */
-  position: (value: number) => number;
-}
-
-/** A shared horizontal scale for bars of one metric: always includes zero, so negatives grow left. */
-export function barScale(values: (number | null | undefined)[]): BarScale | null {
-  const present = values.filter(finite);
-  if (!present.length) return null;
-  const min = Math.min(0, ...present);
-  const max = Math.max(0, ...present);
-  const span = max - min || 1;
-  return { zero: (0 - min) / span, position: value => (value - min) / span };
-}
-
 // ---------------------------------------------------------------- chart
 
 export type SeriesField = 'cumulativeCashFlow' | 'cashFlow' | 'producedVolume' | 'exportedVolume';
 
-export const SERIES_FIELDS: { field: SeriesField; label: string; unit: MetricUnit; question: string }[] = [
-  { field: 'cumulativeCashFlow', label: 'Flujo de caja acumulado', unit: 'CURRENCY', question: '¿Cuándo se recupera la inversión?' },
-  { field: 'cashFlow', label: 'Flujo de caja anual', unit: 'CURRENCY', question: '¿Cuánto deja cada año?' },
-  { field: 'producedVolume', label: 'Volumen producido', unit: 'SIMULATOR_UNIT', question: '¿Cuánto se produce cada año?' },
-  { field: 'exportedVolume', label: 'Volumen exportado', unit: 'SIMULATOR_UNIT', question: '¿Cuánto se exporta cada año?' },
+/**
+ * The tabs of «Evolución año por año»: the tab's name, the series it draws (for the chart's accessible name and the
+ * table), its unit and the line under the title. The cumulative cash flow is the running sum of the yearly one.
+ */
+export const SERIES_FIELDS: { field: SeriesField; tab: string; label: string; unit: MetricUnit; description: string }[] = [
+  { field: 'cumulativeCashFlow', tab: 'Recupero de la inversión', label: 'Flujo de caja acumulado', unit: 'CURRENCY',
+    description: 'Flujo de caja acumulado, media de las rondas. Donde la línea cruza el cero, se recuperó lo invertido.' },
+  { field: 'cashFlow', tab: 'Flujo de caja anual', label: 'Flujo de caja anual', unit: 'CURRENCY',
+    description: 'Lo que entra o sale de caja cada año. Negativo: se invierte o se pierde; positivo: se gana.' },
+  { field: 'producedVolume', tab: 'Volumen producido', label: 'Volumen producido', unit: 'SIMULATOR_UNIT',
+    description: 'Gas que produce el escenario cada año, en unidades del simulador.' },
+  { field: 'exportedVolume', tab: 'Volumen exportado', label: 'Volumen exportado', unit: 'SIMULATOR_UNIT',
+    description: 'Gas que se exporta cada año, en unidades del simulador.' },
 ];
+
+/** Whether any scenario has at least one year with a value in any series: without one, the evolution is an empty state. */
+export function hasAnnualData(annual: { points: SeriesPoint[] }[]): boolean {
+  return annual.some(series => series.points.some(point => SERIES_FIELDS.some(({ field }) => finite(point[field]))));
+}
+
+/** One label at the end of a line: its anchor (the line's last value, in px) and how many text lines the name takes. */
+export interface EndLabel { id: string; y: number; lines: number }
+
+/**
+ * Where the name at the end of each line goes: as close to its line as it can, without two names overlapping. Names
+ * are placed top to bottom; one that would overlap the one above moves down, and when the last one would leave the
+ * chart they all move up together (never above `top`). `lineHeight` is the height of one text line, in px.
+ */
+export function placeEndLabels(labels: EndLabel[], top: number, bottom: number, lineHeight: number): Record<string, number> {
+  const sorted = [...labels].sort((a, b) => a.y - b.y || a.id.localeCompare(b.id));
+  const placed: { id: string; y: number; height: number }[] = [];
+  for (const label of sorted) {
+    const height = label.lines * lineHeight;
+    const above = placed[placed.length - 1];
+    const y = Math.max(top, label.y - height / 2, above ? above.y + above.height + 2 : top);
+    placed.push({ id: label.id, y, height });
+  }
+  const last = placed[placed.length - 1];
+  const excess = last ? last.y + last.height - bottom : 0;
+  if (excess > 0) {
+    // Move every name up by the excess, but none above `top`; the stack keeps its order and gaps.
+    const shift = Math.min(excess, placed[0].y - top);
+    placed.forEach(label => { label.y -= shift; });
+  }
+  return Object.fromEntries(placed.map(label => [label.id, label.y]));
+}
+
+/** A name broken into lines of at most `width` characters, between words; a word is never cut. */
+export function wrapName(name: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of name.split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (last != null && (last + ' ' + word).length <= width) lines[lines.length - 1] = last + ' ' + word;
+    else lines.push(word);
+  }
+  return lines.length ? lines : [name];
+}
 
 export interface ChartPoint { year: number; value: number }
 
@@ -825,7 +799,7 @@ export function relevanceRuleText(thresholds: Thresholds): string {
  */
 export function signedDifference(unit: MetricUnit, difference: number, currency?: string | null): string {
   if (difference === 0) return 'Igual';
-  const sign = difference > 0 ? '+' : '−';
+  const sign = difference > 0 ? '+' : MINUS;
   const size = Math.abs(difference);
   const amount = unit === 'FRACTION' ? NUMBER(2).format(size * 100) + ' p.p.'
     : unit === 'YEARS' ? NUMBER(1).format(size) + (size === 1 ? ' año' : ' años')
@@ -1325,6 +1299,139 @@ export function moreIndicators(result: ResultForDifferences, base: DifferenceBas
     })),
   };
 }
+
+// ---------------------------------------------------------------- where the value chain is limited
+
+export type ChainStageId = 'production' | 'gathering' | 'treatment' | 'transport' | 'compression' | 'liquefaction' | 'dispatch' | 'carriers';
+
+/** The stages of «Dónde se limita la cadena de valor», in the order the gas goes through them: one column each. */
+export const CHAIN_STAGES: { id: ChainStageId; label: string }[] = [
+  { id: 'production', label: 'Producción' },
+  { id: 'gathering', label: 'Recolección' },
+  { id: 'treatment', label: 'Tratamiento' },
+  { id: 'transport', label: 'Transporte' },
+  { id: 'compression', label: 'Compresión' },
+  { id: 'liquefaction', label: 'Licuefacción' },
+  { id: 'dispatch', label: 'Despacho' },
+  { id: 'carriers', label: 'Buques' },
+];
+
+/** The stage of each node type: a fixed map in the front (the backend sends the type, not the stage). */
+export const NODE_STAGES: Record<string, ChainStageId> = {
+  WELL: 'production',
+  GATHERING_NETWORK: 'gathering',
+  TREATMENT_PLANT: 'treatment',
+  PIPELINE: 'transport',
+  PIPELINE_CONECTION: 'transport',
+  COMPRESSING_PLANT: 'compression',
+  GROUND_LIQUEFACTION_PLANT: 'liquefaction',
+  FLNG_UNIT: 'liquefaction',
+  SEAPORT_TERMINAL: 'dispatch',
+  INDUSTRIAL_CONSUMPTION: 'dispatch',
+  INTERNAL_CONSUMPTION: 'dispatch',
+  LNG_CAMER: 'carriers',
+};
+
+/** What a node box says when there is no loss to show: nothing came in, or the simulation did not keep the flows. */
+export const NO_DATA = 'No hay dato';
+
+export const TOP_LOSS = 'Mayor pérdida';
+
+export const CHAIN_HELP = 'Cada nodo muestra qué parte de lo que le entra pierde: sus pérdidas sobre su entrada, con la media de las '
+  + 'rondas de cada una. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
+  + 'Si a un nodo no le entra gas, no hay dato.';
+
+/**
+ * The share of what comes into a node that it loses: losses over input, both the mean of the rounds. Null (shown as
+ * «No hay dato», never as zero) without flows, without losses or when nothing comes in.
+ */
+export function lossRate(flows: { input: number | null; losses: number | null } | null | undefined): number | null {
+  if (!flows || !finite(flows.input) || !finite(flows.losses) || flows.input <= 0) return null;
+  return flows.losses / flows.input;
+}
+
+/** «Solo en la cadena de «A» y «B»»: a node that is in some of the compared chains only. */
+export function partialNodeNote(names: string[]): string {
+  const quoted = names.map(name => `«${name}»`);
+  const list = quoted.length <= 1 ? quoted.join('') : quoted.slice(0, -1).join(', ') + ' y ' + quoted[quoted.length - 1];
+  return `Solo en la cadena de ${list}`;
+}
+
+export interface ChainNode {
+  nodeKey: string;
+  name: string;
+  nodeType: string | null;
+  /** Losses over input, or null when there is no figure. */
+  lossRate: number | null;
+  /** The loss as the box shows it: a percent, or «No hay dato». */
+  loss: string;
+  /** The node that loses the largest share in its scenario (every one of them in a tie), only when it loses something. */
+  topLoss: boolean;
+  /** Present in only some of the compared chains: which ones, in plain words; null when it is in all of them. */
+  partial: string | null;
+}
+
+export interface ChainLane {
+  evaluationId: string;
+  /** Every stage, in order; a stage without nodes has an empty list (the box shows a dash, so the rows stay aligned). */
+  stages: { id: ChainStageId; label: string; nodes: ChainNode[] }[];
+  /** Nodes whose type has no stage (an unknown or missing type): listed after the stages, never dropped. */
+  unstaged: ChainNode[];
+  /** The line under the scenario's name: where it loses the most. */
+  summary: string;
+}
+
+/**
+ * «Dónde se limita la cadena de valor»: one lane per scenario, one column per stage, its nodes stacked in their stage
+ * in the result's order. A node only appears in the lanes of the scenarios that have it (`NodeCell.present`); one that
+ * is in some chains only says so (from the NODE_PARTIAL finding when there is one), and it never counts as zero.
+ */
+export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' | 'findings'>, names: Record<string, string>): ChainLane[] {
+  const partialOf = (row: ComparisonResult['nodes'][number]): string | null => {
+    const finding = result.findings.find(f => f.type === 'NODE_PARTIAL' && f.nodeKey === row.nodeKey);
+    const present = finding?.evaluationIds.length ? finding.evaluationIds : row.values.filter(c => c.present).map(c => c.evaluationId);
+    const order = result.scenarios.map(s => s.evaluationId).filter(id => present.includes(id));
+    return order.length < result.scenarios.length ? partialNodeNote(order.map(id => names[id] ?? id)) : null;
+  };
+  return result.scenarios.map(scenario => {
+    const nodes: ChainNode[] = result.nodes.flatMap(row => {
+      const cell = row.values.find(c => c.evaluationId === scenario.evaluationId);
+      if (!cell?.present) return [];
+      const rate = lossRate(cell.flows);
+      return [{ nodeKey: row.nodeKey, name: row.name, nodeType: row.nodeType, lossRate: rate,
+        loss: rate == null ? NO_DATA : formatMetric('FRACTION', rate), topLoss: false, partial: partialOf(row) }];
+    });
+    const highest = Math.max(0, ...nodes.map(n => n.lossRate ?? 0));
+    const top = highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
+    top.forEach(node => { node.topLoss = true; });
+    const stageOf = (node: ChainNode) => (node.nodeType ? NODE_STAGES[node.nodeType] : undefined);
+    const summary = !nodes.length ? 'La simulación no guarda los nodos de este escenario.'
+      : top.length ? `Pierde más en ${top.map(n => n.name).join(' y ')}: ${top[0].loss} de lo que ${top.length === 1 ? 'le' : 'les'} entra.`
+      : nodes.some(n => n.lossRate != null) ? 'Ningún nodo pierde gas.' : 'No hay dato de pérdidas en este escenario.';
+    return {
+      evaluationId: scenario.evaluationId,
+      stages: CHAIN_STAGES.map(stage => ({ ...stage, nodes: nodes.filter(n => stageOf(n) === stage.id) })),
+      unstaged: nodes.filter(n => !stageOf(n)),
+      summary,
+    };
+  });
+}
+
+// ---------------------------------------------------------------- detailed reports
+
+/**
+ * What each report holds. `to` is the route of the report in the Reportes module: null while that module is «Próximamente»
+ * (navItems.tsx), so the card is plain text with a «Próximamente» chip and never a link that leads nowhere. Giving it a route
+ * turns its title into a link and drops the chip.
+ */
+export const DETAILED_REPORTS: { title: string; text: string; to: string | null }[] = [
+  { title: 'Todos los indicadores', text: 'Los 16, con la posición de cada escenario y su distancia al mejor (incluye impuestos y horas de operación).', to: null },
+  { title: 'Flujos por nodo', text: 'Entrada, salida, pérdidas, horas y paradas de cada nodo, en todos los escenarios.', to: null },
+  { title: 'Rondas y semillas', text: 'El resultado de cada ronda, su semilla y los percentiles por indicador.', to: null },
+  { title: 'Año por año', text: 'Flujo de caja, producción y exportación de cada año, en tabla.', to: null },
+];
+
+export const COMING_SOON = 'Próximamente';
 
 // ---------------------------------------------------------------- selection
 

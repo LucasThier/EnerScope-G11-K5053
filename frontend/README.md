@@ -793,7 +793,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   apart from the listed exceptions (sign-in, the hero of *Inicio*, figure
   cards, one dialog overline and one `sr-only`).
   *What the code does today that this table does not say:* KPI figures are `text-xl` / `text-3xl`
-  (`ProjectsCounter`, `EconomicSummary`, `MetricBars`),
+  (`ProjectsCounter`, `EconomicSummary`; the comparison's figures are on the scale: 24px in its conclusion, 18px for
+  the VAN of each scenario),
   the Inicio hero is `text-3xl`, and the value-chain editor has two
   `text-[10px]` (`EnerNode`, `EditorPage`).
 - **Spacing is on the 4px grid, and sections are 24px apart.** Sections and
@@ -1010,20 +1011,20 @@ simulate it, and a `400 SCENARIO_INCOMPLETE` lists what is missing in the tile. 
 `upToDate: false` shows *Simulación anterior a un cambio del escenario.* and does not block. The panel "Tu comparación" lists
 the choice, can simulate everything pending at once and enables **Comparar escenarios** only when every scenario is up to
 date, or is outdated with a simulation chosen; a run in progress is always waited for. Removing a scenario forgets its
-choice. *Modificar la selección* keeps each scenario's simulation: the link carries `escenarios` and
-`simulaciones=scenario:evaluation,…`, taken from the result (so it also works on a saved run and after a reload). The
-latest simulation of an up-to-date scenario comes back as *Última*; any other comes back chosen, which for an old saved
-run includes what was the latest then. An evaluation that is no longer in the history goes back to *Última*
-(`reselectQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
+choice. A link to the picker may carry `escenarios` and `simulaciones=scenario:evaluation,…`: the latest simulation of an
+up-to-date scenario comes back as *Última*, any other comes back chosen, and an evaluation that is no longer in the history
+goes back to *Última* (`simulationsFromQuery`, `restoredChoices`). Earlier runs are listed below. Comparing saves
 the run and opens the second screen, `/projects/:projectId/comparisons/:comparisonId`.
-The result starts with its warnings (*Para leer con cuidado*: `STALE_EVALUATION`, `DIFFERENT_ROUND_COUNT`,
-`MIXED_EVALUATION_MODES`, …) and *Simulaciones usadas* (date, time and rounds per scenario, with an *Anterior a un cambio*
-chip). Scenarios are compared with each other — there is no reference — : a conclusion
-(the scenario with the highest NPV, big, and its lead over the second) with every
-scenario ranked by value, the four key indicators as bars ordered best first with
-each one's distance to the best, the most important differences in plain words, the yearly chart
-with a hover crosshair, more indicators in smaller cards and, collapsed, the full
-detail tables. Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern, a marker shape and a bar fill per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
+The result (`ComparisonResults`, described in `docs/scenario-comparison.md` → *Step 2 — result*) has the comparison's
+name as its `h1` with attribute chips, one card per scenario (version, date, rounds, whether its simulation was up to
+date), *Diferencias contra* (screen state), *Para leer con cuidado* (the comparability warnings but the stale
+simulation, which its card says), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
+every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
+limita la cadena de valor* (one row per scenario, one column per stage, the loss of each node), *Evolución año por año*
+(tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle
+completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* («Próximamente» while
+Reportes has no route). Scenarios are compared with each other — there is no reference. Negative figures use `−`
+(U+2212). Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern and a marker shape per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
 
 Code: `src/pages/ComparisonsPage.tsx`, `src/pages/ComparisonResultPage.tsx`,
 `src/components/comparison/*`, `src/api/comparisons.ts`, `src/types/comparison.ts`

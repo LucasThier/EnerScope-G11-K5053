@@ -329,7 +329,7 @@ try {
       // The app's theme is the stored preference, not the system's.
       await context.addInitScript((theme) => localStorage.setItem('theme', JSON.stringify(theme)), colorScheme);
       await page.goto(`${base}${base1}/comparisons/c1`);
-      await page.getByRole('heading', { level: 2, name: 'Lo más importante', exact: true }).waitFor();
+      await page.getByRole('heading', { level: 2, name: 'Reportes detallados', exact: true }).waitFor();
       const sizes = await page.locator('main').evaluate((main) => [...main.querySelectorAll('h1, h2, h3')].map((el) => ({
         tag: el.tagName, text: el.textContent, size: parseFloat(getComputedStyle(el).fontSize), color: getComputedStyle(el).color,
       })));
