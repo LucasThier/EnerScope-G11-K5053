@@ -32,6 +32,7 @@ import {
   TOOL_ROW_CELLS,
   TOOL_ROW_GRID,
   topClearance,
+  toolsStacked,
   areaCenter,
   canvasRightInset,
   minimapOpenKey,
@@ -57,6 +58,7 @@ import {
   type GraphDataInput,
   type NodeBaseValues,
 } from '../components/editor/nodeCatalog';
+import { diagramPositionForMapNode, MAP_PROJECTION_LABELS, type LngLat, type MapProjection } from '../components/editor/mapModel';
 import { wouldCloseCycle } from '../utils/graphCycle';
 import { GRAPH_CYCLE_MESSAGE } from '../utils/versionCsvImport';
 import { Alert } from '../components/ui/Alert';
@@ -68,18 +70,20 @@ import { IconButton } from '../components/ui/IconButton';
 import type { NodeDetail, NodeType, VersionSummary } from '../types/diagram';
 import { chipClasses } from '../components/ui/chipClasses';
 import { selectCompact } from '../components/ui/controlClasses';
+import { LoadingState } from '../components/ui/LoadingState';
 
 type Mode = 'diagram' | 'map';
-type Projection = 'mercator' | 'globe';
+type Projection = MapProjection;
 type PanelMode = 'data' | 'create' | 'edit';
 
 const MODE_OPTIONS: SegmentOption<Mode>[] = [
   { value: 'diagram', label: 'Diagrama' },
   { value: 'map', label: 'Mapa' },
 ];
+// 2D: the flat map with a badge per node. 3D: the tilted globe with a small 3D model per node.
 const PROJECTION_OPTIONS: SegmentOption<Projection>[] = [
-  { value: 'mercator', label: '2D' },
-  { value: 'globe', label: 'Globo' },
+  { value: 'mercator', label: MAP_PROJECTION_LABELS.mercator },
+  { value: 'globe', label: MAP_PROJECTION_LABELS.globe },
 ];
 
 interface EditState {
@@ -142,7 +146,7 @@ export function EditorPage() {
   const { activeProject, isLoading } = useActiveProject();
   // A reload of the list keeps the workspace, and what is typed in it, mounted. One is asked for from here when the
   // project's access answers 403: unmounting would ask again on every remount, in a loop.
-  if (isLoading && !activeProject) return <p role="status">Cargando proyectos…</p>;
+  if (isLoading && !activeProject) return <LoadingState what="proyectos" />;
   return <EditorWorkspace key={activeProject?.id ?? 'empty'} />;
 }
 function EditorWorkspace() {
@@ -180,6 +184,8 @@ function EditorWorkspace() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [panelMode, setPanelMode] = useState<PanelMode>('data');
   const [createPos, setCreatePos] = useState<{ x: number; y: number }>({ x: 120, y: 120 });
+  // Where a node created on the map goes on the Earth; `null` for one created in the diagram (it gets a default spot).
+  const [createGeo, setCreateGeo] = useState<LngLat | null>(null);
   const [createType, setCreateType] = useState<NodeType | null>(null);
   // Bumped every time a create form is asked for, so it starts again even if one was already open.
   const [createRequest, setCreateRequest] = useState(0);
@@ -191,6 +197,7 @@ function EditorWorkspace() {
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const bottomRowRef = useRef<HTMLDivElement | null>(null);
   const placerRef = useRef<NewNodePlacer | null>(null);
+  const mapCenterRef = useRef<(() => LngLat | null) | null>(null);
   const { user } = useAuth();
   const [minimapOpen, setMinimapOpen] = useLocalPreference<boolean>(minimapOpenKey(user?.id), false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -448,6 +455,23 @@ function EditorWorkspace() {
       if (!canEdit) return;
       guardPanel(() => {
         setCreatePos({ x: flowX, y: flowY });
+        setCreateGeo(null);
+        setCreateType(null);
+        setPanelMode('create');
+        setCreateRequest((request) => request + 1);
+      });
+    },
+    [canEdit, guardPanel],
+  );
+
+  // A double click on the empty map does the same at that point of the Earth; in the diagram the node goes under the
+  // others, on the first free spot.
+  const openCreateAtGeo = useCallback(
+    (longitude: number, latitude: number) => {
+      if (!canEdit) return;
+      guardPanel(() => {
+        setCreatePos(diagramPositionForMapNode(diagramRef.current?.nodes ?? []));
+        setCreateGeo([longitude, latitude]);
         setCreateType(null);
         setPanelMode('create');
         setCreateRequest((request) => request + 1);
@@ -579,7 +603,10 @@ function EditorWorkspace() {
   // Only a panel floating over the canvas (under the tool row) pushes what floats on the canvas's right side below the row.
   const rightInset = canvasRightInset(panelPlacement, panelOpen);
   // A docked panel takes its column out of the canvas; a floating one does not. The width says how deep the tool row is.
-  const toolsClearance = topClearance(bodyWidth - (panelOpen && panelPlacement === 'docked' ? NODE_PANEL_COLUMN : 0));
+  const canvasWidth = bodyWidth - (panelOpen && panelPlacement === 'docked' ? NODE_PANEL_COLUMN : 0);
+  const toolsClearance = topClearance(canvasWidth);
+  // On a narrow map the bottom row holds 2D/3D and «Agregar nodo» between the zoom and «Referencias»: only its «+».
+  const mapToolsNarrow = toolsStacked(canvasWidth);
   const titleId = useId();
 
   // A node added from the «Agregar nodo» menu goes in the middle of what is visible of the
@@ -599,13 +626,20 @@ function EditorWorkspace() {
     (type: NodeType) => {
       if (!canEdit) return;
       guardPanel(() => {
-        setCreatePos(newNodePosition());
+        if (mode === 'map') {
+          // On the map the node goes in the middle of what is visible, and under the others in the diagram.
+          setCreatePos(diagramPositionForMapNode(diagramRef.current?.nodes ?? []));
+          setCreateGeo(mapCenterRef.current?.() ?? null);
+        } else {
+          setCreatePos(newNodePosition());
+          setCreateGeo(null);
+        }
         setCreateType(type);
         setPanelMode('create');
         setCreateRequest((request) => request + 1);
       });
     },
-    [canEdit, newNodePosition, guardPanel],
+    [canEdit, mode, newNodePosition, guardPanel],
   );
 
   // The node just created is selected as soon as the diagram brings it; the canvas then keeps it in view.
@@ -627,14 +661,13 @@ function EditorWorkspace() {
     guardPanel(() => {
       closePanel();
       if (from === 'create') {
-        // On the map there is no «Agregar nodo»: the current view takes the focus instead. In the diagram the
-        // button is waited for, since it stays disabled until the save is over.
+        // «Agregar nodo» takes the focus back, in the diagram and on the map; it is waited for, since it stays
+        // disabled until the save is over. Without it (the permission was lost), the current view takes it.
         focusWhenReady(() =>
-          mode === 'map'
-            ? canvasWrapRef.current?.querySelector<HTMLElement>(
-                `[data-slot="${CANVAS_CONTROL_SLOTS.view}"] button[aria-pressed="true"]`,
-              )
-            : bottomRowRef.current?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not(:disabled)'),
+          bottomRowRef.current?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not(:disabled)') ??
+          canvasWrapRef.current?.querySelector<HTMLElement>(
+            `[data-slot="${CANVAS_CONTROL_SLOTS.view}"] button[aria-pressed="true"]`,
+          ),
         );
         return;
       }
@@ -667,7 +700,7 @@ function EditorWorkspace() {
 
   // Same rule as NewVersionModal: a root version, or a branch of some version this person may branch.
   const canCreateVersion = canCreateRoot || versions.some((v) => canBranchFrom(v.id));
-  const canAddNode = Boolean(versionId && diagram) && canEdit && mode === 'diagram';
+  const canAddNode = Boolean(versionId && diagram) && canEdit;
   const empty = mode === 'diagram' && diagram !== null && Boolean(versionId) && diagram.nodes.length === 0
     ? emptyDiagramMessage(canEdit)
     : null;
@@ -763,10 +796,10 @@ function EditorWorkspace() {
               <div
                 ref={bottomRowRef}
                 data-slot={mode === 'diagram' ? CANVAS_CONTROL_SLOTS.addNode : CANVAS_CONTROL_SLOTS.projection}
-                className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3"
+                className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center gap-2 p-3"
                 style={{ right: rightInset }}
               >
-                {mode === 'map' ? (
+                {mode === 'map' && (
                   <ToolCard>
                     <SegmentedControl
                       label="Proyección"
@@ -775,11 +808,12 @@ function EditorWorkspace() {
                       onChange={setProjection}
                     />
                   </ToolCard>
-                ) : canAddNode ? (
+                )}
+                {canAddNode && (
                   <ToolCard>
-                    <NodeTypeMenu onPick={handlePickType} disabled={busy} />
+                    <NodeTypeMenu onPick={handlePickType} disabled={busy} iconOnly={mode === 'map' && mapToolsNarrow} />
                   </ToolCard>
-                ) : null}
+                )}
               </div>
             )}
 
@@ -840,9 +874,7 @@ function EditorWorkspace() {
                 {selectorError ? null : canvasMessage}
               </div>
             ) : !diagram ? (
-              <div className="flex h-full w-full items-center justify-center">
-                <Spinner className="h-6 w-6 text-brand-600" />
-              </div>
+              <LoadingState what="nodos y conexiones" />
             ) : (
               <div className="absolute inset-0">
                 {mode === 'diagram' ? (
@@ -873,8 +905,14 @@ function EditorWorkspace() {
                     selectedNodeId={selectedNodeId}
                     onSelectNode={selectNode}
                     onMoveGeo={moveNodeGeo}
+                    onEditNode={openEditNode}
+                    onRequestDelete={setPendingDeletion}
+                    onCreateAt={openCreateAtGeo}
+                    connecting={!!connectingFrom}
                     canEdit={canEdit}
+                    canEditConnections={canEditConnections}
                     rightInset={rightInset}
+                    centerRef={mapCenterRef}
                   />
                 )}
               </div>
@@ -915,7 +953,7 @@ function EditorWorkspace() {
                 scenariosPath={scenariosPath}
                 onDetachedError={reportError}
                 onSubmit={(spec, base, typeFields) =>
-                  addNode(spec, base, typeFields, createPos.x, createPos.y)
+                  addNode(spec, base, typeFields, createPos.x, createPos.y, createGeo ?? undefined)
                 }
               />
             ) : panelContent === 'edit' && editState ? (
@@ -940,9 +978,7 @@ function EditorWorkspace() {
                   }
                 />
               ) : (
-                <div className="flex items-center justify-center p-8">
-                  <Spinner className="h-6 w-6 text-brand-600" />
-                </div>
+                <LoadingState what="datos del nodo" />
               )
             ) : selectedNode ? (
               <NodeDataPanel

@@ -8,6 +8,7 @@ import type { ProjectSummary } from '../../types/project';
 import { formatDateShort } from '../../utils/date';
 import { hasReliableRecency, sortByRecency } from '../../utils/recentProjects';
 import { blockHeading } from '../ui/headingClasses';
+import { loadingText } from '../ui/loadingText';
 
 interface RecentProjectHeroProps {
   canCreateProject: boolean;
@@ -120,7 +121,7 @@ function HeroSkeleton() {
       aria-live="polite"
       className={`min-h-36 h-full rounded-card bg-spotlight bg-[linear-gradient(160deg,var(--color-spotlight),var(--color-spotlight-end))] sm:bg-[linear-gradient(135deg,var(--color-spotlight),var(--color-spotlight-end))] p-6 shadow-raise sm:p-8`}
     >
-      <span className="sr-only">Cargando proyecto reciente</span>
+      <span className="sr-only">{loadingText('proyectos')}</span>
       <div className={`h-3 w-32 ${bar}`} />
       <div className={`mt-4 h-9 w-2/3 max-w-md ${bar}`} />
       <div className={`mt-6 h-10 w-64 max-w-full ${bar}`} />

@@ -243,7 +243,7 @@ public class ScenarioComparisonService {
             throw new EntityNotFoundException("Scenario not found");
         }
         UUID versionId = scenario.getVersion().getId();
-        Version version = project.getVersions().stream().filter(v -> v.getId().equals(versionId) && v.isActive()).findFirst()
+        Version version = economics.activeVersionOf(project.getId(), versionId)
                 .orElseThrow(() -> {
                     logger.warn("Scenario {} was compared from project {} but belongs to another project or an inactive version",
                             scenario.getId(), project.getId());

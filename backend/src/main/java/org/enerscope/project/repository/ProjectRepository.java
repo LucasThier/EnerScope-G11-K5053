@@ -4,6 +4,8 @@ import org.enerscope.project.dto.ProjectSummaryDTO;
 import org.enerscope.project.model.Project;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.enerscope.project.dto.ProjectVersionRef;
+import org.enerscope.version.dto.VersionListRow;
+import org.enerscope.version.model.Version;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -114,6 +116,26 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             ORDER BY v.createdAt, v.id
             """)
     List<ProjectVersionRef> findActiveVersionRefs(@Param("projectId") UUID projectId);
+
+    /**
+     * One active version of the project, or empty when the version is inactive or belongs to another project.
+     *
+     * <p>Replaces {@code project.getVersions().stream().filter(...)}, which loaded every version of the project, each
+     * with its parent (eager), to find one.</p>
+     */
+    @Query("""
+            SELECT v FROM Project p JOIN p.versions v
+            WHERE p.id = :projectId AND v.id = :versionId AND v.active = true
+            """)
+    Optional<Version> findActiveVersion(@Param("projectId") UUID projectId, @Param("versionId") UUID versionId);
+
+    /** The project's active versions as the list of versions shows them: no snapshot, the parent by id only. */
+    @Query("""
+            SELECT new org.enerscope.version.dto.VersionListRow(v.id, v.name, v.lastModified, pv.id, v.createdAt)
+            FROM Project p JOIN p.versions v LEFT JOIN v.parentVersion pv
+            WHERE p.id = :projectId AND v.active = true
+            """)
+    List<VersionListRow> findActiveVersionRows(@Param("projectId") UUID projectId);
 
     boolean existsByIdAndActiveTrue(UUID id);
 

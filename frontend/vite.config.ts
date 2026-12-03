@@ -4,6 +4,8 @@ import tailwind from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwind()],
+  // MapLibre starts its worker as a module worker (`MapView` hands it the bundled URL).
+  worker: { format: 'es' },
   server: {
     host: true,
     port: 5173,

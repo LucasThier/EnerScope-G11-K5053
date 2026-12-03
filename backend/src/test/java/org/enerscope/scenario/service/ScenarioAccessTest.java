@@ -42,6 +42,8 @@ class ScenarioAccessTest {
     ScenarioAccessTest() {
         project.addVersion(version);
         when(economics.authorizeProject(eq(projectId), any())).thenReturn(project);
+        when(economics.activeVersionOf(eq(projectId), any())).thenAnswer(call ->
+                org.enerscope.testsupport.ProjectVersions.activeVersionIn(project, call.getArgument(1)));
         when(scenarios.findById(scenario.getId())).thenReturn(Optional.of(scenario));
     }
 

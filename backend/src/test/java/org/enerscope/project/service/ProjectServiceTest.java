@@ -117,6 +117,7 @@ class ProjectServiceTest {
                                 organizationService, versionMemberRepository,
                                 new VersionAccessGuard(projectRepository, versionMemberRepository,
                                                 new ProjectAccessGuard(projectMemberRepository, logger), logger));
+                org.enerscope.testsupport.ProjectVersions.answerActiveVersionFromFindById(projectRepository);
         }
 
         @AfterEach

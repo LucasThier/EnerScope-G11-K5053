@@ -4,13 +4,13 @@ import {
   DELETED_NOTE,
   deletedCount,
   scenarioNames,
-  readingWarnings,
   resultSlots,
   type ScenarioSlots,
 } from '../../utils/comparison';
 import { Alert } from '../ui/Alert';
 import { ComparisonChart } from './ComparisonChart';
 import { ComparisonConclusion } from './ComparisonConclusion';
+import { Bottlenecks } from './Bottlenecks';
 import { DetailedReports } from './DetailedReports';
 import { IndicatorLeaders } from './IndicatorLeaders';
 import { IndicatorRanges } from './IndicatorRanges';
@@ -24,7 +24,7 @@ import { useDifferenceBase } from '../../hooks/useDifferenceBase';
 
 /**
  * A comparison result, densest at the bottom (the order of the mockup's proposal A): the compared scenarios, «Diferencias
- * contra», what to read with care, the conclusion, the VAN of each scenario with its range, the leader of each indicator,
+ * contra», the conclusion, the VAN of each scenario with its range, the leader of each indicator,
  * the pros and cons of each scenario, the range of every other headline indicator, where the value chain loses the most,
  * the yearly evolution, the other economic indicators in a table and the detailed reports (links to the Reportes module,
  * which holds every indicator, the flows of every node, the rounds and the yearly values in tables).
@@ -39,8 +39,6 @@ export function ComparisonResults({ result, slots: carried, saved, projectId, co
   // The colour of each scenario: the slot it had on the selection screen, or one derived from the order of the comparison.
   const slots = resultSlots(result.scenarios, carried);
   const gone = deletedCount(result);
-  // The stale simulation is said on its scenario's card, not here.
-  const warnings = readingWarnings(result.warnings);
   const { base, setBase } = useDifferenceBase(result);
   return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
@@ -56,13 +54,6 @@ export function ComparisonResults({ result, slots: carried, saved, projectId, co
       </SelectField>
     </div>
 
-    {warnings.length > 0 && <Alert tone="warning">
-      <p className="font-semibold">Para leer con cuidado</p>
-      <ul className="mt-1 list-disc pl-5">
-        {warnings.map(w => <li key={w.code + w.evaluationIds.join()}>{w.message} <span className="text-warn-700">({w.evaluationIds.map(id => names[id]).join(', ')})</span></li>)}
-      </ul>
-    </Alert>}
-
     <ComparisonConclusion result={result} names={names} slots={slots} />
 
     <NpvRanking result={result} names={names} slots={slots} base={base} />
@@ -72,6 +63,8 @@ export function ComparisonResults({ result, slots: carried, saved, projectId, co
     <ScenarioProsCons result={result} names={names} slots={slots} base={base} />
 
     <IndicatorRanges result={result} names={names} slots={slots} base={base} />
+
+    <Bottlenecks result={result} names={names} slots={slots} />
 
     <ValueChain result={result} names={names} slots={slots} />
 

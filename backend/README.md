@@ -124,7 +124,7 @@ The seeded `admin@enerscope.org` is the bootstrap `ADMIN`.
 | `GET` | `/projects/{projectId}/access` | admin / project member | What the caller may do on each version of the project (`source`, roles, `can*` flags, `canManageRoles`) |
 | `POST` | `/projects/{projectId}/version` | admin / project editor with a parent; **admin / project admin without one** | Create a version of a project, optionally under a parent version; the creator becomes `ADMIN` of a child |
 | `POST` | `/version/createtest` | admin | Create a version detached from every project |
-| `GET` | `/version/{id}` | admin / project member | Read a version |
+| `GET` | `/version/{id}` | admin / project member | Read a version: its own fields, snapshots and change history, with the parent **by id** (`parentVersionId`, since 2026-12-02; it used to be the whole parent object, ancestors included) |
 | `PATCH` | `/version/{id}` | admin / project editor (re-parenting also needs to manage the version and edit the new parent) | Rename a version or re-parent it |
 | `DELETE` | `/version/{id}` | admin / project admin or version admin, of **every** version in the subtree | Delete a version and every version below it, in one transaction (**physical** delete, with its scenarios); `403` (naming no version) and nothing deleted if any is refused; `409` (nothing deleted) when the version or any version below it has simulation jobs, saved evaluations or saved comparison items |
 | `POST` `PATCH` `DELETE` | `/version/{id}/node[/{nodeId}]` | admin / project editor | Add, edit or remove a node in a version |
@@ -414,7 +414,7 @@ line 1 — and the reason), never carrying a password.
   of its own to justify promoting it to a top-level `/versions` resource like
   `Project` was.
 - **Without a parent** (`parentVersion` absent or `null`) the version is a root: no
-  nodes, no connections, and its own empty "Escenario base". It needs
+  nodes, no connections, and its own empty default scenario "Escenario <version name>". It needs
   `MANAGE_PROJECT` (project or platform administrator), also when the project
   already has versions, so a project can hold several roots. No version role is
   copied or created: its creator operates on it through `MANAGE_PROJECT`, as with

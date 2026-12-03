@@ -80,7 +80,7 @@ export function AdminOrganizationsPage() {
         </div>
 
         {loading ? (
-          <LoadingState>Cargando organizaciones…</LoadingState>
+          <LoadingState what="organizaciones" />
         ) : error ? (
           <div className="px-4 py-6">
             <Alert tone="error">{error}</Alert>

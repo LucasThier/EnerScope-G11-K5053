@@ -90,7 +90,7 @@ export function ScenariosPanel({ project, canCompare, className = '' }: Scenario
       </div>
 
       {state.status === 'loading' ? (
-        <LoadingState className="my-auto">Cargando escenarios…</LoadingState>
+        <LoadingState what="escenarios" />
       ) : state.status === 'error' ? (
         <div className="px-6 pb-6">
           <Alert tone="error">{state.message}</Alert>

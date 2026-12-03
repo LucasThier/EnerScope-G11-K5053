@@ -174,8 +174,13 @@ test('the help only describes what the person may do', () => {
   for (const invite of [/agreg/i, /arrastr[aá] de un nodo/i, /eliminar/i, /doble clic/i, /paleta/i]) assert.doesNotMatch(text, invite);
   assert.equal(help.helpFootnote({ canEdit: false }), 'En esta versión tenés acceso de solo lectura.');
   assert.equal(help.helpFootnote({ canEdit: true }), null);
-  assert.deepEqual(terms({ mode: 'map', canEdit: true, canEditConnections: true }), ['Ver datos', 'Mover', 'Ubicar', 'Navegar']);
-  assert.deepEqual(terms({ mode: 'map', canEdit: false, canEditConnections: false }), ['Ver datos', 'Navegar']);
+  // The map has the diagram's actions too, and explains its elements and its 2D/3D views to everyone.
+  assert.deepEqual(terms({ mode: 'map', canEdit: true, canEditConnections: true }), ['Ver datos', 'Elementos', '2D y 3D', 'Agregar', 'Mover', 'Ubicar', 'Editar', 'Eliminar', 'Conectar', 'Quitar conexión', 'Navegar']);
+  assert.deepEqual(terms({ mode: 'map', canEdit: true, canEditConnections: false }), ['Ver datos', 'Elementos', '2D y 3D', 'Agregar', 'Mover', 'Ubicar', 'Editar', 'Eliminar', 'Navegar']);
+  const mapReadOnly = help.canvasHelpItems({ mode: 'map', canEdit: false, canEditConnections: false });
+  assert.deepEqual(mapReadOnly.map((item) => item.term), ['Ver datos', 'Elementos', '2D y 3D', 'Navegar']);
+  const mapText = mapReadOnly.map((item) => item.text).join(' ');
+  for (const invite of [/agreg/i, /arrastr[aá] (el|un) nodo/i, /eliminar/i, /doble clic/i, /quitar/i]) assert.doesNotMatch(mapText, invite);
 });
 
 test('the «?» button is a named 44px toggle whose popover closes with Escape (focus back) or a click outside', () => {

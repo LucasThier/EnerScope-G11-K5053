@@ -10,6 +10,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -334,6 +335,61 @@ class ScenarioMigrationIT {
         String script = Files.readString(Path.of("src/main/resources/db/migration/V29__comparison_item_stale.sql"), StandardCharsets.UTF_8);
         statement.execute(script);
         assertEquals(before, rowsPerTable());
+    }
+
+    @Test
+    void v33RestoresDefaultMaintenanceDeclineForAnExistingWell() throws Exception {
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("32").load().migrate();
+        String well = id();
+        statement.execute("""
+                WITH kind AS (
+                    INSERT INTO node_type_data(created_at,last_modified,vertical,role,type)
+                    VALUES(now(),now(),'EXTRACTION','GENERATOR','WELL') RETURNING id
+                ), cost AS (
+                    INSERT INTO investment_cost(created_at,last_modified) VALUES(now(),now()) RETURNING id
+                ), graph AS (
+                    INSERT INTO node_graph_data(created_at,last_modified) VALUES(now(),now()) RETURNING id
+                ), node AS (
+                    INSERT INTO base_node(id,created_at,last_modified,name,node_state,up_keep_costs,operating_costs,
+                                          identity_id,type_id,investment_cost_id,graph_data_id)
+                    SELECT '%s',now(),now(),'Old well','RUNNING',0,0,gen_random_uuid(),kind.id,cost.id,graph.id
+                    FROM kind,cost,graph RETURNING id
+                )
+                INSERT INTO well(id,dtmcost) SELECT id,0 FROM node
+                """.formatted(well));
+        Flyway toV33 = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("33").load();
+        assertEquals(1, toV33.migrate().migrationsExecuted);
+        assertEquals(1, count("SELECT count(*) FROM well WHERE id = '" + well + "' AND maintenance_decline_percent = 0.2::real"));
+        for (int valid : List.of(0, 100))
+            assertEquals(1, statement.executeUpdate("UPDATE well SET maintenance_decline_percent = " + valid));
+        for (int invalid : List.of(-1, 101))
+            assertEquals("23514", assertThrows(SQLException.class,
+                    () -> statement.executeUpdate("UPDATE well SET maintenance_decline_percent = " + invalid)).getSQLState());
+        assertEquals(0, toV33.migrate().migrationsExecuted);
+    }
+
+    // ------------------------------------------------------------------ V31
+
+    @Test
+    void v31AddsOnlyIndexesAndIsRepeatable() throws Exception {
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("30").load().migrate();
+        Map<String, Long> before = rowsPerTable();
+        long indexesBefore = count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'");
+        Flyway toV31 = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("31").load();
+
+        assertEquals(1, toV31.migrate().migrationsExecuted, "only V31 is left to apply");
+
+        assertEquals(before, rowsPerTable(), "no row may be lost or added");
+        assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"));
+        for (String index : List.of("idx_version_project", "idx_version_parent", "idx_versionxnode_node",
+                "idx_investment_cost_component_cost", "idx_economic_job_scenario_status")) {
+            assertEquals(1, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema
+                    + "' AND indexname = '" + index + "'"), index);
+        }
+        String script = Files.readString(Path.of("src/main/resources/db/migration/V31__add_missing_indexes.sql"), StandardCharsets.UTF_8);
+        statement.execute(script);
+        assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"),
+                "running it again adds nothing");
     }
 
     @Test

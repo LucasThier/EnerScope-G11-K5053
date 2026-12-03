@@ -9,6 +9,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import type { ComparisonResult, SavedComparison } from '../types/comparison';
 import { PREVIEW_ID, resultHeader, type ResultHeader, type ScenarioSlots } from '../utils/comparison';
 import { actionLinkClasses } from '../components/ui/linkClasses';
+import { LoadingState } from '../components/ui/LoadingState';
 
 /** The title while there is no comparison whose name or scenarios could be it. */
 const RESULT_TITLE = 'Resultado de la comparación';
@@ -66,7 +67,7 @@ function ComparisonResultView({ projectId, comparisonId, slots }: { projectId: s
   const back = `/projects/${projectId}/comparisons`;
   if (state.status === 'loading') return <div className="space-y-6">
     <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={RESULT_TITLE} />
-    <p role="status" className="text-sm text-ink-500">Cargando la comparación…</p>
+    <LoadingState what="comparaciones" />
   </div>;
   if (state.status === 'error') return <div className="space-y-6">
     <PageHeader spaced={false} title={RESULT_TITLE} />

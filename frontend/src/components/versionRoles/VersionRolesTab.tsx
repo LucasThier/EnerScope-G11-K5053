@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
-import { Spinner } from '../ui/Spinner';
 import { MyAccessCard } from './MyAccessCard';
 import { VersionPicker } from './VersionPicker';
 import { VersionRolesPanel } from './VersionRolesPanel';
@@ -11,6 +10,7 @@ import type { VersionSummary } from '../../types/diagram';
 import type { ProjectMember } from '../../types/project';
 import type { ProjectAccess } from '../../types/versionAccess';
 import { textLinkClasses } from '../ui/linkClasses';
+import { LoadingState } from '../ui/LoadingState';
 
 interface VersionRolesTabProps {
   projectId: string;
@@ -39,9 +39,7 @@ export function VersionRolesTab({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-sm text-ink-500" role="status">
-        <Spinner className="h-4 w-4" /> Cargando accesos…
-      </div>
+      <LoadingState what="accesos" />
     );
   }
   if (error || access === null) {

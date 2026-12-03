@@ -5,8 +5,10 @@ import {
   NPV_P10_HELP,
   SIMULATOR_UNIT_HELP,
   TONE_CLASSES,
+  irrelevantLeadersLine,
   leaderRows,
   relevanceRuleText,
+  splitLeaderRows,
   type DifferenceBase,
   type LeaderRow,
 } from '../../utils/comparison';
@@ -19,6 +21,9 @@ const GROUPS: { group: LeaderRow['group']; label: string; help: string | null }[
   { group: 'economic', label: 'Económico', help: null },
   { group: 'operational', label: 'Operativo', help: SIMULATOR_UNIT_HELP },
 ];
+
+/** From 768 px: indicator, leader (as wide as its content up to 18 rem), figure (right-aligned), advantage. Every row shares them (subgrid), so the figures line up. */
+const LEADER_COLUMNS = 'md:grid-cols-[minmax(11rem,13rem)_fit-content(18rem)_7rem_minmax(0,1fr)] lg:grid-cols-[17rem_fit-content(18rem)_7rem_minmax(0,1fr)] md:gap-x-4';
 
 /**
  * «Líder por indicador»: one row per indicator with who is the best, its value and its lead over the base (or over the
@@ -45,14 +50,17 @@ export function IndicatorLeaders({ result, names, slots, base }: {
         const ofGroup = rows.filter(r => r.group === group);
         if (!ofGroup.length) return null;
         const id = `leaders-${group}`;
+        const shown = splitLeaderRows(ofGroup);
+        const line = irrelevantLeadersLine(shown.irrelevant);
         return <div key={group}>
           <div className="relative flex items-center gap-1">
             <p id={id} className="text-xs font-medium uppercase tracking-wide text-ink-500">{label}</p>
             {help && <InfoPopover title="Unidades del simulador">{help}</InfoPopover>}
           </div>
-          <ul aria-labelledby={id} className="flex flex-col divide-y divide-ink-100">
-            {ofGroup.map(row => <LeaderItem key={row.key} row={row} names={names} slotOf={slotOf} />)}
+          <ul aria-labelledby={id} className={`grid ${LEADER_COLUMNS} max-w-[56rem] divide-y divide-ink-100`}>
+            {shown.rows.map(row => <LeaderItem key={row.key} row={row} names={names} slotOf={slotOf} />)}
           </ul>
+          {line && <p className={`max-w-[56rem] text-sm text-ink-500 ${shown.rows.length ? 'border-t border-ink-100 pt-2' : 'pt-1'}`}>{line}</p>}
         </div>;
       })}
     </Card>
@@ -60,7 +68,7 @@ export function IndicatorLeaders({ result, names, slots, base }: {
 }
 
 function LeaderItem({ row, names, slotOf }: { row: LeaderRow; names: Record<string, string>; slotOf: (id: string) => number }) {
-  return <li className="grid grid-cols-1 gap-x-4 gap-y-1 py-3 md:grid-cols-[11rem_minmax(0,1fr)_7rem_13rem] lg:grid-cols-[13rem_minmax(0,1fr)_8rem_16rem] md:items-baseline">
+  return <li className="grid grid-cols-1 gap-x-4 gap-y-1 py-2 md:col-span-4 md:grid-cols-subgrid md:items-baseline">
     <span className="relative flex items-center gap-1 text-sm font-medium text-ink-700">
       {row.label}
       {row.key === NPV_P10 && <InfoPopover title="VAN en rondas adversas">{NPV_P10_HELP}</InfoPopover>}

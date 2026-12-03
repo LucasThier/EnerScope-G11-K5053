@@ -114,6 +114,11 @@ test('the «Agregar nodo» button is a closed 40px menu button until it is used'
   assert.match(html, />Agregar nodo<\/button><\/div>$/);
   assert.doesNotMatch(html, /role="menu"|aria-controls/);
   assert.match(renderToStaticMarkup(React.createElement(NodeTypeMenu, { onPick() {}, disabled: true })), /disabled=""/);
+  // On a narrow map only the «+» shows; the name stays for assistive technology and as a tooltip.
+  const narrow = renderToStaticMarkup(React.createElement(NodeTypeMenu, { onPick() {}, iconOnly: true }));
+  assert.match(narrow, /title="Agregar nodo"/);
+  assert.match(narrow, /<span class="sr-only">Agregar nodo<\/span><\/button>/);
+  assert.match(editor, /<NodeTypeMenu onPick=\{handlePickType\} disabled=\{busy\} iconOnly=\{mode === 'map' && mapToolsNarrow\} \/>/);
 });
 
 test('the menu walks with the arrows, Home and End, and closes with Escape (focus back), Tab or a click outside', () => {
@@ -137,14 +142,16 @@ test('the menu walks with the arrows, Home and End, and closes with Escape (focu
 });
 
 test('choosing a type opens the create form on it, in the docked panel, with the focus on its first field', () => {
-  assert.match(editor, /<NodeTypeMenu onPick=\{handlePickType\} disabled=\{busy\} \/>/);
+  assert.match(editor, /<NodeTypeMenu onPick=\{handlePickType\} disabled=\{busy\} iconOnly=\{mode === 'map' && mapToolsNarrow\} \/>/);
   assert.match(
     editor,
-    /const handlePickType = useCallback\(\s+\(type: NodeType\) => \{\s+if \(!canEdit\) return;\s+guardPanel\(\(\) => \{\s+setCreatePos\(newNodePosition\(\)\);\s+setCreateType\(type\);\s+setPanelMode\('create'\);/,
+    /const handlePickType = useCallback\(\s+\(type: NodeType\) => \{\s+if \(!canEdit\) return;\s+guardPanel\(\(\) => \{\s+if \(mode === 'map'\) \{[\s\S]*?\} else \{\s+setCreatePos\(newNodePosition\(\)\);\s+setCreateGeo\(null\);\s+\}\s+setCreateType\(type\);\s+setPanelMode\('create'\);/,
   );
   assert.match(editor, /mode="create"[\s\S]*?initialType=\{createType \?\? undefined\}/);
   // The node is only created when the form is sent, at the position worked out when the type was chosen.
-  assert.match(editor, /onSubmit=\{\(spec, base, typeFields\) =>\s+addNode\(spec, base, typeFields, createPos\.x, createPos\.y\)/);
+  // On the map it also carries the point of the Earth it was asked for (the middle of the map, or the double click).
+  assert.match(editor, /onSubmit=\{\(spec, base, typeFields\) =>\s+addNode\(spec, base, typeFields, createPos\.x, createPos\.y, createGeo \?\? undefined\)/);
+  assert.match(editor, /setCreatePos\(diagramPositionForMapNode\(diagramRef\.current\?\.nodes \?\? \[\]\)\);\s+setCreateGeo\(mapCenterRef\.current\?\.\(\) \?\? null\);/);
   assert.match(source('components/editor/NodeFormPanel.tsx'), /useState<NodeType>\(initial\?\.type \?\? initialType \?\? 'WELL'\)/);
   assert.match(source('components/editor/NodeFormPanel.tsx'), /querySelector<HTMLElement>\('input:not\(:disabled\), select:not\(:disabled\), textarea:not\(:disabled\)'\)\s+\?\.focus\(\);/);
 });
@@ -154,16 +161,19 @@ test('closing the form drops it without creating, asking first, and gives the fo
   assert.doesNotMatch(editor, /cancelCreate|Cancelar\s+<\/Button>/);
   assert.match(editor, /function closeForm\(\) \{[\s\S]*?guardPanel\(\(\) => \{\s+closePanel\(\);\s+if \(from === 'create'\)/);
   assert.match(editor, /mode="create"[\s\S]*?onClose=\{closeForm\}/);
-  // The view takes the focus only on the map; in the diagram the button is waited for while the save ends.
-  assert.match(editor, /mode === 'map'\s+\? canvasWrapRef\.current\?\.querySelector[\s\S]*?: bottomRowRef\.current\?\.querySelector<HTMLElement>\('button\[aria-haspopup="menu"\]:not\(:disabled\)'\)/);
+  // «Agregar nodo» is waited for while the save ends (diagram and map); the view takes the focus only without it.
+  assert.match(editor, /bottomRowRef\.current\?\.querySelector<HTMLElement>\('button\[aria-haspopup="menu"\]:not\(:disabled\)'\) \?\?\s+canvasWrapRef\.current\?\.querySelector/);
   // Picking a type again starts a new form, even with one already open.
   assert.match(editor, /<NodeFormPanel\s+key=\{createRequest\}\s+mode="create"/);
-  assert.equal((editor.match(/setCreateRequest\(\(request\) => request \+ 1\)/g) ?? []).length, 2);
+  assert.equal((editor.match(/setCreateRequest\(\(request\) => request \+ 1\)/g) ?? []).length, 3);
   assert.doesNotMatch(editor, /toggleCreate/);
 });
 
 test('the double click keeps its point and opens the form on the type selector; the palette and its drag are gone', () => {
-  assert.match(editor, /const openCreateAt = useCallback\(\s+\(flowX: number, flowY: number\) => \{\s+if \(!canEdit\) return;\s+guardPanel\(\(\) => \{\s+setCreatePos\(\{ x: flowX, y: flowY \}\);\s+setCreateType\(null\);/);
+  assert.match(editor, /const openCreateAt = useCallback\(\s+\(flowX: number, flowY: number\) => \{\s+if \(!canEdit\) return;\s+guardPanel\(\(\) => \{\s+setCreatePos\(\{ x: flowX, y: flowY \}\);\s+setCreateGeo\(null\);\s+setCreateType\(null\);/);
+  // On the map the double click keeps its point of the Earth.
+  assert.match(editor, /const openCreateAtGeo = useCallback\(\s+\(longitude: number, latitude: number\) => \{\s+if \(!canEdit\) return;[\s\S]*?setCreateGeo\(\[longitude, latitude\]\);\s+setCreateType\(null\);/);
+  assert.match(editor, /onCreateAt=\{openCreateAtGeo\}/);
   assert.match(editor, /onCreateAt=\{\(flowX, flowY\) => openCreateAt\(flowX, flowY\)\}/);
   assert.equal(existsSync(resolve(root, 'components/editor/NodePalette.tsx')), false);
   // No drag and drop handler is left: only React Flow's own node drag.
@@ -173,9 +183,9 @@ test('the double click keeps its point and opens the form on the type selector; 
   assert.doesNotMatch(canvasSource, /palette/i);
 });
 
-test('the menu shows only to who may edit, in the diagram, and never while the permissions load', () => {
-  assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit && mode === 'diagram';/);
-  assert.match(editor, /\) : canAddNode \? \(\s+<ToolCard>\s+<NodeTypeMenu /);
+test('the menu shows only to who may edit, in the diagram and on the map, and never while the permissions load', () => {
+  assert.match(editor, /const canAddNode = Boolean\(versionId && diagram\) && canEdit;/);
+  assert.match(editor, /\{canAddNode && \(\s+<ToolCard>\s+<NodeTypeMenu /);
   assert.equal((editor.match(/<NodeTypeMenu\b/g) ?? []).length, 1);
   // canEdit is false while /access loads or failed (editorPermissions.test.mjs).
   assert.match(source('utils/editorPermissions.ts'), /canEdit/);
@@ -237,9 +247,10 @@ test('every canvas control sits where option C of the mock-up puts it', () => {
   assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.version\} className=\{TOOL_ROW_CELLS\.version\}>\s+<ToolCard className="min-w-0 max-w-full">\s+<div[^>]*>\s+<label htmlFor=\{versionSelectId\}/);
   assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.view\} className=\{TOOL_ROW_CELLS\.view\}>\s+<ToolCard>\s+<SegmentedControl label="Vista"/);
   assert.match(editor, /<div data-slot=\{CANVAS_CONTROL_SLOTS\.help\} className=\{TOOL_ROW_CELLS\.help\}>[\s\S]*?<CanvasHelp/);
-  // Bottom row: «Agregar nodo» in the diagram, the projection on the map, centred left of an overlaying panel.
-  assert.match(editor, /data-slot=\{mode === 'diagram' \? CANVAS_CONTROL_SLOTS\.addNode : CANVAS_CONTROL_SLOTS\.projection\}\s+className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center p-3"\s+style=\{\{ right: rightInset \}\}/);
-  assert.match(editor, /mode === 'map' \? \(\s+<ToolCard>\s+<SegmentedControl\s+label="Proyección"/);
+  // Bottom row: «Agregar nodo» in the diagram; on the map the 2D/3D projection and «Agregar nodo» beside it, centred
+  // left of an overlaying panel.
+  assert.match(editor, /data-slot=\{mode === 'diagram' \? CANVAS_CONTROL_SLOTS\.addNode : CANVAS_CONTROL_SLOTS\.projection\}\s+className="pointer-events-none absolute bottom-0 left-0 z-30 flex justify-center gap-2 p-3"\s+style=\{\{ right: rightInset \}\}/);
+  assert.match(editor, /\{mode === 'map' && \(\s+<ToolCard>\s+<SegmentedControl\s+label="Proyección"[\s\S]*?\)\}\s+\{canAddNode && \(/);
   // Zoom at the bottom left in the diagram and on the map; «Minimapa» at the bottom right.
   assert.match(canvasSource, /<Controls fitViewOptions=\{buttonFitOptions\} showInteractive=\{false\} position=\{CANVAS_CONTROL_SLOTS\.zoom\} className=\{ZOOM_CONTROLS_CLASSES\} \/>/);
   assert.match(mapSource, /addControl\(new maplibregl\.NavigationControl\(\), CANVAS_CONTROL_SLOTS\.mapZoom\)/);

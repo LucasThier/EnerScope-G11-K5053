@@ -10,6 +10,7 @@ import {
   nodeFlowGroups, nodeFlowsCsv, percentileRows, roundLines, roundsCsv, type ComparisonReportSection,
 } from '../../utils/reports';
 import { roundsLabel } from '../../utils/rounds';
+import { LoadingState } from '../ui/LoadingState';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -194,7 +195,7 @@ function ScenarioRounds({ projectId, result, scenario, name, slot }: {
     {probabilistic && <div className="space-y-3 px-6">
       {!canReadRounds ? <p className="text-sm text-ink-500">El resultado de cada ronda no está disponible: se eliminó el escenario o su versión.</p>
         : state.status === 'idle' ? <Button variant="secondary" size="compact" onClick={load}>Ver el resultado de cada ronda</Button>
-        : state.status === 'loading' ? <p role="status" className="text-sm text-ink-500">Cargando las rondas…</p>
+        : state.status === 'loading' ? <LoadingState what="las rondas" />
         : state.status === 'error' ? <Alert tone="error">{state.message}{' '}
           <Button variant="secondary" size="compact" onClick={load}>Reintentar</Button></Alert>
         : <RoundsTable name={name} currency={scenario.currency} rounds={state.rounds} />}

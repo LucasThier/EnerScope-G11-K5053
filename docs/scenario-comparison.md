@@ -160,41 +160,56 @@ and content follow proposal A of the redesign mockup; every style comes from the
    (when saved, for a saved comparison).
 3. **Diferencias contra** (screen state, never saved): «El mejor de cada indicador» or one scenario, which then
    wears «Base»; every difference below is measured against it.
-4. **Para leer con cuidado**: the comparability `warnings` but the stale simulation (its card says it).
-5. **Conclusión**: the scenario with the highest NPV, with a «Mejor por VAN» chip and its colour on the NPV box's
-   border only, and three equal boxes: NPV and its margin over the second, IRR and payback with their position. A tie
-   («Empate en el primer lugar por VAN») names no winner and takes no colour, but keeps the three boxes: the shared NPV
+4. **Conclusión**: the scenario with the highest NPV, with a «Mejor por VAN» chip and its colour framing the whole
+   card (1px border plus a 4px left bar inside the padding) and the NPV box's border (IRR and payback stay neutral), and
+   three equal boxes: NPV and its margin over the second (both in the compact form of the figure, the difference in bold), IRR and payback with their position. A tie
+   («Empate en el primer lugar por VAN») names no winner and its card stays neutral, but keeps the three boxes: the shared NPV
    («A, B y C generan el mismo valor»), and the IRR and payback shared by the tied scenarios («Igual en los N
    escenarios») or, when they differ, the best of them with who has it («B: el mejor de 3 escenarios»). Without a
    value, «No se puede calcular» («No se recupera en el horizonte» keeps its words). «No hay un ganador general».
-6. **Valor que genera (VAN)**: every scenario by mean NPV with its position, «Mejor en N», its range (P10–P90,
+5. **Valor que genera (VAN)**: every scenario by mean NPV with its position, «Mejor en N», its range (P10–P90,
    median, mean) on a shared scale with zero and its difference against the base; a table of values. Batch 1d: the
    subtitles that only said how to read a block (order and base here, and in «Líder por indicador», «Ventajas y
    desventajas» and «Rango de cada indicador») are in the «i» next to its title, with the relevance thresholds; the
    ones that explain a state or the chart stay (the payback band note, the «Sin dato» line, each tab's description in
    «Evolución año por año»).
-7. **Líder por indicador**: one row per indicator (economic and operational groups, including the NPV P10 computed
-   in the front) with the leader only when the difference is relevant.
-8. **Ventajas y desventajas**: one column per scenario with what it has a favor and en contra.
-9. **Rango de cada indicador**: the other headline indicators, one range box each.
-10. **Dónde se limita la cadena de valor**: one row per scenario and one column per stage (Producción, Recolección,
+6. **Líder por indicador**: one row per indicator (economic and operational groups, including the NPV P10 computed
+   in the front) with the leader only when the difference is relevant. The indicators without a relevant difference have no
+   row: each group ends with one line («Sin diferencia relevante: …», in the usual order). The columns are shared by every
+   row from 768 px (the figures line up) and the content is at most 56 rem wide.
+7. **Ventajas y desventajas**: one column per scenario with what it has a favor and en contra.
+8. **Rango de cada indicador**: the other headline indicators, one range box each, with no line between one scenario's row and the next.
+9. **Potenciales cuellos de botella** (just before the chain): per scenario, in the chain's order and with the same colour
+    marker, «Al límite» (every node using 100 % of its capacity or more) and «Cerca del límite» (the 7 with the highest
+    use from 95 % to under 100 %, highest first; none repeats the first group). Each node: name (two lines, full name in
+    the tooltip), stage, use with one decimal and a 4px bar on a 0–100 % scale, and a chip with its state. «No aplica»,
+    «Sin capacidad» and «Sin dato» nodes are in neither group; a scenario with none says «Ningún nodo llega al 95 % de su
+    capacidad», and an old simulation «Sin dato: …». It is a hint, not a verdict (the «i» says so). Data: only what the
+    result already carries (`NodeFlowDTO.capacityUse`, node type; the stage from `NODE_STAGES`).
+10. **Dónde se limita la cadena de valor** (collapsed when the screen opens; the title is the button that shows it): one row per scenario and one column per stage (Producción, Recolección,
     Tratamiento, Transporte, Compresión, Licuefacción, Despacho, Buques; a fixed map from the node type in the front,
     `NODE_STAGES`). Each node is a box with the colour and icon of its group of the value chain (the editor's), its
-    name (up to two lines, the full name in the tooltip) and «Pérdida» = losses / input of its `NodeFlowDTO` (both
-    means of the rounds; one decimal, «6,8 %», with a 4px bar on one scale for the whole comparison: the largest loss
-    of every scenario fills it; «No aplica» without input for the types that never receive gas — the well, the only
-    type no connection of the catalogue ends at — and «No hay dato» when a node that receives gas has input 0 or a
-    flow is missing). «Mayor pérdida» marks the node with the largest share of each scenario (all of them in
-    a tie; none when nothing is lost) and gets the `ink-800` border. Nodes of a stage are stacked; a stage without
+    name (up to two lines, the full name in the tooltip) and one line of data: «Capacidad» (see below; one decimal,
+    «44,5 %», with a 4px bar on a common 0–100 % scale). Its loss = losses / input of its `NodeFlowDTO` (both means of
+    the rounds) is no longer a line of the box: it is in the box's tooltip («Pérdida: 8,0 % de lo que le entra»; «No aplica»
+    without input for the types that never receive gas — the well, the only type no connection of the catalogue ends
+    at — and «No hay dato» when a node that receives gas has input 0 or a flow is missing) and in its accessible name.
+    «Mayor uso» marks the node with the largest use of capacity of each scenario (compared on the use as shown, one
+    decimal; only nodes with a measured figure; none in a tie or when the top is 0) and gets the `ink-800` border; the
+    line under the scenario's name says «Mayor uso de capacidad en X: N %.». **A scenario with no node with a measured
+    use** (a simulation from before the figure) keeps the older box: «Pérdida» with its bar (on a scale of its own: the
+    largest loss of the scenarios that show it), «Mayor pérdida» and «Pierde más en X: N % de lo que le entra.»; both
+    formats can be on one screen. Nodes of a stage are stacked; a stage without
     nodes keeps a dashed cell, «No tiene compresión», so rows stay aligned. Cells never stretch to their row
-    (`items-start`); every box and every empty stage has one fixed minimum height per layout (180px, 276px from
-    1280px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
+    (`items-start`); every box and every empty stage of a scenario has one fixed minimum height per layout and per kind
+    of scenario (with capacity: 104px under 768px, 92px from 768px and 136px from 1280px, where «Capacidad» and its
+    value do not fit on one line in the column of eight and the value goes under the label; with the loss: 104 / 92 / 120px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
     escenarios» or «Solo en este escenario» under the box (which ones in the tooltip) and never counts as zero. From 1280px the stages are eight columns; below, each scenario
-    lists its stages one under the other (two a row from 768px). Phase 2a: each box also shows «Capacidad» =
+    lists its stages one under the other (two a row from 768px). Phase 2a: each box shows «Capacidad» =
     `NodeFlowDTO.capacityUse` (input / capacity, see below), «No aplica» for wells, terminals, carriers and
     consumptions, «Sin dato» for simulations saved before the field (one line under the scenario says to simulate
     again) and «Sin capacidad» when the capacity is 0; «Saturado» (`SATURATION_THRESHOLD`, 95 %) is a warn chip next
-    to «Mayor pérdida» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
+    to «Mayor uso» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
     «i». The box is the same size whatever it says (both chips always take their place, invisible when
     they do not apply; the figures sit beside or under their label by the width of the box only).
 
@@ -216,11 +231,12 @@ and content follow proposal A of the redesign mockup; every style comes from the
     width, so its text is 12px. Without yearly data, a plain empty state.
 12. **Más indicadores económicos**: ROI, ROE, discounted payback, OPEX, revenue and net cash flow in one table, one
     row per scenario.
-13. **Reportes detallados**: four cards (all the indicators, flows per node, rounds and seeds, year by year), each a
-    link to its section in Reportes (`/projects/:projectId/reports/comparisons?comparacion=<id>#<section>`). An
-    unsaved comparison links with `comparacion=sin-guardar` and carries its result in the navigation state; a reload
-    loses it and the report says so. The former collapsed «Detalle completo» was removed: its taxes, operating hours
-    and node flows are in the report, together with every indicator.
+13. **Reportes detallados**: four informative cards (all the indicators, flows per node, rounds and seeds, year by
+    year; no chip, no hover, nothing to click) and a single «Ir a Reportes» link to the right of the block title, to
+    this comparison in Reportes (`/projects/:projectId/reports/comparisons?comparacion=<id>`). An unsaved comparison
+    links with `comparacion=sin-guardar` and carries its result in the navigation state; a reload loses it and the
+    report says so. The former collapsed «Detalle completo» was removed: its taxes, operating hours and node flows are
+    in the report, together with every indicator.
 
 The backend's `findings` sentences are not shown any more: the conclusion, the VAN box, «Líder por indicador»,
 «Ventajas y desventajas» and the chain say the same thing with the screen's own words («No se puede calcular»,

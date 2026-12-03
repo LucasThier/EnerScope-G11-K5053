@@ -63,7 +63,7 @@ export function VersionsIndexPage() {
         )}
 
         {isLoading ? (
-          <LoadingState>Cargando proyectos…</LoadingState>
+          <LoadingState what="proyectos" />
         ) : error ? (
           <div className="px-4 py-6">
             <Alert tone="error">{error}</Alert>

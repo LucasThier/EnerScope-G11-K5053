@@ -25,6 +25,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
 import { LoadingState } from '../ui/LoadingState';
+import { loadingText } from '../ui/loadingText';
 import { SelectField } from '../ui/SelectField';
 import { CashFlowReport } from './CashFlowReport';
 import { OperationsReport } from './OperationsReport';
@@ -120,7 +121,7 @@ export function SimulationReports({ projectId, tab }: { projectId: string; tab: 
   if (catalog.status === 'error') return <Alert tone="error">{catalog.message}{' '}
     <Button variant="secondary" size="compact" onClick={() => { setCatalog({ status: 'loading' }); setRetry(n => n + 1); }}>Reintentar</Button>
   </Alert>;
-  if (catalog.status === 'loading' || accessLoading) return <LoadingState>Cargando escenarios…</LoadingState>;
+  if (catalog.status === 'loading' || accessLoading) return <LoadingState what="escenarios" />;
 
   const options = evaluations ? simulationOptions(evaluations) : [];
   const simulationLabel = options.find(o => o.id === evaluation?.id)?.label ?? '';
@@ -143,7 +144,7 @@ export function SimulationReports({ projectId, tab }: { projectId: string; tab: 
           </SelectField>
           <SelectField label="Simulación" value={evaluation?.id ?? ''} disabled={!evaluations?.length}
             onChange={e => choose({ simulation: e.target.value, view: null })}>
-            {!evaluations && <option value="">Cargando simulaciones…</option>}
+            {!evaluations && <option value="">{loadingText('simulaciones')}</option>}
             {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
           </SelectField>
           {probabilistic && <SelectField label="Vista" value={String(view)} onChange={e => choose({ view: e.target.value === MEAN_VIEW ? null : e.target.value })}>
@@ -161,10 +162,10 @@ export function SimulationReports({ projectId, tab }: { projectId: string; tab: 
       </Card>
       {history?.status === 'error' && history.scenarioId === scenarioId && <Alert tone="error">{history.message}</Alert>}
       {evaluation?.upToDate === false && <Alert tone="warning">Esta simulación es anterior a un cambio del escenario: sus resultados no reflejan la configuración actual.</Alert>}
-      {!evaluations ? history?.status !== 'error' && <LoadingState>Cargando simulaciones…</LoadingState>
+      {!evaluations ? history?.status !== 'error' && <LoadingState what="simulaciones" />
         : !evaluation ? <Card><EmptyState>Este escenario todavía no tiene simulaciones guardadas.</EmptyState></Card>
         : view !== MEAN_VIEW && !round ? roundState?.key === roundKey && roundState?.status === 'error'
-          ? <Alert tone="error">{roundState.message}</Alert> : <LoadingState>Cargando la ronda {view}…</LoadingState>
+          ? <Alert tone="error">{roundState.message}</Alert> : <LoadingState what="la ronda" />
         : <SimulationReport tab={tab} source={{
           scenario, evaluation, view, round, simulationLabel, viewLabel,
           operational: round ? roundEvaluation(evaluation, round)

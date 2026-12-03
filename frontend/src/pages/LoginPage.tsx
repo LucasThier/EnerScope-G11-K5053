@@ -5,7 +5,7 @@ import { useTheme } from '../hooks/useTheme';
 import { LoginForm } from '../components/auth/LoginForm';
 import { LoginScene } from '../components/auth/LoginScene';
 import { Logo } from '../components/ui/Logo';
-import { PageLoader } from '../components/ui/PageLoader';
+import { LoadingState } from '../components/ui/LoadingState';
 
 export function LoginPage() {
   const { isAuthenticated, isLoading, sessionExpired } = useAuth();
@@ -14,7 +14,7 @@ export function LoginPage() {
 
   useDocumentTitle('Ingresar');
 
-  if (isLoading) return <PageLoader />;
+  if (isLoading) return <LoadingState what="sesión" fullScreen />;
   if (isAuthenticated) return <Navigate to="/" replace />;
 
   return (

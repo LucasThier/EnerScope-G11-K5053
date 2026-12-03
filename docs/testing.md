@@ -12,9 +12,11 @@ twenty `*IT` classes (failsafe) against a **disposable** PostgreSQL pointed to b
 [*PostgreSQL classes*](#postgresql-classes-it-by-hand)). CI runs `mvn --batch-mode verify` in the `backend-it` job.
 Last reported counts, verified on 2026-11-22 from `backend/target/{surefire,failsafe}-reports` and `npm test`:
 Surefire **108 classes / 1822 executions**, failsafe **12 classes / 113 executions**, all with 0 failures, errors and
-skips. **Latest run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
+skips. **Latest run (2026-12-02, [*Rendimiento de lectura*](#rendimiento-de-lectura-listas-búsquedas-e-índices--2026-12-02)):
+Surefire 126 classes / 2028 executions, failsafe 20 classes / 217 executions (one `mvn -B clean verify` on PostgreSQL 16, after merging master);
+0 failures, errors and skips; frontend unchanged, not run.** Earlier run (2026-11-30, [*tanda N*](#lastmodified-de-las-versiones-y-merge-con-conflictos-pendientes-tanda-n--2026-11-30)):
 Surefire 123 classes / 2006 executions, failsafe 20 classes / 213 executions (one `mvn -o -B clean verify`), frontend 847
-tests; 0 failures, errors and skips; browser scripts not run.** Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
+tests; 0 failures, errors and skips; browser scripts not run. Previous run (2026-11-30, [*tanda F*](#fecha-del-escenario-versión-vacía-formulario-de-nodos-y-selección-de-comparaciones-tanda-f--2026-11-30)):
 Surefire 122 classes / 1981 executions, failsafe 19 classes / 190 executions, frontend 804 tests in 72 files, browser
 scripts 17 of 17; 0 failures, errors and skips.** Earlier run (2026-11-30, [*tanda E, costo de nodos*](#costo-de-editar-y-borrar-nodos-tanda-e--2026-11-29)):
 Surefire 122 classes / 1973 executions (`mvn -B clean test`), failsafe 19 classes / 182 executions (`mvn -B verify`),
@@ -743,6 +745,61 @@ Frontend and docs only. **643 tests in 61 files** (was 627 in 59), 0 failures an
   nothing unsaved and a failing request; an expired session ends on the sign-in screen with its notice.
 - `economic`: closing the session with the scenario configuration unsaved.
 
+## Cadena de valor: versión mapa en 2D y 3D — 2026-12-02
+
+Frontend only. `npm test`: **909 tests in 80 files** (was 892 in 78), 0 failures and skips. `tsc -b`, `eslint .` and `npm run build` clean.
+
+### `mapModel.test.mjs` — unit / component / static (11, new)
+
+| Case | What it verifies |
+| --- | --- |
+| only a node with both coordinates is on the map | `nodeLngLat`: null without longitude or latitude. |
+| the pipeline network (pipeline and its junction) is drawn apart from every other node | `PIPELINE` and `PIPELINE_CONECTION` are a diamond; every other type is a facility badge. |
+| a connection is a run of pipeline when either end is part of the pipeline network, a plain link otherwise | `connectionKind` for both orders and for two facilities. |
+| one line per connection with both ends placed, with its kind, its ends and whether an end was deleted | `connectionFeatures`: an unplaced end skips the line; `removed` when an end is REMOVED; the tooltip text. |
+| long connections follow the great circle: exact ends, points on the arc, no jump at the antimeridian | `greatCircle`: ends, points at the right angular distance, a short hop is two points, continuous longitudes. |
+| unplaced nodes are listed (deleted ones aside) and the bounds frame every placed node | `unplacedNodes`, `nodeBounds`. |
+| a node created on the map goes under the diagram's nodes, never on top of one | `diagramPositionForMapNode`; (120,120) on an empty diagram. |
+| models keep their size on screen: metres per pixel halve with each zoom level and shrink towards the poles | `metersPerPixel`; `modelFootprintPx` from 24px (zoom ≤ 3) to 42px (zoom ≥ 6). |
+| flat markers: a round badge for a facility, a diamond for the pipeline network, the name when asked | `MapMarker`: shape, selection ring, faded REMOVED, label and the 3D ring variant. |
+| the key explains every element, lists the unplaced nodes and folds behind «Referencias» | `MapLegend`: closed/open, `aria-expanded`/`aria-controls`, the four elements, the four stages, the unplaced list and its count, icon-only button. |
+| the map draws pipelines and links with their own layers, arrows and a 3D layer, and offers the diagram's actions | Static: `MapView` layers, worker URL, projection, keyboard and double click; `EditorPage` passes edit, delete, create-at and the centre. |
+
+### `nodeModels.test.mjs` — unit (6, new)
+
+| Case | What it verifies |
+| --- | --- |
+| every node type of the catalogue has a model of its own | `MODELLED_TYPES` equals the catalogue's 12 types. |
+| each model is a valid triangle mesh with unit normals and known colour slots | Vertex count multiple of 3, finite positions, unit normals, known tones, the group colour present, under 6000 vertices. |
+| each model fits its 1×1 footprint, stands on the ground and is not taller than the tallest allowed | Bounds within ±0.55, base at 0, height ≤ `MODEL_MAX_HEIGHT`. |
+| the pipeline is a long, low pipe and the well a tall derrick: the shapes tell them apart | Pipe width ≥ 0.95 and 2.5× its height; the well is the tallest; no two types share a silhouette. |
+| models are built once per type and shared | Cache; an unknown type gets a post. |
+| the colour slots: main and dark follow the group colour, the rest are shared neutral materials | `hexToRgb`, `toneColors`. |
+
+### Updated cases
+
+- `nodeTypeMenu.test.mjs`: «Agregar nodo» and the menu now show on the map too (renamed «… in the diagram and on the
+  map»); `handlePickType` places a map node at the view's centre (`mapCenterRef`) and `addNode` receives `createGeo`;
+  `openCreateAtGeo`; the bottom row holds *Proyección* and «Agregar nodo»; on a narrow map the button is icon-only;
+  closing the form returns focus to the bottom-row menu button.
+- `canvasTools.test.mjs`: the bottom row is `gap-2` and `canAddNode` is no longer limited to the diagram.
+- `canvasPanel.test.mjs`: the map's help terms (Ver datos, Elementos, 2D y 3D, Navegar; Agregar, Mover, Ubicar,
+  Editar, Eliminar for editors; Conectar, Quitar conexión with connection permission) and no invitation when read-only.
+- `buttonSystem.test.mjs`: the map's connection tooltip may use the dark neutral fill (renamed «… chart and map
+  tooltips use it»).
+
+### Browser scripts
+
+- `mapView-browser.mjs` (new): 16 nodes from Vaca Muerta to the coast (one unplaced) and 14 connections, WebGL via
+  SwiftShader. Checks 15 markers (3 diamonds, 12 round badges), pipelines and links drawn as separate layers,
+  *Referencias* open with the unplaced node, the 3D view with ring markers and models on the globe (zoomed out and
+  in), a node created from «Agregar nodo» with a position inside Argentina, and the same in the dark theme.
+  `SHOTS_DIR` saves screenshots.
+- `canvasLayout-browser.mjs`: on the map the bottom row is *Proyección* then «Agregar nodo», centred; the
+  *Referencias* box joins the no-overlap checks.
+- `valueChainEditor-browser.mjs` failed once inside the full browser run (`TypeError` reading `body`) and passed twice
+  on its own: timing, not this change.
+
 ## Conventions
 
 - Tests live next to the code under `backend/src/test/java`, mirroring the class
@@ -847,12 +904,12 @@ executions differ; for every other class they are the same number. No class uses
 | `scenario.service.ScenarioAccessTest` | Unit | 7 | 7 |
 | `scenario.service.ScenarioChangeScopeTest` | Unit | 16 | 16 |
 | `scenario.service.ScenarioCheckFailuresTest` | Unit | 4 | 4 |
-| `scenario.service.ScenarioDefaultsTest` | Unit | 4 | 4 |
+| `scenario.service.ScenarioDefaultsTest` | Unit | 5 | 5 |
 | `scenario.service.ScenarioLifecycleTest` | Unit | 26 | 26 |
 | `scenario.service.ScenarioReadinessRulesTest` | Unit | 11 | 11 |
 | `scenario.service.ScenarioLimitsTest` | Unit | 2 | 2 |
 | `scenario.service.ScenarioReferenceServiceTest` | Unit | 4 | 4 |
-| `scenario.service.VersionDefaultScenarioTest` | Unit | 9 | 9 |
+| `scenario.service.VersionDefaultScenarioTest` | Unit | 11 | 11 |
 | `session.service.SessionServiceTest` | Unit | 9 | 9 |
 | `simulator.EconomicMetricsTest` | Unit | 7 | 7 |
 | `simulator.InvalidSimulationGraphExceptionTest` | Unit | 5 | 5 |
@@ -905,7 +962,8 @@ executions differ; for every other class they are the same number. No class uses
 | `version.service.VersionNodeCsvImportServiceTest` | Unit | 41 | 53 |
 | `version.service.VersionNodeCsvImportTemplatesTest` | Integration | 3 | 3 |
 | `version.service.VersionNodeEditAndDeleteTest` | Integration | 4 | 4 |
-| `version.service.VersionQueryServiceTest` | Unit | 10 | 10 |
+| `version.service.VersionQueryServiceDatabaseTest` | Integration | 2 | 2 |
+| `version.service.VersionQueryServiceTest` | Unit | 11 | 11 |
 | `version.service.VersionServiceTest` | Unit | 70 | 70 |
 | **Total (110 classes)** | | **1533** | **1830** |
 
@@ -1036,9 +1094,9 @@ five classes** from a manual run on 2026-11-15; that figure is history and no lo
 | `economic.service.ScenarioConfigurationPostgreSqlIT` | 1 own + 24 inherited from `ScenarioConfigurationTest` | 25 |
 | `project.repository.ProjectRepositoryPostgreSqlIT` | 7 | 7 |
 | `project.service.ProjectVersionCreationPostgreSqlIT` | 10 | 10 |
-| `scenario.repository.ScenarioMigrationIT` | 13 | 13 |
+| `scenario.repository.ScenarioMigrationIT` | 15 | 15 |
 | `scenario.service.ScenarioLifecyclePostgreSqlIT` | 26 inherited from `ScenarioLifecycleTest` | 26 |
-| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 9 inherited from `VersionDefaultScenarioTest` | 9 |
+| `scenario.service.VersionDefaultScenarioPostgreSqlIT` | 11 inherited from `VersionDefaultScenarioTest` | 11 |
 | `version.service.VersionConnectionIdentityPostgreSqlIT` | 10 inherited from `VersionConnectionIdentityTest` (no test transaction) | 10 |
 | `version.service.VersionConnectionRulesPostgreSqlIT` | 31 inherited from `VersionConnectionRulesTest` (no test transaction, own cleanup) | 31 |
 | `version.service.VersionDeletionPostgreSqlIT` | 9 inherited from `VersionDeletionTest` | 9 |
@@ -2550,23 +2608,31 @@ Additional cases reconciled during the 2026-10-08 merge:
 
 ## `version.service.VersionQueryServiceTest` — Unit
 
-| Case | Verifies |
-| --- | --- |
-
-Additional cases reconciled during the 2026-10-08 merge:
+Authorization and mapping of `GET /projects/{id}/versions` with mocked repositories (rewritten 2026-12-02 for the
+projection queries; what the queries filter is in `VersionQueryServiceDatabaseTest`).
 
 | Case | Verifies |
 | --- | --- |
-| `anonymousCannotListVersions` | anonymous Cannot List Versions. |
-| `viewerGetsOnlyActiveVersionsNewestFirst` | viewer Gets Only Active Versions Newest First. |
-| `inactiveRoleCannotListVersions` | inactive Role Cannot List Versions. |
-| `anotherProjectDoesNotLeakVersions` | another Project Does Not Leak Versions. |
-| `summaryIncludesDiagramMetadataAndEconomicNodesTogether` | summary Includes Diagram Metadata And Economic Nodes Together. |
-| `editPermissionAloneDoesNotGrantView` | edit Permission Alone Does Not Grant View. |
-| `adminCanListWithoutMembershipAndReceivesNodeSummary` | admin Can List Without Membership And Receives Node Summary. |
-| `outsiderCannotListVersions` | outsider Cannot List Versions. |
-| `missingProjectReturnsNotFound` | missing Project Returns Not Found. |
-| `inactiveMembershipCannotListVersions` | inactive Membership Cannot List Versions. |
+| `anonymousCannotListVersions` | No session → `UnauthorizedException`; the project is not even looked up. |
+| `outsiderCannotListVersions` | No membership → `ForbiddenException`. |
+| `editPermissionAloneDoesNotGrantView` | `EDIT_PROJECT` without `VIEW_PROJECT` → `ForbiddenException`. |
+| `inactiveMembershipCannotListVersions` | A deactivated membership grants nothing. |
+| `inactiveRoleCannotListVersions` | A membership whose roles are deactivated grants nothing. |
+| `viewerGetsTheVersionsNewestFirst` | Versions sorted by `lastModified` descending; a version without node rows has an empty `nodes`. |
+| `adminCanListWithoutMembershipAndReceivesNodeSummary` | A platform admin needs no membership (not even read); node rows map to `{id, name, type}`, a missing type to `UNKNOWN`. |
+| `summaryIncludesDiagramMetadataAndEconomicNodesTogether` | `parentVersionId`, `createdAt`, `lastModified` and the nodes of the row come through. |
+| `theNodesOfAllVersionsAreReadInOneQuery` | Three versions → `findCurrentNodeRows` called once. |
+| `aProjectWithoutVersionsSkipsTheNodeQuery` | No versions → empty list, no node query. |
+| `missingProjectReturnsNotFound` | Unknown project → `EntityNotFoundException`. |
+
+## `version.service.VersionQueryServiceDatabaseTest` — Integration, H2, own database
+
+`GET /projects/{id}/versions` over HTTP against the schema Hibernate builds (2026-12-02).
+
+| Case | Verifies |
+| --- | --- |
+| `listsOnlyTheProjectsActiveVersionsWithTheirCurrentNodesAndParent` | Only the project's active versions (not an inactive one, not another project's); the child's `parentVersionId`; a `REMOVED` node is left out; node types come from `node_type_data`. |
+| `theNumberOfStatementsDoesNotGrowWithTheVersions` | Hibernate statistics: the same number of SQL statements for 2 versions and for 7 versions with nodes. |
 
 ## Frontend merge verification
 
@@ -3729,7 +3795,8 @@ which add up to the same 173). The previous pass recorded 157 in 24 files; the
 | `projectTeamNav.test.mjs` | 4 | The *Equipo del proyecto* entry: visible to every member with an active project, a group for an editor, absent without a project or while projects load. |
 | `buttonLink.test.mjs` | 6 | New 2026-11-23. `ButtonLink` is an anchor to its `to` with the label inside; for every variant and size it wears exactly the classes a `Button` of the same variant and size renders (both read `buttonClasses`); the default is the primary button at control height; `compact` is the 40px control and the `link` variant has no box; every variant keeps the standard focus ring and `secondary` is the neutral fill; a custom class and the router props (`replace`) go through. |
 | `economicsControls.test.mjs` | 6 | New 2026-11-23. Static scan of the economic module: the scan reaches it; no hand-written `<select>` (use `SelectField` / `FilterSelect`); no hand-written `<button>` beyond an exact, documented list (the two section menus and the Operación / Económico segmented tablist; the count is exact, so removing one without updating the list also fails); no card drawn by hand (rounded border + `bg-surface`) in the economic components and `ScenarioConfigurationPage`; no native `<dialog>` / `showModal()` anywhere in `src/`; and `SimulationDialog` is a `Modal` that ignores close requests while it submits. |
-| `emptyState.test.mjs` | 5 | New 2026-11-23. `EmptyState` is the centred `px-4 py-8 text-sm text-ink-500` block; its action goes in a `mt-4` wrapper and only when given; `LoadingState` is a `role="status"` paragraph with the same look; a custom class is appended to both; and a static scan: no screen under `src/` writes `px-4 py-8 text-center` itself. |
+| `loadingState.test.mjs` | 4 | New 2026-12-02. `loadingText(what)` writes «Cargando <what>…» with the … character; no file under `src/` but the shared `loadingText.ts` (and the doc comment of `LoadingState.tsx`) contains «Cargando»; every `<LoadingState>` has a lower-case `what` without its own ellipsis (20+ uses); `PageLoader` is gone. |
+| `emptyState.test.mjs` | 6 | New 2026-11-23. `EmptyState` is the centred `px-4 py-8 text-sm text-ink-500` block; its action goes in a `mt-4` wrapper and only when given; `LoadingState` is the system `Spinner` plus «Cargando <what>…» in a `role="status"` `aria-live="polite"` paragraph with the same look (spinner `aria-hidden`), and `fullScreen` centres it in the viewport; a custom class is appended to the empty state; and a static scan: no screen under `src/` writes `px-4 py-8 text-center` itself. |
 | `pageHeader.test.mjs` | 13 | New 2026-11-23. `PageHeader`: the title is the only `h1` and carries `text-2xl font-semibold text-ink-800`; description, back link, eyebrow and actions are absent unless given; the description and back link use the standard classes and sit in the right order (back link, eyebrow, title); actions stack below the title under `sm` (`flex-col sm:flex-row`); children render under the description; `mb-6` by default and none with `spaced={false}`; a long title and a custom class are kept; and a static scan: no file under `src/` writes an `<h1>` except `PageHeader` and the sign-in page. Since 2026-11-29: the h1 breaks long words (`break-words` inside a `min-w-0` column) and the back link has the app focus ring. |
 | `resultsCsv.test.mjs` | 4 | Results CSV export. |
 | `scenarioConfiguration.test.mjs` | 8 | Scenario configuration adapter. |
@@ -4476,11 +4543,12 @@ applies V26 and checks the result.
 | `runningTheMigrationAgainChangesNothing` | Flyway applies 0 migrations the second time, and executing the V26 file by hand again adds no scenario, moves no link and changes no count. |
 | `theUniqueConstraintsOnVersionIdStayUntilV27` | A second economic configuration for the same version is still refused (the `UNIQUE (version_id)` is dropped in V27, not here). |
 
-### `scenario.service.ScenarioDefaultsTest` — Unit (4)
+### `scenario.service.ScenarioDefaultsTest` — Unit (5)
 
 | Case | Verifies |
 | --- | --- |
-| `createsTheEscenarioBaseOfAVersionThatHasNone` | With no default scenario, one named "Escenario base", flagged default and bound to the version, is saved and returned. |
+| `createsTheDefaultScenarioOfAVersionThatHasNone` (renamed, changed) | With no default scenario, one named "Escenario " + the version's name, flagged default and bound to the version, is saved and returned. |
+| `theDefaultNameIsCutToTheMaximumAndFallsBackWhenTheVersionHasNoName` (new) | `Scenario.defaultNameFor`: 500 characters give exactly 120; spaces are trimmed; a blank or null name falls back to "Escenario base". |
 | `reusesTheExistingDefaultScenarioWithoutCreatingAnother` | An existing default is returned as is; nothing is saved. |
 | `lookingForTheDefaultScenarioOfAVersionWithoutOneNeverCreatesIt` | (E4a) `existing` answers empty for a version with no default scenario and saves nothing (reads never write). |
 | `lookingForTheDefaultScenarioReturnsTheExistingOne` | (E4a) `existing` returns the stored default scenario without saving. |
@@ -4752,6 +4820,8 @@ sums to those 1790 executions); frontend `npm test` **268 cases** (unchanged), `
 | --- | --- |
 | `creatingARootVersionCreatesExactlyOneEmptyDefaultScenario` | A root version has exactly one active scenario, "Escenario base", default, with no configuration. |
 | `branchingCreatesItsOwnEmptyBaseScenarioAndInheritsNothingFromTheParent` | A branch has exactly one empty "Escenario base" of its own; the parent keeps its two scenarios and its configuration; the child has none. |
+| `aLongVersionNameCutsTheScenarioNameToTheMaximumAndStaysValid` (new) | A 120-character version name gives a scenario name of exactly 120 characters, "Escenario " + the name cut. |
+| `renamingTheVersionAfterwardsDoesNotRenameItsScenario` (new) | «Escenario Version_A» stays after the version is renamed. |
 | `aDetachedVersionAlsoGetsItsBaseScenario` | `saveOrphanVersion` also creates it. |
 | `severalVersionsEachGetTheirOwnSingleScenario` | Two roots and a branch give three scenarios in total, one each. |
 | `deletingAVersionRowAlsoRemovesItsScenariosAndLeavesTheOthersAlone` | Deleting a version (a physical delete today) removes its scenarios and no other version's. |
@@ -5992,7 +6062,7 @@ build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend 
 | --- | --- |
 | `the header is the saved name with its date, or the scenarios joined with «vs» and «Sin guardar»; then scenarios, versions and project` | `resultHeader`: title and attribute chips, saved and unsaved. |
 | `a scenario card says whether its simulation was up to date: when saved for a saved comparison, now for the unsaved one` | `simulationStatusLabel` and the card lines. |
-| `the stale simulation leaves «Para leer con cuidado» for its card; the other warnings stay` | `readingWarnings`. |
+| `the stale simulation is read from the warnings only by its scenario card` | `staleEvaluationIds` still reads `STALE_EVALUATION`; `readingWarnings` no longer exists. |
 | `a TIR or a payback that cannot be worked out reads «No se puede calcular»; not recovering stays a result of its own` | `statusText` / `statusDetail`: one wording for the technical statuses, «No se recupera en el horizonte» kept. |
 | `the position reads in plain words, with ties, a single value and scenarios without one` | `positionText`. |
 | `the conclusion names the highest VAN, its margin over the second, and the TIR and payback with their position` | `conclusion`. |
@@ -6040,7 +6110,7 @@ build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend 
 | `«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data` | `SERIES_FIELDS`, `hasAnnualData`. |
 | `the names at the end of the lines never overlap, stay near their line and inside the chart` | `placeEndLabels` with eight names at the same value; `wrapName`. |
 | `the evolution chart: one card with its tabs, names at the end of the lines in 12px ink, the legend and the table of values` | Static scan of `ComparisonChart.tsx`. |
-| `«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route` | `DETAILED_REPORTS`, `DetailedReports.tsx`, Reportes still `availability: 'soon'`. |
+| `«Reportes detallados»: the four reports of the mockup, informative only: no «Próximamente» chip and no «Ir a Reportes» link while Reportes has no route` | `DETAILED_REPORTS` (no `to`), `DetailedReports.tsx` (no chip, no `Link`), Reportes still `availability: 'soon'`. |
 | `a difference and every figure of the screen write negatives with the minus sign, never a hyphen` | `MINUS`, `signedDifference`, `compactMetric`. |
 
 Removed with their helpers: `the distance to the best reads in plain words and in the indicator unit` (`gapText`),
@@ -6055,7 +6125,7 @@ with `−`) and `headline numbers are compact but rates and years keep their ful
   besides colour)` (renamed from `… stroke pattern and bar fill …`): `PATTERNS` and `seriesBarBackground` were removed.
   Phase 1b-2 had renamed `charts and legends carry a stroke pattern and a marker shape; …` (no bar fill).
 - `buttonSystem.test.mjs` (11, count kept): the focus-ring table drops `KeyFindings.tsx` and adds
-  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route).
+  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route); later dropped, as the cards have no link while Reportes has no route.
 - `scenarioRetouches.test.mjs` (phase 1a, count kept): `a link to the picker names the simulation of each scenario in
   «simulaciones»; broken entries are left out` replaced `«Modificar la selección» takes the scenarios that still exist
   and the simulation of each` (the button and `reselectQuery` left the result screen).
@@ -6076,8 +6146,14 @@ empty stage with a dash, «No hay dato» for an input of 0, exactly one «Mayor 
 note and no capacity. The evolution: four tabs (44px under 768px), the legend, 12px axis text, the names at the end of
 the lines at 1280px without overlapping and inside the chart, none at 320px, a tab changes the description and the
 chart's name, the units «i» on the volumes. «Detalle completo» holds only taxes, operating hours and the flows per node;
-«Reportes detallados» has four 16px cards with «Próximamente» and nothing to click. With `SHOT_DIR`, section shots of
+«Reportes detallados» has four 16px informative cards (no «Próximamente», no «Ir a Reportes») and nothing to click. With `SHOT_DIR`, section shots of
 every section (saved) and of the chain and the evolution (unsaved, 3 and 8 scenarios).
+
+## Comparación: color del escenario en tarjetas y conclusión (tanda 1e) — 2026-12-02
+
+Solo frontend. `comparison.test.mjs` 58 → **59** casos: reescrito el de la fuente de la conclusión (marco y barra de 4 px del ganador, caja del VAN con su borde, tie neutro, diferencia en negrita), nuevo «the scenario cards wear the frame and soft tint…» (borde + tinte por escenario, marcador, `bar` de los 8 slots), y el de la conclusión con ganador fija el detalle compacto (`USD 300 más que…`, `strong`, y `USD 42,1 M` sobre un millón); el de «menos valor pierde» pasa de `USD 300,00` a `USD 300`.
+`comparisonResult-browser.mjs` (mismos 18 + 6 corridas): tarjeta de la conclusión con borde de 1 px del color del ganador, barra de 4 px sin correr el contenido (h2 a 25 px), TIR/recupero neutras, detalle compacto en `600`; cada tarjeta de escenario con borde de 1 px (≥ 3:1 sobre blanco, un color distinto por tarjeta, también con 8), tinte, marcador y nombre; el empate sin barra. `NO_SECTION_SHOTS=1` omite las capturas por sección.
+**Corrida:** `npm test` 936 de 936 (935 antes), `tsc -b`, `eslint .` y `npm run build` limpios, `comparisonResult` 1 de 1. Backend y `test:browser` completo no corridos.
 
 ## Hourly flows and distributed income
 
@@ -6197,9 +6273,75 @@ Frontend `npm test`: **935** (934 before: +1 in `scenarioReadiness.test.mjs`, no
 44px zone, the title is the scenario's own name with no version in it, «Versión: …» stays under it, and two scenarios with the same name differ only in that line).
 `comparisonsLayout-browser.mjs` keeps its 5 checks; the first adds an assertion that the checkbox zone is 44×44 and on the title's row.
 
+## Default scenario named after its version — 2026-12-02
+
+Surefire **2,042** tests (3 new: `ScenarioDefaultsTest` 4→5, `VersionDefaultScenarioTest` 9→11; `VersionDefaultScenarioPostgreSqlIT` inherits them: 9→11). Changed expectations: `VersionDefaultScenarioTest`, `ScenarioDefaultsTest`, `ScenarioLifecycleTest` (3), `ScenarioComparisonHttpTest`, `VersionNodeCsvImportTemplatesTest` now expect «Escenario <versión>». `ScenarioMigrationIT` keeps «Escenario base» on purpose (V26 data).
+
+### Cadena de valor: cajas compactas (2026-12-02)
+
+Frontend `npm test`: **936** de 936, sin casos nuevos (los mismos 936 que antes): se reescribieron *the chain box…* (estructura: chips fuera del flujo y solo si aplican, sin `invisible`, sin `mt-auto`, caption tras las cifras, `NODE_MIN_HEIGHT` `min-h-35 md:min-h-30 xl:min-h-43`, `px-2 py-2.5`, etiqueta a la izquierda y valor a la derecha) y *the chain carries each node's capacity…* (suma `capacityHidden`: solo cuando ningún nodo tiene cifra y alguno es «Sin dato»).
+`comparisonResult-browser.mjs` (mismas 18 + 6 corridas): alto único 140 / 120 / 172 px a 320 / 768 / 1280 px en todas las cajas y celdas vacías; una caja con chip mide igual que una sin chip; los chips son `absolute`, están sobre el borde, no se cortan ni se salen de la caja; «Pérdida» comparte línea con su valor (y «Capacidad» también por debajo de 1280 px); el caption queda a ≤ 8 px de las cifras; sin desborde lateral con 2, 3 y 8 escenarios.
+
+### Cadena de valor: letra de 12 px y alto por escenario (2026-12-02)
+
+Frontend `npm test`: **936** de 936, sin casos nuevos: *the chain box…* ahora exige `MIN_HEIGHT` con y sin capacidad (sin `NODE_MIN_HEIGHT`) y el nombre en `text-xs xl:min-h-8`.
+`comparisonResult-browser.mjs`: las 18 + 6 corridas existentes miden 124 / 112 / 156 px (320 / 768 / 1280 px); **+9 corridas** (2, 3 y 8 escenarios × 3 anchos, el último escenario sin dato de capacidad): cada escenario con un solo alto (cajas y celdas vacías, ninguna estirada), el último sin línea «Capacidad» y más bajo (104 / 92 / 120 px), con su nota, sin desborde lateral. Total: 33 corridas.
+
+### 2026-12-02 — Estados de carga unificados (solo front)
+
+Frontend `npm test`: **941** de 941 (936 antes): `loadingState.test.mjs` +4 (nuevo), `emptyState.test.mjs` 5 → 6; `headingStates`, `activeProjectResolution` y `topBarHeadings-browser` actualizados al nuevo texto/componente. `tsc -b`, `eslint .` y `npm run build` limpios; `test:browser` solo `homeLayout` y `topBarHeadings` (los que fijan textos de carga): 2 de 2. Backend y `test:browser` completo no corridos.
+
+### 2026-12-02 — Potenciales cuellos de botella y cadena contraída (solo front)
+
+Frontend `npm test`: **947** de 947 (941 antes): `comparison.test.mjs` **+6** (`bottlenecks: «Al límite» …`, `… a use that is written 100,0 % …`, `… keeps the 7 highest; «Al límite» has no cap`, `… no node reaches 95 % …` (excluye «No aplica», «Sin capacidad» y «Sin dato»), `… one entry per scenario in the chain's order …`, `… the block sits before the chain, which starts collapsed`); *the chain box…* ahora espera el título dentro del botón de la cadena.
+`comparisonResult-browser.mjs`: las corridas existentes abren la cadena antes de medirla (`open()` hace clic en el botón, salvo con `collapsed: true`); **+9 corridas** (2, 3 y 8 escenarios × 320, 768 y 1280 px): títulos en orden (cuellos de botella justo antes de la cadena), grupos y estados, barra de 4 px, cajas de un alto, una columna a 320 px, sin desborde, cadena contraída por defecto (`aria-expanded="false"`, `aria-controls`, 44 px) y que se abre con Enter y se cierra con Espacio. Total: 42 corridas. Backend y `test:browser` completo no corridos.
+
+## Comparación: tanda de ajustes visuales del resultado — 2026-12-02
+
+Solo frontend. `npm test`: **948** tests. `comparison.test.mjs` +1 caso (73 en el archivo): nuevo «Líder por indicador gathers the indicators without a relevant difference in one line…» (`splitLeaderRows` / `irrelevantLeadersLine`: orden, la fila P10 intacta, grupo todo irrelevante, grupo sin línea); el de las tarjetas fija `visible` (solo «Al día al guardar» es `false`); el de la cabecera pasa a «Creada el 1 de dic de 2026».
+
+`comparisonResult-browser.mjs` (+9 corridas: 2, 3 y 8 escenarios × 320, 768 y 1280 px de una comparación guardada sin simulaciones anteriores): ninguna tarjeta con chip, `title` y texto `sr-only` «Al día al guardar», tarjetas de un mismo alto y más bajas que con el chip de una; en las 18 corridas existentes, solo la tarjeta anterior a un cambio lleva chip en la guardada, línea «Sin diferencia relevante: …» agrupada (nombres correctos y en orden, 14 px, un solo color, ninguna fila individual, la fila P10 nunca agrupada), a 1280 px columna del líder y cifras alineadas a la derecha entre filas y filas de a lo sumo 896 px, y sin borde entre las filas de cada caja de «Rango de cada indicador» (padding uniforme de 12 px). `topBarHeadings-browser.mjs`: «Creada el». `MEASURE=1`/`MEASURE=only` imprime los altos de tarjetas, líder y rangos. Solo se corrió `comparisonResult`; backend y `test:browser` completo no corridos.
+
+Además, `comparisonResult-browser.mjs` fija que las filas de la caja «Valor que genera (VAN)» no tienen borde entre sí (padding uniforme de 12 px arriba y abajo).
+
+## Rendimiento de lectura: listas, búsquedas e índices — 2026-12-02
+
+One `mvn -B clean verify` on a throwaway PostgreSQL 16 (local, port 5433), after merging master: Surefire **126 classes / 2028 executions**,
+failsafe **20 classes / 217 executions**, 0 failures, errors and skips. No frontend change. Context:
+`docs/considerations.md`, 2026-12-02 *Read performance*.
+
+### New
+
+| Class | Cases |
+|---|---|
+| `version.service.VersionQueryServiceDatabaseTest` | **2** (Integration, H2, own database): see its section above. |
+| `testsupport.ProjectVersions` | Not a test: answers `ProjectRepository.findActiveVersion` from an in-memory project for unit tests. |
+
+### Changed
+
+| Class | Change |
+|---|---|
+| `version.service.VersionQueryServiceTest` | Rewritten for the projection queries (11 cases, was 10): `viewerGetsOnlyActiveVersionsNewestFirst` → `viewerGetsTheVersionsNewestFirst` (filtering inactive versions moved to the query); `anotherProjectDoesNotLeakVersions` removed (now `VersionQueryServiceDatabaseTest`); **+** `theNodesOfAllVersionsAreReadInOneQuery`, `aProjectWithoutVersionsSkipsTheNodeQuery`. |
+| `version.controller.VersionGetJson{OpenInView,WithoutOpenInView}HttpTest` | Golden `version-get.json` regenerated: `parentVersion` (whole object) → `parentVersionId`. |
+| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` migrates to V29 only; **+** `v31AddsOnlyIndexesAndIsRepeatable` (migrates to V30, then applies only V31) (no row changes, 25 new indexes, re-running the script adds none). |
+| `scenario.repository.ScenarioMigrationIT` | One additional PostgreSQL integration case (220 across the backend). `v33RestoresDefaultMaintenanceDeclineForAnExistingWell` upgrades a V32 well to V33, checks the 0.2% default, both percentage limits and repeat migration. |
+| `node.migration.MigrationCatalogTest` | 31 migration files (with master's V30). |
+| `economic.service.EconomicServiceTest`, `project.service.ProjectServiceTest`, `scenario.service.ScenarioAccessTest`, `comparison.service.ScenarioComparisonServiceTest` | Stub `findActiveVersion` / `EconomicService.activeVersionOf` from the in-memory project (`ProjectVersions`); no case added or removed. |
+
+Query budgets (`VersionEditCost*`) unchanged. They caught a regression while this was being done: `Version.parentVersion`
+lazy took editing a node on PostgreSQL from 10 to 67 statements, so that change was reverted (see considerations).
+
+## Comparación: se elimina «Para leer con cuidado» — 2026-12-02
+Solo frontend. `comparison.test.mjs`: mismo número de casos (73 `test(` en el archivo; el de `readingWarnings` se reescribe como «the stale simulation is read from the warnings only by its scenario card»: `staleEvaluationIds` lee `STALE_EVALUATION` y `readingWarnings` ya no existe). `comparisonResult-browser.mjs` (misma cantidad de corridas): ya no espera el recuadro ni «distinta cantidad de rondas»; fija que no aparece «Para leer con cuidado» y que el orden es tarjetas → «Diferencias contra» → conclusión. `npm test`: 948 casos, 0 fallan; solo se corrió `comparisonResult` del navegador (pasa).
+
+## Comparación: la cadena de valor muestra la capacidad — 2026-12-02
+Solo frontend. `npm test`: **968** (965 antes). `comparison.test.mjs` 73 → **76** casos: **+3** (`the box shows the capacity with one decimal and a bar on the 0–100 % scale; the loss goes to the title; «No aplica» has no figure`, `«Mayor uso»: the largest use of capacity of each scenario, decided on the use as shown; a tie or no measured node highlights none`, `a scenario without any capacity figure keeps the older box: «Pérdida» with its bar, «Mayor pérdida» and «Pierde más en», next to ones with capacity`); cambiados: el escaneo de `ValueChain.tsx` (línea de capacidad con barra, `Mayor uso`, `title` y texto `sr-only` con la pérdida, mínimos por tipo de escenario), el de `CHAIN_HELP` y `capacityUsage`, y «the chain carries each node's capacity…» (`mode`, `topUse`/`topLoss` por escenario).
+`comparisonResult-browser.mjs` (mismas corridas): una sola línea «Capacidad» con barra de 4 px (rellena 0 / 60 / 90–98 %), sin «Pérdida» en la caja, el `title` y el texto `sr-only` con la pérdida, un único «Mayor uso» por escenario y ningún «Mayor pérdida», texto de 12 px, alto único por escenario 104 / 92 / 136 px (320 / 768 / 1280 px) en cajas y celdas vacías; el escenario sin dato de capacidad (2, 3 y 8 escenarios × 3 anchos) conserva «Pérdida», su barra, «Mayor pérdida» y «Pierde más en…» con 104 / 92 / 120 px, sin desborde y con los títulos en orden. `MEASURE_ONLY=1` imprime los altos sin comprobarlos.
 ## 2026-12-02 — Reportes: flujo de fondos, valores operativos y comparaciones (solo front)
 
 Frontend `npm test`: **957** (935 before: +22, all in the new `reports.test.mjs`). No backend test changed.
+After merging `master` (which brought its own tests): **990**, all passing. The report screens follow `master`'s
+`loadingState.test.mjs` (every load goes through `<LoadingState what="…" />` or `loadingText`).
 
 ### `reports.test.mjs` (new, 22 cases)
 
@@ -6229,8 +6371,8 @@ Frontend `npm test`: **957** (935 before: +22, all in the new `reports.test.mjs`
 ### Changed tests
 
 - `comparison.test.mjs`: 2 rewritten. The order test no longer expects «Detalle completo», and «Reportes detallados»
-  now expects four links to `reports/comparisons?comparacion=…#section` (the preview carries its result in the
-  navigation state) instead of «Próximamente» chips.
+  now expects four informative cards (nothing clickable inside) and exactly one «Ir a Reportes» `ActionLink` to
+  `reports/comparisons?comparacion=…` (the preview carries its result in the navigation state).
 - `linkAndMenuSystem.test.mjs`: «Reintentar» buttons 16 → 19; `segmentClasses` gains `ComparisonSections`; the
   `<summary>` inventory loses `ComparisonResults`.
 - `buttonSystem.test.mjs`: the `ComparisonResults` `<summary>` entry is gone.
@@ -6246,6 +6388,6 @@ Frontend `npm test`: **957** (935 before: +22, all in the new `reports.test.mjs`
   deterministic simulation and of one round, the mean view with its notice, node totals and a node's years, and the
   comparison report with its four sections and the rounds table loaded on demand; no page scrolls sideways (tables and
   the tab row scroll inside themselves).
-- `comparisonResult-browser.mjs`: «Detalle completo» is no longer checked; the four report cards are links to
-  `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}#…`.
+- `comparisonResult-browser.mjs`: «Detalle completo» is checked to be gone; the four report cards have no link and
+  the block has one «Ir a Reportes» link to `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}`.
 - Also re-run and passing: `results`, `economic`, `topBarHeadings`, `pageAlignment`, `probabilistic`.

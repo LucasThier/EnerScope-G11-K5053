@@ -149,7 +149,7 @@ export function AdminUsersPage() {
         </div>
 
         {loading ? (
-          <LoadingState>Cargando usuarios…</LoadingState>
+          <LoadingState what="usuarios" />
         ) : error ? (
           <div className="px-4 py-6">
             <Alert tone="error">{error}</Alert>

@@ -202,7 +202,7 @@ public class VersionService {
                 new ArrayList<>(), new ArrayList<>());
 
         Version saved = versionRepository.save(version);
-        // Every active version always has its default scenario, "Escenario base", created in this same transaction. A branch
+        // Every active version always has its default scenario, "Escenario <version name>", created in this same transaction. A branch
         // does not inherit its parent's scenarios or economics (only the physical nodes and connections are copied above):
         // it is born with its own empty base scenario.
         scenarioDefaults.forVersion(saved);

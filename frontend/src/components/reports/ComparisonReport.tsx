@@ -5,7 +5,7 @@ import { getErrorMessage, getErrorStatus } from '../../api/errors';
 import { useActiveProject } from '../../hooks/useActiveProject';
 import type { ComparisonResult, ComparisonSummary, SavedComparison } from '../../types/comparison';
 import { isProjectAccessLoss } from '../../utils/activeProject';
-import { DELETED_NOTE, deletedCount, PREVIEW_ID, readingWarnings, resultSlots, scenarioNames, UNSAVED_CHIP } from '../../utils/comparison';
+import { DELETED_NOTE, deletedCount, PREVIEW_ID, resultSlots, scenarioNames, UNSAVED_CHIP } from '../../utils/comparison';
 import { COMPARISON_REPORT_SECTIONS, REPORT_QUERY } from '../../utils/reports';
 import { ActionLink } from '../ui/ActionLink';
 import { Alert } from '../ui/Alert';
@@ -80,7 +80,7 @@ export function ComparisonReport({ projectId }: { projectId: string }) {
   if (list.status === 'error') return <Alert tone="error">{list.message}{' '}
     <Button variant="secondary" size="compact" onClick={() => { setList({ status: 'loading' }); setRetry(n => n + 1); }}>Reintentar</Button>
   </Alert>;
-  if (list.status === 'loading') return <LoadingState>Cargando comparaciones…</LoadingState>;
+  if (list.status === 'loading') return <LoadingState what="comparaciones" />;
 
   const lostPreview = requested === PREVIEW_ID && !preview;
   if (!comparisons.length && !preview) return <div className="space-y-6">
@@ -113,7 +113,7 @@ export function ComparisonReport({ projectId }: { projectId: string }) {
     </Card>
 
     {current?.status === 'error' && !preview ? <Alert tone="error">{current.message}</Alert>
-      : !result ? <LoadingState>Cargando la comparación…</LoadingState>
+      : !result ? <LoadingState what="la comparación" />
       : <ComparisonReportBody projectId={projectId} result={result} />}
   </div>;
 }
@@ -122,15 +122,8 @@ function ComparisonReportBody({ projectId, result }: { projectId: string; result
   const names = scenarioNames(result);
   const slots = resultSlots(result.scenarios, null);
   const gone = deletedCount(result);
-  const warnings = readingWarnings(result.warnings);
   return <div className="space-y-8">
     {gone > 0 && <Alert tone="info">Se {DELETED_NOTE}</Alert>}
-    {warnings.length > 0 && <Alert tone="warning">
-      <p className="font-semibold">Para leer con cuidado</p>
-      <ul className="mt-1 list-disc pl-5">
-        {warnings.map(w => <li key={w.code + w.evaluationIds.join()}>{w.message} ({w.evaluationIds.map(id => names[id]).join(', ')})</li>)}
-      </ul>
-    </Alert>}
     <AllIndicators result={result} names={names} slots={slots} />
     <NodeFlows result={result} names={names} slots={slots} />
     <RoundsAndSeeds projectId={projectId} result={result} names={names} slots={slots} />

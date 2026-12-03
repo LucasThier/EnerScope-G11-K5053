@@ -209,17 +209,17 @@ export const DASHES: (string | undefined)[] = [undefined, '7 4', '2 3', '9 3 2 3
 
 /**
  * Scenario identity colours, one per slot (0–7). Spelled out in full so Tailwind generates them. Identity only: text stays in
- * ink tokens. `tint` is the chosen card's ground, `dash` is the non-colour signal of the line charts.
+ * ink tokens. `tint` is the chosen card's ground, `bar` the 4px side bar of the conclusion (a `before:` layer), `dash` is the non-colour signal of the line charts.
  */
 const SERIES = [
-  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', dash: DASHES[0] },
-  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', dash: DASHES[1] },
-  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', dash: DASHES[2] },
-  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', dash: DASHES[3] },
-  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', dash: DASHES[4] },
-  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', dash: DASHES[5] },
-  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', dash: DASHES[6] },
-  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', dash: DASHES[7] },
+  { bg: 'bg-series-1', fill: 'fill-series-1', stroke: 'stroke-series-1', border: 'border-series-1', ring: 'ring-series-1', tint: 'bg-series-1-tint', bar: 'before:bg-series-1', dash: DASHES[0] },
+  { bg: 'bg-series-2', fill: 'fill-series-2', stroke: 'stroke-series-2', border: 'border-series-2', ring: 'ring-series-2', tint: 'bg-series-2-tint', bar: 'before:bg-series-2', dash: DASHES[1] },
+  { bg: 'bg-series-3', fill: 'fill-series-3', stroke: 'stroke-series-3', border: 'border-series-3', ring: 'ring-series-3', tint: 'bg-series-3-tint', bar: 'before:bg-series-3', dash: DASHES[2] },
+  { bg: 'bg-series-4', fill: 'fill-series-4', stroke: 'stroke-series-4', border: 'border-series-4', ring: 'ring-series-4', tint: 'bg-series-4-tint', bar: 'before:bg-series-4', dash: DASHES[3] },
+  { bg: 'bg-series-5', fill: 'fill-series-5', stroke: 'stroke-series-5', border: 'border-series-5', ring: 'ring-series-5', tint: 'bg-series-5-tint', bar: 'before:bg-series-5', dash: DASHES[4] },
+  { bg: 'bg-series-6', fill: 'fill-series-6', stroke: 'stroke-series-6', border: 'border-series-6', ring: 'ring-series-6', tint: 'bg-series-6-tint', bar: 'before:bg-series-6', dash: DASHES[5] },
+  { bg: 'bg-series-7', fill: 'fill-series-7', stroke: 'stroke-series-7', border: 'border-series-7', ring: 'ring-series-7', tint: 'bg-series-7-tint', bar: 'before:bg-series-7', dash: DASHES[6] },
+  { bg: 'bg-series-8', fill: 'fill-series-8', stroke: 'stroke-series-8', border: 'border-series-8', ring: 'ring-series-8', tint: 'bg-series-8-tint', bar: 'before:bg-series-8', dash: DASHES[7] },
 ];
 
 /** The colour (and chart signals) of the scenario in `slot` (0–7). Never cycled: the cap is eight. */
@@ -604,7 +604,7 @@ export function resultHeader(result: { scenarios: Pick<ComparedScenario, 'evalua
   return {
     title: saved ? saved.name : result.scenarios.map(s => names[s.evaluationId]).join(' vs '),
     chips: [
-      saved ? `Hecha el ${shortDate(saved.createdAt)}` : UNSAVED_CHIP,
+      saved ? `Creada el ${shortDate(saved.createdAt)}` : UNSAVED_CHIP,
       ...(scenarios ? [`${scenarios} ${scenarios === 1 ? 'escenario' : 'escenarios'}`] : []),
       ...(versions ? [`${versions} ${versions === 1 ? 'versión' : 'versiones'}`] : []),
       ...projects,
@@ -612,7 +612,8 @@ export function resultHeader(result: { scenarios: Pick<ComparedScenario, 'evalua
   };
 }
 
-export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; hint: string }
+/** `visible` is false for the one state that needs no chip: a saved comparison whose simulation was up to date (the card says it to a screen reader only). */
+export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; hint: string; visible: boolean }
 
 /**
  * The state of the simulation a scenario was compared through. A saved comparison says what was true when it was saved
@@ -620,11 +621,11 @@ export interface SimulationStatusLabel { label: string; tone: 'good' | 'warn'; h
  */
 export function simulationStatusLabel(stale: boolean, saved: boolean): SimulationStatusLabel {
   if (saved) return stale
-    ? { label: 'Anterior a un cambio al guardar', tone: 'warn', hint: 'Cuando se guardó la comparación, el escenario ya había cambiado después de esta simulación.' }
-    : { label: 'Al día al guardar', tone: 'good', hint: 'Cuando se guardó la comparación, era la simulación vigente del escenario.' };
+    ? { label: 'Anterior a un cambio al guardar', tone: 'warn', hint: 'Cuando se guardó la comparación, el escenario ya había cambiado después de esta simulación.', visible: true }
+    : { label: 'Al día al guardar', tone: 'good', hint: 'Cuando se guardó la comparación, era la simulación vigente del escenario.', visible: false };
   return stale
-    ? { label: 'Anterior a un cambio del escenario', tone: 'warn', hint: STALE_EVALUATION_NOTICE }
-    : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.' };
+    ? { label: 'Anterior a un cambio del escenario', tone: 'warn', hint: STALE_EVALUATION_NOTICE, visible: true }
+    : { label: 'Simulación al día', tone: 'good', hint: 'Es la simulación vigente del escenario.', visible: true };
 }
 
 /** Whether the name a result shows (`scenarioNames`) already carries the version: «V1 · Base», or the version alone. */
@@ -643,11 +644,6 @@ export function scenarioCardLines(scenario: Pick<ComparedScenario, 'versionName'
   const kind = simulationKind(scenario.mode, scenario.rounds);
   const version = nameShowsVersion(scenario.versionName, name) ? [] : [`Versión: ${scenario.versionName}`];
   return [...version, `Simulación del ${day}`, kind.charAt(0).toUpperCase() + kind.slice(1)];
-}
-
-/** The warnings of the «Para leer con cuidado» alert: all but the stale simulation, which its scenario card shows. */
-export function readingWarnings<T extends Pick<ComparisonResult['warnings'][number], 'code'>>(warnings: T[]): T[] {
-  return warnings.filter(w => w.code !== 'STALE_EVALUATION');
 }
 
 function ranked(row: Pick<MetricRow, 'values'>) {
@@ -681,6 +677,8 @@ export interface ConclusionFigure {
   title: string | null;
   /** Under the figure: the margin over the second (VAN) or the position (TIR, recupero). */
   detail: string | null;
+  /** The part of `detail` shown in bold (the VAN margin over the second), spelled the way it appears in it. */
+  strong?: string;
 }
 
 export interface Conclusion {
@@ -749,17 +747,19 @@ export function conclusion(result: Pick<ComparisonResult, 'metrics' | 'scenarios
       payback: tieFigure(metricRow(result, 'SIMPLE_PAYBACK'), order, names, 'YEARS') };
   }
   let detail: string | null = null;
+  let strong: string | undefined;
   if (best.runnerUpId && best.margin != null) {
-    const margin = formatMetric('CURRENCY', best.margin, currency);
+    const margin = compactMetric('CURRENCY', best.margin, currency);
     const percent = best.relative != null && best.relative > 0 && !best.allNegative
       ? ` (${new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 0 }).format(best.relative)} más)` : '';
+    strong = margin;
     detail = best.allNegative
       ? `Es el que menos valor pierde: ${margin} menos que el segundo, ${names[best.runnerUpId]}.`
       : `${margin} más que el segundo, ${names[best.runnerUpId]}${percent}.`;
   } else if (npvRow.values.length > 1) detail = 'El único escenario con valor';
   return {
     kind: 'winner', evaluationIds: [best.evaluationId],
-    npv: { ...npvValue, detail },
+    npv: { ...npvValue, detail, strong },
     irr: figure(metricRow(result, 'IRR'), best.evaluationId, 'FRACTION'),
     payback: figure(metricRow(result, 'SIMPLE_PAYBACK'), best.evaluationId, 'YEARS'),
   };
@@ -1159,6 +1159,21 @@ export function leaderRow(result: Pick<ComparisonResult, 'metrics' | 'scenarios'
   };
 }
 
+/**
+ * The rows of one group of «Líder por indicador» split in two: the ones that keep their own row (a leader, a tie, no value,
+ * not comparable, and the P10 row, which a later change replaces) and the labels of the indicators without a relevant
+ * difference, in the usual order, which are said in one line at the end of the group.
+ */
+export function splitLeaderRows(rows: LeaderRow[]): { rows: LeaderRow[]; irrelevant: string[] } {
+  const grouped = (r: LeaderRow) => r.kind === 'none' && r.key !== NPV_P10;
+  return { rows: rows.filter(r => !grouped(r)), irrelevant: rows.filter(grouped).map(r => r.label) };
+}
+
+/** The line that gathers the indicators of a group without a relevant difference, or null when there are none. */
+export function irrelevantLeadersLine(labels: string[]): string | null {
+  return labels.length ? `Sin diferencia relevante: ${labels.join(', ')}` : null;
+}
+
 /** Every row of «Líder por indicador», in the order of `LEADER_INDICATORS`; indicators the result lacks are left out. */
 export function leaderRows(result: Pick<ComparisonResult, 'metrics' | 'scenarios' | 'relevanceThreshold' | 'rateThreshold'>,
                            base: DifferenceBase): LeaderRow[] {
@@ -1399,6 +1414,8 @@ export function emptyStageText(label: string): string {
 }
 
 export const TOP_LOSS = 'Mayor pérdida';
+/** The chip of the node that uses the largest share of its capacity in its scenario (the scenarios that have the figure). */
+export const TOP_USE = 'Mayor uso';
 
 /**
  * The use of its capacity from which a node is «Saturado»: 95 %. Measured on the demo chains (docs/considerations.md,
@@ -1426,15 +1443,16 @@ export const CAPACITY_NO_DATA = 'Sin dato';
 export const CAPACITY_NONE = 'Sin capacidad';
 export const CAPACITY_NO_DATA_HELP = '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.';
 
-export const CHAIN_HELP = 'Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa. '
-  + 'La pérdida son sus pérdidas sobre su entrada, con la media de las '
-  + 'rondas de cada una. La barra bajo la pérdida usa una sola escala para toda la comparación: la llena el nodo que más '
-  + 'pierde entre todos los escenarios. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
-  + 'Si a un nodo que recibe gas no le entra nada, no hay dato; un pozo no recibe gas, así que sin entrada su pérdida no aplica. '
-  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo. '
-  + '«Capacidad» es cuánto de su capacidad usó: lo que procesa el nodo sobre lo máximo que podría procesar en las horas '
-  + 'que opera, también con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
-  + `conexiones, y licuefacción. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más.`;
+export const CHAIN_HELP = 'Cuánto de su capacidad usa cada nodo, etapa por etapa. '
+  + 'Cada caja muestra el uso de capacidad de ese nodo: lo que procesa sobre lo máximo que podría procesar en las horas '
+  + 'que opera, con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
+  + 'conexiones, y licuefacción; el resto dice «No aplica». La barra bajo el porcentaje usa una sola escala para toda la comparación, '
+  + `de 0 a 100 %. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más. `
+  + '«Mayor uso» marca el nodo que más capacidad usa de cada escenario, el primer lugar para mirar. '
+  + 'La pérdida de cada nodo (sus pérdidas sobre lo que le entra, con la media de las rondas) está en el texto que aparece al pasar el cursor por la caja. '
+  + 'Un escenario de una simulación anterior a este dato no tiene capacidad: sus cajas muestran la pérdida (con su barra y «Mayor pérdida'
+  + '», el nodo que más pierde). '
+  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo.';
 
 export type CapacityState = 'measured' | 'notApplicable' | 'noData' | 'none';
 
@@ -1489,8 +1507,19 @@ export interface ChainNode {
   lossBar: number | null;
   /** The node that loses the largest share in its scenario (every one of them in a tie), only when it loses something. */
   topLoss: boolean;
+  /**
+   * The node with the largest use of capacity in its scenario, decided on the use as shown (one decimal) and only among nodes
+   * with a measured figure; none when two or more share the top, or when the top is 0.
+   */
+  topUse: boolean;
+  /** The use of capacity on the common 0–1 scale (100 % fills the bar; above it is cut); null without a measured figure. */
+  useBar: number | null;
+  /** «Pérdida: 8,0 % de lo que le entra» (or «Pérdida: No hay dato»): the loss, which the box shows only in a scenario without capacity. */
+  lossText: string;
   /** How much of its capacity it used, with the text the box shows and whether it is «Saturado». */
   capacity: CapacityUsage;
+  /** The capacity as the box shows it: the use with one decimal («44,5 %», no-break space) or «No aplica», «Sin dato», «Sin capacidad». */
+  capacityText: string;
   /** Present in only some of the compared chains: which ones, in plain words (the box's tooltip); null when it is in all of them. */
   partial: string | null;
   /** The same, short, under the box: «En 2 de 3 escenarios» or «Solo en este escenario»; null when it is in all of them. */
@@ -1503,10 +1532,20 @@ export interface ChainLane {
   stages: { id: ChainStageId; label: string; nodes: ChainNode[] }[];
   /** Nodes whose type has no stage (an unknown or missing type): listed after the stages, never dropped. */
   unstaged: ChainNode[];
-  /** The line under the scenario's name: where it loses the most. */
+  /** The line under the scenario's name: where it uses the most capacity («Mayor uso de capacidad en X: N %.») or, without capacity, where it loses the most. */
   summary: string;
+  /**
+   * What the boxes show as their main figure: `capacity` when some node has a measured use of capacity, `loss` when none has
+   * (a simulation from before the figure): the boxes then keep the «Pérdida» line, its bar and «Mayor pérdida».
+   */
+  mode: 'capacity' | 'loss';
   /** Some node of a type with capacity has no figure: the simulation predates it (the lane says how to get it). */
   capacityNoData: boolean;
+  /**
+   * No node of the lane has a capacity figure and some are «Sin dato» (a simulation from before the figure): the boxes leave
+   * the «Capacidad» line out instead of repeating «Sin dato», and the note of the lane says it once.
+   */
+  capacityHidden: boolean;
 }
 
 /**
@@ -1528,17 +1567,30 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       if (!cell?.present) return [];
       const rate = lossRate(cell.flows);
       const order = presentIn(row);
+      const capacity = capacityUsage(row.nodeType, cell.flows);
       const missing = row.nodeType && NO_INPUT_NODE_TYPES.has(row.nodeType) ? LOSS_NOT_APPLICABLE : NO_DATA;
       return [{ nodeKey: row.nodeKey, name: row.name, nodeType: row.nodeType, lossRate: rate,
-        loss: rate == null ? missing : percentOneDecimal(rate), lossBar: null, topLoss: false,
-        capacity: capacityUsage(row.nodeType, cell.flows), partial: partialOf(order),
+        loss: rate == null ? missing : percentOneDecimal(rate), lossBar: null, topLoss: false, topUse: false,
+        useBar: null, lossText: rate == null ? `Pérdida: ${missing}` : `Pérdida: ${percentOneDecimal(rate)} de lo que le entra`,
+        capacity, capacityText: capacity.state === 'measured' ? percentOneDecimal(capacity.use) : capacity.text, partial: partialOf(order),
         presence: presenceCaption(order.length, result.scenarios.length) }];
     });
+    const measured = nodes.filter(n => n.capacity.state === 'measured' && n.capacity.use != null);
+    const mode: ChainLane['mode'] = measured.length ? 'capacity' : 'loss';
+    measured.forEach(node => { node.useBar = Math.max(0, Math.min(1, node.capacity.use ?? 0)); });
+    // «Mayor uso»: compared on the use as shown (one decimal, like «Potenciales cuellos de botella» decides «Al límite»); a tie highlights none.
+    const shownUse = (node: ChainNode) => Math.round((node.capacity.use ?? 0) * 1000) / 1000;
+    const highestUse = Math.max(0, ...measured.map(shownUse));
+    const topUse = highestUse > 0 ? measured.filter(n => shownUse(n) === highestUse) : [];
+    if (mode === 'capacity' && topUse.length === 1) topUse[0].topUse = true;
     const highest = Math.max(0, ...nodes.map(n => n.lossRate ?? 0));
-    const top = highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
+    // The loss is the main figure only in a scenario without capacity: «Mayor pérdida» exists there only.
+    const top = mode === 'loss' && highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
     top.forEach(node => { node.topLoss = true; });
     const stageOf = (node: ChainNode) => (node.nodeType ? NODE_STAGES[node.nodeType] : undefined);
     const summary = !nodes.length ? 'La simulación no guarda los nodos de este escenario.'
+      : mode === 'capacity' ? (topUse.length ? `Mayor uso de capacidad en ${topUse.map(n => n.name).join(' y ')}: ${percentOneDecimal(topUse[0].capacity.use)}.`
+        : 'Ningún nodo usa su capacidad.')
       : top.length ? `Pierde más en ${top.map(n => n.name).join(' y ')}: ${top[0].loss} de lo que ${top.length === 1 ? 'le' : 'les'} entra.`
       : nodes.some(n => n.lossRate != null) ? 'Ningún nodo pierde gas.' : 'No hay dato de pérdidas en este escenario.';
     return {
@@ -1546,18 +1598,73 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       stages: CHAIN_STAGES.map(stage => ({ ...stage, nodes: nodes.filter(n => stageOf(n) === stage.id) })),
       unstaged: nodes.filter(n => !stageOf(n)),
       summary,
+      mode,
       capacityNoData: nodes.some(n => n.capacity.state === 'noData'),
+      capacityHidden: nodes.some(n => n.capacity.state === 'noData') && nodes.every(n => n.capacity.state === 'noData' || n.capacity.state === 'notApplicable'),
     };
   });
-  // One scale for every bar of the comparison: the largest loss of all the scenarios fills it.
-  const all = lanes.flatMap(lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged]);
+  // One scale for every loss bar of the comparison: the largest loss of all the scenarios that show it fills it (the ones with
+  // capacity show the use of it instead, on its own 0–100 % scale, and their loss only in the tooltip).
+  const all = lanes.filter(lane => lane.mode === 'loss').flatMap(lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged]);
   const largest = Math.max(0, ...all.map(n => n.lossRate ?? 0));
   all.forEach(node => { node.lossBar = node.lossRate == null ? null : largest > 0 ? node.lossRate / largest : 0; });
   return lanes;
 }
 
-// ---------------------------------------------------------------- detailed reports
+// ---------------------------------------------------------------- potential bottlenecks
 
+/** How many «Cerca del límite» nodes a scenario lists; «Al límite» has no cap. */
+export const NEAR_LIMIT_MAX = 7;
+export const AT_LIMIT = 'Al límite';
+export const NEAR_LIMIT = 'Cerca del límite';
+export const BOTTLENECKS_NONE = `Ningún nodo llega al ${Math.round(SATURATION_THRESHOLD * 100)} % de su capacidad`;
+export const BOTTLENECKS_NO_DATA = 'Sin dato: esta simulación es anterior a este dato. Volvé a simular para verlo.';
+export const BOTTLENECKS_NO_NODES = 'La simulación no guarda los nodos de este escenario.';
+
+export const BOTTLENECKS_HELP = 'El uso de capacidad es lo que procesa un nodo sobre lo máximo que podría procesar. '
+  + `100 % significa que usa todo lo que puede («${AT_LIMIT}»); desde el ${Math.round(SATURATION_THRESHOLD * 100)} % ya queda poco margen («${NEAR_LIMIT}»). `
+  + 'Es un indicio de dónde podría limitarse la cadena, no un resultado definitivo.';
+
+export interface BottleneckNode {
+  nodeKey: string;
+  name: string;
+  nodeType: string | null;
+  /** The stage's name, or «Otros nodos» for a type without a stage. */
+  stage: string;
+  /** Input over capacity (0 or more; can pass 1). */
+  use: number;
+  /** The use as the box shows it: a percent with one decimal. */
+  text: string;
+}
+
+export interface ScenarioBottlenecks {
+  evaluationId: string;
+  /** `groups`: some node is at or near its limit; `none`: no node reaches the threshold; `noData`: a simulation from before the figure; `noNodes`: the lane has no nodes. */
+  state: 'groups' | 'none' | 'noData' | 'noNodes';
+  /** Every node using 100 % or more of its capacity, the highest use first. */
+  atLimit: BottleneckNode[];
+  /** The {@link NEAR_LIMIT_MAX} nodes with the highest use from the threshold up to under 100 %, the highest first; none repeats `atLimit`. */
+  nearLimit: BottleneckNode[];
+}
+
+/**
+ * «Potenciales cuellos de botella»: per scenario (the lanes of the chain, same order), the nodes that use their capacity at
+ * or past the limit and the ones close to it. A node whose use is «No aplica», «Sin dato» or «Sin capacidad» is in neither
+ * group. «Al límite» is decided on the use as shown (one decimal), so a node written «100,0 %» is never «Cerca del límite».
+ */
+export function bottlenecks(lanes: ChainLane[]): ScenarioBottlenecks[] {
+  return lanes.map(lane => {
+    const staged = lane.stages.flatMap(stage => stage.nodes.map(node => ({ node, stage: stage.label })));
+    const all = [...staged, ...lane.unstaged.map(node => ({ node, stage: 'Otros nodos' }))];
+    const measured = all.flatMap(({ node, stage }): BottleneckNode[] => node.capacity.state === 'measured' && node.capacity.use != null
+      ? [{ nodeKey: node.nodeKey, name: node.name, nodeType: node.nodeType, stage, use: node.capacity.use, text: percentOneDecimal(node.capacity.use) }] : []);
+    const byUse = (a: BottleneckNode, b: BottleneckNode) => b.use - a.use;
+    const atLimit = measured.filter(n => Math.round(n.use * 1000) / 1000 >= 1).sort(byUse);
+    const nearLimit = measured.filter(n => Math.round(n.use * 1000) / 1000 < 1 && n.use >= SATURATION_THRESHOLD).sort(byUse).slice(0, NEAR_LIMIT_MAX);
+    const state = !all.length ? 'noNodes' : atLimit.length || nearLimit.length ? 'groups' : !measured.length && lane.capacityNoData ? 'noData' : 'none';
+    return { evaluationId: lane.evaluationId, state, atLimit, nearLimit };
+  });
+}
 
 // ---------------------------------------------------------------- selection
 

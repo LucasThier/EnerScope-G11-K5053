@@ -18,6 +18,7 @@ import type { OperationalField } from '../../utils/operationalResults';
 import { blockHeading, subHeading } from '../ui/headingClasses';
 import { roundsLabel } from '../../utils/rounds';
 import { disclosureClasses } from '../ui/disclosureClasses';
+import { LoadingState } from '../ui/LoadingState';
 
 const statusLabels: Record<string, string> = { CALCULATED: 'Calculable', NO_SIGN_CHANGE: 'Sin cambio de signo', NON_CONVENTIONAL: 'Flujos no convencionales', NUMERICAL_FAILURE: 'Fallo numérico', INSUFFICIENT_DATA: 'Datos insuficientes', RECOVERED: 'Recuperada', NOT_RECOVERED_WITHIN_HORIZON: 'Sin recuperar en el horizonte', NOT_APPLICABLE: 'No aplicable' };
 const statistics = ['mean','min','max','p10','p50','p90'] as const;
@@ -66,7 +67,7 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
     {error && <Alert tone="error">{error}</Alert>}
     {selection !== 'summary' ? round && round.round === Number(selection) ?
       <><p className="text-sm text-ink-600">Ronda {round.round} · Semilla {round.seed}</p><ScenarioResults evaluation={roundEvaluation(evaluation, round)} round={round.round} /></>
-      : !error && <p role="status">Cargando ronda…</p> : <>
+      : !error && <LoadingState what="rondas" /> : <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard title="VAN medio" value={money(summary.npv.count > 0 ? summary.npv.mean : null, currency)} caption={`${summary.npv.count} de ${roundsLabel(summary.rounds)} con VAN disponible`} />
         <SummaryCard title="Rondas con VAN positivo" value={percent(summary.rounds > 0 ? summary.positiveNpvProbability : null)} caption={`Sobre ${roundsLabel(summary.rounds)} ${summary.rounds === 1 ? 'simulada' : 'simuladas'}`} />
