@@ -37,6 +37,7 @@ public final class SimulationParameters {
             nonNegative(n, "maxCollectionCapacity", n.getMaxCollectionCapacity());
             if (!(n.getGasRichness() >= 0 && n.getGasRichness() <= 1))
                 throw new InvalidSimulationGraphException(message(n, "gasRichness", n.getGasRichness(), "between 0 and 1"));
+            percent(n, "maintenanceDeclinePercent", n.getMaintenanceDeclinePercent());
         } else if (node instanceof GatheringNetwork n) {
             nonNegative(n, "maxTransportCapacity", n.getMaxTransportCapacity());
             nonNegative(n, "length", n.getLength());

@@ -203,12 +203,12 @@ class VersionNodeCsvImportServiceTest {
                 List.of("nodeKind", "name", "state", "lifespanInMonths", "upkeepCosts",
                         "maintenanceIntervalInDays", "operatingCosts", "wastePercentage",
                         "graphData", "type", "investmentCost", "declineCurve", "dtmCost",
-                        "maxCollectionCapacity", "gasRichness", "dtmTime", "surface", "maintenanceDeclinePercent"),
+                        "maxCollectionCapacity", "gasRichness", "dtmTime", "surface"),
                 List.of("WELL", "North well", "RUNNING", "240", "10", "30", "20", "0.1",
                         "{\"graphPosition\":{\"x\":12.0,\"y\":34.0}}",
                         "{\"vertical\":\"EXTRACTION\",\"role\":\"GENERATOR\",\"nodeType\":\"WELL\"}",
                         "{\"components\":[]}",
-                        "{\"type\":\"CONSTANT\",\"val_a\":0.25}", "1", "100", "0.2", "1", "50", "3.5")));
+                        "{\"type\":\"CONSTANT\",\"val_a\":0.25}", "1", "100", "0.2", "1", "50")));
 
         importCsv(versionId, csv);
 

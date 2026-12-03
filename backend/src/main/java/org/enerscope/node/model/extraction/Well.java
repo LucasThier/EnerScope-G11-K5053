@@ -31,6 +31,10 @@ public class Well extends ExtractionNode {
     @DecimalMax("1.0")
     private float gasRichness;
 
+    @DecimalMin("0")
+    @DecimalMax("100")
+    private float maintenanceDeclinePercent = 0.2f;
+
     @Column(name = "dtm_time")
     private int DTMTime;
 

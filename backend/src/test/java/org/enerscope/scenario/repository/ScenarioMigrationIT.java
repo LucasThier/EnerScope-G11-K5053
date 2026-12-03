@@ -344,9 +344,9 @@ class ScenarioMigrationIT {
         Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("30").load().migrate();
         Map<String, Long> before = rowsPerTable();
         long indexesBefore = count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'");
-        Flyway toV31 = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("31").load();
+        Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
 
-        assertEquals(1, toV31.migrate().migrationsExecuted, "only V31 is left to apply");
+        assertEquals(1, all.migrate().migrationsExecuted, "only V31 is left to apply");
 
         assertEquals(before, rowsPerTable(), "no row may be lost or added");
         assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"));

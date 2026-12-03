@@ -170,6 +170,7 @@ public class NodeService {
             data.getGasRichness(), data.getDTMTime(), MoneyAmount.of(data.getDTMCost()), data.getSurface());
 
       applyMaintenanceDuration(well, data);
+      if (data.getMaintenanceDeclinePercent() != null) well.setMaintenanceDeclinePercent(data.getMaintenanceDeclinePercent());
 
       Well saved = wellRepository.save(well);
 
@@ -408,6 +409,7 @@ public class NodeService {
       }
 
       well.setGasRichness(dto.getGasRichness());
+      if (dto.getMaintenanceDeclinePercent() != null) well.setMaintenanceDeclinePercent(dto.getMaintenanceDeclinePercent());
       well.setDTMTime(dto.getDTMTime());
       well.setDTMCost(dto.getDTMCost() != null ? MoneyAmount.of(dto.getDTMCost()) : null);
 
