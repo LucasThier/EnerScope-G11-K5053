@@ -256,7 +256,9 @@ Frontend **550 tests in 55 files** (`npm test`), 550 pass, 0 fail, 0 skipped (wa
 | state borders and colours per theme are kept: dashed until the node runs | Light and dark: `RUNNING` solid, `PROPOSED`/`PENDING` dashed, label text colour per theme. |
 | the keyboard focus on a node shows as an outline in the focus colour | `in-focus-visible:outline-2 outline-offset-2 outline-focus` on the card (React Flow drops the wrapper's outline). |
 | each connection point is a HANDLE_HIT_SIZE square around a 12px dot | `in` and `out` are 32×32 transparent areas with a `size-3` dot; the body handle exists only while not selected. |
-| the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there | `INITIAL_FIT_MIN_ZOOM` = 9 / 12 = 0.75; `HANDLE_HIT_SIZE` = 32 (≥ 24 at 0.75); `initialFitViewOptions` = same padding + `minZoom`; `fitViewOptions` has none; no `minZoom` prop (manual 0.5). |
+| the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there | `INITIAL_FIT_MIN_ZOOM` = 9 / 12 = 0.75; `HANDLE_HIT_SIZE` = 32 (≥ 24 at 0.75); `initialFitViewOptions` = same padding + `minZoom`; `fitViewOptions` has none; `minZoom={minZoom}` from `canvasMinZoom(diagramBounds(rects), …)`. |
+| a network that fits keeps React Flow's 0.5 as the minimum zoom; a larger one can zoom out until all of it shows | 0.5 without nodes or before the canvas is measured and when the network fits at zoom 1; for a 12000×6000 network, half the fitting zoom in hundredths; never below `CANVAS_FLOOR_MIN_ZOOM` (0.02). |
+| the bounds of the diagram cover every node card | `diagramBounds([])` is null; two cards give the box around both. |
 | new nodes keep the pointer areas of neighbours apart: the gap is wider than two half handles | `NEW_NODE_GAP` = 32 + 8; 12 placements keep the gap; nearest free cell is one card + gap away; 8px between neighbouring handle areas. |
 | nodes without a position fall on a grid of whole cards that never meet | `FALLBACK_GRID` = card + 48 / card + 42 (266 × 138); 13 positions keep the gap; `DiagramCanvas` uses `fallbackPosition` only without a saved position. |
 

@@ -27,6 +27,8 @@ import {
 } from './diagramInteraction';
 import {
   CANVAS_CONTROL_SLOTS,
+  canvasMinZoom,
+  diagramBounds,
   fitViewOptions,
   MINIMAP_MARGIN,
   NODE_SIZE,
@@ -175,6 +177,8 @@ export function DiagramCanvas({
   const keyboardMoveRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
   // The canvas's width decides how deep the top tool row is (one line or two).
   const [canvasWidth, setCanvasWidth] = useState(0);
+  // With the height, it decides how far a large network can be zoomed out (canvasMinZoom).
+  const [canvasHeight, setCanvasHeight] = useState(0);
   // On open, never below INITIAL_FIT_MIN_ZOOM so node text is readable; the fit button (buttonFitOptions) can go further.
   const initialFitOptions = useMemo(() => initialFitViewOptions(canvasWidth), [canvasWidth]);
   const buttonFitOptions = useMemo(() => fitViewOptions(canvasWidth), [canvasWidth]);
@@ -216,7 +220,9 @@ export function DiagramCanvas({
     if (!wrap || typeof ResizeObserver === 'undefined') return;
     let width = wrap.clientWidth;
     setCanvasWidth(width);
+    setCanvasHeight(wrap.clientHeight);
     const observer = new ResizeObserver(() => {
+      setCanvasHeight(wrap.clientHeight);
       if (wrap.clientWidth === width) return;
       width = wrap.clientWidth;
       setCanvasWidth(width);
@@ -255,6 +261,15 @@ export function DiagramCanvas({
     fallbackRef.current = reuseFallbackLayout(fallbackRef.current, fallbackInputs(diagram.nodes));
     return fallbackRef.current.slots;
   }, [diagram.nodes]);
+
+  // A large network can be zoomed out until all of it shows (React Flow alone stops at 0.5).
+  const minZoom = useMemo(() => {
+    const rects = diagram.nodes.map((n) => ({
+      ...(savedPosition(n) ?? fallbackSlots.get(n.id) ?? { x: 0, y: 0 }),
+      ...NODE_SIZE,
+    }));
+    return canvasMinZoom(diagramBounds(rects), { width: canvasWidth, height: canvasHeight });
+  }, [diagram.nodes, fallbackSlots, canvasWidth, canvasHeight]);
 
   // `selectionEpoch` re-applies the page's selection when it refused a change React Flow had already shown.
   useEffect(() => {
@@ -410,6 +425,7 @@ export function DiagramCanvas({
         onPaneClick={() => onSelectNode(null)}
         zoomOnDoubleClick={false}
         colorMode={resolved}
+        minZoom={minZoom}
         fitView
         fitViewOptions={initialFitOptions}
         proOptions={{ hideAttribution: true }}
