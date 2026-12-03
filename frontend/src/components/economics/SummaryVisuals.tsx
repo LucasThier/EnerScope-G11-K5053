@@ -9,7 +9,8 @@ import { disclosureClasses } from '../ui/disclosureClasses';
 
 type Format = (value: number | null) => string;
 export function SummaryCard({ title, value, caption }: { title: string; value: string; caption: string }) {
-  return <Card className="min-w-0"><h2 className="text-sm font-medium text-ink-600">{title}</h2><p className="my-3 break-words text-2xl font-semibold tabular-nums">{value}</p><p className="text-sm text-ink-500">{caption}</p></Card>;
+  // The headline figures of a simulation: a brand accent on top and a larger, bolder value so they stand out from the detail below.
+  return <Card padded={false} className="min-w-0 border-t-4 border-t-brand-800 p-5"><h3 className="text-sm font-semibold text-ink-700">{title}</h3><p className="my-2 break-words text-3xl font-bold tabular-nums text-brand-800">{value}</p><p className="text-sm text-ink-500">{caption}</p></Card>;
 }
 export function StatisticalDetail({ children }: { children: ReactNode }) {
   return <details className="mt-5 border-t border-ink-100 pt-3"><summary className={disclosureClasses}>Ver detalle estadístico</summary>{children}</details>;

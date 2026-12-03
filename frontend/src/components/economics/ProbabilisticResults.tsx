@@ -19,6 +19,7 @@ import { blockHeading, subHeading } from '../ui/headingClasses';
 import { roundsLabel } from '../../utils/rounds';
 import { disclosureClasses } from '../ui/disclosureClasses';
 import { LoadingState } from '../ui/LoadingState';
+import { InfoPopover } from '../ui/InfoPopover';
 
 const statusLabels: Record<string, string> = { CALCULATED: 'Calculable', NO_SIGN_CHANGE: 'Sin cambio de signo', NON_CONVENTIONAL: 'Flujos no convencionales', NUMERICAL_FAILURE: 'Fallo numérico', INSUFFICIENT_DATA: 'Datos insuficientes', RECOVERED: 'Recuperada', NOT_RECOVERED_WITHIN_HORIZON: 'Sin recuperar en el horizonte', NOT_APPLICABLE: 'No aplicable' };
 const statistics = ['mean','min','max','p10','p50','p90'] as const;
@@ -68,13 +69,21 @@ export function ProbabilisticResults({ evaluation, projectId, scenarioId }: { ev
     {selection !== 'summary' ? round && round.round === Number(selection) ?
       <><p className="text-sm text-ink-600">Ronda {round.round} · Semilla {round.seed}</p><ScenarioResults evaluation={roundEvaluation(evaluation, round)} round={round.round} /></>
       : !error && <LoadingState what="rondas" /> : <>
+      <section aria-labelledby="probabilistic-highlights" className="space-y-3">
+      {/* How to read the percentiles, the frequencies and the yearly bands is in the «i», not under the cards. */}
+      <div className="relative flex items-start gap-1">
+        <h2 id="probabilistic-highlights" className={blockHeading}>Resultados principales</h2>
+        <InfoPopover title="Cómo leer los resultados de la simulación">
+          P10 es bajo, P50 es la mediana y P90 es alto. Las frecuencias describen las rondas simuladas. Las bandas anuales son estadísticas por año: no representan una trayectoria individual ni un intervalo de confianza.
+        </InfoPopover>
+      </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard title="VAN medio" value={money(summary.npv.count > 0 ? summary.npv.mean : null, currency)} caption={`${summary.npv.count} de ${roundsLabel(summary.rounds)} con VAN disponible`} />
         <SummaryCard title="Rondas con VAN positivo" value={percent(summary.rounds > 0 ? summary.positiveNpvProbability : null)} caption={`Sobre ${roundsLabel(summary.rounds)} ${summary.rounds === 1 ? 'simulada' : 'simuladas'}`} />
         <SummaryCard title="TIR mediana" value={percent(summary.irr.count > 0 ? summary.irr.p50 : null)} caption={`${summary.irr.count} de ${roundsLabel(summary.rounds)} ${summary.rounds === 1 ? 'calculable' : 'calculables'}`} />
         <SummaryCard title="Recuperación descontada" value={percent(discounted.probability)} caption={`${summary.discountedPayback.recoveryPeriods.count} recuperadas / ${summary.discountedPayback.denominator} aplicables con resultado determinado`} />
       </div>
-      <p className="text-sm text-ink-600">P10 es bajo, P50 es la mediana y P90 es alto. Las frecuencias describen las rondas simuladas. Las bandas anuales son estadísticas por año: no representan una trayectoria individual ni un intervalo de confianza.</p>
+      </section>
       <Card><h2 className={`${blockHeading} mb-5`}>Rentabilidad</h2>
         <div className="grid gap-8 lg:grid-cols-2"><PercentileRange title={`VAN · ${currency ?? 'Moneda no disponible'}`} values={summary.npv} format={n => money(n, currency)} /><PercentileRange title="TIR anual" values={summary.irr} format={percent} /></div>
 
