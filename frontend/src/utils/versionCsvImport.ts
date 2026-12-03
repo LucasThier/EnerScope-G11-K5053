@@ -439,33 +439,6 @@ export function defaultScenarioLabel(name: string | null): string {
   return name ? `escenario «${name}» (el escenario por defecto de esta versión)` : 'escenario por defecto de esta versión';
 }
 
-// --- warnings that need a confirmation --------------------------------------------------------------------------
-
-export interface ImportWarning {
-  id: 'adds-only' | 'replaces-base-economics';
-  text: string;
-}
-
-export function importWarnings(analysis: CsvAnalysis, versionName: string, scenarioName: string | null = null): ImportWarning[] {
-  const warnings: ImportWarning[] = [
-    {
-      id: 'adds-only',
-      text:
-        `Solo agrega nodos a «${versionName}» (los que ya están quedan duplicados) y no hay deshacer: ` +
-        'los nodos importados se borran uno por uno desde el editor.',
-    },
-  ];
-  if (analysis.scenarioCount > 0) {
-    warnings.push({
-      id: 'replaces-base-economics',
-      text:
-        `La fila SCENARIO reemplaza toda la configuración económica del ${defaultScenarioLabel(scenarioName)}. ` +
-        'Los demás escenarios no se modifican, pero quedan desactualizados si usan los nodos nuevos.',
-    });
-  }
-  return warnings;
-}
-
 // --- nodes the version already has ------------------------------------------------------------------------------
 
 export { normalizeNodeName, nodeMatchKey };
@@ -575,8 +548,7 @@ export function existingNodesWarning(
   if (check.matchCount > 0) {
     paragraphs.push(repeatedNodesParagraph(check.matchCount, listedNames(check.matchNames), versionName));
   }
-  // With repeats, one paragraph: the economics replacement is already in «Antes de importar».
-  if (check.replacesEconomics && check.matchCount === 0) {
+  if (check.replacesEconomics) {
     const existing =
       check.existingNodeCount === 1 ? 'el nodo que la versión ya tiene pierde' : `los ${check.existingNodeCount.toLocaleString('es-AR')} nodos que la versión ya tiene pierden`;
     paragraphs.push(
@@ -821,11 +793,10 @@ export async function attemptImport(input: {
 export const FINISHED_LATE_MESSAGE =
   'La importación terminó después de la espera. No recibimos las advertencias del servidor: revisá las conexiones en el editor.';
 
-/** The import may start only with a clean file, nothing blocking it and every warning acknowledged. */
+/** The import may start only with a clean file and nothing blocking it. */
 export function canStartImport(input: {
   analysis: CsvAnalysis | null;
   blockers: string[];
-  confirmed: boolean;
   sending: boolean;
 }): boolean {
   return (
@@ -833,7 +804,6 @@ export function canStartImport(input: {
     input.analysis.problems.length === 0 &&
     input.analysis.nodeCount > 0 &&
     input.blockers.length === 0 &&
-    input.confirmed &&
     !input.sending
   );
 }

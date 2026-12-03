@@ -6432,3 +6432,18 @@ loading each scenario's whole history; and `EconomicInputCodec.freeze` is rememb
 - `comparison.service.ScenarioStatusQueryBudgetTest` / `ScenarioStatusQueryBudgetPostgreSqlIT`: budget 9 per scenario and
   90 total → 1 per scenario and 25 total. Measured on H2: 30 / 72 statements (2 / 8 scenarios) before, 19 / 19 now; the
   request with 8 scenarios went from about 167 ms to about 41 ms on that small fixture.
+
+## 2026-12-03 — Importar CSV: se elimina «Antes de importar» (solo front)
+
+The import window no longer shows the «Antes de importar» box nor the «Entiendo lo anterior…» checkbox: a clean file
+with the right permissions imports with the button alone. `importWarnings` / `ImportWarning` and the `confirmed` input of
+`canStartImport` are gone. The «Importar igual» step with repeated nodes now also carries the economics paragraph when
+the file has a SCENARIO row (before, it deferred to the removed box).
+
+- `versionCsvImport.test.mjs`: `importWarnings` is no longer exported; `canStartImport` needs no acknowledgement;
+  with repeats and a SCENARIO row the confirmation has two paragraphs (repeats, then economics).
+- `importVersionCsvModal.test.mjs`: a ready file shows no «Antes de importar», no checkbox and an enabled import
+  button; the confirm and checking stages show no checkbox; the hook has no `importWarnings`/`setConfirmed`.
+- `csvImportDuplicates-browser.mjs`: no longer ticks the checkbox; it waits for the «Importar N…» button. Not run on
+  this machine (Playwright is not installed).
+- `npm test` passes (997); `tsc -b` and `eslint .` clean.
