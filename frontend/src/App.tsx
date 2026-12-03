@@ -30,6 +30,7 @@ import { LegacyEconomicsRedirect } from './pages/LegacyEconomicsRedirect';
 import { OrganizationMemberRoute } from './routes/OrganizationMemberRoute';
 import { OrganizationOwnerRoute } from './routes/OrganizationOwnerRoute';
 import { MyOrganizationsPage } from './pages/MyOrganizationsPage';
+import { MessiEnano } from './components/ui/MessiEnano';
 
 const router = createBrowserRouter(createRoutesFromElements(<>
             <Route path="/login" element={<LoginPage />} />
@@ -84,5 +85,5 @@ const router = createBrowserRouter(createRoutesFromElements(<>
 </>));
 
 export default function App() {
-  return <ThemeProvider><AuthProvider><RouterProvider router={router} /></AuthProvider></ThemeProvider>;
+  return <ThemeProvider><AuthProvider><RouterProvider router={router} /><MessiEnano /></AuthProvider></ThemeProvider>;
 }
