@@ -220,6 +220,51 @@ export function initialFitViewOptions(canvasWidth = 0) {
   return { ...fitViewOptions(canvasWidth), minZoom: INITIAL_FIT_MIN_ZOOM } as const;
 }
 
+/** React Flow's own minimum zoom: small and medium networks keep it. */
+export const CANVAS_DEFAULT_MIN_ZOOM = 0.5;
+/** The furthest the canvas ever zooms out, however large the network. */
+export const CANVAS_FLOOR_MIN_ZOOM = 0.02;
+/**
+ * How far below the zoom that fits the whole network one can still zoom out
+ * (0.5: down to half that size), so a large network is not stuck at its edges.
+ */
+export const MIN_ZOOM_FIT_SLACK = 0.5;
+
+/** The box around every node (diagram units), or null when there are none. */
+export function diagramBounds(rects: readonly Rect[]): Rect | null {
+  if (rects.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const r of rects) {
+    minX = Math.min(minX, r.x);
+    minY = Math.min(minY, r.y);
+    maxX = Math.max(maxX, r.x + r.width);
+    maxY = Math.max(maxY, r.y + r.height);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * The canvas's minimum zoom for a network this big on a canvas this big: React
+ * Flow's 0.5 while the whole network fits at zoom 1 or more; for a larger one, half
+ * the zoom that fits it between the tool rows (so the wheel, the zoom-out button
+ * and «Ajustar la vista» can show all of it), never below `CANVAS_FLOOR_MIN_ZOOM`.
+ * Rounded down to hundredths so a drag does not change it on every frame.
+ */
+export function canvasMinZoom(bounds: Rect | null, canvas: { width: number; height: number }): number {
+  if (!bounds || canvas.width <= 0 || canvas.height <= 0) return CANVAS_DEFAULT_MIN_ZOOM;
+  const width = Math.max(canvas.width - 2 * 24, 1);
+  const height = Math.max(
+    canvas.height - (topClearance(canvas.width) - FIT_CLEARANCE_TRIM) - (CANVAS_BOTTOM_CLEARANCE - FIT_CLEARANCE_TRIM),
+    1,
+  );
+  const fit = Math.min(width / Math.max(bounds.width, 1), height / Math.max(bounds.height, 1));
+  const zoom = Math.floor(fit * MIN_ZOOM_FIT_SLACK * 100) / 100;
+  return Math.min(CANVAS_DEFAULT_MIN_ZOOM, Math.max(CANVAS_FLOOR_MIN_ZOOM, zoom));
+}
+
 /** The smallest text on a node card (type and state, `text-xs`), in px. */
 export const NODE_TEXT_MIN_PX = 12;
 /**

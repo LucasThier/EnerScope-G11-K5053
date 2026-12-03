@@ -3601,7 +3601,8 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   areas shrink under 24px on screen. **(3)** First fit: `initialFitViewOptions` adds `minZoom` **0.75**
   (`INITIAL_FIT_MIN_ZOOM` = 9 / 12: the smallest node text, 12px, stays ≥ 9px and the name ≥ 10.5px). Only the fit on
   open uses it; *Ajustar la vista*, the zoom buttons and the wheel keep React Flow's 0.5–2, so a large network can
-  still be seen whole (a 48-node network opens at 0.75 and the button fits it at 0.5). The demo diagram fits at 0.93
+  still be seen whole (a 48-node network opens at 0.75 and the button fits it at 0.5). *Superseded 2026-12-03: the
+  minimum zoom now follows the network's size (`canvasMinZoom`, see that day's entry).* The demo diagram fits at 0.93
   (1440×800), 0.77 (1280×720) and 0.75 (1024×768), so it still opens whole at the three sizes. **(4)** Sizes derived
   from the card: `NEW_NODE_GAP` 24 → **40** (two half handles + 8px, so the pointer areas of neighbours never
   touch); `FALLBACK_GRID` (nodes without a position) 220 × 140 → **266 × 138** (card + 48 / card + 42), moved from
@@ -4432,3 +4433,18 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   (tres pestañas largas a 320 px) en vez de desbordar la página. (8) Para construir sobre lo último, la rama mergeó
   `origin/arreglos-simulacion-v1` (que trajo `DetailedReports` y las tandas 1c/1d de comparación) y después `master`.
 - 2026-12-03 — **Mapa 3D: modelos estirados al acercarse y vista inicial (solo front).** Pasado el zoom ~12 MapLibre deja de dibujar el globo y pasa a la proyección plana, y las dos leen la **altura** de `projectTileFor3D` en unidades distintas: metros en el globo, unidades mercator (como x e y) en el plano. `NodeModelsLayer` siempre pasaba metros, así que al acercarse cada modelo se volvía una columna miles de veces más alta. `shaderHeight` (`mapModel.ts`) convierte según `projectionTransition` (1 globo, 0 plano; en la transición, la unidad cuya mezcla da la altura real). **Precisión float32:** con coordenadas mercator absolutas (~0,3) el paso es de ~1,2 m, y desde ~zoom 19 la forma de un modelo de pocos metros se deformaba; en la variante `mercator` cada modelo se guarda ahora relativo a su posición y se dibuja con su propia matriz (`translatedMatrix`, producto en doble precisión), un `drawArrays` por nodo. El globo sigue con coordenadas absolutas (su shader las necesita) y con ~1,6 km por modelo la precisión no importa ahí. **Vista inicial:** al pasar a 3D la cámara se inclina 60° (el máximo de MapLibre; antes 50°), apunta al norte, se centra en los nodos ubicados y se aleja 1,5 niveles del encuadre de 2D (`globeEntryZoom`, mínimo zoom 3) para que se vea la curvatura y toda la cadena. Siempre reencuadra al entrar, aunque en 2D se hubiera hecho zoom a un nodo; sin nodos ubicados la cámara solo se inclina. Tests: `mapModel.test.mjs` (ver `docs/testing.md`).
+
+## Lienzo: el zoom mínimo sigue el tamaño de la red — 2026-12-03
+- 2026-12-03 — **Cadena de valor: una red grande se puede alejar hasta verla entera (solo front).** El lienzo usaba
+  el mínimo fijo de React Flow (zoom 0,5): la rueda, *Alejar* y *Ajustar la vista* no bajaban de ahí, así que una red
+  más grande que el lienzo a 0,5 nunca se veía completa. Ahora `DiagramCanvas` pasa `minZoom={canvasMinZoom(...)}`
+  (`canvasLayout.ts`): **0,5** mientras la red entra en el lienzo a zoom 1 o más (redes chicas y medianas, sin
+  cambio); si es más grande, la **mitad** del zoom que la encaja entre las filas de herramientas
+  (`MIN_ZOOM_FIT_SLACK`), redondeado hacia abajo a centésimas (un arrastre no lo cambia en cada cuadro), nunca menos
+  de **0,02** (`CANVAS_FLOOR_MIN_ZOOM`). El tamaño de la red sale de las posiciones guardadas (o de la grilla de
+  nodos sin posición) más `NODE_SIZE` (`diagramBounds`); el del lienzo, de un `ResizeObserver` (ahora también mide
+  el alto). El primer ajuste no cambia: sigue sin bajar de 0,75 (`INITIAL_FIT_MIN_ZOOM`). El minimapa usa el mismo
+  mínimo. **Costo:** debajo de 0,5 el texto de las tarjetas y los puntos de conexión se ven muy chicos; es solo para
+  ubicarse en la red, para editar hay que acercarse. *Verificación:* `nodeCard.test.mjs` cubre el cálculo;
+  `nodeCard-browser.mjs` (48 nodos bajan de 0,5; 600 nodos entran enteros con *Ajustar la vista* y la rueda aleja
+  más) quedó escrito pero **no se corrió** (Playwright no está instalado en esta máquina).
