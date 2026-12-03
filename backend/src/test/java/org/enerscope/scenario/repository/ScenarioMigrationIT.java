@@ -337,6 +337,37 @@ class ScenarioMigrationIT {
         assertEquals(before, rowsPerTable());
     }
 
+    @Test
+    void v33RestoresDefaultMaintenanceDeclineForAnExistingWell() throws Exception {
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("32").load().migrate();
+        String well = id();
+        statement.execute("""
+                WITH kind AS (
+                    INSERT INTO node_type_data(created_at,last_modified,vertical,role,type)
+                    VALUES(now(),now(),'EXTRACTION','GENERATOR','WELL') RETURNING id
+                ), cost AS (
+                    INSERT INTO investment_cost(created_at,last_modified) VALUES(now(),now()) RETURNING id
+                ), graph AS (
+                    INSERT INTO node_graph_data(created_at,last_modified) VALUES(now(),now()) RETURNING id
+                ), node AS (
+                    INSERT INTO base_node(id,created_at,last_modified,name,node_state,up_keep_costs,operating_costs,
+                                          identity_id,type_id,investment_cost_id,graph_data_id)
+                    SELECT '%s',now(),now(),'Old well','RUNNING',0,0,gen_random_uuid(),kind.id,cost.id,graph.id
+                    FROM kind,cost,graph RETURNING id
+                )
+                INSERT INTO well(id,dtmcost) SELECT id,0 FROM node
+                """.formatted(well));
+        Flyway toV33 = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("33").load();
+        assertEquals(1, toV33.migrate().migrationsExecuted);
+        assertEquals(1, count("SELECT count(*) FROM well WHERE id = '" + well + "' AND maintenance_decline_percent = 0.2::real"));
+        for (int valid : List.of(0, 100))
+            assertEquals(1, statement.executeUpdate("UPDATE well SET maintenance_decline_percent = " + valid));
+        for (int invalid : List.of(-1, 101))
+            assertEquals("23514", assertThrows(SQLException.class,
+                    () -> statement.executeUpdate("UPDATE well SET maintenance_decline_percent = " + invalid)).getSQLState());
+        assertEquals(0, toV33.migrate().migrationsExecuted);
+    }
+
     // ------------------------------------------------------------------ V31
 
     @Test
@@ -344,9 +375,9 @@ class ScenarioMigrationIT {
         Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("30").load().migrate();
         Map<String, Long> before = rowsPerTable();
         long indexesBefore = count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'");
-        Flyway all = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
+        Flyway toV31 = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).target("31").load();
 
-        assertEquals(1, all.migrate().migrationsExecuted, "only V31 is left to apply");
+        assertEquals(1, toV31.migrate().migrationsExecuted, "only V31 is left to apply");
 
         assertEquals(before, rowsPerTable(), "no row may be lost or added");
         assertEquals(indexesBefore + 25, count("SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "'"));
