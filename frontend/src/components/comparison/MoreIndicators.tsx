@@ -28,7 +28,7 @@ export function MoreIndicators({ result, names, slots, base }: {
         <table className="w-full min-w-[52rem] text-left">
           <thead>
             <tr className="border-b border-ink-200">
-              <th scope="col" className={tableHeaderCellCompact}>Escenario</th>
+              <th scope="col" className={`${tableHeaderCellCompact} align-bottom`}>Escenario</th>
               {table.columns.map(column => <th key={column.metric} scope="col" className={`${tableHeaderCellCompact} align-bottom`}>{column.label}</th>)}
             </tr>
           </thead>

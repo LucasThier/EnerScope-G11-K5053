@@ -6447,3 +6447,11 @@ the file has a SCENARIO row (before, it deferred to the removed box).
 - `csvImportDuplicates-browser.mjs`: no longer ticks the checkbox; it waits for the «Importar N…» button. Not run on
   this machine (Playwright is not installed).
 - `npm test` passes (997); `tsc -b` and `eslint .` clean.
+
+## 2026-12-03 — Tablas: encabezados alineados (solo front)
+
+- `reports-browser.mjs`: the headers of «Año por año de un nodo» are one line each, with the unit beside the label
+  («Entrada (…)»), and all start on the same line.
+- `comparisonResult-browser.mjs`: every header of «Más indicadores económicos» ends on the same line (`align-bottom`,
+  «Escenario» included).
+- Not run on this machine (Playwright is not installed); `npm test` passes (994).

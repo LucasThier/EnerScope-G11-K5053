@@ -91,10 +91,11 @@ export function OperationsReport({ source }: { source: SimulationSource }) {
         <table className="w-full border-collapse text-right text-sm">
           <thead>
             <tr className="border-y border-ink-200 bg-ink-50">
-              <th scope="col" className={`${tableHeaderCellCompact} sticky left-0 z-10 bg-ink-50 pl-6`}>Año / período</th>
-              {operationalColumns.map(([field, label]) => <th key={field} scope="col" className={`${tableHeaderCellCompact} text-right`}>
+              <th scope="col" className={`${tableHeaderCellCompact} sticky left-0 z-10 whitespace-nowrap bg-ink-50 pl-6`}>Año / período</th>
+              {/* The unit rides on the label's own line, so every header is one line and they all share a baseline. */}
+              {operationalColumns.map(([field, label]) => <th key={field} scope="col" className={`${tableHeaderCellCompact} whitespace-nowrap text-right last:pr-6`}>
                 {field === 'events' ? 'Paradas' : label}
-                <span className="block whitespace-nowrap text-xs font-normal normal-case tracking-normal text-ink-500">{units[field]}</span>
+                {units[field] && <span className="ml-1 font-normal normal-case tracking-normal">({units[field]})</span>}
               </th>)}
             </tr>
           </thead>

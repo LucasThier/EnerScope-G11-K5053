@@ -188,6 +188,16 @@ try {
     await page.getByLabel('Nodo', { exact: true }).selectOption('n3');
     const yearRows = await page.locator('section, div').getByRole('rowheader', { name: /^20\d\d \/ \d$/ }).count();
     assert.equal(yearRows, YEARS, `${at}: one row per operating year`);
+    // Every header of «Año por año de un nodo» is one line with its unit beside the label, so they all share a line.
+    const yearHeaders = await page.getByRole('region', { name: 'Año por año de un nodo' }).locator('thead th').evaluateAll(ths => ths.map(th => {
+      const r = document.createRange(); r.selectNodeContents(th);
+      const box = r.getBoundingClientRect();
+      return { text: th.textContent, top: Math.round(box.top), height: box.height, line: parseFloat(getComputedStyle(th).lineHeight) };
+    }));
+    assert.equal(yearHeaders[0].text, 'Año / período');
+    assert.match(yearHeaders[1].text, /^Entrada \(.+\)$/, `${at}: the unit beside the label`);
+    assert.ok(yearHeaders.every(h => h.height < h.line * 1.5), `${at}: a header takes two lines ${JSON.stringify(yearHeaders)}`);
+    assert.equal(new Set(yearHeaders.map(h => h.top)).size, 1, `${at}: the headers do not share a line ${JSON.stringify(yearHeaders)}`);
     assert.equal(await overflow(page), 0, `${at}: sideways scroll on operations`);
     await shot(page, `reports-operations-${width}`);
     // Back to the mean: the means of the rounds.

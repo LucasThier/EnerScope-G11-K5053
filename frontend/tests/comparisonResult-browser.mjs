@@ -349,6 +349,8 @@ try {
               !!p.parentElement.querySelector('button[aria-label="Más información"]')]),
             rangesText: clean(ranges.innerText),
             moreHeader: [...more.querySelectorAll('thead th')].map((th) => th.textContent),
+            // Where each header's text ends: a wrapped label and a one-line one must end on the same line.
+            moreHeaderBottoms: [...more.querySelectorAll('thead th')].map((th) => { const r = document.createRange(); r.selectNodeContents(th); return Math.round(r.getBoundingClientRect().bottom); }),
             moreRows: [...more.querySelectorAll('tbody tr')].map((tr) => clean(tr.innerText).replace(/\s+/g, ' ').trim()),
             legend: npvBox.querySelector('ul[aria-label="Referencias del gráfico"]')?.innerText ?? '',
             npvText: npvBox.innerText.replace(/\u00a0/g, ' '),
@@ -580,6 +582,7 @@ try {
         // «Más indicadores económicos»: one row per scenario, one column per indicator, value and difference.
         assert.deepEqual(m.moreHeader, ['Escenario', 'Retorno sobre la inversión (ROI)', 'Retorno anual sobre el capital (ROE)', 'Recupero descontado',
           'Costos operativos (OPEX)', 'Ingresos', 'Flujo de caja neto']);
+        assert.ok(Math.max(...m.moreHeaderBottoms) - Math.min(...m.moreHeaderBottoms) <= 1, `${at}: the headers do not share a line ${m.moreHeaderBottoms}`);
         assert.equal(m.moreRows.length, count);
         assert.match(m.moreRows[0], new RegExp(`^${NAMES[0]} .*El mejor`));
         assert.match(m.moreRows[1], /Sin inversión/);

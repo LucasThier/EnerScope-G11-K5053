@@ -4450,3 +4450,13 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   ubicarse en la red, para editar hay que acercarse. *Verificación:* `nodeCard.test.mjs` cubre el cálculo;
   `nodeCard-browser.mjs` (48 nodos bajan de 0,5; 600 nodos entran enteros con *Ajustar la vista* y la rueda aleja
   más) quedó escrito pero **no se corrió** (Playwright no está instalado en esta máquina).
+
+## Tablas: encabezados alineados en Reportes y Comparación — 2026-12-03
+- 2026-12-03 — **Encabezados de tabla en una misma línea (solo front).** En Reportes › Valores operativos, «Año por año
+  de un nodo» ponía la unidad de cada columna en una segunda línea debajo del nombre, mientras «Año / período» quedaba
+  centrado: los encabezados no compartían línea. Ahora la unidad va al lado del nombre, entre paréntesis («Entrada
+  (u)», «Paradas (eventos)»), y todos los encabezados son de una línea (`whitespace-nowrap`; la tabla ya scrollea dentro
+  de su región). En Comparación › «Más indicadores económicos», «Escenario» no tenía `align-bottom` y quedaba a media
+  altura frente a los nombres partidos en dos líneas; ahora todos se alinean abajo. *Verificación:* `npm test` pasa (994); las
+  aserciones nuevas de `reports-browser.mjs` y `comparisonResult-browser.mjs` quedaron escritas pero **no se corrieron**
+  (Playwright no está instalado en esta máquina); el antes/después se miró con el CSS real de la app en el navegador.
