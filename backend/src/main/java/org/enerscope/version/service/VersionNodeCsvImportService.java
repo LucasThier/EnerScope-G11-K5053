@@ -56,8 +56,6 @@ public class VersionNodeCsvImportService {
 
     public static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
     public static final int MAX_DATA_ROWS = 10_000;
-    // Older well CSV templates can still be imported; this column has no effect.
-    private static final String RETIRED_WELL_DECLINE_HEADER = "maintenanceDeclinePercent";
     private static final String NODE_KIND_HEADER = "nodeKind";
     private static final String RECORD_TYPE_HEADER = "recordType";
     private static final String NODE_ID_HEADER = "id";
@@ -451,7 +449,6 @@ public class VersionNodeCsvImportService {
     private Set<String> discoverKnownHeaders() {
         Set<String> headers = new LinkedHashSet<>();
         headers.add(NODE_KIND_HEADER);
-        headers.add(RETIRED_WELL_DECLINE_HEADER);
         headers.add(RECORD_TYPE_HEADER);
         headers.add(NODE_ECONOMIC_PROFILE_HEADER);
         headers.add(SCENARIO_ECONOMICS_HEADER);
@@ -572,7 +569,7 @@ public class VersionNodeCsvImportService {
         Set<String> supportedHeaders = propertiesFor(nodeKind);
 
         for (String header : headers) {
-            if (NODE_KIND_HEADER.equals(header) || (nodeKind == NodeKind.WELL && RETIRED_WELL_DECLINE_HEADER.equals(header))) {
+            if (NODE_KIND_HEADER.equals(header)) {
                 continue;
             }
             if (RECORD_TYPE_HEADER.equals(header)

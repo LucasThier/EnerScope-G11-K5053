@@ -2152,7 +2152,7 @@ separate `SCENARIO` row.
 | --- | --- |
 | `importsEveryNodeKindIntoVersion` | Each of the 12 supported `nodeKind` values is converted to its matching DTO and added to the target version. |
 | `importsMixedKindsAndIgnoresEmptyColumnsForOtherKinds` | A mixed CSV creates multiple node DTO types, while blank columns belonging to other types are ignored. |
-| `mapsNestedJsonDtoFields` | Nested graph, type, investment-cost and probability-distribution JSON cells map to the Well DTO even when an older CSV includes the retired well maintenance percentage. |
+| `mapsNestedJsonDtoFields` | Nested graph, type, investment-cost and probability-distribution JSON cells map to the Well DTO. |
 | `importsConnectionsByResolvingProvidedNodeIdsAfterNodeCreation` | Creates nodes with file-local external IDs, then imports a connection whose endpoints resolve to the backend-generated node IDs. |
 | `rejectsConnectionReferencesToUnknownNodeIdsBeforePersisting` | A connection that references a missing external node ID rejects the file before any node or connection is saved. |
 | `rejectsDuplicateExternalNodeIdsBeforePersisting` | Duplicate file-local node IDs are rejected before persistence. |
@@ -4663,7 +4663,7 @@ failsafe **7 classes, 82 executions**, zero failures/errors/skips. The table abo
 | `anInactiveVersionHidesItsScenarios` | List, read and create answer `404` once the version is inactive. |
 | `theVersionCapabilityIs403BeforeTheNameIsValidatedAndTheNameIs400BeforeAConflict` | Blank name: Ejecutivo and Simulador `403`, administrator `400`; a repeated name is `409`. |
 | `repeatedNamesAndTheLimitAnswer409WithAClearMessage` | Repeated name (different case/accent) `409`; the 21st scenario `409` naming 20; duplicating at the limit `409`. |
-| `createReturnsTheScenarioAndNeverCreatesAVersion` | Checks the 201 response, unchanged version count and oldest-first order of all three scenarios using distinct creation dates for the two existing fixtures. |
+| `createReturnsTheScenarioAndNeverCreatesAVersion` | `201` with name, version id, not default, not configured; the project still has the same versions; the list is oldest first. |
 | `duplicatingGivesTheCopyTheSameConfigurationAndTheSourceStaysTheSame` | The copy's configuration equals the source's; the source is unchanged. |
 | `theLastScenarioCannotBeDeletedAndTheDefaultIsPromotedWhenItIsDeleted` | Deleting the default promotes the remaining one (`defaultScenario: true`); deleting the last is `409`. |
 | `theOldVersionEndpointsFollowTheDefaultScenarioAndTheNewOnesKeepToTheirOwn` | Saving a copy does not change what the old `/versions/{v}/economics/configuration` returns; after the default is deleted it returns the promoted scenario's. |
@@ -6163,7 +6163,7 @@ The backend unit class FlowAccountingTest adds seven scenarios.
 
 | Case | What it verifies |
 |---|---|
-| maintenanceRestartsAtTheNaturalFlowAcrossFiveYears | Annual operating hours and downstream volumes follow the natural decline curve over five years. Two 24-hour stops preserve the restart flow and a new run starts at initial capacity. |
+| maintenanceRestartsOnTimeAndCompoundsAcrossFiveYears | Five annual operating-hour totals, downstream deliveries, two 24-hour stops, compounded capacity and reset. |
 | collectionChargesOnlyFreshGas | A 50-unit opening inventory and 100 new units at 10 percent loss leave 140, including after an idle receiving hour. |
 | treatmentAccountsForAnnualSurplusAndStorage | Quality loss, normal deliveries and the split of 175,200 surplus units between stock and overflow. |
 | suppliersShareResidualDemandAfterNormalQuota | Two plants share one consumer, respect its normal quota and never exceed residual demand. |
@@ -6323,7 +6323,8 @@ failsafe **20 classes / 217 executions**, 0 failures, errors and skips. No front
 |---|---|
 | `version.service.VersionQueryServiceTest` | Rewritten for the projection queries (11 cases, was 10): `viewerGetsOnlyActiveVersionsNewestFirst` → `viewerGetsTheVersionsNewestFirst` (filtering inactive versions moved to the query); `anotherProjectDoesNotLeakVersions` removed (now `VersionQueryServiceDatabaseTest`); **+** `theNodesOfAllVersionsAreReadInOneQuery`, `aProjectWithoutVersionsSkipsTheNodeQuery`. |
 | `version.controller.VersionGetJson{OpenInView,WithoutOpenInView}HttpTest` | Golden `version-get.json` regenerated: `parentVersion` (whole object) → `parentVersionId`. |
-| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` targets V29. `v31AddsOnlyIndexesAndIsRepeatable` upgrades V30 to V31 explicitly and checks row counts, 25 new indexes and repeatability. The full catalog includes V32 for the retired well maintenance percentage. |
+| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` migrates to V29 only; **+** `v31AddsOnlyIndexesAndIsRepeatable` (migrates to V30, then applies only V31) (no row changes, 25 new indexes, re-running the script adds none). |
+| `scenario.repository.ScenarioMigrationIT` | One additional PostgreSQL integration case (220 across the backend). `v33RestoresDefaultMaintenanceDeclineForAnExistingWell` upgrades a V32 well to V33, checks the 0.2% default, both percentage limits and repeat migration. |
 | `node.migration.MigrationCatalogTest` | 31 migration files (with master's V30). |
 | `economic.service.EconomicServiceTest`, `project.service.ProjectServiceTest`, `scenario.service.ScenarioAccessTest`, `comparison.service.ScenarioComparisonServiceTest` | Stub `findActiveVersion` / `EconomicService.activeVersionOf` from the in-memory project (`ProjectVersions`); no case added or removed. |
 

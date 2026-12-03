@@ -17,6 +17,7 @@ public class WellDTO extends BaseNodeDTO {
     private Float maxCollectionCapacity;
     private ProbabilisticDistributionDTO declineCurve;
     private Float gasRichness;
+    private Float maintenanceDeclinePercent;
     // Pinned JSON names: the all-caps getters (getDTMTime/getDTMCost) otherwise
     // mangle to "dtmtime"/"dtmcost", which is easy to get wrong from clients.
     @JsonProperty("dtmTime")
