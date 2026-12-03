@@ -317,12 +317,10 @@ test('a scenario card leaves out «Versión» when its title already says the ve
   assert.equal(scenarioCardLines(sc('a')).length, 3, 'without a name the line stays');
 });
 
-test('the stale simulation leaves «Para leer con cuidado» for its card; the other warnings stay', () => {
-  const warnings = [{ code: 'STALE_EVALUATION', evaluationIds: ['a'] }, { code: 'DIFFERENT_CURRENCY', evaluationIds: ['a', 'b'] },
-    { code: 'DIFFERENT_WACC', evaluationIds: ['b'] }, { code: 'DIFFERENT_ROUND_COUNT', evaluationIds: ['a'] }];
-  assert.deepEqual(resultApi.readingWarnings(warnings).map(w => w.code), ['DIFFERENT_CURRENCY', 'DIFFERENT_WACC', 'DIFFERENT_ROUND_COUNT']);
-  assert.deepEqual(resultApi.readingWarnings([warnings[0]]), [], 'nothing left: no alert');
+test('the stale simulation is read from the warnings only by its scenario card', () => {
+  const warnings = [{ code: 'STALE_EVALUATION', evaluationIds: ['a'] }, { code: 'DIFFERENT_CURRENCY', evaluationIds: ['a', 'b'] }];
   assert.deepEqual([...resultApi.staleEvaluationIds({ warnings })], ['a'], 'the card still reads it');
+  assert.equal(resultApi.readingWarnings, undefined, 'no «Para leer con cuidado» alert any more');
 });
 
 test('a TIR or a payback that cannot be worked out reads «No se puede calcular»; not recovering stays a result of its own', () => {

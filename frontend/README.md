@@ -1044,8 +1044,7 @@ goes back to *Última* (`simulationsFromQuery`, `restoredChoices`). Earlier runs
 the run and opens the second screen, `/projects/:projectId/comparisons/:comparisonId`.
 The result (`ComparisonResults`, described in `docs/scenario-comparison.md` → *Step 2 — result*) has the comparison's
 name as its `h1` with attribute chips, one card per scenario (version, date, rounds, whether its simulation was up to
-date), *Diferencias contra* (screen state), *Para leer con cuidado* (the comparability warnings but the stale
-simulation, which its card says), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
+date), *Diferencias contra* (screen state), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
 every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
 limita la cadena de valor* (one row per scenario, one column per stage, the loss and the use of capacity of each node, «Saturado» from 95 %), *Evolución año por año*
 (tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle

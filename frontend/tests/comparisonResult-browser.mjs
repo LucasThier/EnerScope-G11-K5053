@@ -214,7 +214,6 @@ try {
           const conclusionSection = main.querySelector('section[aria-labelledby="comparison-conclusion"]');
           const bestChip = [...conclusionSection.querySelectorAll('span')].find((el) => el.textContent === 'Mejor por VAN');
           const conclusion = main.querySelector('section[aria-labelledby="comparison-conclusion"]');
-          const warning = [...main.querySelectorAll('div, section')].find((el) => el.firstElementChild?.textContent === 'Para leer con cuidado');
           const figures = [...conclusion.querySelectorAll('dl > div')].map((d) => ({
             label: parseFloat(getComputedStyle(d.querySelector('dt')).fontSize),
             value: [parseFloat(getComputedStyle(d.querySelector('dd')).fontSize), getComputedStyle(d.querySelector('dd')).fontWeight],
@@ -352,8 +351,8 @@ try {
             groupInfo: [...leaders.querySelectorAll('p[id^="leaders-"]')].map((p) => !!p.parentElement.querySelector('button[aria-label="Más información"]')),
             groupLabels: [...leaders.querySelectorAll('p[id^="leaders-"]')].map((p) => [p.textContent, parseFloat(getComputedStyle(p).fontSize), getComputedStyle(p).textTransform]),
             chips: [...main.querySelectorAll('ul[aria-label="Datos de la comparación"] li')].map((li) => li.textContent),
-            order: [box(main.querySelector('section[aria-labelledby="compared-scenarios"]')).top, warning ? box(warning).top : null, box(conclusion).top],
-            warningText: warning?.innerText ?? '',
+            order: [box(main.querySelector('section[aria-labelledby="compared-scenarios"]')).top, box(conclusion).top],
+            readingAlert: main.innerText.includes('Para leer con cuidado') || /distinta cantidad de rondas/i.test(main.innerText),
             text: main.innerText,
           };
         });
@@ -394,10 +393,9 @@ try {
           assert.ok(m.scenarioFrames.filter((_, i) => i !== 1).every((f) => f.title === 'Al día al guardar' && /^Al día al guardar\./.test(f.srText)), `${at}: the words for a screen reader`);
           assert.doesNotMatch(m.cards[0].text.replace(/\s+/g, ' '), /Anterior a un cambio/);
         } else assert.match(m.cards[0].text, new RegExp(fresh), `${at}: an up-to-date one says so`);
-        // «Para leer con cuidado» keeps the other warnings, without the stale simulation, between the cards and the conclusion.
-        assert.match(m.warningText, /distinta cantidad de rondas/);
-        assert.doesNotMatch(m.warningText, /anterior a un cambio/i, `${at}: the stale simulation is still in the alert`);
-        assert.ok(m.order[0] < m.order[1] && m.order[1] < m.order[2], `${at}: cards, alert, conclusion ${m.order}`);
+        // The «Para leer con cuidado» alert is gone: its warnings (here, different round counts) show nowhere; the cards come right before the conclusion.
+        assert.equal(m.readingAlert, false, `${at}: the reading alert is still on the screen`);
+        assert.ok(m.order[0] < m.order[1], `${at}: cards, conclusion ${m.order}`);
         // The conclusion: three equal boxes, 14px labels and 24/600 figures; «No se puede calcular» instead of the technical words.
         assert.equal(m.figures.length, 3);
         assert.ok(m.figures.every((f) => f.label === 14 && f.value[0] === 24 && f.value[1] === '600'), `${at}: ${JSON.stringify(m.figures)}`);
@@ -443,10 +441,10 @@ try {
         assert.equal(m.select.label, 'Diferencias contra');
         assert.equal(m.select.value, 'best');
         assert.deepEqual(m.select.options, ['El mejor de cada indicador', ...NAMES.slice(0, count)]);
-        assert.ok(Math.max(...m.cards.map((c) => c.y + c.height)) < m.select.top && m.select.top < m.order[2], `${at}: the selector is between the cards and the conclusion`);
+        assert.ok(Math.max(...m.cards.map((c) => c.y + c.height)) < m.select.top && m.select.top < m.order[1], `${at}: the selector is between the cards and the conclusion`);
         assert.doesNotMatch(m.cards.map((c) => c.text).join('\n'), /\nBase\n|^Base$/m, `${at}: no card is the base at first`);
         // Conclusion, VAN box, leaders, pros and cons, the range of each indicator, the other economic indicators, then what was there.
-        const tops = [m.order[2], m.npvTop, m.leadersTop, m.prosTop, m.rangesTop, m.bottlenecksTop, m.chainTop, m.evolutionTop, m.moreTop, m.detailsTop, m.reportsTop];
+        const tops = [m.order[1], m.npvTop, m.leadersTop, m.prosTop, m.rangesTop, m.bottlenecksTop, m.chainTop, m.evolutionTop, m.moreTop, m.detailsTop, m.reportsTop];
         assert.ok(tops.every((top, i) => !i || top > tops[i - 1]), `${at}: section order ${tops}`);
         // Nothing twice: the ranking card is gone, the VAN has one box and no range of its own, the bars are gone, h2s are unique.
         assert.doesNotMatch(m.text, /Ranking por valor generado/);
@@ -929,7 +927,7 @@ try {
       await context.close();
     }
   }
-  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», the alert without the stale simulation, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Potenciales cuellos de botella» before the chain, which starts collapsed and opens with the keyboard, «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
+  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», no «Para leer con cuidado» alert, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Potenciales cuellos de botella» before the chain, which starts collapsed and opens with the keyboard, «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
 } finally {
   await browser.close();
 }

@@ -6062,7 +6062,7 @@ build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend 
 | --- | --- |
 | `the header is the saved name with its date, or the scenarios joined with «vs» and «Sin guardar»; then scenarios, versions and project` | `resultHeader`: title and attribute chips, saved and unsaved. |
 | `a scenario card says whether its simulation was up to date: when saved for a saved comparison, now for the unsaved one` | `simulationStatusLabel` and the card lines. |
-| `the stale simulation leaves «Para leer con cuidado» for its card; the other warnings stay` | `readingWarnings`. |
+| `the stale simulation is read from the warnings only by its scenario card` | `staleEvaluationIds` still reads `STALE_EVALUATION`; `readingWarnings` no longer exists. |
 | `a TIR or a payback that cannot be worked out reads «No se puede calcular»; not recovering stays a result of its own` | `statusText` / `statusDetail`: one wording for the technical statuses, «No se recupera en el horizonte» kept. |
 | `the position reads in plain words, with ties, a single value and scenarios without one` | `positionText`. |
 | `the conclusion names the highest VAN, its margin over the second, and the TIR and payback with their position` | `conclusion`. |
@@ -6330,3 +6330,5 @@ failsafe **20 classes / 217 executions**, 0 failures, errors and skips. No front
 Query budgets (`VersionEditCost*`) unchanged. They caught a regression while this was being done: `Version.parentVersion`
 lazy took editing a node on PostgreSQL from 10 to 67 statements, so that change was reverted (see considerations).
 
+## Comparación: se elimina «Para leer con cuidado» — 2026-12-02
+Solo frontend. `comparison.test.mjs`: mismo número de casos (73 `test(` en el archivo; el de `readingWarnings` se reescribe como «the stale simulation is read from the warnings only by its scenario card»: `staleEvaluationIds` lee `STALE_EVALUATION` y `readingWarnings` ya no existe). `comparisonResult-browser.mjs` (misma cantidad de corridas): ya no espera el recuadro ni «distinta cantidad de rondas»; fija que no aparece «Para leer con cuidado» y que el orden es tarjetas → «Diferencias contra» → conclusión. `npm test`: 948 casos, 0 fallan; solo se corrió `comparisonResult` del navegador (pasa).

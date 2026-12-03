@@ -646,11 +646,6 @@ export function scenarioCardLines(scenario: Pick<ComparedScenario, 'versionName'
   return [...version, `Simulación del ${day}`, kind.charAt(0).toUpperCase() + kind.slice(1)];
 }
 
-/** The warnings of the «Para leer con cuidado» alert: all but the stale simulation, which its scenario card shows. */
-export function readingWarnings<T extends Pick<ComparisonResult['warnings'][number], 'code'>>(warnings: T[]): T[] {
-  return warnings.filter(w => w.code !== 'STALE_EVALUATION');
-}
-
 function ranked(row: Pick<MetricRow, 'values'>) {
   return row.values.filter(cell => finite(cell.value.value) && cell.standing !== 'NOT_COMPARABLE' && cell.rank != null);
 }
