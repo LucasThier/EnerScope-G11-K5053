@@ -17,6 +17,8 @@ import org.enerscope.simulator.InvalidSimulationGraphException;
 import org.enerscope.simulator.Simulator;
 import org.enerscope.version.model.Version;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Explicit type allow-list and field serialization preserve actual inputs, not computed entity getters. */
 @Service
@@ -60,14 +62,33 @@ public class EconomicInputCodec {
         freeze(new Version(version.getName(), null, nodes, CurrentScenarioNodes.connections(version), new ArrayList<>(), new ArrayList<>()), configuration, 1, 0);
     }
 
+    /**
+     * What a simulation of {@code version} with {@code configuration} would freeze, validated. Inside a read-only transaction
+     * (a listing checking every scenario of a project) the answer is remembered for the rest of that transaction: the
+     * nodes and connections of a version are turned into JSON once however many scenarios it has, and a scenario checked
+     * twice (readiness, then status) or two scenarios with the same configuration freeze once. A write transaction never
+     * shares anything, since what it freezes may be about to change.
+     */
     public FrozenEconomicInput freeze(Version version, EconomicConfiguration configuration, int rounds, long seed) {
-        List<PhysicalNode> nodes = CurrentScenarioNodes.nodes(version).stream().map(node -> {
-            Class<? extends BaseNode> type = TYPES.stream().filter(t -> t.isInstance(node)).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Unsupported physical node"));
-            return new PhysicalNode(type.getSimpleName(), mapper.valueToTree(node));
-        }).toList();
-        var input = new FrozenEconomicInput(configuration, version.getName(), nodes,
-                mapper.valueToTree(CurrentScenarioNodes.connections(version)),
+        Memo memo = memo(version);
+        if (memo == null) return freezeNow(version, configuration, rounds, seed, null);
+        var key = new FreezeKey(version.getId(), configuration, rounds, seed);
+        Object known = memo.frozen.get(key);
+        if (known == null) {
+            try {
+                known = freezeNow(version, configuration, rounds, seed, memo.graph(version));
+            } catch (RuntimeException failure) {
+                known = failure;
+            }
+            memo.frozen.put(key, known);
+        }
+        if (known instanceof RuntimeException failure) throw failure;
+        return (FrozenEconomicInput) known;
+    }
+
+    private FrozenEconomicInput freezeNow(Version version, EconomicConfiguration configuration, int rounds, long seed, Graph graph) {
+        if (graph == null) graph = graphOf(version);
+        var input = new FrozenEconomicInput(configuration, version.getName(), graph.nodes(), graph.connections(),
                 new SimulationMetadata(rounds, Long.toString(seed), Simulator.ALGORITHM, Simulator.CALCULATION_VERSION));
         // Validate reconstruction and graph before accepting any background work.
         Version rebuilt = thaw(input);
@@ -75,6 +96,55 @@ public class EconomicInputCodec {
                 () -> new Simulator(rebuilt, configuration.startYear() + 1, Simulator.seedForRound(seed, 0), configuration.surplusRoutes()))
                 .requireTerminalForOperatingCarriers(configuration.years());
         return input;
+    }
+
+    /** The version's current nodes and connections as JSON: everything a freeze takes from the version itself. */
+    private Graph graphOf(Version version) {
+        List<PhysicalNode> nodes = CurrentScenarioNodes.nodes(version).stream().map(node -> {
+            Class<? extends BaseNode> type = TYPES.stream().filter(t -> t.isInstance(node)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Unsupported physical node"));
+            return new PhysicalNode(type.getSimpleName(), mapper.valueToTree(node));
+        }).toList();
+        return new Graph(nodes, mapper.valueToTree(CurrentScenarioNodes.connections(version)));
+    }
+
+    private record Graph(List<PhysicalNode> nodes, JsonNode connections) {}
+
+    private record FreezeKey(UUID versionId, EconomicConfiguration configuration, int rounds, long seed) {}
+
+    /** The per-transaction memory of {@link #freeze}: results (or the failure) by key, graphs by version. */
+    private final class Memo {
+        final Map<FreezeKey, Object> frozen = new HashMap<>();
+        private final Map<UUID, Object> graphs = new HashMap<>();
+
+        Graph graph(Version version) {
+            Object known = graphs.get(version.getId());
+            if (known == null) {
+                try {
+                    known = graphOf(version);
+                } catch (RuntimeException failure) {
+                    known = failure;
+                }
+                graphs.put(version.getId(), known);
+            }
+            if (known instanceof RuntimeException failure) throw failure;
+            return (Graph) known;
+        }
+    }
+
+    /** The memory of the current read-only transaction, or null when there is none to share (no transaction, a write one, an unsaved version). */
+    private Memo memo(Version version) {
+        if (version.getId() == null || !TransactionSynchronizationManager.isSynchronizationActive()
+                || !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) return null;
+        Memo memo = (Memo) TransactionSynchronizationManager.getResource(this);
+        if (memo == null) {
+            memo = new Memo();
+            TransactionSynchronizationManager.bindResource(this, memo);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) { TransactionSynchronizationManager.unbindResourceIfPossible(EconomicInputCodec.this); }
+            });
+        }
+        return memo;
     }
 
     public Version thaw(FrozenEconomicInput input) {

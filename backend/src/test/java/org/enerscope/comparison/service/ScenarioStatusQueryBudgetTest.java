@@ -31,8 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  * How many SQL statements {@code GET /projects/{p}/comparisons/scenarios} runs, now that the Simulaciones index reads it:
  * one version with simulated scenarios, measured with Hibernate {@link Statistics} at two sizes to tell the fixed part
  * from what each scenario adds. The whole HTTP request is counted (authentication included). Runs on H2 and, through
- * {@code ScenarioStatusQueryBudgetPostgreSqlIT}, on PostgreSQL. Measured on H2: 30 statements with 2 scenarios and 72 with 8
- * (16 fixed, 7 per scenario). It declares the same context as {@code ScenarioComparisonHttpTest}, so Spring reuses it:
+ * {@code ScenarioStatusQueryBudgetPostgreSqlIT}, on PostgreSQL. Measured on H2: 19 statements with 2 scenarios and 19 with 8
+ * (none per scenario: the configurations, drafts, running jobs, newest evaluations and newest jobs are read in batches; before
+ * 2026-12-03 it was 30 and 72, 7 per scenario, and each scenario's whole history was loaded). It declares the same context as {@code ScenarioComparisonHttpTest}, so Spring reuses it:
  * with a context of its own the suite evicted another one, whose shutdown dropped tables other contexts still used.
  */
 @SpringBootTest(properties = {"economic.worker.enabled=false",
@@ -45,9 +46,9 @@ class ScenarioStatusQueryBudgetTest {
     static final int FEW = 2;
     static final int MANY = 8;
     /** Statements each additional simulated scenario may add. Losing a batch or adding a query per scenario fails it. */
-    static final long PER_SCENARIO_BUDGET = 9;
+    static final long PER_SCENARIO_BUDGET = 1;
     /** The whole request with {@value #MANY} scenarios in one version. */
-    static final long TOTAL_BUDGET = 90;
+    static final long TOTAL_BUDGET = 25;
 
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;

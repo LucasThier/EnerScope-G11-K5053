@@ -201,6 +201,11 @@ public class ScenarioConfigurationService {
   return check(version,scenario,pending,()->economics.configuration(scenario));
  }
 
+ /** The same check for a caller that already read the draft flag and holds the configuration (a listing reading in batches). */
+ public Readiness readinessOf(Version version,Scenario scenario,boolean pending,java.util.function.Supplier<EconomicConfiguration> configuration) {
+  return check(version,scenario,pending,configuration);
+ }
+
  /** The one readiness check: the draft, the structure, then the rules on whatever configuration could be read. */
  private Readiness check(Version version,Scenario scenario,boolean pending,java.util.function.Supplier<EconomicConfiguration> loader) {
   var issues=new ArrayList<ReadinessIssue>();

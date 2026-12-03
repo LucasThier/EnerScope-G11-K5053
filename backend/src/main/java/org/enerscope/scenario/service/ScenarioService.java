@@ -48,7 +48,6 @@ public class ScenarioService {
     private final EconomicJobRepository jobs;
     private final ScenarioChangeScope changeScope;
     private final ScenarioStatusService statuses;
-    private final ScenarioConfigurationService configurationService;
     private final ScenarioLimits limits;
     private final ObjectMapper mapper;
     private final AppLogger logger;
@@ -165,9 +164,10 @@ public class ScenarioService {
         Set<UUID> configured = new HashSet<>(configurations.scenarioIdsWithConfiguration(ids));
         Set<UUID> pending = new HashSet<>(scenarioDrafts.scenarioIdsWithDraft(ids));
         pending.addAll(legacyDrafts.scenarioIdsWithDraft(ids));
+        var checked = statuses.checkAll(list);
         return list.stream().map(s -> {
-            var standing = statuses.standingOf(s.getVersion(), s);
-            var readiness = configurationService.readinessOf(s.getVersion(), s);
+            var standing = checked.get(s.getId()).standing();
+            var readiness = checked.get(s.getId()).readiness();
             return new ScenarioDTO(s.getId(), s.getVersion().getId(), s.getName(), s.isDefaultScenario(), configured.contains(s.getId()),
                     pending.contains(s.getId()), standing.status(), standing.latestEvaluatedAt(), s.getCreatedAt(), s.getLastModified(),
                     readiness.ready(), ScenarioReadinessRules.errors(readiness.missing()), ScenarioReadinessRules.warnings(readiness.missing()));

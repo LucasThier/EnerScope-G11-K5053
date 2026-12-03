@@ -5609,7 +5609,7 @@ failures and skips; `tsc -b`, `eslint .` and `npm run build` clean; `npm run tes
 | `comparison.service.ScenarioComparisonWarningsTest` (3) | `DIFFERENT_ROUND_COUNT` naming every scenario, none for equal counts, rounds and seed in the response; one `STALE_EVALUATION` per item, first. |
 | `comparison.service.ScenarioStatusServiceTest` (+2) | The aggregated list leaves out versions the caller cannot view; each listed evaluation says `upToDate`, freezing the configuration once. |
 | `comparison.controller.ScenarioComparisonHttpTest` (+2 tests, +6 parameterized) | Real layers: valid, foreign and unknown `evaluationId`; default stale `400`, chosen stale `200` with the warning, still there after reopening; `upToDate` only in the list; every role lists the versions it can view, with `configured`/`draftPending` (the outsider's `403` was already covered). |
-| `comparison.service.ScenarioStatusQueryBudgetTest` (1) and `ScenarioStatusQueryBudgetPostgreSqlIT` (1) | `GET /comparisons/scenarios` with 2 and 8 simulated scenarios in a version: at most 9 statements per added scenario and 90 in total (H2: 30 and 72, 7 each). |
+| `comparison.service.ScenarioStatusQueryBudgetTest` (1) and `ScenarioStatusQueryBudgetPostgreSqlIT` (1) | `GET /comparisons/scenarios` with 2 and 8 simulated scenarios in a version: at most 9 statements per added scenario and 90 in total (H2: 30 and 72, 7 each). **Tightened on 2026-12-03 to 1 per added scenario and 25 in total (H2: 19 and 19, none per scenario)**, see [*Listas de escenarios por lotes*](#listas-de-escenarios-por-lotes-pestañas-lentas--2026-12-03). |
 | `scenario.repository.ScenarioMigrationIT` (+1) | V29 leaves every earlier item not stale and is repeatable; the V28 cases now stop at V28. |
 | `node.migration.MigrationCatalogTest` | 29 migrations. |
 | `frontend/tests/simulationIndex.test.mjs` (8) | Row order, search by version, last-simulation text; one version's card (count, detail link, row and results destinations, chips, actions outside the row link); *Simular* disabled with the same reasons as the version's list; no access and no scenarios; no polling. |
@@ -6408,3 +6408,27 @@ After merging `master` (which brought its own tests): **990**, all passing. The 
 - `comparisonResult-browser.mjs`: «Detalle completo» is checked to be gone; the four report cards have no link and
   the block has one «Ir a Reportes» link to `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}`.
 - Also re-run and passing: `results`, `economic`, `topBarHeadings`, `pageAlignment`, `probabilistic`.
+
+## Listas de escenarios por lotes (pestañas lentas) — 2026-12-03
+
+Behaviour covered: the Escenarios, Simulaciones, Comparaciones and Reportes tabs read the status of every scenario with
+**batch queries** (configurations, drafts, running jobs, newest evaluation and newest job of all scenarios at once) instead of
+loading each scenario's whole history; and `EconomicInputCodec.freeze` is remembered for the rest of a read-only transaction.
+
+### New tests
+
+| Test | What it verifies |
+|---|---|
+| `economic.service.EconomicInputCodecMemoTest` (Unit, 8) | Outside a transaction, and in a write transaction, every `freeze` is made again; in a read-only one the same version + configuration is frozen once (an equal configuration is the same freeze); another configuration or seed is another freeze but shares the version's nodes and connections; two versions never share a graph; a rejection is remembered and rethrown without freezing again; a version without id is never remembered; nothing survives the end of the transaction. |
+| `economic.repository.LatestPerScenarioQueriesTest` (DB, 2) | `findLatestByScenarioIdIn` returns only the newest evaluation of each scenario (none for a scenario never simulated, an unknown id gives nothing); `EconomicJobRepository.findLatestByScenarioIdIn` returns the newest job of each scenario as a `LatestJob` (no input), and `scenarioIdsWithJobIn` finds the scenarios with a queued or running job. |
+| `comparison.service.ScenarioStatusServiceTest.checkAllReadsEverythingInBatchesWhateverTheNumberOfScenarios` | `checkAll` for four scenarios (up to date, changed WACC, never simulated, simulating) gives each its standing and readiness with one query of each kind and no history read, and hands the readiness check the configuration already read. |
+| `comparison.service.ScenarioStatusServiceTest.aSimulationThatCannotBeReadIsOutdatedNotAFailureOfTheWholeList` | A snapshot that cannot be read makes its scenario outdated; a database failure is not hidden. |
+
+### Changed tests
+
+- `comparison.service.ScenarioStatusServiceTest` (8 → 10 with the two above): the two `list` tests stub the batch
+  reads (`findByScenarioIdIn`, `findLatestByScenarioIdIn`, `LatestJob`, `scenarioIdsWithJobIn`, `evaluationDto`, the
+  four-argument `readinessOf`) instead of the per-scenario ones.
+- `comparison.service.ScenarioStatusQueryBudgetTest` / `ScenarioStatusQueryBudgetPostgreSqlIT`: budget 9 per scenario and
+  90 total → 1 per scenario and 25 total. Measured on H2: 30 / 72 statements (2 / 8 scenarios) before, 19 / 19 now; the
+  request with 8 scenarios went from about 167 ms to about 41 ms on that small fixture.
