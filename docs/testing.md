@@ -6455,3 +6455,18 @@ the file has a SCENARIO row (before, it deferred to the removed box).
 - `comparisonResult-browser.mjs`: every header of «Más indicadores económicos» ends on the same line (`align-bottom`,
   «Escenario» included).
 - Not run on this machine (Playwright is not installed); `npm test` passes (994).
+
+## 2026-12-03 — Cadena de valor: barra de color y sin «Solo en este escenario» (solo front)
+
+The capacity / loss bar of «Dónde se limita la cadena de valor» was filled with `ink-500`, a grey that at 100 % read as
+an empty, disabled bar. It is now `brand-600`, and `warn-700` on a «Saturado» node (the tone of «Al límite»). A node in
+one compared chain only no longer says «Solo en este escenario» under its box (`presenceCaption` returns null); «En N de
+M escenarios» stays, and the tooltip still names who has it.
+
+- `comparison.test.mjs`: `presenceCaption(1, 3)` is null and `CHAIN_HELP` no longer mentions the caption; the node
+  of one chain has `presence` null; the source check expects `barTone` (amber when saturated, brand otherwise) and no
+  `bg-ink-500` fill.
+- `comparisonResult-browser.mjs`: no caption on a node of one chain; the bar's fill is never the colour of its track,
+  a saturated bar differs from an unsaturated one and two saturated ones match. Not run on this machine (Playwright is
+  not installed).
+- `npm test` passes (997); `tsc -b` and `eslint` clean.

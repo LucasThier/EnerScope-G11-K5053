@@ -296,7 +296,7 @@ try {
                 lines: Object.fromEntries(boxes.map((b) => [b.querySelector('p').textContent, [...b.querySelectorAll('dl > div')].map((f) =>
                   Math.round(Math.abs(box(f.querySelector('dt')).bottom - box(f.querySelector('dd')).bottom)))])),
                 // The caption right after the figures (no space pushing it down) and the empty space under it.
-                captions: boxes.filter((b) => /^(En \d+ de \d+ escenarios|Solo en este escenario)$/.test(b.lastElementChild.textContent)).map((b) =>
+                captions: boxes.filter((b) => /^En \d+ de \d+ escenarios$/.test(b.lastElementChild.textContent)).map((b) =>
                   ({ gap: Math.round(box(b.lastElementChild).top - box(b.querySelector('dl')).bottom), height: Math.round(box(b).height),
                     content: Math.round(box(b.lastElementChild).bottom - box(b).top) })),
                 // A value never pokes out of its box (they do not break, so the generic spill check would not see it).
@@ -316,7 +316,8 @@ try {
                 topLoss: [...li.querySelectorAll('span')].filter((el) => el.textContent === 'Mayor pérdida').length,
                 sr: boxes.map((b) => b.querySelector(':scope > p.sr-only')?.textContent ?? null),
                 bars: Object.fromEntries(boxes.map((b) => [b.querySelector('p').textContent, [...b.querySelectorAll('dl [aria-hidden="true"]')].map((bar) => ({
-                  height: Math.round(box(bar).height), fill: Math.round(box(bar.firstElementChild).width / box(bar).width * 1000) / 10 }))])),
+                  height: Math.round(box(bar).height), fill: Math.round(box(bar.firstElementChild).width / box(bar).width * 1000) / 10,
+                  colour: getComputedStyle(bar.firstElementChild).backgroundColor, track: getComputedStyle(bar).backgroundColor }))])),
                 sizes: boxes.map((b) => [...b.querySelectorAll('p:not(.sr-only), dt, dd')].filter((el) => el.getClientRects().length && el.getAttribute('aria-hidden') !== 'true')
                   .map((el) => parseFloat(getComputedStyle(el).fontSize))),
                 tiles: boxes.map((b) => b.querySelector('[role="img"]')?.getAttribute('aria-label')) };
@@ -635,7 +636,8 @@ try {
           // A node of some chains: a short caption under it, who has it in its tooltip.
           if (count > 1) {
             const partOf = Math.ceil(count / 2) - (i % 2 && count % 2 ? 1 : 0);
-            assert.match(stage('Licuefacción').boxes[0], new RegExp(partOf === 1 ? 'Solo en este escenario' : `En ${partOf} de ${count} escenarios`), `${at}: lane ${i} caption`);
+            if (partOf === 1) assert.doesNotMatch(stage('Licuefacción').boxes[0], /Solo en este escenario|En \d+ de \d+ escenarios/, `${at}: lane ${i} no caption when only here`);
+            else assert.match(stage('Licuefacción').boxes[0], new RegExp(`En ${partOf} de ${count} escenarios`), `${at}: lane ${i} caption`);
             assert.match(stage('Licuefacción').titles[0], /Solo en la cadena de «/, `${at}: who has it, in the tooltip`);
           }
           assert.doesNotMatch(stage('Licuefacción').boxes[0], /Solo en la cadena/, `${at}: the long note is not shown`);
@@ -651,6 +653,12 @@ try {
           assert.ok(Object.values(lane.bars).every(([b]) => b.height === 4), `${at}: lane ${i} bars are not 4px`);
           assert.deepEqual([lane.bars['Pozos Fortín de Piedra'][0].fill, lane.bars['Red de recolección Añelo'][0].fill, lane.bars['Gasoducto Perito Moreno'][0].fill],
             [0, 60, i % 2 ? 90 : 98], `${at}: lane ${i} bar fills`);
+          // The fill is never the grey of its track: brand green, and the warn amber when the node is «Saturado».
+          const fill = (name) => lane.bars[name][0];
+          assert.notEqual(fill('Red de recolección Añelo').colour, fill('Red de recolección Añelo').track, `${at}: lane ${i} fill as grey as its track`);
+          assert.notEqual(fill('Gasoducto Perito Moreno').colour, fill('Red de recolección Añelo').colour, `${at}: lane ${i} saturated bar not warn`);
+          if (i % 2) assert.equal(fill('Gasoducto Perito Moreno').colour, fill('Red de recolección Añelo').colour, `${at}: lane ${i} unsaturated bar not brand`);
+          else assert.equal(fill('Gasoducto Perito Moreno').colour, fill('Planta de licuefacción Bahía Blanca').colour, `${at}: lane ${i} saturated bars differ`);
           assert.match(node('Pozos Fortín de Piedra').text, /Capacidad\s*No aplica/);
           assert.match(node('Buques metaneros').text, /Capacidad\s*No aplica/);
           assert.match(node('Red de recolección Añelo').text, /Capacidad\s*60,0 %/);

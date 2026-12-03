@@ -153,9 +153,10 @@ function NodeBox({ node, colour, mode, showCapacity, minHeight }: { node: ChainN
     </div>
     {byCapacity && <p className="sr-only">{node.lossText}.</p>}
     <dl className="flex flex-col gap-1">
-      {byCapacity ? <Figure label={CAPACITY} value={node.capacityText} strong={node.capacity.state === 'measured'} bar={node.useBar ?? 0} />
+      {byCapacity ? <Figure label={CAPACITY} value={node.capacityText} strong={node.capacity.state === 'measured'} bar={node.useBar ?? 0}
+        barTone={node.capacity.saturated ? 'bg-warn-700' : 'bg-brand-600'} />
         : <>
-          <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} bar={node.lossBar ?? 0} />
+          <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} bar={node.lossBar ?? 0} barTone="bg-brand-600" />
           {showCapacity && <Figure label={CAPACITY} value={node.capacityText} strong={false} />}
         </>}
     </dl>
@@ -166,14 +167,15 @@ function NodeBox({ node, colour, mode, showCapacity, minHeight }: { node: ChainN
 /**
  * A label on the left and its value on the right of one line; when both do not fit in the box (the column of eight) the
  * value goes to the next line, still on the right. A figure with a bar has a 4px one under it (decorative: the value is
- * written), on the comparison's common scale.
+ * written), on the comparison's common scale: brand green, warn amber when the node is «Saturado» (the tone of «Al límite»
+ * in «Potenciales cuellos de botella»). Never the grey of the track, which at 100 % read as an empty, disabled bar.
  */
-function Figure({ label, value, strong, bar }: { label: string; value: string; strong: boolean; bar?: number }) {
+function Figure({ label, value, strong, bar, barTone = 'bg-brand-600' }: { label: string; value: string; strong: boolean; bar?: number; barTone?: string }) {
   return <div className="flex flex-wrap items-baseline justify-between gap-x-2">
     <dt className="whitespace-nowrap text-xs text-ink-500">{label}</dt>
     <dd className={`ml-auto whitespace-nowrap text-xs tabular-nums ${strong ? 'font-semibold text-ink-800' : 'text-ink-500'}`}>{value}</dd>
     {bar != null && <dd aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100">
-      <div className="h-full rounded-full bg-ink-500" style={{ width: `${Math.max(0, Math.min(1, bar)) * 100}%` }} />
+      <div className={`h-full rounded-full ${barTone}`} style={{ width: `${Math.max(0, Math.min(1, bar)) * 100}%` }} />
     </dd>}
   </div>;
 }
