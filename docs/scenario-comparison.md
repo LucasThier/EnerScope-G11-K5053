@@ -231,11 +231,12 @@ and content follow proposal A of the redesign mockup; every style comes from the
     width, so its text is 12px. Without yearly data, a plain empty state.
 12. **Más indicadores económicos**: ROI, ROE, discounted payback, OPEX, revenue and net cash flow in one table, one
     row per scenario.
-13. **Detalle completo** (collapsed): only what no other section shows — taxes and operating hours (value per
-    scenario, no position chip) and the node flows. The node table lists the union of the nodes matched by identity;
-    each column header adds «Versión: X · N nodos» (`chainNodeCounts`).
-14. **Reportes detallados**: four cards (all the indicators, flows per node, rounds and seeds, year by year) that
-    describe the Reportes module. Reportes has no route yet, so they are plain informative cards (no chip, no hover, no link); when it has one, a single «Ir a Reportes» link goes to the right of the block title.
+13. **Reportes detallados**: four informative cards (all the indicators, flows per node, rounds and seeds, year by
+    year; no chip, no hover, nothing to click) and a single «Ir a Reportes» link to the right of the block title, to
+    this comparison in Reportes (`/projects/:projectId/reports/comparisons?comparacion=<id>`). An unsaved comparison
+    links with `comparacion=sin-guardar` and carries its result in the navigation state; a reload loses it and the
+    report says so. The former collapsed «Detalle completo» was removed: its taxes, operating hours and node flows are
+    in the report, together with every indicator.
 
 The backend's `findings` sentences are not shown any more: the conclusion, the VAN box, «Líder por indicador»,
 «Ventajas y desventajas» and the chain say the same thing with the screen's own words («No se puede calcular»,

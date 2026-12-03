@@ -6337,3 +6337,57 @@ Solo frontend. `comparison.test.mjs`: mismo número de casos (73 `test(` en el a
 ## Comparación: la cadena de valor muestra la capacidad — 2026-12-02
 Solo frontend. `npm test`: **968** (965 antes). `comparison.test.mjs` 73 → **76** casos: **+3** (`the box shows the capacity with one decimal and a bar on the 0–100 % scale; the loss goes to the title; «No aplica» has no figure`, `«Mayor uso»: the largest use of capacity of each scenario, decided on the use as shown; a tie or no measured node highlights none`, `a scenario without any capacity figure keeps the older box: «Pérdida» with its bar, «Mayor pérdida» and «Pierde más en», next to ones with capacity`); cambiados: el escaneo de `ValueChain.tsx` (línea de capacidad con barra, `Mayor uso`, `title` y texto `sr-only` con la pérdida, mínimos por tipo de escenario), el de `CHAIN_HELP` y `capacityUsage`, y «the chain carries each node's capacity…» (`mode`, `topUse`/`topLoss` por escenario).
 `comparisonResult-browser.mjs` (mismas corridas): una sola línea «Capacidad» con barra de 4 px (rellena 0 / 60 / 90–98 %), sin «Pérdida» en la caja, el `title` y el texto `sr-only` con la pérdida, un único «Mayor uso» por escenario y ningún «Mayor pérdida», texto de 12 px, alto único por escenario 104 / 92 / 136 px (320 / 768 / 1280 px) en cajas y celdas vacías; el escenario sin dato de capacidad (2, 3 y 8 escenarios × 3 anchos) conserva «Pérdida», su barra, «Mayor pérdida» y «Pierde más en…» con 104 / 92 / 120 px, sin desborde y con los títulos en orden. `MEASURE_ONLY=1` imprime los altos sin comprobarlos.
+## 2026-12-02 — Reportes: flujo de fondos, valores operativos y comparaciones (solo front)
+
+Frontend `npm test`: **957** (935 before: +22, all in the new `reports.test.mjs`). No backend test changed.
+After merging `master` (which brought its own tests): **990**, all passing. The report screens follow `master`'s
+`loadingState.test.mjs` (every load goes through `<LoadingState what="…" />` or `loadingText`).
+
+### `reports.test.mjs` (new, 22 cases)
+
+- *Routes and choice:* the three tabs are routes (`/projects/:id/reports/:tab`) and `reportsPath` keeps the query
+  (`escenario`, `simulacion`, `vista`, `comparacion`) and the section hash; `REPORTS_PATTERN` is a project module and
+  switching project keeps the tab and drops the query; `parseView` reads «media» by default or a round within the
+  simulation (out of range or not a number falls back to the mean).
+- *Simulation selection:* only scenarios with a simulation, of versions whose results the caller may see, grouped by
+  version; a simulation is probabilistic by its schema or its summary and knows its rounds.
+- *Cash flow:* one column per year (the first is the investment), one row per line, totals and running sums (cumulative
+  and discounted); a missing year is never a zero (no total, the running sum stops); the mean statement of a
+  probabilistic simulation sums the mean and not the percentiles; the indicators of a result and of a set of rounds,
+  with «No disponible» instead of zero.
+- *Operating values:* the mean raw metrics of the set of rounds; node totals with the simulation's own conversions, the
+  loss share only when the units match, and nothing when a year is missing; number cells (separators, U+2212 minus,
+  words instead of zero).
+- *Comparison:* every indicator grouped by category in the backend's order; a scenario's value, position and distance to
+  the best, pointing away from the best («Mejor» for the best); flows per node (one group per node, one line per
+  scenario, «No está en la cadena de este escenario», relevant filter); percentiles and rounds with their seed; year by
+  year with a gap where a scenario has no such year; the four sections are the mockup's cards with their anchors.
+- *CSV:* every report downloads with raw numbers, the same rows as on screen and a header saying scenario, version,
+  simulation, view and currency.
+- *Sources:* the route, its tabs and the sidebar entry (`requires: 'scenarioReports'`); the simulation reports read only
+  what `versionEconomics(...).canViewResults` allows and write the choice to the address with `replace`; the comparison
+  report reads a saved comparison by id and an unsaved one from the navigation state, and renders its four sections.
+
+### Changed tests
+
+- `comparison.test.mjs`: 2 rewritten. The order test no longer expects «Detalle completo», and «Reportes detallados»
+  now expects four informative cards (nothing clickable inside) and exactly one «Ir a Reportes» `ActionLink` to
+  `reports/comparisons?comparacion=…` (the preview carries its result in the navigation state).
+- `linkAndMenuSystem.test.mjs`: «Reintentar» buttons 16 → 19; `segmentClasses` gains `ComparisonSections`; the
+  `<summary>` inventory loses `ComparisonResults`.
+- `buttonSystem.test.mjs`: the `ComparisonResults` `<summary>` entry is gone.
+- `headingHierarchy.test.mjs`: `reports/ComparisonReport.tsx` and `reports/SimulationReports.tsx` each own one sr-only
+  `h2`.
+- `sidebarActive.test.mjs`: the analysis group has 4 items (Reportes joins it).
+- `permissionsNav.golden.json`: regenerated (`RECORD_PERMISSIONS_GOLDEN=1`); Reportes is shown and enabled exactly where
+  Comparaciones is.
+
+### Browser scripts
+
+- `reports-browser.mjs` (new): with the mocked API, the three tabs at 320, 768 and 1280px: the statement of a
+  deterministic simulation and of one round, the mean view with its notice, node totals and a node's years, and the
+  comparison report with its four sections and the rounds table loaded on demand; no page scrolls sideways (tables and
+  the tab row scroll inside themselves).
+- `comparisonResult-browser.mjs`: «Detalle completo» is checked to be gone; the four report cards have no link and
+  the block has one «Ir a Reportes» link to `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}`.
+- Also re-run and passing: `results`, `economic`, `topBarHeadings`, `pageAlignment`, `probabilistic`.

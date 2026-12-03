@@ -4409,3 +4409,25 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
 - 2026-12-02 — Por pedido, se eliminó del resultado de la comparación el recuadro amarillo «Para leer con cuidado» (`readingWarnings` y su `Alert` en `ComparisonResults`). **Dejaron de mostrarse** las advertencias de comparabilidad del backend: `DIFFERENT_CURRENCY` (monedas distintas), `DIFFERENT_START_YEAR` (años de inicio), `DIFFERENT_HORIZON` (horizontes), `DIFFERENT_WACC` (tasas de descuento), `MIXED_EVALUATION_MODES` (deterministas con probabilísticas), `DIFFERENT_ROUND_COUNT` (cantidad de rondas), `DIFFERENT_SIMULATION_VERSION` (versiones del simulador) y, si el backend la emite, `INCOMPLETE_RESULTS`. El backend las sigue calculando y devolviendo en `warnings`; la pantalla ya no las lee. `STALE_EVALUATION` no cambia: la leen las tarjetas (`staleEvaluationIds`) y sus chips de estado. Si se vuelve a necesitar avisar de monedas o WACC distintos, hay que mostrarlo en otro lugar; nada más dependía del recuadro.
 - 2026-12-02 — **Cadena de valor: la caja muestra la capacidad (solo front).** La caja de cada nodo pasa de «Pérdida» a «Capacidad» como dato principal (un decimal, barra de 4 px de 0 a 100 %); la pérdida va en el `title` de la caja («Pérdida: 8,0 % de lo que le entra») y en su nombre accesible. «Mayor pérdida» pasa a «Mayor uso» (mayor uso de capacidad del escenario, comparado con un decimal, solo nodos medidos, sin destacar a ninguno en un empate); «Saturado» no cambia (umbral 95 %). Un escenario sin ningún nodo medido (simulación anterior al dato) conserva la caja anterior (Pérdida, su barra, «Mayor pérdida», «Pierde más en…»): en una pantalla pueden convivir ambos formatos, y la escala de las barras de pérdida es la de los escenarios que la muestran. Altos mínimos medidos: con capacidad 104 / 92 / 136 px (antes 124 / 112 / 156). A 1280 px «Capacidad» y su valor no caben en una línea en la columna de ocho: el valor baja bajo la etiqueta, a la derecha. Los cálculos, el backend y «Potenciales cuellos de botella» no cambian.
 - V33 restores the configurable well maintenance loss at 0.2 percent for both existing and new wells. V32 removed the column. Recovering any earlier per-well overrides requires values recorded before V32 ran.
+- 2026-12-02 — **Reportes (solo front).** Nuevo módulo del grupo Análisis, `/projects/:projectId/reports/:tab`, con tres
+  pestañas que son rutas: *Flujo de fondos*, *Valores operativos* y *Comparaciones*. (1) **La elección vive en la
+  dirección** (`?escenario=…&simulacion=…&vista=…`, `?comparacion=…` y el `#` de la sección), así que un reporte se
+  comparte o recarga tal cual; las pestañas conservan la query y cambiar de proyecto la descarta. (2) **Permisos:** solo
+  se ofrecen escenarios simulados de versiones cuyo resultado el usuario puede ver (`versionEconomics(...).canViewResults`);
+  la entrada del menú usa `requires: 'scenarioReports'`, que se comporta como Comparaciones. (3) **Simulaciones con
+  rondas:** el snapshot (schemaVersion ≥ 3) no guarda `result` ni `rawMetrics`, solo las estadísticas por año del flujo
+  de caja y de los valores operativos. Por eso la vista «Media de N rondas» muestra media, P10/P50/P90, mínimo, máximo y
+  media acumulada del flujo de caja (solo la media tiene total), con un aviso que invita a elegir una ronda; cada ronda
+  (`scenariosApi.round`) trae el estado completo de 12 líneas. Los valores operativos de la media son la media de cada
+  nodo, año y métrica. (4) **Nunca cero por falta de dato:** un año faltante deja vacío el total y corta los acumulados;
+  las celdas dicen «—», «No disponible» o «No hay dato». (5) **Comparaciones:** «Reportes detallados» sigue la decisión
+  del equipo (tarjetas informativas y un único link junto al título, no uno por tarjeta): las cuatro tarjetas (Todos los
+  indicadores, Flujos por nodo, Rondas y semillas, Año por año) no se pueden clickear y el link «Ir a Reportes» abre esa
+  comparación en la pestaña Comparaciones de Reportes, donde están esas cuatro secciones. Una comparación sin guardar viaja
+  en el estado de navegación (`comparacion=sin-guardar`) y, si ese estado se pierde (recarga), el reporte lo dice. El
+  desplegable «Detalle completo» de la pantalla de resultado se eliminó: su contenido está, completo, en Reportes. Las
+  rondas de cada escenario se cargan a pedido. Como en el resultado, el reporte tampoco muestra «Para leer con cuidado»
+  (se quitó a pedido; ver la entrada de ese día). (6) Todos los
+  reportes se descargan en CSV con números crudos. (7) `RouteTabs` ahora se desplaza dentro de su `nav` cuando no entra
+  (tres pestañas largas a 320 px) en vez de desbordar la página. (8) Para construir sobre lo último, la rama mergeó
+  `origin/arreglos-simulacion-v1` (que trajo `DetailedReports` y las tandas 1c/1d de comparación) y después `master`.
