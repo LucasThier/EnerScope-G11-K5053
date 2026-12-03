@@ -5,9 +5,9 @@
 // range of each indicator (it replaced «Indicadores clave»), where the value chain loses the most (one row per scenario, one
 // column per stage from 1280px), the evolution year by year with its tabs and the names at the end of its lines, «Más
 // indicadores económicos», «Detalle completo» with only what no other section shows, and «Reportes detallados» (no
-// links yet); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Pérdida» and «Capacidad» («No aplica»,
-// «Sin dato» with one line under the scenario, «Sin capacidad») and «Saturado» next to «Mayor pérdida», and the box keeps its
-// size whatever it says. Batch 1d: the conclusion keeps its three boxes in a tie and wears «Mejor por VAN» and the winner's
+// links yet); «Lo más importante» is gone. Phase 2a: each box of the chain shows «Capacidad» («No aplica»,
+// «Sin dato» with one line under the scenario, «Sin capacidad») with a 0–100 % bar, «Saturado» and «Mayor uso» (the loss is in
+// the box's title); a scenario with no capacity figure keeps «Pérdida», its bar and «Mayor pérdida». The box keeps its size whatever it says. Batch 1d: the conclusion keeps its three boxes in a tie and wears «Mejor por VAN» and the winner's
 // colour on the VAN box only (batch 1e: on the whole card, with a 4px bar, and the cards of the scenarios framed in theirs); the reading subtitles are in the «i»; a card leaves out «Versión» when its title says it; the
 // chain's cells do not stretch, every box and every empty stage («No tiene …») is one height, the loss has one decimal and a
 // bar, and a node of some chains says «En N de M escenarios». With 2, 3 (with and without a tie) and 8 scenarios, saved and unsaved, at 320,
@@ -30,8 +30,14 @@ const contrast = (a, b) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 };
-// The one minimum height of a chain box of a scenario with (or without) the «Capacidad» line, per layout (under 768px, from 768px, from 1280px).
-const HEIGHT = { with: { 320: 124, 768: 112, 1280: 156 }, without: { 320: 104, 768: 92, 1280: 120 } };
+// The one minimum height of a chain box, per layout (under 768px, from 768px, from 1280px): of a scenario with capacity (one line of data and
+// its bar), of one without it (the older box: «Pérdida» and its bar) and of the older box that also has the «Capacidad» line.
+// MEASURE_ONLY=1 prints the heights and skips these checks (to measure the boxes with no minimum).
+const HEIGHT = { capacity: { 320: 104, 768: 92, 1280: 136 }, loss: { 320: 104, 768: 92, 1280: 120 }, lossWithCapacity: { 320: 124, 768: 112, 1280: 156 } };
+const heightsEqual = (at, actual, expected) => {
+  if (process.env.MEASURE_ONLY) { console.log(`MEASURE ${at}: ${JSON.stringify(actual)}`); return; }
+  assert.deepEqual(actual, expected, at);
+};
 const shot = (page, name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png`, fullPage: true }) : null);
 // The page scrolls inside <main>, so a full-page shot stops at the fold: the boxes of phases 1b-1 and 1b-2 get a shot of their own.
 const SECTIONS = ['npv-ranking', 'indicator-leaders', 'pros-cons', 'indicator-ranges', 'bottlenecks', 'value-chain', 'year-evolution', 'more-economic', 'detailed-reports'];
@@ -275,6 +281,8 @@ try {
             lanes: [...chain.querySelectorAll(':scope ul > li')].map((li) => {
               const stages = [...li.querySelectorAll('ol > li')];
               const boxes = [...li.querySelectorAll('ol > li > div')];
+              // What a box shows: its text without the screen-reader-only line (which carries the loss).
+              const visible = (b) => clean([...b.children].filter((c) => !c.classList.contains('sr-only')).map((c) => c.innerText).join('\n'));
               const inner = (b) => { const r = box(b); const cs = getComputedStyle(b); return r.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth); };
               return { name: li.querySelector('h3').textContent, nameSize: parseFloat(getComputedStyle(li.querySelector('h3')).fontSize),
                 summary: clean(li.querySelector('h3 + p').textContent),
@@ -294,17 +302,23 @@ try {
                 // A value never pokes out of its box (they do not break, so the generic spill check would not see it).
                 figureSpill: Math.max(...boxes.flatMap((b) => [...b.querySelectorAll('dt, dd')].map((el) => box(el).right - inner(b)))),
                 byName: Object.fromEntries(boxes.map((b) => [b.querySelector('p').textContent, { height: Math.round(box(b).height),
-                  text: clean(b.innerText), saturated: [...b.querySelectorAll('span')].some((el) => el.textContent === 'Saturado' && getComputedStyle(el).visibility === 'visible') }])),
+                  text: visible(b), saturated: [...b.querySelectorAll('span')].some((el) => el.textContent === 'Saturado' && getComputedStyle(el).visibility === 'visible') }])),
                 stages: stages.map((st) => ({ label: st.firstElementChild.textContent, labelVisible: st.firstElementChild.getBoundingClientRect().width > 1,
                   labelSize: parseFloat(getComputedStyle(st.firstElementChild).fontSize), y: Math.round(box(st).y), x: Math.round(box(st).x),
                   dash: st.querySelector('p.border-dashed')?.innerText ?? null,
                   dashHeight: st.querySelector('p.border-dashed') ? Math.round(box(st.querySelector('p.border-dashed')).height) : null,
                   height: Math.round(box(st).height),
                   titles: [...st.querySelectorAll(':scope > div')].map((b) => b.getAttribute('title')),
-                  boxes: [...st.querySelectorAll(':scope > div')].map((b) => clean(b.innerText)) })),
+                  boxes: [...st.querySelectorAll(':scope > div')].map(visible) })),
                 heights: boxes.map((b) => Math.round(box(b).height)), single: stages.filter((st) => st.querySelectorAll(':scope > div').length === 1)
                   .map((st) => Math.round(box(st.querySelector(':scope > div')).height)),
-                top: [...li.querySelectorAll('span')].filter((el) => el.textContent === 'Mayor pérdida' && getComputedStyle(el).visibility === 'visible').length,
+                top: [...li.querySelectorAll('span')].filter((el) => el.textContent === 'Mayor uso' && getComputedStyle(el).visibility === 'visible').length,
+                topLoss: [...li.querySelectorAll('span')].filter((el) => el.textContent === 'Mayor pérdida').length,
+                sr: boxes.map((b) => b.querySelector(':scope > p.sr-only')?.textContent ?? null),
+                bars: Object.fromEntries(boxes.map((b) => [b.querySelector('p').textContent, [...b.querySelectorAll('dl [aria-hidden="true"]')].map((bar) => ({
+                  height: Math.round(box(bar).height), fill: Math.round(box(bar.firstElementChild).width / box(bar).width * 1000) / 10 }))])),
+                sizes: boxes.map((b) => [...b.querySelectorAll('p:not(.sr-only), dt, dd')].filter((el) => el.getClientRects().length && el.getAttribute('aria-hidden') !== 'true')
+                  .map((el) => parseFloat(getComputedStyle(el).fontSize))),
                 tiles: boxes.map((b) => b.querySelector('[role="img"]')?.getAttribute('aria-label')) };
             }),
             chainText: clean(chain.innerText),
@@ -582,7 +596,7 @@ try {
           assert.ok(m.lanes.every((l) => JSON.stringify(l.stages.map((s) => s.x)) === JSON.stringify(m.lanes[0].stages.map((s) => s.x))), `${at}: columns misaligned`);
           assert.ok(m.lanes.every((l) => l.stages.every((s) => !s.labelVisible)), `${at}: the stage names repeat in every row`);
           // Every single box of a row is as tall as the others (a stacked stage shares the height).
-          assert.ok(m.lanes.every((l) => Math.max(...l.single) - Math.min(...l.single) <= 1), `${at}: uneven boxes ${JSON.stringify(m.lanes.map((l) => l.single))}`);
+          if (!process.env.MEASURE_ONLY) assert.ok(m.lanes.every((l) => Math.max(...l.single) - Math.min(...l.single) <= 1), `${at}: uneven boxes ${JSON.stringify(m.lanes.map((l) => l.single))}`);
           // No cell stretches to its row: the stage with two pipelines is taller than the one with a single box.
           assert.ok(m.lanes.every((l) => l.stages.find((s) => s.label === 'Transporte').height > l.stages.find((s) => s.label === 'Producción').height + 100),
             `${at}: a cell is stretched`);
@@ -596,11 +610,24 @@ try {
           assert.equal(stage('Transporte').boxes.length, 2, `${at}: two pipelines stacked`);
           assert.equal(stage('Compresión').dash, 'No tiene compresión', `${at}: an empty stage keeps its place, dashed`);
           assert.equal(stage('Despacho').boxes.length, 2);
-          assert.match(stage('Despacho').boxes.find((b) => b.startsWith('Consumo industrial')), /Pérdida\s*No hay dato/, `${at}: input 0`);
-          // Exactly one «Mayor pérdida» per scenario: the liquefaction (6 % on land, 7,4 % on the FLNG unit).
-          assert.equal(lane.top, 1, `${at}: lane ${i} has ${lane.top} «Mayor pérdida»`);
-          assert.match(stage('Licuefacción').boxes[0], /Mayor pérdida/);
-          assert.match(lane.summary, /^Pierde más en (Planta de licuefacción Bahía Blanca|Unidad FLNG Golfo San Matías): (6,0|7,4) % de lo que le entra\.$/);
+          assert.match(stage('Despacho').boxes.find((b) => b.startsWith('Consumo industrial')), /Capacidad\s*No aplica/, `${at}: input 0`);
+          assert.match(stage('Despacho').titles.find((t) => t.startsWith('Consumo industrial')), /\nPérdida: No hay dato(\n|$)/, `${at}: the loss with no input is in its title`);
+          // Exactly one «Mayor uso» per scenario (the land plant at 100 % in the even ones, the first pipeline at 90 % in the odd ones), and no «Mayor pérdida».
+          assert.equal(lane.top, 1, `${at}: lane ${i} has ${lane.top} «Mayor uso»`);
+          assert.equal(lane.topLoss, 0, `${at}: lane ${i} still has «Mayor pérdida»`);
+          if (i % 2 === 0) {
+            assert.match(stage('Licuefacción').boxes[0], /Mayor uso/);
+            assert.match(lane.summary, /^Mayor uso de capacidad en Planta de licuefacción Bahía Blanca: 100,0 %\.$/);
+          } else {
+            assert.match(stage('Transporte').boxes[0], /Mayor uso/);
+            assert.match(lane.summary, /^Mayor uso de capacidad en Gasoducto Perito Moreno: 90,0 %\.$/);
+          }
+          // The loss of each node is in its title and in its accessible name, with the figure the box used to show.
+          const loss = `${(3 + i * 0.4).toFixed(1).replace('.', ',')} %`;
+          assert.ok(stage('Transporte').titles[0].replace(/[\u00a0\u202f]/g, ' ').split('\n').includes(`Pérdida: ${loss} de lo que le entra`), `${at}: lane ${i} title ${JSON.stringify(stage('Transporte').titles[0])}`);
+          assert.ok(lane.sr.every((t) => /^Pérdida: .+\.$/.test(t.replace(/[\u00a0\u202f]/g, ' '))), `${at}: lane ${i} a box without its loss for a screen reader`);
+          assert.ok(lane.sr.some((t) => t.replace(/[\u00a0\u202f]/g, ' ') === `Pérdida: ${loss} de lo que le entra.`), `${at}: lane ${i} screen-reader loss`);
+          assert.ok(lane.sizes.every((box) => box.every((size) => size === 12)), `${at}: lane ${i} text is not 12px ${JSON.stringify(lane.sizes)}`);
           assert.ok(lane.tiles.every((t) => t && t !== 'Nodo'), `${at}: a box without its type in words`);
           // A node of some chains: a short caption under it, who has it in its tooltip.
           if (count > 1) {
@@ -609,20 +636,26 @@ try {
             assert.match(stage('Licuefacción').titles[0], /Solo en la cadena de «/, `${at}: who has it, in the tooltip`);
           }
           assert.doesNotMatch(stage('Licuefacción').boxes[0], /Solo en la cadena/, `${at}: the long note is not shown`);
-          assert.match(stage('Transporte').boxes[0], /Pérdida\s*\d+,\d %/, `${at}: one decimal`);
+          assert.match(stage('Transporte').boxes[0], /Capacidad\s*\d+,\d %/, `${at}: one decimal`);
+          assert.doesNotMatch(lane.byName['Pozos Fortín de Piedra'].text, /Pérdida/, `${at}: the loss is not on the box`);
         }
         // Phase 2a: loss and capacity in every box, «Saturado» where the use reaches 95 %, and a box the same size whatever it says.
         for (const [i, lane] of m.lanes.entries()) {
           const node = (name) => lane.byName[name];
-          assert.ok(Object.values(lane.byName).every((b) => /Pérdida\s*\S/.test(b.text) && /Capacidad\s*\S/.test(b.text)), `${at}: a box without both figures`);
+          assert.ok(Object.values(lane.byName).every((b) => !/Pérdida/.test(b.text) && /Capacidad\s*\S/.test(b.text)), `${at}: a box without its capacity line, or with a loss line`);
+          // A 4px bar under every capacity line on a 0–100 % scale: empty where there is no measured figure.
+          assert.deepEqual(Object.values(lane.bars).map((b) => b.length), Object.values(lane.bars).map(() => 1), `${at}: lane ${i} one bar per box`);
+          assert.ok(Object.values(lane.bars).every(([b]) => b.height === 4), `${at}: lane ${i} bars are not 4px`);
+          assert.deepEqual([lane.bars['Pozos Fortín de Piedra'][0].fill, lane.bars['Red de recolección Añelo'][0].fill, lane.bars['Gasoducto Perito Moreno'][0].fill],
+            [0, 60, i % 2 ? 90 : 98], `${at}: lane ${i} bar fills`);
           assert.match(node('Pozos Fortín de Piedra').text, /Capacidad\s*No aplica/);
           assert.match(node('Buques metaneros').text, /Capacidad\s*No aplica/);
-          assert.match(node('Red de recolección Añelo').text, /Capacidad\s*60,00 ?%/);
-          assert.match(node('Gasoducto Perito Moreno').text, i % 2 ? /Capacidad\s*90,00 ?%/ : /Capacidad\s*98,00 ?%/);
+          assert.match(node('Red de recolección Añelo').text, /Capacidad\s*60,0 %/);
+          assert.match(node('Gasoducto Perito Moreno').text, i % 2 ? /Capacidad\s*90,0 %/ : /Capacidad\s*98,0 %/);
           assert.equal(node('Gasoducto Perito Moreno').saturated, i % 2 === 0, `${at}: lane ${i} «Saturado» from 95 %`);
-          assert.match(node('Planta de tratamiento Tratayén').text, i === 1 ? /Capacidad\s*Sin dato/ : /Capacidad\s*78,00 ?%/);
-          assert.match(node('Gasoducto dedicado a San Antonio Este').text, i === 0 ? /Capacidad\s*Sin capacidad/ : /Capacidad\s*40,00 ?%/);
-          if (i % 2 === 0) assert.ok(node('Planta de licuefacción Bahía Blanca').saturated && /Mayor pérdida/.test(node('Planta de licuefacción Bahía Blanca').text),
+          assert.match(node('Planta de tratamiento Tratayén').text, i === 1 ? /Capacidad\s*Sin dato/ : /Capacidad\s*78,0 %/);
+          assert.match(node('Gasoducto dedicado a San Antonio Este').text, i === 0 ? /Capacidad\s*Sin capacidad/ : /Capacidad\s*40,0 %/);
+          if (i % 2 === 0) assert.ok(node('Planta de licuefacción Bahía Blanca').saturated && /Mayor uso/.test(node('Planta de licuefacción Bahía Blanca').text),
             `${at}: both chips on one box`);
           assert.deepEqual(lane.notes, i === 1 ? ['«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.'] : [],
             `${at}: the «Sin dato» help, once and only where it applies`);
@@ -635,9 +668,10 @@ try {
             assert.ok(c.left >= 0 && c.right >= 0, `${at}: «${c.text}» pokes out of its box sideways ${JSON.stringify(c)}`);
             assert.ok(!c.clipped, `${at}: «${c.text}» is cut ${JSON.stringify(c)}`);
           }
-          assert.deepEqual([...new Set(lane.chips.map((c) => c.height))], [lane.byName['Pozos Fortín de Piedra'].height], `${at}: a box with a chip is taller than one without`);
-          // Label left, value right: «Pérdida» of a figure shares its line (the column of eight is too narrow for «Capacidad» and its value).
-          assert.deepEqual(lane.lines['Red de recolección Añelo'].map((g) => g <= 3), [true, width < 1280], `${at}: lane ${i} figures on one line ${JSON.stringify(lane.lines['Red de recolección Añelo'])}`);
+          if (!process.env.MEASURE_ONLY) assert.deepEqual([...new Set(lane.chips.map((c) => c.height))], [lane.byName['Pozos Fortín de Piedra'].height], `${at}: a box with a chip is taller than one without`);
+          // Label left, value right: the single line of data, «Capacidad» and its value, on one line while the box has the room (the column of
+          // eight, from 1280px, is too narrow for both: the value goes right under the label, still on the right).
+          assert.deepEqual(lane.lines['Red de recolección Añelo'].map((g) => g <= 3), [width < 1280], `${at}: lane ${i} figures on one line ${JSON.stringify(lane.lines['Red de recolección Añelo'])}`);
           // The caption follows the last figure closely and the box keeps its minimum height.
           for (const c of lane.captions) assert.ok(c.gap <= 8, `${at}: the caption is ${c.gap}px under the figures`);
           assert.ok(lane.figureSpill <= 0.5, `${at}: lane ${i}: a figure pokes out of its box by ${lane.figureSpill}px`);
@@ -645,9 +679,9 @@ try {
         // Every node box of the screen and every empty stage are one height (the fixed minimum of the layout).
         const boxHeights = new Set(m.lanes.flatMap((l) => l.heights));
         const dashHeights = new Set(m.lanes.flatMap((l) => l.stages.map((s) => s.dashHeight).filter((h) => h != null)));
-        assert.deepEqual([...boxHeights], [HEIGHT.with[width]], `${at}: box heights ${[...boxHeights]}`);
-        assert.deepEqual([...dashHeights], [...boxHeights], `${at}: an empty stage is not as tall as a box`);
-        if (width < 1280) for (const name of ['Gasoducto Perito Moreno', 'Gasoducto dedicado a San Antonio Este']) {
+        heightsEqual(`${at}: box heights`, [...boxHeights], [HEIGHT.capacity[width]]);
+        heightsEqual(`${at}: an empty stage is not as tall as a box`, [...dashHeights], [...boxHeights]);
+        if (width < 1280 && !process.env.MEASURE_ONLY) for (const name of ['Gasoducto Perito Moreno', 'Gasoducto dedicado a San Antonio Este']) {
           assert.equal(new Set(m.lanes.map((l) => l.byName[name].height)).size, 1, `${at}: «${name}» changes size: ${m.lanes.map((l) => l.byName[name].height)}`);
         }
         // «Evolución año por año»: four tabs, the legend, the names at the end of the lines (from a wide chart) without overlapping.
@@ -893,33 +927,53 @@ try {
     // Sections in order, headings never skip a level, chain cells of one height.
     assert.ok(t.tops.every((top, i) => !i || top > t.tops[i - 1]), `${at}: section order ${t.tops}`);
     t.levels.forEach((level, i) => { if (i) assert.ok(level <= t.levels[i - 1] + 1, `${at}: a heading skips a level`); });
-    assert.deepEqual(t.boxes, [HEIGHT.with[width]], `${at}: chain cells ${t.boxes}`);
+    heightsEqual(`${at}: chain cells`, t.boxes, [HEIGHT.capacity[width]]);
     console.log(`  ${at}: cajas de ${t.figures.map((f) => f.width).join('/')}px`);
     await shot(page, `resultado-empate-3-${width}`);
     assert.deepEqual(errors, [], at);
     await context.close();
   }
-  // The last scenario is a simulation from before the capacity figure: its boxes leave «Capacidad» out and are lower, all of one height
-  // inside the scenario (empty stages too), none stretched; the others keep theirs; the note says it once; no sideways scroll.
+  // The last scenario is a simulation from before the capacity figure: it keeps the older box («Pérdida», its bar, «Mayor pérdida», «Pierde más en»,
+  // no «Capacidad» line), lower than the boxes of the others; they keep the new one (capacity, «Mayor uso»); all of one height inside each
+  // scenario (empty stages too), none stretched; the note says it once; the titles stay in order; no sideways scroll.
   for (const count of [2, 3, 8]) {
     for (const width of [320, 768, 1280]) {
       const at = `${width}px, ${count} escenarios, el último sin dato de capacidad`;
       const { context, page, errors } = await open(width, count, true, { legacy: true });
       const m = await page.evaluate(() => {
         const chain = document.querySelector('main section[aria-labelledby="value-chain"]');
-        return { overflow: document.documentElement.scrollWidth - innerWidth,
+        const main = document.querySelector('main');
+        const box = (el) => el.getBoundingClientRect();
+        return { overflow: Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth),
+          h2s: [...main.querySelectorAll('h2')].map((el) => el.textContent.trim()),
+          spill: [...chain.querySelectorAll('dt, dd')].filter((el) => el.getClientRects().length && box(el).right > box(el.closest('ol > li > div')).right).length,
           lanes: [...chain.querySelectorAll(':scope ul > li')].map((li) => ({
-            heights: [...new Set([...li.querySelectorAll('ol > li > div, ol > li > p.border-dashed')].map((el) => Math.round(el.getBoundingClientRect().height)))],
-            capacityLines: [...li.querySelectorAll('ol > li > div dt')].filter((dt) => dt.textContent === 'Capacidad').length,
+            heights: [...new Set([...li.querySelectorAll('ol > li > div, ol > li > p.border-dashed')].map((el) => Math.round(box(el).height)))],
+            labels: [...new Set([...li.querySelectorAll('ol > li > div dt')].map((dt) => dt.textContent))],
+            bars: [...new Set([...li.querySelectorAll('ol > li > div dl [aria-hidden="true"]')].map((bar) => Math.round(box(bar).height)))],
+            chips: [...li.querySelectorAll('ol > li > div > span.absolute')].map((c) => c.textContent),
+            summary: li.querySelector('h3 + p').textContent.replace(/\u00a0/g, ' '),
             boxes: li.querySelectorAll('ol > li > div').length,
             note: [...li.querySelectorAll('h3 ~ p')].some((p) => /anterior a este dato/.test(p.textContent)) })) };
       });
       assert.ok(m.overflow <= 0, `${at}: sideways scroll ${m.overflow}px`);
+      assert.equal(m.spill, 0, `${at}: a figure pokes out of its box`);
+      const i = m.h2s.indexOf('Potenciales cuellos de botella');
+      assert.ok(i >= 0 && m.h2s[i + 1] === 'Dónde se limita la cadena de valor', `${at}: titles in order ${m.h2s}`);
       m.lanes.forEach((lane, i) => {
         const legacyLane = i === count - 1;
-        assert.deepEqual(lane.heights, [HEIGHT[legacyLane ? 'without' : 'with'][width]], `${at}: lane ${i} heights ${lane.heights}`);
-        assert.equal(lane.capacityLines, legacyLane ? 0 : lane.boxes, `${at}: lane ${i} «Capacidad» lines`);
-        if (legacyLane) assert.ok(lane.note, `${at}: the note of the old simulation`);
+        heightsEqual(`${at}: lane ${i} heights`, lane.heights, [HEIGHT[legacyLane ? 'loss' : 'capacity'][width]]);
+        // One line of data per box: «Capacidad» in the new box, «Pérdida» in the older one (which leaves «Capacidad» out), a 4px bar under it.
+        assert.deepEqual(lane.labels, [legacyLane ? 'Pérdida' : 'Capacidad'], `${at}: lane ${i} lines of data`);
+        assert.deepEqual(lane.bars, [4], `${at}: lane ${i} bars`);
+        if (legacyLane) {
+          assert.deepEqual(lane.chips.filter((c) => /^Mayor/.test(c)), ['Mayor pérdida'], `${at}: the older box keeps «Mayor pérdida»`);
+          assert.match(lane.summary, /^Pierde más en .+: \d+,\d % de lo que (le|les) entra\.$/);
+          assert.ok(lane.note, `${at}: the note of the old simulation`);
+        } else {
+          assert.deepEqual(lane.chips.filter((c) => /^Mayor/.test(c)), ['Mayor uso'], `${at}: lane ${i} «Mayor uso» only`);
+          assert.match(lane.summary, /^Mayor uso de capacidad en .+: \d+,\d %\.$/);
+        }
       });
       console.log(`  ${at}: alto con capacidad ${m.lanes[0].heights}px, sin ${m.lanes[count - 1].heights}px`);
       if (count === 3 && width === 1280) await sectionShots(page, 'cadena-sin-capacidad-3-1280', ['value-chain']);
@@ -927,7 +981,7 @@ try {
       await context.close();
     }
   }
-  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», no «Para leer con cuidado» alert, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with loss (one decimal, a bar), capacity and «Saturado» in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Potenciales cuellos de botella» before the chain, which starts collapsed and opens with the keyboard, «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
+  console.log('PASS: header with chips, one card per scenario, «Diferencias contra», no «Para leer con cuidado» alert, the conclusion with three equal boxes (also in a tie, with no winner colour), the VAN box with its ranges, «Líder por indicador», «Ventajas y desventajas», the range of each indicator, the value chain with capacity (one decimal, a 0–100 % bar), «Mayor uso» and «Saturado», the loss in the title (and «Pérdida» where a simulation has no capacity), in cells of one height that never stretch, the evolution with its tabs, «Más indicadores económicos», «Potenciales cuellos de botella» before the chain, which starts collapsed and opens with the keyboard, «Detalle completo» reduced and «Reportes detallados»; choosing a base changes the differences; nothing twice; no sideways scroll at 320, 768 and 1280px with 2, 3 (with and without a tie) and 8 scenarios.');
 } finally {
   await browser.close();
 }

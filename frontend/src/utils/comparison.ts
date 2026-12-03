@@ -1414,6 +1414,8 @@ export function emptyStageText(label: string): string {
 }
 
 export const TOP_LOSS = 'Mayor pérdida';
+/** The chip of the node that uses the largest share of its capacity in its scenario (the scenarios that have the figure). */
+export const TOP_USE = 'Mayor uso';
 
 /**
  * The use of its capacity from which a node is «Saturado»: 95 %. Measured on the demo chains (docs/considerations.md,
@@ -1441,15 +1443,16 @@ export const CAPACITY_NO_DATA = 'Sin dato';
 export const CAPACITY_NONE = 'Sin capacidad';
 export const CAPACITY_NO_DATA_HELP = '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.';
 
-export const CHAIN_HELP = 'Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa. '
-  + 'La pérdida son sus pérdidas sobre su entrada, con la media de las '
-  + 'rondas de cada una. La barra bajo la pérdida usa una sola escala para toda la comparación: la llena el nodo que más '
-  + 'pierde entre todos los escenarios. «Mayor pérdida» marca el nodo que más pierde de cada escenario, el primer lugar para mirar. '
-  + 'Si a un nodo que recibe gas no le entra nada, no hay dato; un pozo no recibe gas, así que sin entrada su pérdida no aplica. '
-  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo. '
-  + '«Capacidad» es cuánto de su capacidad usó: lo que procesa el nodo sobre lo máximo que podría procesar en las horas '
-  + 'que opera, también con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
-  + `conexiones, y licuefacción. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más.`;
+export const CHAIN_HELP = 'Cuánto de su capacidad usa cada nodo, etapa por etapa. '
+  + 'Cada caja muestra el uso de capacidad de ese nodo: lo que procesa sobre lo máximo que podría procesar en las horas '
+  + 'que opera, con la media de las rondas. Aplica a recolección, tratamiento, compresión, gasoductos y sus '
+  + 'conexiones, y licuefacción; el resto dice «No aplica». La barra bajo el porcentaje usa una sola escala para toda la comparación, '
+  + `de 0 a 100 %. «Saturado» marca los que usan ${Math.round(SATURATION_THRESHOLD * 100)} % o más. `
+  + '«Mayor uso» marca el nodo que más capacidad usa de cada escenario, el primer lugar para mirar. '
+  + 'La pérdida de cada nodo (sus pérdidas sobre lo que le entra, con la media de las rondas) está en el texto que aparece al pasar el cursor por la caja. '
+  + 'Un escenario de una simulación anterior a este dato no tiene capacidad: sus cajas muestran la pérdida (con su barra y «Mayor pérdida'
+  + '», el nodo que más pierde). '
+  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo.';
 
 export type CapacityState = 'measured' | 'notApplicable' | 'noData' | 'none';
 
@@ -1504,8 +1507,19 @@ export interface ChainNode {
   lossBar: number | null;
   /** The node that loses the largest share in its scenario (every one of them in a tie), only when it loses something. */
   topLoss: boolean;
+  /**
+   * The node with the largest use of capacity in its scenario, decided on the use as shown (one decimal) and only among nodes
+   * with a measured figure; none when two or more share the top, or when the top is 0.
+   */
+  topUse: boolean;
+  /** The use of capacity on the common 0–1 scale (100 % fills the bar; above it is cut); null without a measured figure. */
+  useBar: number | null;
+  /** «Pérdida: 8,0 % de lo que le entra» (or «Pérdida: No hay dato»): the loss, which the box shows only in a scenario without capacity. */
+  lossText: string;
   /** How much of its capacity it used, with the text the box shows and whether it is «Saturado». */
   capacity: CapacityUsage;
+  /** The capacity as the box shows it: the use with one decimal («44,5 %», no-break space) or «No aplica», «Sin dato», «Sin capacidad». */
+  capacityText: string;
   /** Present in only some of the compared chains: which ones, in plain words (the box's tooltip); null when it is in all of them. */
   partial: string | null;
   /** The same, short, under the box: «En 2 de 3 escenarios» or «Solo en este escenario»; null when it is in all of them. */
@@ -1518,8 +1532,13 @@ export interface ChainLane {
   stages: { id: ChainStageId; label: string; nodes: ChainNode[] }[];
   /** Nodes whose type has no stage (an unknown or missing type): listed after the stages, never dropped. */
   unstaged: ChainNode[];
-  /** The line under the scenario's name: where it loses the most. */
+  /** The line under the scenario's name: where it uses the most capacity («Mayor uso de capacidad en X: N %.») or, without capacity, where it loses the most. */
   summary: string;
+  /**
+   * What the boxes show as their main figure: `capacity` when some node has a measured use of capacity, `loss` when none has
+   * (a simulation from before the figure): the boxes then keep the «Pérdida» line, its bar and «Mayor pérdida».
+   */
+  mode: 'capacity' | 'loss';
   /** Some node of a type with capacity has no figure: the simulation predates it (the lane says how to get it). */
   capacityNoData: boolean;
   /**
@@ -1548,17 +1567,30 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       if (!cell?.present) return [];
       const rate = lossRate(cell.flows);
       const order = presentIn(row);
+      const capacity = capacityUsage(row.nodeType, cell.flows);
       const missing = row.nodeType && NO_INPUT_NODE_TYPES.has(row.nodeType) ? LOSS_NOT_APPLICABLE : NO_DATA;
       return [{ nodeKey: row.nodeKey, name: row.name, nodeType: row.nodeType, lossRate: rate,
-        loss: rate == null ? missing : percentOneDecimal(rate), lossBar: null, topLoss: false,
-        capacity: capacityUsage(row.nodeType, cell.flows), partial: partialOf(order),
+        loss: rate == null ? missing : percentOneDecimal(rate), lossBar: null, topLoss: false, topUse: false,
+        useBar: null, lossText: rate == null ? `Pérdida: ${missing}` : `Pérdida: ${percentOneDecimal(rate)} de lo que le entra`,
+        capacity, capacityText: capacity.state === 'measured' ? percentOneDecimal(capacity.use) : capacity.text, partial: partialOf(order),
         presence: presenceCaption(order.length, result.scenarios.length) }];
     });
+    const measured = nodes.filter(n => n.capacity.state === 'measured' && n.capacity.use != null);
+    const mode: ChainLane['mode'] = measured.length ? 'capacity' : 'loss';
+    measured.forEach(node => { node.useBar = Math.max(0, Math.min(1, node.capacity.use ?? 0)); });
+    // «Mayor uso»: compared on the use as shown (one decimal, like «Potenciales cuellos de botella» decides «Al límite»); a tie highlights none.
+    const shownUse = (node: ChainNode) => Math.round((node.capacity.use ?? 0) * 1000) / 1000;
+    const highestUse = Math.max(0, ...measured.map(shownUse));
+    const topUse = highestUse > 0 ? measured.filter(n => shownUse(n) === highestUse) : [];
+    if (mode === 'capacity' && topUse.length === 1) topUse[0].topUse = true;
     const highest = Math.max(0, ...nodes.map(n => n.lossRate ?? 0));
-    const top = highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
+    // The loss is the main figure only in a scenario without capacity: «Mayor pérdida» exists there only.
+    const top = mode === 'loss' && highest > 0 ? nodes.filter(n => n.lossRate === highest) : [];
     top.forEach(node => { node.topLoss = true; });
     const stageOf = (node: ChainNode) => (node.nodeType ? NODE_STAGES[node.nodeType] : undefined);
     const summary = !nodes.length ? 'La simulación no guarda los nodos de este escenario.'
+      : mode === 'capacity' ? (topUse.length ? `Mayor uso de capacidad en ${topUse.map(n => n.name).join(' y ')}: ${percentOneDecimal(topUse[0].capacity.use)}.`
+        : 'Ningún nodo usa su capacidad.')
       : top.length ? `Pierde más en ${top.map(n => n.name).join(' y ')}: ${top[0].loss} de lo que ${top.length === 1 ? 'le' : 'les'} entra.`
       : nodes.some(n => n.lossRate != null) ? 'Ningún nodo pierde gas.' : 'No hay dato de pérdidas en este escenario.';
     return {
@@ -1566,12 +1598,14 @@ export function valueChain(result: Pick<ComparisonResult, 'scenarios' | 'nodes' 
       stages: CHAIN_STAGES.map(stage => ({ ...stage, nodes: nodes.filter(n => stageOf(n) === stage.id) })),
       unstaged: nodes.filter(n => !stageOf(n)),
       summary,
+      mode,
       capacityNoData: nodes.some(n => n.capacity.state === 'noData'),
       capacityHidden: nodes.some(n => n.capacity.state === 'noData') && nodes.every(n => n.capacity.state === 'noData' || n.capacity.state === 'notApplicable'),
     };
   });
-  // One scale for every bar of the comparison: the largest loss of all the scenarios fills it.
-  const all = lanes.flatMap(lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged]);
+  // One scale for every loss bar of the comparison: the largest loss of all the scenarios that show it fills it (the ones with
+  // capacity show the use of it instead, on its own 0–100 % scale, and their loss only in the tooltip).
+  const all = lanes.filter(lane => lane.mode === 'loss').flatMap(lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged]);
   const largest = Math.max(0, ...all.map(n => n.lossRate ?? 0));
   all.forEach(node => { node.lossBar = node.lossRate == null ? null : largest > 0 ? node.lossRate / largest : 0; });
   return lanes;

@@ -189,21 +189,27 @@ and content follow proposal A of the redesign mockup; every style comes from the
 10. **Dónde se limita la cadena de valor** (collapsed when the screen opens; the title is the button that shows it): one row per scenario and one column per stage (Producción, Recolección,
     Tratamiento, Transporte, Compresión, Licuefacción, Despacho, Buques; a fixed map from the node type in the front,
     `NODE_STAGES`). Each node is a box with the colour and icon of its group of the value chain (the editor's), its
-    name (up to two lines, the full name in the tooltip) and «Pérdida» = losses / input of its `NodeFlowDTO` (both
-    means of the rounds; one decimal, «6,8 %», with a 4px bar on one scale for the whole comparison: the largest loss
-    of every scenario fills it; «No aplica» without input for the types that never receive gas — the well, the only
-    type no connection of the catalogue ends at — and «No hay dato» when a node that receives gas has input 0 or a
-    flow is missing). «Mayor pérdida» marks the node with the largest share of each scenario (all of them in
-    a tie; none when nothing is lost) and gets the `ink-800` border. Nodes of a stage are stacked; a stage without
+    name (up to two lines, the full name in the tooltip) and one line of data: «Capacidad» (see below; one decimal,
+    «44,5 %», with a 4px bar on a common 0–100 % scale). Its loss = losses / input of its `NodeFlowDTO` (both means of
+    the rounds) is no longer a line of the box: it is in the box's tooltip («Pérdida: 8,0 % de lo que le entra»; «No aplica»
+    without input for the types that never receive gas — the well, the only type no connection of the catalogue ends
+    at — and «No hay dato» when a node that receives gas has input 0 or a flow is missing) and in its accessible name.
+    «Mayor uso» marks the node with the largest use of capacity of each scenario (compared on the use as shown, one
+    decimal; only nodes with a measured figure; none in a tie or when the top is 0) and gets the `ink-800` border; the
+    line under the scenario's name says «Mayor uso de capacidad en X: N %.». **A scenario with no node with a measured
+    use** (a simulation from before the figure) keeps the older box: «Pérdida» with its bar (on a scale of its own: the
+    largest loss of the scenarios that show it), «Mayor pérdida» and «Pierde más en X: N % de lo que le entra.»; both
+    formats can be on one screen. Nodes of a stage are stacked; a stage without
     nodes keeps a dashed cell, «No tiene compresión», so rows stay aligned. Cells never stretch to their row
-    (`items-start`); every box and every empty stage has one fixed minimum height per layout (180px, 276px from
-    1280px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
+    (`items-start`); every box and every empty stage of a scenario has one fixed minimum height per layout and per kind
+    of scenario (with capacity: 104px under 768px, 92px from 768px and 136px from 1280px, where «Capacidad» and its
+    value do not fit on one line in the column of eight and the value goes under the label; with the loss: 104 / 92 / 120px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
     escenarios» or «Solo en este escenario» under the box (which ones in the tooltip) and never counts as zero. From 1280px the stages are eight columns; below, each scenario
-    lists its stages one under the other (two a row from 768px). Phase 2a: each box also shows «Capacidad» =
+    lists its stages one under the other (two a row from 768px). Phase 2a: each box shows «Capacidad» =
     `NodeFlowDTO.capacityUse` (input / capacity, see below), «No aplica» for wells, terminals, carriers and
     consumptions, «Sin dato» for simulations saved before the field (one line under the scenario says to simulate
     again) and «Sin capacidad» when the capacity is 0; «Saturado» (`SATURATION_THRESHOLD`, 95 %) is a warn chip next
-    to «Mayor pérdida» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
+    to «Mayor uso» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
     «i». The box is the same size whatever it says (both chips always take their place, invisible when
     they do not apply; the figures sit beside or under their label by the width of the box only).
 

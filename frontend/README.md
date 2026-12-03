@@ -1046,7 +1046,7 @@ The result (`ComparisonResults`, described in `docs/scenario-comparison.md` → 
 name as its `h1` with attribute chips, one card per scenario (version, date, rounds, whether its simulation was up to
 date), *Diferencias contra* (screen state), the conclusion (highest NPV, its lead over the second, TIR and payback), the NPV of
 every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
-limita la cadena de valor* (one row per scenario, one column per stage, the loss and the use of capacity of each node, «Saturado» from 95 %), *Evolución año por año*
+limita la cadena de valor* (one row per scenario, one column per stage, the use of capacity of each node with a 0–100 % bar, «Mayor uso» and «Saturado» from 95 %; the loss of each node in the box's tooltip, and as the main figure only in a scenario without capacity data), *Evolución año por año*
 (tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle
 completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* («Próximamente» while
 Reportes has no route). Scenarios are compared with each other — there is no reference. Negative figures use `−`

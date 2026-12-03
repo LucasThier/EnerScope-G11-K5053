@@ -1157,29 +1157,33 @@ test('a node of an unknown or missing type is listed apart, never dropped; no no
   assert.equal(empty.summary, 'La simulación no guarda los nodos de este escenario.');
 });
 
-test('the chain box: compact cells of one height, chips on the border, label and value on one line, loss with a bar, a dashed empty stage and the «i»', async () => {
+test('the chain box: compact cells of one height, chips on the border, label and value on one line, capacity with a bar, a dashed empty stage and the «i»', async () => {
   const { readFile } = await import('node:fs/promises');
   const chain = await readFile(new URL('../src/components/comparison/ValueChain.tsx', import.meta.url), 'utf8');
   assert.match(chain, /<h2 id="value-chain" className=\{'min-w-0 ' \+ blockHeading\}>/);
   assert.match(chain, /<span className="min-w-0 break-words">Dónde se limita la cadena de valor<\/span>/, 'the title is inside the toggle button');
   assert.match(chain, /<InfoPopover title="Cómo se calculan la pérdida y la capacidad">\{CHAIN_HELP\}<\/InfoPopover>/);
   assert.doesNotMatch(chain, /Qué parte de lo que le entra pierde cada nodo/, 'the reading subtitle went to the «i»');
-  assert.match(resultApi.CHAIN_HELP, /^Qué parte de lo que le entra pierde cada nodo y cuánto de su capacidad usa, etapa por etapa\. /);
-  assert.match(resultApi.CHAIN_HELP, /una sola escala para toda la comparación/);
+  assert.match(resultApi.CHAIN_HELP, /^Cuánto de su capacidad usa cada nodo, etapa por etapa\. /);
+  assert.match(resultApi.CHAIN_HELP, /Cada caja muestra el uso de capacidad de ese nodo: lo que procesa sobre lo máximo que podría procesar/);
+  assert.match(resultApi.CHAIN_HELP, /una sola escala para toda la comparación, de 0 a 100 %/);
+  assert.match(resultApi.CHAIN_HELP, /«Mayor uso» marca el nodo que más capacidad usa de cada escenario/);
+  assert.match(resultApi.CHAIN_HELP, /La pérdida de cada nodo .* está en el texto que aparece al pasar el cursor por la caja/);
   assert.match(chain, /<h3 className=\{`\$\{subHeading\}/);
   assert.match(chain, /<SeriesMarker slot=/);
   assert.match(chain, /verticalColor\(resolved, /, 'the colour of the group (palette B), as the editor');
   assert.match(chain, /<NodeIcon type=/, 'a shape besides the colour');
   assert.match(chain, /role="img" aria-label=\{type \?\? 'Nodo'\}/, 'the type in words for a screen reader');
-  assert.match(chain, /const tooltip = \[node\.name, type, node\.partial\]/, 'full name, type and which scenarios in the tooltip');
+  assert.match(chain, /const tooltip = \[node\.name, type, byCapacity \? node\.lossText : null, node\.partial\]/, 'full name, type, loss and which scenarios in the tooltip');
+  assert.match(chain, /\{byCapacity && <p className="sr-only">\{node\.lossText\}\.<\/p>\}/, 'the loss is also in the box\'s accessible name');
   // The grid: eight columns from 1280px, two from 768px, nothing stretched.
   assert.match(chain, /const STAGE_GRID = 'grid grid-cols-1 items-start gap-2 md:grid-cols-2 xl:grid-cols-8';/);
   assert.doesNotMatch(chain, /items-stretch|flex-1/, 'no cell stretches');
   assert.equal(chain.match(/h-full/g).length, 1, 'only the fill of the bar is as tall as its track');
   assert.match(chain, /xl:sr-only/, 'each stage names itself when the columns do not');
   // One minimum height for a box and an empty stage, per layout; the name on up to two lines; the caption right after the last figure.
-  assert.match(chain, /withCapacity: 'min-h-31 md:min-h-28 xl:min-h-39',\s+withoutCapacity: 'min-h-26 md:min-h-23 xl:min-h-30',/, 'a minimum per scenario: with and without the «Capacidad» line');
-  assert.match(chain, /const minHeight = lane\.capacityHidden \? MIN_HEIGHT\.withoutCapacity : MIN_HEIGHT\.withCapacity;/);
+  assert.match(chain, /capacity: 'min-h-\d+ md:min-h-\d+ xl:min-h-\d+',\s+loss: 'min-h-26 md:min-h-23 xl:min-h-30',\s+lossWithCapacity: 'min-h-31 md:min-h-28 xl:min-h-39',/, 'a minimum per kind of scenario: with capacity, loss only, loss and capacity');
+  assert.match(chain, /const minHeight = lane\.mode === 'capacity' \? MIN_HEIGHT\.capacity : lane\.capacityHidden \? MIN_HEIGHT\.loss : MIN_HEIGHT\.lossWithCapacity;/);
   assert.doesNotMatch(chain, /NODE_MIN_HEIGHT/, 'no minimum shared by every scenario');
   assert.match(chain, /\$\{minHeight\} flex items-center justify-center rounded-control border border-dashed border-ink-200/);
   assert.match(chain, /\{emptyStageText\(stage\.label\)\}/);
@@ -1188,16 +1192,19 @@ test('the chain box: compact cells of one height, chips on the border, label and
   assert.doesNotMatch(chain, /mt-auto|flex-grow|grow\b/, 'nothing pushes the caption to the bottom');
   assert.doesNotMatch(chain, /invisible/, 'no band reserved for the chips');
   // The chips sit on the border, out of the flow, only when they apply; «Saturado» on the bottom border of a narrow box.
-  assert.match(chain, /\{node\.topLoss && <ScenarioStatusChip label=\{TOP_LOSS\} tone="neutral"\s+className="absolute -top-2\.5 left-1 /);
+  assert.match(chain, /const top = node\.topUse \? TOP_USE : node\.topLoss \? TOP_LOSS : null;/);
+  assert.match(chain, /\{top && <ScenarioStatusChip label=\{top\} tone="neutral"\s+className="absolute -top-2\.5 left-1 /);
   assert.match(chain, /\{node\.capacity\.saturated && <ScenarioStatusChip label=\{SATURATED\} tone="warn"\s+className="absolute -bottom-2\.5 right-1 [^"]*@min-\[14rem\]:-top-2\.5 @min-\[14rem\]:bottom-auto"/);
   assert.match(chain, /max-w-\[calc\(100%-0\.5rem\)\] truncate/, 'a chip that does not fit is cut, never overflows');
-  assert.match(chain, /node\.capacity\.saturated \? 'border-warn-700 bg-warn-50' : node\.topLoss \? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface'/);
+  assert.match(chain, /node\.capacity\.saturated \? 'border-warn-700 bg-warn-50' : top \? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface'/);
   assert.match(chain, /rounded-control border px-2 py-2\.5/, 'smaller padding');
   assert.match(chain, /li key=\{stage\.id\} className="flex min-w-0 flex-col gap-5"/, 'the chips of stacked boxes do not touch');
   // The figures, and a 4px decorative bar under the loss; the capacity left out of a lane without any capacity figure.
-  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\} strong=\{node\.lossRate != null\} bar=\{node\.lossBar \?\? 0\} \/>/);
-  assert.match(chain, /\{showCapacity && <Figure label=\{CAPACITY\} value=\{node\.capacity\.text\}/);
+  assert.match(chain, /\{byCapacity \? <Figure label=\{CAPACITY\} value=\{node\.capacityText\} strong=\{node\.capacity\.state === 'measured'\} bar=\{node\.useBar \?\? 0\} \/>/, 'one line of data: capacity and its bar');
+  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\} strong=\{node\.lossRate != null\} bar=\{node\.lossBar \?\? 0\} \/>/, 'a scenario without capacity keeps the loss');
+  assert.match(chain, /\{showCapacity && <Figure label=\{CAPACITY\} value=\{node\.capacityText\}/);
   assert.match(chain, /showCapacity=\{!lane\.capacityHidden\}/);
+  assert.equal(chain.match(/label="Pérdida"/g).length, 1, 'the loss line exists only in the older box');
   assert.match(chain, /aria-hidden="true" className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink-100/);
   assert.match(chain, /flex flex-wrap items-baseline justify-between gap-x-2/, 'label left, value right, one line when it fits');
   assert.match(chain, /@container relative /);
@@ -1229,7 +1236,7 @@ test('capacity: input over capacity for the types with a throughput limit; «No 
     assert.deepEqual(capacityUsage('COMPRESSING_PLANT', old), { state: 'noData', use: null, text: 'Sin dato', saturated: false });
   }
   assert.deepEqual(capacityUsage('PIPELINE', limited(0, null)), { state: 'none', use: null, text: 'Sin capacidad', saturated: false });
-  assert.match(CHAIN_HELP, /lo que procesa el nodo sobre lo máximo que podría procesar/);
+  assert.match(CHAIN_HELP, /lo que procesa sobre lo máximo que podría procesar/);
   assert.match(CHAIN_HELP, /recolección, tratamiento, compresión, gasoductos y sus conexiones, y licuefacción/);
   assert.match(CHAIN_HELP, /«Saturado» marca los que usan 95 % o más/);
 });
@@ -1251,8 +1258,97 @@ test('the chain carries each node\'s capacity and says once per lane when a simu
   const fresh = resultApi.valueChain(chainResult([nodeRow('w', 'WELL', { a: flows(100, 1), b: flows(100, 1), c: flows(100, 1) }, 'Pozos')]), NAMES_ABC);
   assert.deepEqual(fresh.map(l => [l.capacityNoData, l.capacityHidden]), [[false, false], [false, false], [false, false]], 'only «No aplica»: nothing to explain');
   assert.equal(resultApi.CAPACITY_NO_DATA_HELP, '«Sin dato» en capacidad: esta simulación es anterior a este dato. Volvé a simular para verlo.');
-  // «Saturado» does not touch «Mayor pérdida» nor the line under the name.
-  assert.deepEqual(lanes.map(l => l.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name)), [['Gasoducto'], ['Gasoducto'], ['Gasoducto']]);
+  // A lane with a measured use shows capacity (no «Mayor pérdida»); the one with none keeps the loss.
+  assert.deepEqual(lanes.map(l => l.mode), ['capacity', 'capacity', 'loss']);
+  assert.deepEqual(lanes.map(l => l.stages.flatMap(s => s.nodes).filter(n => n.topLoss).map(n => n.name)), [[], [], ['Gasoducto']]);
+  assert.deepEqual(lanes.map(l => l.stages.flatMap(s => s.nodes).filter(n => n.topUse).map(n => n.name)), [['Gasoducto'], ['Gasoducto'], []]);
+});
+
+const withCapacity = (input, losses, capacity, use) => ({ ...flows(input, losses), capacity, capacityUse: use });
+const usesOf = lane => [...lane.stages.flatMap(s => s.nodes), ...lane.unstaged];
+
+test('the box shows the capacity with one decimal and a bar on the 0–100 % scale; the loss goes to the title; «No aplica» has no figure', () => {
+  const lanes = resultApi.valueChain(chainResult([
+    nodeRow('w', 'WELL', { a: flows(1000, 4), b: flows(1000, 4), c: flows(1000, 4) }, 'Pozos'),
+    nodeRow('p', 'PIPELINE', { a: withCapacity(100, 8, 200, 0.445), b: withCapacity(100, 8, 100, 1.2), c: withCapacity(100, 8, 100, 0.3) }, 'Gasoducto'),
+    nodeRow('i', 'INDUSTRIAL_CONSUMPTION', { a: flows(0, 0), b: flows(0, 0), c: flows(0, 0) }, 'Consumo'),
+  ]), NAMES_ABC);
+  const [pipe] = stageNodes(laneOf(lanes, 'a'), 'transport');
+  assert.equal(pipe.capacityText, '44,5\u00a0%', 'one decimal and a no-break space, the screen\'s formatter');
+  assert.equal(pipe.useBar, 0.445);
+  assert.equal(stageNodes(laneOf(lanes, 'b'), 'transport')[0].useBar, 1, 'past 100 % the bar is full');
+  assert.equal(stageNodes(laneOf(lanes, 'b'), 'transport')[0].capacityText, '120,0\u00a0%', 'the number is not cut');
+  const [well] = stageNodes(laneOf(lanes, 'a'), 'production');
+  assert.deepEqual([well.capacityText, well.useBar], ['No aplica', null]);
+  // The loss: in the title, with «de lo que le entra»; «No hay dato» and «No aplica» keep their word.
+  assert.equal(pipe.lossText.replace(/\u00a0/g, ' '), 'Pérdida: 8,0 % de lo que le entra');
+  assert.equal(well.lossText.replace(/\u00a0/g, ' '), 'Pérdida: 0,4 % de lo que le entra');
+  assert.equal(stageNodes(laneOf(lanes, 'a'), 'dispatch')[0].lossText, 'Pérdida: No hay dato');
+  const noInput = resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes: [nodeRow('w', 'WELL', { a: flows(0, 0) }, 'Pozo')] }, NAMES_ABC);
+  assert.equal(stageNodes(noInput[0], 'production')[0].lossText, 'Pérdida: No aplica');
+  // The loss bar belongs to the older box only.
+  assert.equal(pipe.lossBar, null);
+});
+
+test('«Mayor uso»: the largest use of capacity of each scenario, decided on the use as shown; a tie or no measured node highlights none', () => {
+  const laneA = nodes => laneOf(resultApi.valueChain({ scenarios: [sc('a')], findings: [], nodes }, NAMES_ABC), 'a');
+  const topNames = lane => usesOf(lane).filter(n => n.topUse).map(n => n.name);
+  const one = laneA([
+    nodeRow('g', 'GATHERING_NETWORK', { a: withCapacity(100, 1, 100, 0.6) }, 'Recolección'),
+    nodeRow('t', 'TREATMENT_PLANT', { a: withCapacity(100, 9, 100, 0.78) }, 'Planta'),
+    nodeRow('w', 'WELL', { a: flows(100, 20) }, 'Pozos'),
+  ]);
+  assert.equal(one.mode, 'capacity');
+  assert.deepEqual(topNames(one), ['Planta'], 'the largest use, not the largest loss');
+  assert.equal(nbsp(one.summary), 'Mayor uso de capacidad en Planta: 78,0 %.');
+  assert.deepEqual(usesOf(one).filter(n => n.topLoss), [], '«Mayor pérdida» does not exist where the capacity is shown');
+  // Two nodes that read the same with one decimal (78,04 % and 77,96 % are both «78,0 %») tie: none is highlighted.
+  const tied = laneA([
+    nodeRow('t', 'TREATMENT_PLANT', { a: withCapacity(100, 1, 100, 0.7804) }, 'Planta'),
+    nodeRow('c', 'COMPRESSING_PLANT', { a: withCapacity(100, 1, 100, 0.7796) }, 'Compresora'),
+  ]);
+  assert.deepEqual(topNames(tied), []);
+  assert.equal(nbsp(tied.summary), 'Mayor uso de capacidad en Planta y Compresora: 78,0 %.');
+  // One that reads differently wins even by a hair of the shown figure.
+  assert.deepEqual(topNames(laneA([
+    nodeRow('t', 'TREATMENT_PLANT', { a: withCapacity(100, 1, 100, 0.781) }, 'Planta'),
+    nodeRow('c', 'COMPRESSING_PLANT', { a: withCapacity(100, 1, 100, 0.779) }, 'Compresora'),
+  ])), ['Planta']);
+  // Only nodes with a measured figure: «No aplica», «Sin dato» and «Sin capacidad» never compete.
+  const mixed = laneA([
+    nodeRow('g', 'GATHERING_NETWORK', { a: withCapacity(100, 1, 100, 0.2) }, 'Recolección'),
+    nodeRow('t', 'TREATMENT_PLANT', { a: flows(100, 1) }, 'Planta sin dato'),
+    nodeRow('p', 'PIPELINE', { a: withCapacity(100, 1, 0, null) }, 'Gasoducto sin capacidad'),
+    nodeRow('s', 'SEAPORT_TERMINAL', { a: flows(100, 1) }, 'Terminal'),
+  ]);
+  assert.deepEqual(topNames(mixed), ['Recolección']);
+  // A use of 0 is never the largest.
+  const idle = laneA([nodeRow('g', 'GATHERING_NETWORK', { a: withCapacity(100, 1, 100, 0) }, 'Recolección')]);
+  assert.equal(idle.mode, 'capacity');
+  assert.deepEqual(topNames(idle), []);
+  assert.equal(idle.summary, 'Ningún nodo usa su capacidad.');
+  // «Saturado» keeps its threshold and its own chip, apart from «Mayor uso»; one node can wear both.
+  const both = laneA([nodeRow('p', 'PIPELINE', { a: withCapacity(100, 1, 100, 0.97) }, 'Gasoducto')]);
+  assert.deepEqual([both.stages.find(s => s.id === 'transport').nodes[0].topUse, both.stages.find(s => s.id === 'transport').nodes[0].capacity.saturated], [true, true]);
+  assert.equal(resultApi.TOP_USE, 'Mayor uso');
+});
+
+test('a scenario without any capacity figure keeps the older box: «Pérdida» with its bar, «Mayor pérdida» and «Pierde más en», next to ones with capacity', () => {
+  const lanes = resultApi.valueChain(chainResult([
+    nodeRow('t', 'TREATMENT_PLANT', { a: withCapacity(100, 10, 100, 0.5), b: withCapacity(100, 10, 100, 0.6), c: flows(100, 10) }, 'Planta'),
+    nodeRow('p', 'PIPELINE', { a: withCapacity(100, 2, 100, 0.9), b: withCapacity(100, 2, 100, 0.8), c: flows(100, 2) }, 'Gasoducto'),
+  ]), NAMES_ABC);
+  assert.deepEqual(lanes.map(l => l.mode), ['capacity', 'capacity', 'loss']);
+  assert.equal(nbsp(laneOf(lanes, 'a').summary), 'Mayor uso de capacidad en Gasoducto: 90,0 %.');
+  assert.equal(nbsp(laneOf(lanes, 'c').summary), 'Pierde más en Planta: 10,0 % de lo que le entra.');
+  const old = usesOf(laneOf(lanes, 'c'));
+  assert.deepEqual(old.filter(n => n.topLoss).map(n => n.name), ['Planta']);
+  assert.deepEqual(old.filter(n => n.topUse), []);
+  assert.deepEqual(old.map(n => n.useBar), [null, null]);
+  // Its loss bars use their own scale: the loss of the lanes with capacity (not shown) does not shrink them.
+  assert.deepEqual(old.map(n => Math.round(n.lossBar * 1000) / 1000), [1, 0.2]);
+  assert.deepEqual(usesOf(laneOf(lanes, 'a')).map(n => n.lossBar), [null, null]);
+  assert.deepEqual(lanes.map(l => l.capacityNoData), [false, false, true]);
 });
 
 test('«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data', () => {
