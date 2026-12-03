@@ -256,7 +256,9 @@ Frontend **550 tests in 55 files** (`npm test`), 550 pass, 0 fail, 0 skipped (wa
 | state borders and colours per theme are kept: dashed until the node runs | Light and dark: `RUNNING` solid, `PROPOSED`/`PENDING` dashed, label text colour per theme. |
 | the keyboard focus on a node shows as an outline in the focus colour | `in-focus-visible:outline-2 outline-offset-2 outline-focus` on the card (React Flow drops the wrapper's outline). |
 | each connection point is a HANDLE_HIT_SIZE square around a 12px dot | `in` and `out` are 32×32 transparent areas with a `size-3` dot; the body handle exists only while not selected. |
-| the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there | `INITIAL_FIT_MIN_ZOOM` = 9 / 12 = 0.75; `HANDLE_HIT_SIZE` = 32 (≥ 24 at 0.75); `initialFitViewOptions` = same padding + `minZoom`; `fitViewOptions` has none; no `minZoom` prop (manual 0.5). |
+| the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there | `INITIAL_FIT_MIN_ZOOM` = 9 / 12 = 0.75; `HANDLE_HIT_SIZE` = 32 (≥ 24 at 0.75); `initialFitViewOptions` = same padding + `minZoom`; `fitViewOptions` has none; `minZoom={minZoom}` from `canvasMinZoom(diagramBounds(rects), …)`. |
+| a network that fits keeps React Flow's 0.5 as the minimum zoom; a larger one can zoom out until all of it shows | 0.5 without nodes or before the canvas is measured and when the network fits at zoom 1; for a 12000×6000 network, half the fitting zoom in hundredths; never below `CANVAS_FLOOR_MIN_ZOOM` (0.02). |
+| the bounds of the diagram cover every node card | `diagramBounds([])` is null; two cards give the box around both. |
 | new nodes keep the pointer areas of neighbours apart: the gap is wider than two half handles | `NEW_NODE_GAP` = 32 + 8; 12 placements keep the gap; nearest free cell is one card + gap away; 8px between neighbouring handle areas. |
 | nodes without a position fall on a grid of whole cards that never meet | `FALLBACK_GRID` = card + 48 / card + 42 (266 × 138); 13 positions keep the gap; `DiagramCanvas` uses `fallbackPosition` only without a saved position. |
 
@@ -5607,7 +5609,7 @@ failures and skips; `tsc -b`, `eslint .` and `npm run build` clean; `npm run tes
 | `comparison.service.ScenarioComparisonWarningsTest` (3) | `DIFFERENT_ROUND_COUNT` naming every scenario, none for equal counts, rounds and seed in the response; one `STALE_EVALUATION` per item, first. |
 | `comparison.service.ScenarioStatusServiceTest` (+2) | The aggregated list leaves out versions the caller cannot view; each listed evaluation says `upToDate`, freezing the configuration once. |
 | `comparison.controller.ScenarioComparisonHttpTest` (+2 tests, +6 parameterized) | Real layers: valid, foreign and unknown `evaluationId`; default stale `400`, chosen stale `200` with the warning, still there after reopening; `upToDate` only in the list; every role lists the versions it can view, with `configured`/`draftPending` (the outsider's `403` was already covered). |
-| `comparison.service.ScenarioStatusQueryBudgetTest` (1) and `ScenarioStatusQueryBudgetPostgreSqlIT` (1) | `GET /comparisons/scenarios` with 2 and 8 simulated scenarios in a version: at most 9 statements per added scenario and 90 in total (H2: 30 and 72, 7 each). |
+| `comparison.service.ScenarioStatusQueryBudgetTest` (1) and `ScenarioStatusQueryBudgetPostgreSqlIT` (1) | `GET /comparisons/scenarios` with 2 and 8 simulated scenarios in a version: at most 9 statements per added scenario and 90 in total (H2: 30 and 72, 7 each). **Tightened on 2026-12-03 to 1 per added scenario and 25 in total (H2: 19 and 19, none per scenario)**, see [*Listas de escenarios por lotes*](#listas-de-escenarios-por-lotes-pestañas-lentas--2026-12-03). |
 | `scenario.repository.ScenarioMigrationIT` (+1) | V29 leaves every earlier item not stale and is repeatable; the V28 cases now stop at V28. |
 | `node.migration.MigrationCatalogTest` | 29 migrations. |
 | `frontend/tests/simulationIndex.test.mjs` (8) | Row order, search by version, last-simulation text; one version's card (count, detail link, row and results destinations, chips, actions outside the row link); *Simular* disabled with the same reasons as the version's list; no access and no scenarios; no polling. |
@@ -6406,6 +6408,45 @@ After merging `master` (which brought its own tests): **990**, all passing. The 
 - `comparisonResult-browser.mjs`: «Detalle completo» is checked to be gone; the four report cards have no link and
   the block has one «Ir a Reportes» link to `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}`.
 - Also re-run and passing: `results`, `economic`, `topBarHeadings`, `pageAlignment`, `probabilistic`.
+
+## Listas de escenarios por lotes (pestañas lentas) — 2026-12-03
+
+Behaviour covered: the Escenarios, Simulaciones, Comparaciones and Reportes tabs read the status of every scenario with
+**batch queries** (configurations, drafts, running jobs, newest evaluation and newest job of all scenarios at once) instead of
+loading each scenario's whole history; and `EconomicInputCodec.freeze` is remembered for the rest of a read-only transaction.
+
+### New tests
+
+| Test | What it verifies |
+|---|---|
+| `economic.service.EconomicInputCodecMemoTest` (Unit, 8) | Outside a transaction, and in a write transaction, every `freeze` is made again; in a read-only one the same version + configuration is frozen once (an equal configuration is the same freeze); another configuration or seed is another freeze but shares the version's nodes and connections; two versions never share a graph; a rejection is remembered and rethrown without freezing again; a version without id is never remembered; nothing survives the end of the transaction. |
+| `economic.repository.LatestPerScenarioQueriesTest` (DB, 2) | `findLatestByScenarioIdIn` returns only the newest evaluation of each scenario (none for a scenario never simulated, an unknown id gives nothing); `EconomicJobRepository.findLatestByScenarioIdIn` returns the newest job of each scenario as a `LatestJob` (no input), and `scenarioIdsWithJobIn` finds the scenarios with a queued or running job. |
+| `comparison.service.ScenarioStatusServiceTest.checkAllReadsEverythingInBatchesWhateverTheNumberOfScenarios` | `checkAll` for four scenarios (up to date, changed WACC, never simulated, simulating) gives each its standing and readiness with one query of each kind and no history read, and hands the readiness check the configuration already read. |
+| `comparison.service.ScenarioStatusServiceTest.aSimulationThatCannotBeReadIsOutdatedNotAFailureOfTheWholeList` | A snapshot that cannot be read makes its scenario outdated; a database failure is not hidden. |
+
+### Changed tests
+
+- `comparison.service.ScenarioStatusServiceTest` (8 → 10 with the two above): the two `list` tests stub the batch
+  reads (`findByScenarioIdIn`, `findLatestByScenarioIdIn`, `LatestJob`, `scenarioIdsWithJobIn`, `evaluationDto`, the
+  four-argument `readinessOf`) instead of the per-scenario ones.
+- `comparison.service.ScenarioStatusQueryBudgetTest` / `ScenarioStatusQueryBudgetPostgreSqlIT`: budget 9 per scenario and
+  90 total → 1 per scenario and 25 total. Measured on H2: 30 / 72 statements (2 / 8 scenarios) before, 19 / 19 now; the
+  request with 8 scenarios went from about 167 ms to about 41 ms on that small fixture.
+
+## 2026-12-03 — Importar CSV: se elimina «Antes de importar» (solo front)
+
+The import window no longer shows the «Antes de importar» box nor the «Entiendo lo anterior…» checkbox: a clean file
+with the right permissions imports with the button alone. `importWarnings` / `ImportWarning` and the `confirmed` input of
+`canStartImport` are gone. The «Importar igual» step with repeated nodes now also carries the economics paragraph when
+the file has a SCENARIO row (before, it deferred to the removed box).
+
+- `versionCsvImport.test.mjs`: `importWarnings` is no longer exported; `canStartImport` needs no acknowledgement;
+  with repeats and a SCENARIO row the confirmation has two paragraphs (repeats, then economics).
+- `importVersionCsvModal.test.mjs`: a ready file shows no «Antes de importar», no checkbox and an enabled import
+  button; the confirm and checking stages show no checkbox; the hook has no `importWarnings`/`setConfirmed`.
+- `csvImportDuplicates-browser.mjs`: no longer ticks the checkbox; it waits for the «Importar N…» button. Not run on
+  this machine (Playwright is not installed).
+- `npm test` passes (997); `tsc -b` and `eslint .` clean.
 
 ## 2026-12-03 — Tablas: encabezados alineados (solo front)
 

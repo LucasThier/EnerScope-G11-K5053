@@ -330,31 +330,18 @@ test('what the file needs is checked against the caller: verticals, connections 
 
 // ---- warnings, start and results -----------------------------------------------------------------------------------
 
-test('the warnings say in one line that the import only adds and cannot be undone; the scenario row adds the economics one', () => {
-  const operational = csv.importWarnings(csv.analyzeNodesCsv(csv.buildTemplateCsv('operational')), 'V2');
-  assert.deepEqual(operational.map((w) => w.id), ['adds-only']);
-  assert.equal(
-    operational[0].text,
-    'Solo agrega nodos a «V2» (los que ya están quedan duplicados) y no hay deshacer: los nodos importados se borran uno por uno desde el editor.',
-  );
-  const full = csv.importWarnings(csv.analyzeNodesCsv(csv.buildTemplateCsv('full')), 'V2');
-  assert.deepEqual(full.map((w) => w.id), ['adds-only', 'replaces-base-economics']);
-  assert.equal(
-    full[1].text,
-    'La fila SCENARIO reemplaza toda la configuración económica del escenario por defecto de esta versión. ' +
-      'Los demás escenarios no se modifican, pero quedan desactualizados si usan los nodos nuevos.',
-  );
+test('the «Antes de importar» warnings are gone: no list to acknowledge before importing', () => {
+  assert.equal(csv.importWarnings, undefined);
 });
 
-test('the import starts only with a clean file, no blockers and the warnings confirmed', () => {
+test('the import starts with a clean file and no blockers, with no acknowledgement to tick', () => {
   const clean = csv.analyzeNodesCsv(csv.buildTemplateCsv('operational'));
   const dirty = csv.analyzeNodesCsv('x');
-  const ok = { analysis: clean, blockers: [], confirmed: true, sending: false };
+  const ok = { analysis: clean, blockers: [], sending: false };
   assert.equal(csv.canStartImport(ok), true);
   assert.equal(csv.canStartImport({ ...ok, analysis: null }), false);
   assert.equal(csv.canStartImport({ ...ok, analysis: dirty }), false);
   assert.equal(csv.canStartImport({ ...ok, blockers: ['x'] }), false);
-  assert.equal(csv.canStartImport({ ...ok, confirmed: false }), false);
   assert.equal(csv.canStartImport({ ...ok, sending: true }), false);
 });
 
@@ -701,11 +688,12 @@ test('a file with a SCENARIO row over a version with nodes also warns that the b
         'y los 2 nodos que la versión ya tiene pierden su perfil económico en ese escenario, si lo tenían. Los demás escenarios no cambian.',
     ],
   });
-  // With repeats, one paragraph: the economics replacement is already said in «Antes de importar».
+  // With repeats the step says both: nothing before it mentions the economics replacement any more.
   const both = csv.existingNodesWarning(csv.checkExistingNodes(fullTemplate(), diagramOf(['Gasoducto 1', 'PIPELINE'])), 'V1');
   assert.equal(both.title, 'Estos nodos ya están en la versión');
-  assert.equal(both.paragraphs.length, 1);
+  assert.equal(both.paragraphs.length, 2);
   assert.match(both.paragraphs[0], /^1 nodo del archivo ya existe en «V1»/);
+  assert.match(both.paragraphs[1], /^El archivo trae configuración económica \(fila SCENARIO\): reemplaza entera la configuración del escenario por defecto/);
   // Without a SCENARIO row, or on an empty version, there is nothing about economics.
   assert.equal(csv.checkExistingNodes(connectionsTemplate(), other).replacesEconomics, false);
   assert.equal(csv.checkExistingNodes(fullTemplate(), diagramOf()).replacesEconomics, false);
@@ -772,7 +760,7 @@ test('cancel and network failures are the uncertain ones that trigger the reload
   assert.equal(kind({ status: 400, message: 'bad' }), 'rejected');
 });
 
-test('the templates help is gone: it repeated what «Antes de importar» says about adding only', () => {
+test('the templates help is gone: the introduction already says the import only adds', () => {
   assert.equal(csv.TEMPLATES_HELP, undefined);
 });
 

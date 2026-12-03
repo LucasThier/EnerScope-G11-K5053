@@ -44,9 +44,9 @@ class ScenarioStatusServiceTest {
     final EconomicEvaluationRepository evaluations = mock(EconomicEvaluationRepository.class);
     final EconomicJobRepository jobs = mock(EconomicJobRepository.class);
     final org.enerscope.scenario.repository.ScenarioRepository scenarioRepository = mock(org.enerscope.scenario.repository.ScenarioRepository.class);
+    final org.enerscope.economic.repository.EconomicConfigurationRepository configurations = mock(org.enerscope.economic.repository.EconomicConfigurationRepository.class);
     final ScenarioStatusService service = new ScenarioStatusService(economics, scenarios, access, codec, evaluations, jobs,
-            org.enerscope.economic.service.EconomicExample.scenarioDefaults(), scenarioRepository,
-            mock(org.enerscope.economic.repository.EconomicConfigurationRepository.class),
+            org.enerscope.economic.service.EconomicExample.scenarioDefaults(), scenarioRepository, configurations,
             mock(org.enerscope.scenario.repository.ScenarioDraftRepository.class),
             mock(org.enerscope.scenario.repository.EconomicDraftRepository.class), MAPPER, mock(AppLogger.class));
 
@@ -130,22 +130,22 @@ class ScenarioStatusServiceTest {
         when(economics.authorizeProject(project.getId(), org.enerscope.project.model.enums.ProjectMemberPermission.VIEW_PROJECT))
                 .thenReturn(project);
         when(scenarioRepository.findByVersionIdInAndActiveTrueOrderByCreatedAtAscIdAsc(any())).thenReturn(List.of(base, running, empty));
-        when(scenarios.readinessOf(simulated, base)).thenReturn(new Readiness(simulated.getId(), true, List.of()));
-        when(scenarios.readinessOf(simulated, running)).thenReturn(new Readiness(simulated.getId(), true, List.of()));
-        when(scenarios.readinessOf(never, empty)).thenReturn(new Readiness(never.getId(), false, List.of("Economic configuration not found")));
-        when(economics.configuration(base)).thenReturn(configuration());
+        when(scenarios.readinessOf(eq(simulated), eq(base), anyBoolean(), any())).thenReturn(new Readiness(simulated.getId(), true, List.of()));
+        when(scenarios.readinessOf(eq(simulated), eq(running), anyBoolean(), any())).thenReturn(new Readiness(simulated.getId(), true, List.of()));
+        when(scenarios.readinessOf(eq(never), eq(empty), anyBoolean(), any())).thenReturn(new Readiness(never.getId(), false, List.of("Economic configuration not found")));
+        // The stored configuration of the base scenario only: the other two have none.
+        var stored = new org.enerscope.economic.model.EconomicConfigurationEntity(simulated, MAPPER.writeValueAsString(configuration()));
+        stored.assignScenario(base);
+        when(configurations.findByScenarioIdIn(any())).thenReturn(List.of(stored));
         var evaluation = new EconomicEvaluation(simulated, "{}");
         ReflectionTestUtils.setField(evaluation, "id", UUID.randomUUID());
-        when(evaluations.findByScenarioIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
-        when(evaluations.findByScenarioIdOrderByCreatedAtDesc(base.getId())).thenReturn(List.of(evaluation));
-        when(economics.evaluationOf(base, evaluation.getId()))
+        evaluation.assignScenario(base);
+        when(evaluations.findLatestByScenarioIdIn(any())).thenReturn(List.of(evaluation));
+        when(economics.evaluationDto(evaluation))
                 .thenReturn(new EvaluationDTO(evaluation.getId(), Instant.now(), simulated(simulated, configuration())));
-        var job = new EconomicJob(simulated, "{}", 10, "1");
-        ReflectionTestUtils.setField(job, "id", UUID.randomUUID());
-        ReflectionTestUtils.setField(job, "status", EconomicJobStatus.RUNNING);
-        ReflectionTestUtils.setField(job, "completedRounds", 4);
-        when(jobs.findByScenarioIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
-        when(jobs.findByScenarioIdOrderByCreatedAtDesc(running.getId())).thenReturn(List.of(job));
+        var job = new org.enerscope.economic.repository.LatestJob(UUID.randomUUID(), running.getId(), EconomicJobStatus.RUNNING, 4, 10, null, Instant.now());
+        when(jobs.findLatestByScenarioIdIn(any())).thenReturn(List.of(job));
+        when(jobs.scenarioIdsWithJobIn(any(), any())).thenReturn(List.of(running.getId()));
         when(access.resolveForProject(project.getId())).thenReturn(new ProjectAccessDTO(project.getId(), false, null,
                 List.of(), false, false, List.of(versionAccess(simulated.getId(), true), versionAccess(never.getId(), false))));
 
@@ -178,6 +178,75 @@ class ScenarioStatusServiceTest {
     }
 
     @Test
+    void checkAllReadsEverythingInBatchesWhateverTheNumberOfScenarios() throws Exception {
+        var version = EconomicExample.version();
+        var simulated = scenario(version, "Simulado", true);
+        var changed = scenario(version, "Cambiado", false);
+        var never = scenario(version, "Sin simular", false);
+        var busy = scenario(version, "Ocupado", false);
+        var stale = new org.enerscope.economic.model.EconomicConfigurationEntity(version, MAPPER.writeValueAsString(configuration()));
+        stale.assignScenario(simulated);
+        var other = new org.enerscope.economic.model.EconomicConfigurationEntity(version,
+                MAPPER.writeValueAsString(EconomicExample.mutate(tree -> tree.put("wacc", 0.12))));
+        other.assignScenario(changed);
+        when(configurations.findByScenarioIdIn(any())).thenReturn(List.of(stale, other));
+        var earlier = new EconomicEvaluation(version, "{}");
+        ReflectionTestUtils.setField(earlier, "id", UUID.randomUUID());
+        earlier.assignScenario(simulated);
+        var later = new EconomicEvaluation(version, "{}");
+        ReflectionTestUtils.setField(later, "id", UUID.randomUUID());
+        later.assignScenario(changed);
+        when(evaluations.findLatestByScenarioIdIn(any())).thenReturn(List.of(earlier, later));
+        // Both simulations ran on the example configuration: the second scenario has since changed its WACC.
+        var snapshot = simulated(version, configuration());
+        when(economics.evaluationDto(earlier)).thenReturn(new EvaluationDTO(earlier.getId(), Instant.now(), snapshot));
+        when(economics.evaluationDto(later)).thenReturn(new EvaluationDTO(later.getId(), Instant.now(), snapshot));
+        when(jobs.scenarioIdsWithJobIn(any(), any())).thenReturn(List.of(busy.getId()));
+        when(scenarios.readinessOf(any(), any(), anyBoolean(), any())).thenReturn(new Readiness(version.getId(), true, List.of()));
+
+        var checked = service.checkAll(List.of(simulated, changed, never, busy));
+
+        assertEquals(ScenarioStatus.UP_TO_DATE, checked.get(simulated.getId()).standing().status());
+        assertEquals(ScenarioStatus.OUTDATED, checked.get(changed.getId()).standing().status());
+        assertEquals(ScenarioStatus.NEVER_SIMULATED, checked.get(never.getId()).standing().status());
+        assertNull(checked.get(never.getId()).standing().latestEvaluatedAt());
+        assertEquals(ScenarioStatus.SIMULATING, checked.get(busy.getId()).standing().status());
+        assertTrue(checked.get(simulated.getId()).readiness().ready());
+        // One query of each kind for the four scenarios, and no history read.
+        verify(configurations, times(1)).findByScenarioIdIn(any());
+        verify(evaluations, times(1)).findLatestByScenarioIdIn(any());
+        verify(jobs, times(1)).scenarioIdsWithJobIn(any(), any());
+        verify(evaluations, never()).findByScenarioIdOrderByCreatedAtDesc(any());
+        verify(jobs, never()).findByScenarioIdOrderByCreatedAtDesc(any());
+        verify(economics, never()).configuration(any(org.enerscope.scenario.model.Scenario.class));
+        // The readiness check is handed the configuration already read, and the draft flag: it queries neither again.
+        verify(scenarios, times(4)).readinessOf(any(), any(), anyBoolean(), any());
+        verify(scenarios, never()).readinessOf(any(), any());
+    }
+
+    @Test
+    void aSimulationThatCannotBeReadIsOutdatedNotAFailureOfTheWholeList() throws Exception {
+        var version = EconomicExample.version();
+        var scenario = scenario(version, "Roto", true);
+        var stored = new org.enerscope.economic.model.EconomicConfigurationEntity(version, MAPPER.writeValueAsString(configuration()));
+        stored.assignScenario(scenario);
+        when(configurations.findByScenarioIdIn(any())).thenReturn(List.of(stored));
+        var evaluation = new EconomicEvaluation(version, "not json");
+        ReflectionTestUtils.setField(evaluation, "id", UUID.randomUUID());
+        evaluation.assignScenario(scenario);
+        when(evaluations.findLatestByScenarioIdIn(any())).thenReturn(List.of(evaluation));
+        when(economics.evaluationDto(evaluation)).thenThrow(new IllegalStateException("Cannot read economic snapshot"));
+        when(scenarios.readinessOf(any(), any(), anyBoolean(), any())).thenReturn(new Readiness(version.getId(), true, List.of()));
+
+        assertEquals(ScenarioStatus.OUTDATED, service.checkAll(List.of(scenario)).get(scenario.getId()).standing().status(),
+                "a result that cannot be checked does not stand for the scenario");
+
+        // A failure of the database, on the other hand, is not about the scenario's data and is not hidden.
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("down")).when(economics).evaluationDto(evaluation);
+        assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, () -> service.checkAll(List.of(scenario)));
+    }
+
+    @Test
     void theListLeavesOutTheScenariosOfAVersionTheCallerCannotView() {
         var project = new Project("Proyecto", "", null);
         ReflectionTestUtils.setField(project, "id", UUID.randomUUID());
@@ -188,9 +257,7 @@ class ScenarioStatusServiceTest {
         when(economics.authorizeProject(project.getId(), org.enerscope.project.model.enums.ProjectMemberPermission.VIEW_PROJECT))
                 .thenReturn(project);
         when(scenarioRepository.findByVersionIdInAndActiveTrueOrderByCreatedAtAscIdAsc(List.of(visible.getId()))).thenReturn(List.of(shown));
-        when(scenarios.readinessOf(visible, shown)).thenReturn(new Readiness(visible.getId(), false, List.of("x")));
-        when(evaluations.findByScenarioIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
-        when(jobs.findByScenarioIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
+        when(scenarios.readinessOf(eq(visible), eq(shown), anyBoolean(), any())).thenReturn(new Readiness(visible.getId(), false, List.of("x")));
         when(access.resolveForProject(project.getId())).thenReturn(new ProjectAccessDTO(project.getId(), false, null,
                 List.of(), false, false, List.of(versionAccess(visible.getId(), false),
                 new VersionAccessDTO(hidden.getId(), "v", null, List.of(), null, List.of(),

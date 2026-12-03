@@ -382,9 +382,8 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   2. Permisos del archivo contra `/access` de esa versión: las verticales de sus nodos
      (`editableVerticals`), las conexiones (`canEditConnections`) y la economía
      (`canEditEconomicConfiguration`). Si falta algo, se explica y no se puede importar.
-  3. Avisos con una casilla de confirmación obligatoria: en una línea, solo agrega (puede duplicar) y
-     no hay deshacer; si hay fila `SCENARIO`, que reemplaza toda la economía del escenario por defecto
-     (y que los demás escenarios pueden quedar desactualizados).
+  3. Sin recuadro de avisos ni casilla para tildar: con el archivo limpio y los permisos, el botón
+     importa (la introducción ya dice que se agrega y adónde va la economía).
   4. Al pulsar **Importar**, el modal vuelve a leer el diagrama de la versión (`diagramApi.get`) y
      compara las filas `NODE` con sus nodos visibles (los `REMOVED` no cuentan) por nombre y tipo,
      sin distinguir mayúsculas ni espacios de más (`utils/nodeMatch.ts`). Si alguno ya está, si el
@@ -416,7 +415,7 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   conexiones de ejemplo (`TREATMENT_PLANT → PIPELINE`) cumplen `canConnect`. Van **sin columna
   `identity`** para que un ejemplo no choque. Las plantillas no se combinan en una misma versión e
   importar el mismo archivo dos veces duplica (las dos plantillas con conexiones traen los mismos dos
-  nodos); la pantalla ya no lo repite bajo los enlaces (lo dice «Antes de importar»). La ayuda sobre `type` e `identity` está en un
+  nodos); si la versión ya tiene esos nodos, el paso **Importar igual** lo avisa. La ayuda sobre `type` e `identity` está en un
   desplegable cerrado; aclara que `identity` es opcional y, si viene, no puede existir ya en la
   versión ni repetirse en el archivo. Con un archivo listo para confirmar, las plantillas y la ayuda
   se ocultan (así la ventana entra en 1280×720) y el botón dice qué se importa («Importar 2 nodos y
@@ -635,7 +634,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   pointer area (`HANDLE_HIT_SIZE`, ≥ 24px on screen at the first fit) around a
   12px dot; keyboard focus outlines the card. The first fit never zooms out
   below **0.75** (`INITIAL_FIT_MIN_ZOOM`: 12px text stays ≥ 9px); the zoom
-  buttons, the wheel and *Ajustar la vista* still reach React Flow's 0.5. New
+  buttons, the wheel and *Ajustar la vista* reach React Flow's 0.5, or, for a
+  network too big to fit at zoom 1, half the zoom that fits it whole
+  (`canvasMinZoom`, never below 0.02), so a large map can be seen entire. New
   nodes keep `NEW_NODE_GAP` (40) from the others, and nodes without a saved
   position fall on a 266 × 138 grid (`FALLBACK_GRID`); saved and imported
   positions are never moved. That grid (`fallbackLayout`) starts one step under

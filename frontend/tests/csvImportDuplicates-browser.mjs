@@ -97,7 +97,8 @@ async function chooseFile(page, file) {
   await page.getByRole('button', { name: 'Importar CSV a Versión A' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles({ name: file, mimeType: 'text/csv', buffer: template(file) });
-  await dialog.getByText('Entiendo lo anterior y quiero importar este archivo.').click();
+  // No acknowledgement to tick any more: the file is ready once the button names what it brings.
+  await dialog.getByRole('button', { name: /^Importar \d/ }).waitFor();
   return dialog;
 }
 const focusedText = (page) => page.evaluate(() => document.activeElement?.textContent?.trim());
@@ -177,7 +178,6 @@ try {
     await dialog.getByText("El archivo parece usar ';' como separador. Guardalo con comas (,) y volvé a intentar.").waitFor();
     assert.equal(await dialog.getByRole('button', { name: 'Importar', exact: true }).isDisabled(), true);
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'ok.csv', mimeType: 'text/csv', buffer: template('plantilla-nodos-y-conexiones.csv') });
-    await dialog.getByText('Entiendo lo anterior y quiero importar este archivo.').click();
     await dialog.getByRole('button', { name: /^Importar 2 nodos y 1 conexión$/ }).click();
     await dialog.getByText('La importación se guardó, con advertencias:').waitFor();
     const live = dialog.locator('[role="status"][aria-live="polite"]').filter({ hasText: 'con advertencias' });
