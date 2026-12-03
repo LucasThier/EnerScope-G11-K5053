@@ -204,12 +204,15 @@ and content follow proposal A of the redesign mockup; every style comes from the
     (`items-start`); every box and every empty stage of a scenario has one fixed minimum height per layout and per kind
     of scenario (with capacity: 104px under 768px, 92px from 768px and 136px from 1280px, where «Capacidad» and its
     value do not fit on one line in the column of eight and the value goes under the label; with the loss: 104 / 92 / 120px). A node present in some chains only (`NodeCell.present`, the `NODE_PARTIAL` finding) says «En 2 de 3
-    escenarios» or «Solo en este escenario» under the box (which ones in the tooltip) and never counts as zero. From 1280px the stages are eight columns; below, each scenario
+    escenarios» under the box (which ones in the tooltip) and never counts as zero; one in a single chain says nothing
+    under the box (no «Solo en este escenario», removed 2026-12-03 as noise), only its tooltip names the scenario. From 1280px the stages are eight columns; below, each scenario
     lists its stages one under the other (two a row from 768px). Phase 2a: each box shows «Capacidad» =
     `NodeFlowDTO.capacityUse` (input / capacity, see below), «No aplica» for wells, terminals, carriers and
     consumptions, «Sin dato» for simulations saved before the field (one line under the scenario says to simulate
     again) and «Sin capacidad» when the capacity is 0; «Saturado» (`SATURATION_THRESHOLD`, 95 %) is a warn chip next
-    to «Mayor uso» (a neutral chip), and the box takes the warn border and tint. How to read the block is in its
+    to «Mayor uso» (a neutral chip), and the box takes the warn border and tint. The bar's fill is `brand-600`, and
+    `warn-700` on a «Saturado» node (the tone of «Al límite»); never the grey of the `ink-100` track (until 2026-12-03 it
+    was `ink-500`, which at 100 % read as an empty, disabled bar). How to read the block is in its
     «i». The box is the same size whatever it says (both chips always take their place, invisible when
     they do not apply; the figures sit beside or under their label by the width of the box only).
 

@@ -1088,7 +1088,7 @@ test('a node in some chains only appears in those lanes, says which in plain wor
   assert.equal(resultApi.partialNodeNote(['A', 'B', 'C']), 'Solo en la cadena de «A», «B» y «C»');
   // Under the box, short: in how many chains it is (`present` decides it when there is no finding); who has it goes to the tooltip.
   assert.deepEqual(stageNodes(laneOf(lanes, 'a'), 'liquefaction').map(n => n.presence), ['En 2 de 3 escenarios']);
-  assert.deepEqual(stageNodes(laneOf(lanes, 'b'), 'carriers').map(n => n.presence), ['Solo en este escenario']);
+  assert.deepEqual(stageNodes(laneOf(lanes, 'b'), 'carriers').map(n => n.presence), [null], 'in one chain only: no caption');
   assert.equal(stageNodes(laneOf(lanes, 'a'), 'production')[0].presence, null);
 });
 
@@ -1096,7 +1096,8 @@ test('the presence caption, the empty stage and the loss of a node that never re
   const { presenceCaption, emptyStageText, NO_INPUT_NODE_TYPES, LOSS_NOT_APPLICABLE, NO_DATA, CHAIN_STAGES } = resultApi;
   assert.equal(presenceCaption(2, 3), 'En 2 de 3 escenarios');
   assert.equal(presenceCaption(7, 8), 'En 7 de 8 escenarios');
-  assert.equal(presenceCaption(1, 3), 'Solo en este escenario');
+  assert.equal(presenceCaption(1, 3), null, 'in one scenario only: no «Solo en este escenario»');
+  assert.doesNotMatch(resultApi.CHAIN_HELP, /Solo en este escenario/);
   assert.equal(presenceCaption(3, 3), null);
   assert.equal(presenceCaption(1, 1), null, 'one scenario: nothing to compare');
   assert.deepEqual(CHAIN_STAGES.map(s => emptyStageText(s.label)), ['No tiene producción', 'No tiene recolección', 'No tiene tratamiento',
@@ -1199,8 +1200,11 @@ test('the chain box: compact cells of one height, chips on the border, label and
   assert.match(chain, /rounded-control border px-2 py-2\.5/, 'smaller padding');
   assert.match(chain, /li key=\{stage\.id\} className="flex min-w-0 flex-col gap-5"/, 'the chips of stacked boxes do not touch');
   // The figures, and a 4px decorative bar under the loss; the capacity left out of a lane without any capacity figure.
-  assert.match(chain, /\{byCapacity \? <Figure label=\{CAPACITY\} value=\{node\.capacityText\} strong=\{node\.capacity\.state === 'measured'\} bar=\{node\.useBar \?\? 0\} \/>/, 'one line of data: capacity and its bar');
-  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\} strong=\{node\.lossRate != null\} bar=\{node\.lossBar \?\? 0\} \/>/, 'a scenario without capacity keeps the loss');
+  assert.match(chain, /\{byCapacity \? <Figure label=\{CAPACITY\} value=\{node\.capacityText\} strong=\{node\.capacity\.state === 'measured'\} bar=\{node\.useBar \?\? 0\}\s+barTone=\{node\.capacity\.saturated \? 'bg-warn-700' : 'bg-brand-600'\} \/>/, 'one line of data: capacity and its bar, amber when saturated');
+  assert.match(chain, /<Figure label="Pérdida" value=\{node\.loss\} strong=\{node\.lossRate != null\} bar=\{node\.lossBar \?\? 0\} barTone="bg-brand-600" \/>/, 'a scenario without capacity keeps the loss');
+  // The fill is never the grey of a disabled bar (it was `bg-ink-500`, which at 100 % read as an empty track).
+  assert.match(chain, /className=\{`h-full rounded-full \$\{barTone\}`\}/);
+  assert.doesNotMatch(chain, /rounded-full bg-ink-500/);
   assert.match(chain, /\{showCapacity && <Figure label=\{CAPACITY\} value=\{node\.capacityText\}/);
   assert.match(chain, /showCapacity=\{!lane\.capacityHidden\}/);
   assert.equal(chain.match(/label="Pérdida"/g).length, 1, 'the loss line exists only in the older box');

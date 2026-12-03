@@ -4460,3 +4460,12 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   altura frente a los nombres partidos en dos líneas; ahora todos se alinean abajo. *Verificación:* `npm test` pasa (994); las
   aserciones nuevas de `reports-browser.mjs` y `comparisonResult-browser.mjs` quedaron escritas pero **no se corrieron**
   (Playwright no está instalado en esta máquina); el antes/después se miró con el CSS real de la app en el navegador.
+
+## Comparación: barra de capacidad con color y sin «Solo en este escenario» — 2026-12-03
+- 2026-12-03 — **Cadena de valor: la barra deja de ser gris (solo front).** El relleno de la barra de «Capacidad» (y
+  de «Pérdida») era `ink-500`: al 100 % se leía como una barra vacía o deshabilitada, sobre todo en la caja ámbar de
+  «Saturado». Ahora es `brand-600`, y `warn-700` cuando el nodo está «Saturado» (el mismo tono de «Al límite» en
+  «Potenciales cuellos de botella»). El color no es la única señal: el porcentaje y el chip siguen escritos.
+- 2026-12-03 — **Se quita «Solo en este escenario».** Un nodo que está en una sola de las cadenas comparadas ya no
+  lleva esa línea bajo la caja (era ruido); quién lo tiene sigue en el texto al pasar el cursor. «En N de M
+  escenarios» se mantiene.

@@ -1402,10 +1402,13 @@ export const NO_DATA = 'No hay dato';
 export const NO_INPUT_NODE_TYPES: ReadonlySet<string> = new Set(['WELL']);
 export const LOSS_NOT_APPLICABLE = 'No aplica';
 
-/** The short line of a node that is in some of the compared chains only; who has it goes to the box's tooltip. */
+/**
+ * The short line of a node that is in some of the compared chains only; who has it goes to the box's tooltip. A node
+ * in one chain only says nothing (no «Solo en este escenario»: it was noise on the box), like one in all of them.
+ */
 export function presenceCaption(present: number, total: number): string | null {
-  if (total <= 1 || present >= total) return null;
-  return present === 1 ? 'Solo en este escenario' : `En ${present} de ${total} escenarios`;
+  if (total <= 1 || present >= total || present <= 1) return null;
+  return `En ${present} de ${total} escenarios`;
 }
 
 /** What a stage without nodes says in a scenario: «No tiene compresión». */
@@ -1452,7 +1455,8 @@ export const CHAIN_HELP = 'Cuánto de su capacidad usa cada nodo, etapa por etap
   + 'La pérdida de cada nodo (sus pérdidas sobre lo que le entra, con la media de las rondas) está en el texto que aparece al pasar el cursor por la caja. '
   + 'Un escenario de una simulación anterior a este dato no tiene capacidad: sus cajas muestran la pérdida (con su barra y «Mayor pérdida'
   + '», el nodo que más pierde). '
-  + '«En 2 de 3 escenarios» o «Solo en este escenario» dicen en cuántas de las cadenas comparadas está el nodo.';
+  + 'La barra es verde y pasa a ámbar cuando el nodo está «Saturado». '
+  + '«En 2 de 3 escenarios» dice en cuántas de las cadenas comparadas está el nodo.';
 
 export type CapacityState = 'measured' | 'notApplicable' | 'noData' | 'none';
 
