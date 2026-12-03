@@ -202,6 +202,35 @@ export function metersPerPixel(zoom: number, latitude: number): number {
   return (2 * Math.PI * EARTH_RADIUS * Math.cos(toRad(latitude))) / (TILE_SIZE * 2 ** zoom);
 }
 
+/**
+ * The height a vertex must carry for MapLibre's `projectTileFor3D` to draw `meters` of real height.
+ *
+ * On the globe the shader reads the height in metres; on the flat map (what the globe turns into when zoomed in,
+ * from about zoom 12) it reads it in mercator units, like the horizontal coordinates. Passing metres in the second
+ * case makes every model a column thousands of times too tall. In between, the shader mixes both results with
+ * `transition` (1 = globe, 0 = flat), so the value is the one whose mix lands on the true height: with `s` the
+ * mercator units per metre at the node, `meters / (transition + (1 - transition) / s)`.
+ */
+export function shaderHeight(meters: number, mercatorPerMeter: number, transition: number): number {
+  if (transition >= 0.999) return meters;
+  const t = Math.max(0, transition);
+  return meters / (t + (1 - t) / mercatorPerMeter);
+}
+
+/**
+ * `matrix` (column-major 4×4) followed by a translation of `x`, `y` in its input space: `result · v = matrix ·
+ * (v + (x, y, 0))`. The product is computed in double precision; only the result is rounded to float32.
+ *
+ * It lets a model be stored as small offsets from its own position instead of absolute mercator coordinates: a
+ * float32 near 0.3 steps by about 1.2 m, which at deep zooms (a model a few metres wide) bends its shape.
+ */
+export function translatedMatrix(matrix: ArrayLike<number>, x: number, y: number): Float32Array {
+  const out = new Float32Array(16);
+  for (let i = 0; i < 16; i++) out[i] = matrix[i];
+  for (let row = 0; row < 4; row++) out[12 + row] = matrix[12 + row] + x * matrix[row] + y * matrix[4 + row];
+  return out;
+}
+
 /** The side of a 3D model's footprint on screen, in pixels, once zoomed in to a region. */
 export const MODEL_FOOTPRINT_PX = 42;
 /** Seen as a whole globe the models are smaller, so they do not cover the continent; never under a 24px target. */
@@ -221,8 +250,17 @@ export function modelFootprintPx(zoom: number): number {
 export const MODEL_SELECTED_SCALE = 1.35;
 /** The tallest model is this many footprints high (the well's derrick). */
 export const MODEL_MAX_HEIGHT = 1.25;
-/** Camera tilt when the 3D view opens, so the models are seen from the side and not only from above. */
-export const GLOBE_PITCH = 50;
+/** Camera tilt when the 3D view opens, so the models are seen from the side and not only from above (MapLibre's maximum). */
+export const GLOBE_PITCH = 60;
+/** The 3D view opens this many zoom levels out from the framing that just fits the nodes (4 times wider)... */
+export const GLOBE_ENTRY_ZOOM_OUT = 1.5;
+/** ...but never further out than this: below it the whole chain would shrink to a few pixels. */
+export const GLOBE_ENTRY_MIN_ZOOM = 3;
+
+/** The zoom the 3D view opens with, from the zoom that frames the placed nodes in the 2D view. */
+export function globeEntryZoom(fitZoom: number): number {
+  return Math.max(GLOBE_ENTRY_MIN_ZOOM, fitZoom - GLOBE_ENTRY_ZOOM_OUT);
+}
 
 /** The map's own colours per theme; nodes and the pipe fill keep their group colour (`verticalColor`, `groupColor`). */
 export interface MapPalette {

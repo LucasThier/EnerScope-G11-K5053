@@ -165,6 +165,61 @@ test('models keep their size on screen: metres per pixel halve with each zoom le
   assert.deepEqual(map.MAP_PROJECTION_LABELS, { mercator: '2D', globe: '3D' });
 });
 
+test('model heights are in the unit the projection reads: metres on the globe, mercator units on the flat map', () => {
+  const perMeter = 2.5e-8; // mercator units per metre, about Argentina's latitude
+  // Whole globe: metres, unchanged.
+  assert.equal(map.shaderHeight(100, perMeter, 1), 100);
+  assert.equal(map.shaderHeight(100, perMeter, 0.9995), 100);
+  // Flat map (zoomed in far): the height must be in mercator units like x and y, or the model is a giant column.
+  assert.ok(Math.abs(map.shaderHeight(100, perMeter, 0) - 100 * perMeter) < 1e-12);
+  // In between, the shader mixes the flat and globe results with the transition: the mix of both must land on 100 m.
+  for (const t of [0.1, 0.5, 0.9]) {
+    const e = map.shaderHeight(100, perMeter, t);
+    const mixed = (1 - t) * (e / perMeter) + t * e; // metres read from the flat part and from the globe part
+    assert.ok(Math.abs(mixed - 100) < 1e-6, `${t}: ${mixed}`);
+  }
+  // A negative or over-range transition never gives a negative or infinite height.
+  assert.ok(Number.isFinite(map.shaderHeight(100, perMeter, -0.2)) && map.shaderHeight(100, perMeter, -0.2) >= 0);
+  assert.equal(map.shaderHeight(0, perMeter, 0.4), 0);
+});
+
+test('a model stored relative to its own position keeps its shape at deep zoom (translated projection matrix)', () => {
+  // Column-major mercator → clip matrix: scale 2^20 on x, y, z and a shift, like a deeply zoomed camera.
+  const scale = 2 ** 20;
+  const m = new Float64Array(16);
+  m[0] = m[5] = m[10] = scale;
+  m[15] = 1;
+  m[12] = -0.3 * scale;
+  m[13] = -0.45 * scale;
+  const ox = Math.fround(0.28733344), oy = 0.52150321;
+  const t = map.translatedMatrix(m, ox, oy);
+  assert.equal(t.length, 16);
+  // A vertex 3 m east of the node (7.5e-8 mercator units) lands where matrix × absolute position puts it.
+  const dx = 7.5e-8;
+  const viaTranslated = t[0] * dx + t[12];
+  const viaAbsolute = m[0] * (ox + dx) + m[12];
+  assert.ok(Math.abs(viaTranslated - viaAbsolute) < 1e-3, `${viaTranslated} vs ${viaAbsolute}`);
+  // The matrix itself is untouched, and the linear part is the same.
+  assert.equal(m[12], -0.3 * scale);
+  for (const i of [0, 5, 10, 15]) assert.equal(t[i], m[i]);
+  // Absolute float32 coordinates cannot tell 0.4 m from nothing (the step near 0.29 is about 1.2 m); relative ones can.
+  const small = 1e-8;
+  assert.equal(Math.fround(ox + small), Math.fround(ox));
+  assert.notEqual(Math.fround(small), 0);
+});
+
+test('the 3D view opens tilted and pulled back from the 2D framing, so the globe reads as a whole', () => {
+  assert.equal(map.GLOBE_PITCH, 60);
+  assert.equal(map.globeEntryZoom(6), 6 - map.GLOBE_ENTRY_ZOOM_OUT);
+  assert.equal(map.globeEntryZoom(9), 9 - map.GLOBE_ENTRY_ZOOM_OUT);
+  // Never so far out that the chain is a few pixels.
+  assert.equal(map.globeEntryZoom(3.2), map.GLOBE_ENTRY_MIN_ZOOM);
+  assert.equal(map.globeEntryZoom(0), map.GLOBE_ENTRY_MIN_ZOOM);
+  // The camera comes from the nodes' bounds, with the same padding as the 2D framing, and faces north.
+  assert.match(mapView, /map\.cameraForBounds\(bounds, \{ padding: fitPadding\(\), maxZoom: FIT_MAX_ZOOM \}\)/);
+  assert.match(mapView, /map\.fitBounds\(bounds, \{ padding: fitPadding\(\), maxZoom: FIT_MAX_ZOOM, duration: 0 \}\)/);
+});
+
 test('flat markers: a round badge for a facility, a diamond for the pipeline network, the name when asked', () => {
   const render = (n, props = {}) => renderToStaticMarkup(React.createElement(MapMarker, {
     node: n, color: '#3b86b8', selected: false, showLabel: false, variant: 'flat', ringColor: '#000000', ...props,
@@ -224,6 +279,6 @@ test('the map draws pipelines and links with their own layers, arrows and a 3D l
   assert.match(mapView, /if \(canEditConnectionsRef\.current\) onRequestDeleteRef\.current\?\.\(\{ nodeIds: \[\], connectionIds: \[hit\] \}\);/);
   assert.match(mapView, /\(ev\.key === 'Delete' \|\| ev\.key === 'Backspace'\) && canEditRef\.current/);
   // The flat map does not tilt; the 3D view tilts and can rotate.
-  assert.match(mapView, /map\.dragRotate\.enable\(\);[\s\S]*?map\.easeTo\(\{ pitch: GLOBE_PITCH, duration \}\);/);
+  assert.match(mapView, /map\.dragRotate\.enable\(\);[\s\S]*?map\.easeTo\(\{ \.\.\.globeCamera\(\), pitch: GLOBE_PITCH, bearing: 0, duration \}\);/);
   assert.match(mapView, /map\.dragRotate\.disable\(\);[\s\S]*?map\.easeTo\(\{ pitch: 0, bearing: 0, duration \}\);/);
 });
