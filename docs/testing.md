@@ -2,6 +2,8 @@
 
 The simulation v2 cases appear in [Hourly flows and distributed income](#hourly-flows-and-distributed-income).
 
+Frontend, latest (2026-12-03, [*secretChord.test.mjs*](#secretchordtestmjs--unit--static-10)): **1007 tests in 83 files** (`npm test`), 0 failures and skips; backend unchanged, not run.
+
 A registry of the automated tests: what each test class covers and what every
 case verifies. **Keep this in sync with the code** — whenever you add, remove or
 change a test, update the matching entry here (see `AGENTS.md` → Definition of
@@ -62,6 +64,24 @@ Playwright scripts `frontend/tests/*-browser.mjs` (`npm run test:browser`, not p
 Frontend **502 tests in 51 files** (`npm test`), 502 pass, 0 fail, 0 skipped (was 479 in 49; these figures supersede
 the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and its static scan now allows
 `EditorPage` exactly one `<h1 className="sr-only">`.
+
+### `secretChord.test.mjs` — unit / static (10)
+
+Ctrl + Alt + 6 + 9 (the "Messi enano" easter egg, see `docs/considerations.md`). `createChordDetector` is fed fake key
+events and a fake clock; no DOM.
+
+| Case | What it verifies |
+| --- | --- |
+| `chordFiresWhenSixThenNineArePressedWithCtrlAlt` | 6 then 9 with Ctrl + Alt completes the chord. |
+| `chordFiresWhenNineThenSixArePressedWithCtrlAlt` | The order does not matter. |
+| `chordAcceptsTheNumericKeypad` | `Numpad6` + `Numpad9` count too. |
+| `chordIgnoresModifierKeysPressedBetweenTheDigits` | Pressing Alt/Ctrl between the digits does not break it. |
+| `chordNeedsBothCtrlAndAlt` | Without Ctrl, without Alt or without both, it never fires. |
+| `chordIsBrokenByAnotherKeyBetweenTheDigits` | Any other key between the digits resets it. |
+| `chordIsBrokenWhenCtrlOrAltIsReleasedBetweenTheDigits` | A key without Ctrl/Alt resets it. |
+| `chordExpiresAfterTheWindow` | A 9 more than 1.5 s after the 6 does not complete it. |
+| `chordIgnoresKeyAutoRepeatAndCanFireAgain` | Held-key repeats are ignored; the chord can fire again afterwards. |
+| `chordIsMountedAtTheRootOfTheApp` | `App.tsx` renders `<MessiEnano />`. |
 
 ### `valueChainEditor.test.mjs` — unit / component / static (19; 14 since paso 2a, see below)
 

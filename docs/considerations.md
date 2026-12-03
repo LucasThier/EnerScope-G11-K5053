@@ -4469,3 +4469,15 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
 - 2026-12-03 — **Se quita «Solo en este escenario».** Un nodo que está en una sola de las cadenas comparadas ya no
   lleva esa línea bajo la caja (era ruido); quién lo tiene sigue en el texto al pasar el cursor. «En N de M
   escenarios» se mantiene.
+
+## Easter egg: Messi enano con Ctrl + Alt + 6 + 9 — 2026-12-03
+- 2026-12-03 — **Atajo secreto que muestra una foto de «Messi enano» (solo front).** Con Ctrl y Alt apretadas, tocar el
+  6 y el 9 (en cualquier orden, con hasta 1,5 s entre uno y otro) abre un `Modal` con la foto chica. Funciona en toda la
+  app, también en el login y con el foco dentro de un campo de texto: `MessiEnano` se monta una vez en `App.tsx` y
+  escucha con `useSecretChord`. La lógica vive en `utils/secretChord.ts` (`createChordDetector`, sin DOM). Se compara
+  `event.code` y no el carácter: en Windows Ctrl + Alt es AltGr y la fila de números puede escribir otros símbolos.
+  También valen el 6 y el 9 del teclado numérico; cualquier otra tecla, o soltar Ctrl/Alt, corta el acorde. Se cierra con
+  Esc, la X o un clic afuera. **Foto:** `src/assets/messi-enano.jpg`, de Hossein Zohrevand vía Wikimedia Commons
+  (*Lionel-Messi-Argentina-2022-FIFA-World-Cup (cropped).jpg*, **CC BY 4.0**); la licencia exige atribución, por eso el
+  pie de la ventana la nombra: no se quita. *Verificación:* `secretChord.test.mjs` (10 casos) y una prueba a mano en
+  Chromium (el acorde abre la ventana, la imagen carga y Esc la cierra).
