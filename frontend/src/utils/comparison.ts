@@ -1666,16 +1666,6 @@ export function bottlenecks(lanes: ChainLane[]): ScenarioBottlenecks[] {
   });
 }
 
-// ---------------------------------------------------------------- detailed reports
-
-/** What each report holds: informative cards. When Reportes gets a route, add the «Ir a Reportes» link next to the block title (not one link per card). */
-export const DETAILED_REPORTS: { title: string; text: string }[] = [
-  { title: 'Todos los indicadores', text: 'Los 16, con la posición de cada escenario y su distancia al mejor (incluye impuestos y horas de operación).' },
-  { title: 'Flujos por nodo', text: 'Entrada, salida, pérdidas, horas y paradas de cada nodo, en todos los escenarios.' },
-  { title: 'Rondas y semillas', text: 'El resultado de cada ronda, su semilla y los percentiles por indicador.' },
-  { title: 'Año por año', text: 'Flujo de caja, producción y exportación de cada año, en tabla.' },
-];
-
 // ---------------------------------------------------------------- selection
 
 export interface StatusView { label: string; tone: Tone; detail: string | null }

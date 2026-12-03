@@ -41,7 +41,7 @@ function UnsavedResultView({ projectId, result, slots }: { projectId: string; re
     <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={header.title}>
       <HeaderChips header={header} />
     </PageHeader>
-    <ComparisonResults result={result} slots={slots} saved={false} />
+    <ComparisonResults result={result} slots={slots} saved={false} projectId={projectId} comparisonId={null} />
   </div>;
 }
 
@@ -82,6 +82,6 @@ function ComparisonResultView({ projectId, comparisonId, slots }: { projectId: s
     <PageHeader spaced={false} back={{ to: back, label: '← Comparar otros escenarios' }} title={header.title}>
       <HeaderChips header={header} />
     </PageHeader>
-    <ComparisonResults result={comparison.result} slots={slots} saved />
+    <ComparisonResults result={comparison.result} slots={slots} saved projectId={projectId} comparisonId={comparison.id} />
   </div>;
 }

@@ -85,7 +85,7 @@ test('every «Reintentar» is the secondary button', () => {
     }
     assert.doesNotMatch(file.source, /<button\b[^<]*>\s*Reintentar\s*<\/button>/, file.name);
   }
-  assert.equal(found, 16);
+  assert.equal(found, 19);
 });
 
 test('one segmented control, in the canvas, the chart series and the theme choice', () => {
@@ -97,7 +97,7 @@ test('one segmented control, in the canvas, the chart series and the theme choic
   has(segmentClasses(true), 'bg-brand-800', 'text-on-accent');
   has(segmentClasses(false), 'bg-surface', 'hover:bg-ink-50');
   has(segmentClasses(false, true), 'flex-1');
-  assert.deepEqual(uses(/segmentClasses\(/g), { CanvasTools: 1, ComparisonChart: 1, UserMenu: 1 });
+  assert.deepEqual(uses(/segmentClasses\(/g), { CanvasTools: 1, ComparisonChart: 1, ComparisonSections: 1, UserMenu: 1 });
 });
 
 test('both rows of tabs and the result types take the underlined tabs', () => {
@@ -151,10 +151,10 @@ test('one clickable chip: 24px drawn, 40px of area and 44px under 768px', () => 
 test('one <summary>: every one but the sign-in’s, with its marker and no `flex`', () => {
   has(disclosureClasses, ...TOUCH, ...RING, 'text-sm', 'font-semibold', 'text-ink-800');
   assert.doesNotMatch(disclosureClasses, /(?<![\w-])(?:flex|list-none)(?![\w-])/);
-  assert.deepEqual(uses(/<summary\b/g), { ComparisonChart: 1, ComparisonResults: 1, EconomicResults: 4,
+  assert.deepEqual(uses(/<summary\b/g), { ComparisonChart: 1, EconomicResults: 4,
     ImportVersionCsvModal: 1, IndicatorRanges: 1, LoginForm: 1, NpvRanking: 1, OperationalResults: 1, ProbabilisticResults: 1, SummaryVisuals: 1 });
   assert.deepEqual(uses(/<summary className=(?:\{disclosureClasses\}|\{`(?:[\w-]+ )?\$\{disclosureClasses\}`\})/g), {
-    ComparisonChart: 1, ComparisonResults: 1, EconomicResults: 4, ImportVersionCsvModal: 1, IndicatorRanges: 1, NpvRanking: 1, OperationalResults: 1,
+    ComparisonChart: 1, EconomicResults: 4, ImportVersionCsvModal: 1, IndicatorRanges: 1, NpvRanking: 1, OperationalResults: 1,
     ProbabilisticResults: 1, SummaryVisuals: 1 });
 });
 

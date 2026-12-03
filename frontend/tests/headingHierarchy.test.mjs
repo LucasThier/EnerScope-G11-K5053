@@ -36,6 +36,8 @@ const OWN_STYLE = {
   'components/dashboard/RecentProjectHero.tsx': 1, // the project's name, the hero of Inicio
   'components/economics/OperationalResults.tsx': 1, // the label of a figure card
   'components/economics/SummaryVisuals.tsx': 1, // the label of a figure card
+  'components/reports/ComparisonReport.tsx': 1, // sr-only: names the picker's card
+  'components/reports/SimulationReports.tsx': 1, // sr-only: names the picker's card
   'components/users/UserDetailModal.tsx': 1, // an uppercase overline inside a dialog
   'pages/ComparisonsPage.tsx': 1, // sr-only
   'pages/LoginPage.tsx': 2, // the sign-in screen has its own type scale
