@@ -945,7 +945,7 @@ const COMMON = [
   'nodeKind', 'name', 'state', 'lifespanInMonths', 'upkeepCosts', 'maintenanceIntervalInDays', 'operatingCosts',
   'wastePercentage', 'type', 'investmentCost',
 ];
-const WELL = ['maxCollectionCapacity', 'declineCurve', 'gasRichness', 'dtmTime', 'dtmCost', 'surface', 'maintenanceDeclinePercent'];
+const WELL = ['maxCollectionCapacity', 'declineCurve', 'gasRichness', 'dtmTime', 'dtmCost', 'surface'];
 const TREATMENT = ['maxTreatmentCapacity', 'contaminantWaste', 'intermediateStorage', 'treatmentCost', 'treatedGasStorage'];
 const PIPELINE = ['maxFlowCapacity', 'length', 'lossPerKm'];
 
@@ -972,7 +972,7 @@ function nodeValues(kind: string, name: string, type: string, specific: Record<s
 
 const WELL_SPECIFIC = {
   maxCollectionCapacity: '1000000', declineCurve: '{"type":"CONSTANT","val_a":0.25}', gasRichness: '0.85', dtmTime: '0',
-  dtmCost: '500', surface: '1200', maintenanceDeclinePercent: '0.2',
+  dtmCost: '500', surface: '1200',
 };
 const TREATMENT_SPECIFIC = {
   maxTreatmentCapacity: '800000', contaminantWaste: '0.01', intermediateStorage: '100', treatmentCost: '1', treatedGasStorage: '0',

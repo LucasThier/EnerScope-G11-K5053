@@ -13,6 +13,7 @@ import org.enerscope.node.model.export.*;
 import org.enerscope.node.model.extraction.*;
 import org.enerscope.node.model.liquefaction.*;
 import org.enerscope.economic.model.configuration.EconomicConfiguration.SurplusRoute;
+import org.enerscope.probabilistic.ConstantValue;
 import org.enerscope.simulator.auxiliary.ToDeliver;
 import org.enerscope.simulator.simNode.*;
 import org.enerscope.version.model.Version;
@@ -45,8 +46,9 @@ class FlowAccountingTest {
     private AnnualNodeMetrics first(Simulator s, BaseNode n) {
         return s.getAnnualMetrics().stream().filter(m -> m.nodeId().equals(n.getId())).findFirst().orElseThrow();
     }
-    @Test void maintenanceRestartsOnTimeAndCompoundsAcrossFiveYears() {
+    @Test void maintenanceRestartsAtTheNaturalFlowAcrossFiveYears() {
         var w = well(100, 1);
+        w.setDeclineCurve(new ConstantValue(10f));
         w.setMaintenanceIntervalInDays(30);
         w.setMaintenanceDuration(24);
         var gather = node(new GatheringNetwork());
@@ -61,15 +63,16 @@ class FlowAccountingTest {
             int hours = 0;
             for (int h = y * 8760; h < (y+1)*8760; h++) if (h % 744 < 720) hours++;
             assertEquals(hours, years.get(y).operatingHours().intValueExact());
+            assertEquals(hours * (100 - 10 * y), years.get(y).output().doubleValue(), .01);
             assertEquals(years.get(y).output().doubleValue(), received.get(y).input().doubleValue(), .01);
         }
         var sw = new SimWell(w);
         for (int h = 0; h <= 1488; h++) {
             sw.simulate(h);
             if (h == 720 || h == 743) assertEquals(0, sw.getToDeliver().getAmount());
-            if (h == 744) assertEquals(99.8, sw.getToDeliver().getAmount(), .0001);
+            if (h == 744) assertEquals(100, sw.getToDeliver().getAmount(), .0001);
         }
-        assertEquals(99.6004, sw.getToDeliver().getAmount(), .0001);
+        assertEquals(100, sw.getToDeliver().getAmount(), .0001);
         sw.reset(); sw.simulate(0);
         assertEquals(100, sw.getToDeliver().getAmount());
     }

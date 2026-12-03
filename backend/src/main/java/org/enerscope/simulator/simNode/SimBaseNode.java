@@ -106,11 +106,8 @@ public abstract class  SimBaseNode {
             active = true;
             flagOfInactivity = null;
             timeSinceLastMaintenance = 0;
-            maintenanceCompleted();
         }
     }
-
-    protected void maintenanceCompleted() {}
 
     /**
      * Whether the node has a real throughput limit, so that what it takes in over {@link #measuredCapacity} is how

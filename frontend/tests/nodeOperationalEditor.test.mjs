@@ -79,8 +79,8 @@ test('new node numeric fields start blank except the maintenance default',()=>{
  for(const spec of NODE_TYPE_SPECS){
   const markup=renderToStaticMarkup(React.createElement(NodeFormPanel,{mode:'create',busy:false,initialType:spec.type,onSubmit:noop,onClose:noop}));
   const inputs=[...markup.matchAll(/<input[^>]*type="number"[^>]*>/g)].map(m=>m[0]);
-  assert.ok(inputs.length>=2);assert.ok(inputs.every(input=>/value="(?:|30|0\.2)"/.test(input)));
-  assert.equal(inputs.filter(input=>/value="0\.2"/.test(input)).length, spec.type === 'WELL' ? 1 : 0);
+  assert.ok(inputs.length>=2);assert.ok(inputs.every(input=>/value="(?:|30)"/.test(input)));
+  assert.equal(inputs.filter(input=>/value="30"/.test(input)).length, 1);
  }
 });
 test('editing a node preserves saved zero and nonzero numeric values',()=>{

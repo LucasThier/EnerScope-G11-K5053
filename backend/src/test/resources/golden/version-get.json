@@ -56,7 +56,6 @@
         "value" : 0.0
       },
       "gasRichness" : 0.0,
-      "maintenanceDeclinePercent" : 0.2,
       "surface" : 0.0,
       "dtmtime" : 0,
       "dtmcost" : { },
@@ -127,7 +126,6 @@
           "value" : 0.0
         },
         "gasRichness" : 0.0,
-        "maintenanceDeclinePercent" : 0.2,
         "surface" : 0.0,
         "dtmtime" : 0,
         "dtmcost" : { },
