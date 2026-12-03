@@ -40,6 +40,7 @@ export const NODE_TYPE_SPECS: NodeTypeSpec[] = [
     fields: [
       { key: 'maxCollectionCapacity', required: true, label: 'Capacidad máxima de recolección', wide: true },
       { key: 'declineCurve', label: 'Curva de declinación' },
+      { key: 'maintenanceDeclinePercent', label: 'Caída de producción por mantenimiento (%)', wide: true },
       { key: 'gasRichness', label: 'Riqueza del gas (0–1)' },
       { key: 'dtmTime', label: 'Tiempo DTM', integer: true },
       { key: 'dtmCost', label: 'Costo DTM', economic: true },
@@ -440,7 +441,7 @@ export function buildNodePayload(
     type: { vertical: spec.vertical, role: spec.role, nodeType: spec.type },
     ...(identity ? { identity } : {}),
     ...spec.fields.reduce<Record<string, number>>((acc, f) => {
-      acc[f.key] = typeFields[f.key] ?? 0;
+      acc[f.key] = typeFields[f.key] ?? (f.key === 'maintenanceDeclinePercent' ? 0.2 : 0);
       return acc;
     }, {}),
     ...(spec.type === 'WELL' ? { declineCurve: base.declineCurve ?? { type: 'CONSTANT', val_a: typeFields.declineCurve ?? 0, val_b: null } } : {}),

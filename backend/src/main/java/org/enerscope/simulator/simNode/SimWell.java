@@ -16,6 +16,8 @@ public class SimWell extends SimBaseNode{
     private float maxCollectionCapacity;
     private ProbabilisticDistribution declineCurve;
     private float gasRichness;
+    private final double maintenanceFactor;
+    private double remainingCapacity = 1;
     private int DTMTime;
     private float acumDecline;
     private DoubleSupplier declineSampler;
@@ -29,6 +31,7 @@ public class SimWell extends SimBaseNode{
         super(well);
         this.maxCollectionCapacity = well.getMaxCollectionCapacity();
         this.declineCurve = well.getDeclineCurve();
+        this.maintenanceFactor = 1 - well.getMaintenanceDeclinePercent() / 100.0;
         this.gasRichness = well.getGasRichness();
         this.DTMTime = well.getDTMTime();
         this.acumDecline = 0;
@@ -50,7 +53,7 @@ public class SimWell extends SimBaseNode{
             active = false;
             toDeliver = new ToDeliver(0,0);
         } else {
-            float produced = (float) (maxCollectionCapacity * (1 - acumDecline / 100.0));
+            float produced = (float) (maxCollectionCapacity * (1 - acumDecline / 100.0) * remainingCapacity);
             maxPossibleProduced += produced;
             toDeliver =new ToDeliver(produced, 100 * (1 - gasRichness));
         }
@@ -83,6 +86,11 @@ public class SimWell extends SimBaseNode{
         checkInactivity(time);
     }
 
+    @Override
+    protected void maintenanceCompleted() {
+        remainingCapacity *= maintenanceFactor;
+    }
+
     private void calculateTotalDecline(){
         double sample = declineSampler.getAsDouble();
         if (!Double.isFinite(sample))
@@ -110,6 +118,7 @@ public class SimWell extends SimBaseNode{
     @Override
     public void reset() {
         super.reset();
+        remainingCapacity = 1;
         appliedDeclineYear = 0;
         this.acumDecline = 0;
         configureRandom(0L);

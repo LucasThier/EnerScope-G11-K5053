@@ -11,7 +11,7 @@ const labels: Record<string,string> = {
  lifespanInMonths:'Vida útil (meses)', maintenanceIntervalInDays:'Intervalo de mantenimiento (días)',
  maintenanceDuration:'Duración del mantenimiento (horas)', wastePercentage:'Pérdidas (%)',
  maxCollectionCapacity:'Capacidad máxima de recolección', declineCurve:'Declinación anual (puntos porcentuales)',
- treatedGasStorage:'Almacenamiento de gas tratado',
+ maintenanceDeclinePercent:'Caída de producción por mantenimiento (%)', treatedGasStorage:'Almacenamiento de gas tratado',
  gasRichness:'Riqueza del gas (0–1)', DTMTime:'Tiempo DTM', surface:'Superficie',
  maxTransportCapacity:'Capacidad máxima de transporte', length:'Longitud', lossPerMeter:'Pérdidas por metro',
  connectedWells:'Pozos conectados', maxTreatmentCapacity:'Capacidad de tratamiento',
