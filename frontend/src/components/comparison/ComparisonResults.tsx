@@ -12,7 +12,6 @@ import {
   scenarioNames,
   chainNodeCounts,
   seriesColor,
-  readingWarnings,
   resultSlots,
   type ScenarioSlots,
   statusDetail,
@@ -36,7 +35,7 @@ import { disclosureClasses } from '../ui/disclosureClasses';
 
 /**
  * A comparison result, densest at the bottom (the order of the mockup's proposal A): the compared scenarios, «Diferencias
- * contra», what to read with care, the conclusion, the VAN of each scenario with its range, the leader of each indicator,
+ * contra», the conclusion, the VAN of each scenario with its range, the leader of each indicator,
  * the pros and cons of each scenario, the range of every other headline indicator, where the value chain loses the most,
  * the yearly evolution, the other economic indicators in a table, the figures shown nowhere else («Detalle completo») and
  * the detailed reports.
@@ -49,8 +48,6 @@ export function ComparisonResults({ result, slots: carried, saved }: { result: C
   // The colour of each scenario: the slot it had on the selection screen, or one derived from the order of the comparison.
   const slots = resultSlots(result.scenarios, carried);
   const gone = deletedCount(result);
-  // The stale simulation is said on its scenario's card, not here.
-  const warnings = readingWarnings(result.warnings);
   const { base, setBase } = useDifferenceBase(result);
   return <div className="space-y-6">
     {gone > 0 && <Alert tone="info">
@@ -65,13 +62,6 @@ export function ComparisonResults({ result, slots: carried, saved }: { result: C
         {differenceBaseOptions(result).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </SelectField>
     </div>
-
-    {warnings.length > 0 && <Alert tone="warning">
-      <p className="font-semibold">Para leer con cuidado</p>
-      <ul className="mt-1 list-disc pl-5">
-        {warnings.map(w => <li key={w.code + w.evaluationIds.join()}>{w.message} <span className="text-warn-700">({w.evaluationIds.map(id => names[id]).join(', ')})</span></li>)}
-      </ul>
-    </Alert>}
 
     <ComparisonConclusion result={result} names={names} slots={slots} />
 

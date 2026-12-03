@@ -131,7 +131,6 @@ test('the trash row buttons are the ones with the destructive hover', () => {
 const FOCUS_RINGS = {
   'components/comparison/ComparisonChart.tsx': { summary: 1 },
   'components/comparison/ComparisonResults.tsx': { summary: 1 },
-  'components/comparison/DetailedReports.tsx': { Link: 1 },
   'components/comparison/PreviousComparisons.tsx': { Link: 1 },
   'components/comparison/ScenarioTile.tsx': { Link: 2 },
   'components/economics/CollapsibleBlock.tsx': { button: 1 },

@@ -6062,7 +6062,7 @@ build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend 
 | --- | --- |
 | `the header is the saved name with its date, or the scenarios joined with «vs» and «Sin guardar»; then scenarios, versions and project` | `resultHeader`: title and attribute chips, saved and unsaved. |
 | `a scenario card says whether its simulation was up to date: when saved for a saved comparison, now for the unsaved one` | `simulationStatusLabel` and the card lines. |
-| `the stale simulation leaves «Para leer con cuidado» for its card; the other warnings stay` | `readingWarnings`. |
+| `the stale simulation is read from the warnings only by its scenario card` | `staleEvaluationIds` still reads `STALE_EVALUATION`; `readingWarnings` no longer exists. |
 | `a TIR or a payback that cannot be worked out reads «No se puede calcular»; not recovering stays a result of its own` | `statusText` / `statusDetail`: one wording for the technical statuses, «No se recupera en el horizonte» kept. |
 | `the position reads in plain words, with ties, a single value and scenarios without one` | `positionText`. |
 | `the conclusion names the highest VAN, its margin over the second, and the TIR and payback with their position` | `conclusion`. |
@@ -6110,7 +6110,7 @@ build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend 
 | `«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data` | `SERIES_FIELDS`, `hasAnnualData`. |
 | `the names at the end of the lines never overlap, stay near their line and inside the chart` | `placeEndLabels` with eight names at the same value; `wrapName`. |
 | `the evolution chart: one card with its tabs, names at the end of the lines in 12px ink, the legend and the table of values` | Static scan of `ComparisonChart.tsx`. |
-| `«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route` | `DETAILED_REPORTS`, `DetailedReports.tsx`, Reportes still `availability: 'soon'`. |
+| `«Reportes detallados»: the four reports of the mockup, informative only: no «Próximamente» chip and no «Ir a Reportes» link while Reportes has no route` | `DETAILED_REPORTS` (no `to`), `DetailedReports.tsx` (no chip, no `Link`), Reportes still `availability: 'soon'`. |
 | `a difference and every figure of the screen write negatives with the minus sign, never a hyphen` | `MINUS`, `signedDifference`, `compactMetric`. |
 
 Removed with their helpers: `the distance to the best reads in plain words and in the indicator unit` (`gapText`),
@@ -6125,7 +6125,7 @@ with `−`) and `headline numbers are compact but rates and years keep their ful
   besides colour)` (renamed from `… stroke pattern and bar fill …`): `PATTERNS` and `seriesBarBackground` were removed.
   Phase 1b-2 had renamed `charts and legends carry a stroke pattern and a marker shape; …` (no bar fill).
 - `buttonSystem.test.mjs` (11, count kept): the focus-ring table drops `KeyFindings.tsx` and adds
-  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route).
+  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route); later dropped, as the cards have no link while Reportes has no route.
 - `scenarioRetouches.test.mjs` (phase 1a, count kept): `a link to the picker names the simulation of each scenario in
   «simulaciones»; broken entries are left out` replaced `«Modificar la selección» takes the scenarios that still exist
   and the simulation of each` (the button and `reselectQuery` left the result screen).
@@ -6146,7 +6146,7 @@ empty stage with a dash, «No hay dato» for an input of 0, exactly one «Mayor 
 note and no capacity. The evolution: four tabs (44px under 768px), the legend, 12px axis text, the names at the end of
 the lines at 1280px without overlapping and inside the chart, none at 320px, a tab changes the description and the
 chart's name, the units «i» on the volumes. «Detalle completo» holds only taxes, operating hours and the flows per node;
-«Reportes detallados» has four 16px cards with «Próximamente» and nothing to click. With `SHOT_DIR`, section shots of
+«Reportes detallados» has four 16px informative cards (no «Próximamente», no «Ir a Reportes») and nothing to click. With `SHOT_DIR`, section shots of
 every section (saved) and of the chain and the evolution (unsaved, 3 and 8 scenarios).
 
 ## Comparación: color del escenario en tarjetas y conclusión (tanda 1e) — 2026-12-02
@@ -6331,3 +6331,9 @@ failsafe **20 classes / 217 executions**, 0 failures, errors and skips. No front
 Query budgets (`VersionEditCost*`) unchanged. They caught a regression while this was being done: `Version.parentVersion`
 lazy took editing a node on PostgreSQL from 10 to 67 statements, so that change was reverted (see considerations).
 
+## Comparación: se elimina «Para leer con cuidado» — 2026-12-02
+Solo frontend. `comparison.test.mjs`: mismo número de casos (73 `test(` en el archivo; el de `readingWarnings` se reescribe como «the stale simulation is read from the warnings only by its scenario card»: `staleEvaluationIds` lee `STALE_EVALUATION` y `readingWarnings` ya no existe). `comparisonResult-browser.mjs` (misma cantidad de corridas): ya no espera el recuadro ni «distinta cantidad de rondas»; fija que no aparece «Para leer con cuidado» y que el orden es tarjetas → «Diferencias contra» → conclusión. `npm test`: 948 casos, 0 fallan; solo se corrió `comparisonResult` del navegador (pasa).
+
+## Comparación: la cadena de valor muestra la capacidad — 2026-12-02
+Solo frontend. `npm test`: **968** (965 antes). `comparison.test.mjs` 73 → **76** casos: **+3** (`the box shows the capacity with one decimal and a bar on the 0–100 % scale; the loss goes to the title; «No aplica» has no figure`, `«Mayor uso»: the largest use of capacity of each scenario, decided on the use as shown; a tie or no measured node highlights none`, `a scenario without any capacity figure keeps the older box: «Pérdida» with its bar, «Mayor pérdida» and «Pierde más en», next to ones with capacity`); cambiados: el escaneo de `ValueChain.tsx` (línea de capacidad con barra, `Mayor uso`, `title` y texto `sr-only` con la pérdida, mínimos por tipo de escenario), el de `CHAIN_HELP` y `capacityUsage`, y «the chain carries each node's capacity…» (`mode`, `topUse`/`topLoss` por escenario).
+`comparisonResult-browser.mjs` (mismas corridas): una sola línea «Capacidad» con barra de 4 px (rellena 0 / 60 / 90–98 %), sin «Pérdida» en la caja, el `title` y el texto `sr-only` con la pérdida, un único «Mayor uso» por escenario y ningún «Mayor pérdida», texto de 12 px, alto único por escenario 104 / 92 / 136 px (320 / 768 / 1280 px) en cajas y celdas vacías; el escenario sin dato de capacidad (2, 3 y 8 escenarios × 3 anchos) conserva «Pérdida», su barra, «Mayor pérdida» y «Pierde más en…» con 104 / 92 / 120 px, sin desborde y con los títulos en orden. `MEASURE_ONLY=1` imprime los altos sin comprobarlos.

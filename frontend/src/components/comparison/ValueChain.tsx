@@ -3,7 +3,7 @@ import type { ComparisonResult } from '../../types/comparison';
 import type { NodeType } from '../../types/diagram';
 import { useTheme } from '../../hooks/useTheme';
 import {
-  CAPACITY, CAPACITY_NO_DATA_HELP, CHAIN_HELP, CHAIN_STAGES, SATURATED, TOP_LOSS, emptyStageText, nodeTypeLabel, valueChain, type ChainNode,
+  CAPACITY, CAPACITY_NO_DATA_HELP, CHAIN_HELP, CHAIN_STAGES, SATURATED, TOP_LOSS, TOP_USE, emptyStageText, nodeTypeLabel, valueChain, type ChainLane, type ChainNode,
 } from '../../utils/comparison';
 import { specForType, verticalColor } from '../editor/nodeCatalog';
 import { NodeIcon } from '../editor/nodeIcons';
@@ -26,24 +26,29 @@ const STAGE_GRID = 'grid grid-cols-1 items-start gap-2 md:grid-cols-2 xl:grid-co
 
 /**
  * The minimum height of a node box and of an empty stage, fixed per layout and per scenario from what its fullest box holds
- * (name on two lines, loss with its bar, capacity if the scenario has it, caption): all the boxes and empty stages of a scenario
- * are as tall as that, and a scenario without the «Capacidad» line is lower than one with it. Fullest box measured with
- * no minimum: with capacity 122px under 768px (a 320px box), 110px from 768px and 154px from 1280px; without it 102, 90 and 118px;
- * the minimum is the next step of 4px: 124, 112 and 156px; 104, 92 and 120px.
+ * (name on two lines, one line of data with its bar, caption): all the boxes and empty stages of a scenario are as tall as
+ * that. A scenario with capacity shows «Capacidad» and its bar (`capacity`); one without it shows «Pérdida» and its bar (`loss`),
+ * plus the «Capacidad» line when some node says «No aplica» or «Sin capacidad» (`lossWithCapacity`).
+ * Fullest box measured with no minimum, with capacity: 102px under 768px (a 320px box), 90px from 768px and 134px from 1280px (there
+ * «Capacidad» and its value do not fit on one line in the column of eight, so the value goes under the label); with the loss only:
+ * 102, 90 and 118px; with the loss and the capacity line: 122, 110 and 154px. The minimum is the next step of 4px: 104, 92 and 136px;
+ * 104, 92 and 120px; 124, 112 and 156px.
  * tests/comparisonResult-browser.mjs checks it.
  */
 const MIN_HEIGHT = {
-  withCapacity: 'min-h-31 md:min-h-28 xl:min-h-39',
-  withoutCapacity: 'min-h-26 md:min-h-23 xl:min-h-30',
+  capacity: 'min-h-26 md:min-h-23 xl:min-h-34',
+  loss: 'min-h-26 md:min-h-23 xl:min-h-30',
+  lossWithCapacity: 'min-h-31 md:min-h-28 xl:min-h-39',
 };
 
 /**
  * «Dónde se limita la cadena de valor»: one row per scenario and one column per stage. Each node is a box with the
- * colour and icon of its group of the value chain (the editor's), its name, «Pérdida» (losses over input, the mean
- * of the rounds, with a bar on one scale for the whole comparison) and «Capacidad» (input over the most it could take
- * in; «No aplica» for types without a throughput limit, «Sin dato» for simulations saved before it existed). The one
- * that loses the most in its scenario wears «Mayor pérdida» and a darker border; one that uses 95 % or more of its
- * capacity, «Saturado» and the warn border and tint. A stage without nodes keeps its place with a dashed «No tiene …».
+ * colour and icon of its group of the value chain (the editor's), its name and one line of data: «Capacidad» (the use of
+ * its capacity: input over the most it could take in, «No aplica» for types without a throughput limit) with a bar on the
+ * common 0–100 % scale. The loss of the node is in the box's tooltip and accessible name. The node that uses the most
+ * capacity in its scenario wears «Mayor uso» and a darker border; one that uses 95 % or more, «Saturado» and the warn border
+ * and tint. A scenario with no capacity figure (a simulation from before it) keeps the older box: «Pérdida» with its bar
+ * and «Mayor pérdida». A stage without nodes keeps its place with a dashed «No tiene …».
  * How to read it is in the «i». The phase 2a decisions are in docs/considerations.md.
  *
  * Collapsed when the screen opens (the state is not kept): the title is a button (`aria-expanded`, `aria-controls`, 44px) that
@@ -77,8 +82,9 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
         <ul className="flex flex-col divide-y divide-ink-100 border-t border-ink-100 xl:border-t-0">
           {lanes.map((lane, index) => {
             const name = names[lane.evaluationId];
-            const minHeight = lane.capacityHidden ? MIN_HEIGHT.withoutCapacity : MIN_HEIGHT.withCapacity;
-            const nodeBox = (node: ChainNode) => <NodeBox key={node.nodeKey} node={node} colour={colourOf(node.nodeType)} showCapacity={!lane.capacityHidden} minHeight={minHeight} />;
+            const minHeight = lane.mode === 'capacity' ? MIN_HEIGHT.capacity : lane.capacityHidden ? MIN_HEIGHT.loss : MIN_HEIGHT.lossWithCapacity;
+            const nodeBox = (node: ChainNode) => <NodeBox key={node.nodeKey} node={node} colour={colourOf(node.nodeType)} mode={lane.mode}
+              showCapacity={!lane.capacityHidden} minHeight={minHeight} />;
             return <li key={lane.evaluationId} className="flex flex-col gap-3 py-4 xl:first:pt-0">
               <div>
                 <h3 className={`${subHeading} flex min-w-0 items-start gap-2 break-words`}>
@@ -112,25 +118,29 @@ export function ValueChain({ result, names, slots }: { result: ComparisonResult;
 
 /**
  * One node: its group's colour and icon (never the only signal: its type is the icon's accessible name and, with the full
- * name and which scenarios have it, the box's tooltip), its name on up to two lines, its loss with a bar, its capacity
- * and, when it is in some chains only, a short caption right after the last figure.
+ * name, its loss and which scenarios have it, the box's tooltip), its name on up to two lines, one line of data with a bar
+ * (its capacity; in a scenario without capacity its loss and, when some node says «No aplica», the capacity line too) and,
+ * when it is in some chains only, a short caption right after it.
  *
- * «Mayor pérdida» and «Saturado» sit on the box's border, out of the flow (the pattern of «Elegido» in the selection
- * cards), so a box with a chip is as tall as one without. In a box too narrow for both side by side (the column of eight)
- * «Mayor pérdida» takes the top border and «Saturado» the bottom one; from 14rem wide both are on the top border. A chip
+ * «Mayor uso» (or «Mayor pérdida») and «Saturado» sit on the box's border, out of the flow (the pattern of «Elegido» in the
+ * selection cards), so a box with a chip is as tall as one without. In a box too narrow for both side by side (the column
+ * of eight) «Mayor uso» takes the top border and «Saturado» the bottom one; from 14rem wide both are on the top border. A chip
  * that still does not fit is cut with an ellipsis and says its whole name in its tooltip. They are real text, so the
  * box's accessible name includes them.
  *
  * The box is as tall as its scenario's minimum whatever its figures say; a label and its value share a line when they fit.
  */
-function NodeBox({ node, colour, showCapacity, minHeight }: { node: ChainNode; colour: string; showCapacity: boolean; minHeight: string }) {
+function NodeBox({ node, colour, mode, showCapacity, minHeight }: { node: ChainNode; colour: string; mode: ChainLane['mode']; showCapacity: boolean; minHeight: string }) {
   const type = nodeTypeLabel(node.nodeType);
   const spec = node.nodeType ? specForType(node.nodeType as NodeType) : undefined;
-  const tooltip = [node.name, type, node.partial].filter(Boolean).join('\n');
-  // «Saturado» wears the warn border and tint; «Mayor pérdida» alone, the darker border. With both, the warn one (both chips show).
-  const state = node.capacity.saturated ? 'border-warn-700 bg-warn-50' : node.topLoss ? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface';
+  const byCapacity = mode === 'capacity';
+  // With capacity the loss is not on the box: it goes to the tooltip and, for a screen reader, to the box's own text.
+  const tooltip = [node.name, type, byCapacity ? node.lossText : null, node.partial].filter(Boolean).join('\n');
+  const top = node.topUse ? TOP_USE : node.topLoss ? TOP_LOSS : null;
+  // «Saturado» wears the warn border and tint; «Mayor uso» / «Mayor pérdida» alone, the darker border. With both, the warn one (both chips show).
+  const state = node.capacity.saturated ? 'border-warn-700 bg-warn-50' : top ? 'border-ink-800 bg-surface' : 'border-ink-200 bg-surface';
   return <div title={tooltip} className={`@container relative ${minHeight} flex min-w-0 flex-col gap-1 rounded-control border px-2 py-2.5 ${state}`}>
-    {node.topLoss && <ScenarioStatusChip label={TOP_LOSS} tone="neutral"
+    {top && <ScenarioStatusChip label={top} tone="neutral"
       className="absolute -top-2.5 left-1 max-w-[calc(100%-0.5rem)] truncate @max-[11rem]:px-1.5" />}
     {node.capacity.saturated && <ScenarioStatusChip label={SATURATED} tone="warn"
       className="absolute -bottom-2.5 right-1 max-w-[calc(100%-0.5rem)] truncate @max-[11rem]:px-1.5 @min-[14rem]:-top-2.5 @min-[14rem]:bottom-auto" />}
@@ -141,9 +151,13 @@ function NodeBox({ node, colour, showCapacity, minHeight }: { node: ChainNode; c
       </span>
       <p className="line-clamp-2 min-w-0 break-words text-xs font-medium text-ink-800 xl:min-h-8">{node.name}</p>
     </div>
+    {byCapacity && <p className="sr-only">{node.lossText}.</p>}
     <dl className="flex flex-col gap-1">
-      <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} bar={node.lossBar ?? 0} />
-      {showCapacity && <Figure label={CAPACITY} value={node.capacity.text} strong={node.capacity.state === 'measured'} />}
+      {byCapacity ? <Figure label={CAPACITY} value={node.capacityText} strong={node.capacity.state === 'measured'} bar={node.useBar ?? 0} />
+        : <>
+          <Figure label="Pérdida" value={node.loss} strong={node.lossRate != null} bar={node.lossBar ?? 0} />
+          {showCapacity && <Figure label={CAPACITY} value={node.capacityText} strong={false} />}
+        </>}
     </dl>
     {node.presence && <p className="break-words text-xs text-ink-500">{node.presence}</p>}
   </div>;
@@ -151,7 +165,7 @@ function NodeBox({ node, colour, showCapacity, minHeight }: { node: ChainNode; c
 
 /**
  * A label on the left and its value on the right of one line; when both do not fit in the box (the column of eight) the
- * value goes to the next line, still on the right. The loss also has a 4px bar under it (decorative: the value is
+ * value goes to the next line, still on the right. A figure with a bar has a 4px one under it (decorative: the value is
  * written), on the comparison's common scale.
  */
 function Figure({ label, value, strong, bar }: { label: string; value: string; strong: boolean; bar?: number }) {
