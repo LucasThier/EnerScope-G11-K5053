@@ -6406,3 +6406,11 @@ After merging `master` (which brought its own tests): **990**, all passing. The 
 - `comparisonResult-browser.mjs`: «Detalle completo» is checked to be gone; the four report cards have no link and
   the block has one «Ir a Reportes» link to `/projects/p1/reports/comparisons?comparacion={c1|sin-guardar}`.
 - Also re-run and passing: `results`, `economic`, `topBarHeadings`, `pageAlignment`, `probabilistic`.
+
+## 2026-12-03 — Tablas: encabezados alineados (solo front)
+
+- `reports-browser.mjs`: the headers of «Año por año de un nodo» are one line each, with the unit beside the label
+  («Entrada (…)»), and all start on the same line.
+- `comparisonResult-browser.mjs`: every header of «Más indicadores económicos» ends on the same line (`align-bottom`,
+  «Escenario» included).
+- Not run on this machine (Playwright is not installed); `npm test` passes (994).
