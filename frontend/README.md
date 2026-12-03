@@ -635,7 +635,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   pointer area (`HANDLE_HIT_SIZE`, ≥ 24px on screen at the first fit) around a
   12px dot; keyboard focus outlines the card. The first fit never zooms out
   below **0.75** (`INITIAL_FIT_MIN_ZOOM`: 12px text stays ≥ 9px); the zoom
-  buttons, the wheel and *Ajustar la vista* still reach React Flow's 0.5. New
+  buttons, the wheel and *Ajustar la vista* reach React Flow's 0.5, or, for a
+  network too big to fit at zoom 1, half the zoom that fits it whole
+  (`canvasMinZoom`, never below 0.02), so a large map can be seen entire. New
   nodes keep `NEW_NODE_GAP` (40) from the others, and nodes without a saved
   position fall on a 266 × 138 grid (`FALLBACK_GRID`); saved and imported
   positions are never moved. That grid (`fallbackLayout`) starts one step under

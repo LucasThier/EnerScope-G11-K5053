@@ -9,8 +9,10 @@
  * screen, the keyboard focus outlines that one card and the open minimap draws
  * the nodes at their real size. Then nodes NEW_NODE_GAP apart connect by mouse
  * (to the neighbour actually aimed at) and with «Conectar con otro nodo…» and a
- * click (no drag), and a 48-node network opens at 0.75, zooms out to 0.5 and in
- * to 2 with the buttons, and «Ajustar la vista» goes below 0.75. Prints the measures.
+ * click (no drag), a 48-node network opens at 0.75, zooms out below 0.5 and in
+ * to 2 with the buttons, and «Ajustar la vista» goes below 0.75; a 600-node
+ * network fits whole on screen with «Ajustar la vista» and the wheel zooms out
+ * further still. Prints the measures.
  *   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/nodeCard-browser.mjs   (port: BROWSER_PORT or --port, default 5231)
  */
 import assert from 'node:assert/strict';
@@ -49,6 +51,8 @@ const CLOSE = [
   ['d', 'Red D', 'GATHERING_NETWORK', 'EXTRACTION', 2 * (WIDTH + GAP), 0],
 ].map(node);
 const BIG = Array.from({ length: 48 }, (_, i) => node([`g${i}`, `Pozo ${i + 1}`, 'WELL', 'EXTRACTION', (i % 8) * 300, Math.floor(i / 8) * 160], i));
+// 30 × 20 nodes: about 8900 × 3100 diagram units, far beyond what fits at React Flow's 0.5.
+const HUGE = Array.from({ length: 600 }, (_, i) => node([`h${i}`, `Pozo ${i + 1}`, 'WELL', 'EXTRACTION', (i % 30) * 300, Math.floor(i / 30) * 160], i));
 
 async function open(width, height, { nodes, theme = 'light' }) {
   const context = await browser.newContext({ viewport: { width, height } });
@@ -205,7 +209,7 @@ try {
     await context.close();
   }
 
-  // 3. A large network: the first fit stops at 0.75; the buttons still zoom out to 0.5, and the fit button below 0.75.
+  // 3. A large network: the first fit stops at 0.75; the buttons zoom out below 0.5 (canvasMinZoom), and the fit button below 0.75.
   {
     const { context, page, errors } = await open(1280, 720, { nodes: BIG });
     const first = await zoomOf(page);
@@ -219,7 +223,7 @@ try {
     await press('Alejar');
     await page.waitForTimeout(400);
     const out = await zoomOf(page);
-    assert.ok(Math.abs(out - 0.5) < 1e-3, `zoom out stops at ${out}`);
+    assert.ok(out < 0.5 - 1e-3 && out >= 0.02, `zoom out stops at ${out}`);
     await press('Acercar');
     await page.waitForTimeout(400);
     const max = await zoomOf(page);
@@ -229,6 +233,32 @@ try {
     const fit = await zoomOf(page);
     assert.ok(fit < 0.75, `the fit button keeps the large network at ${fit}`);
     console.log(`48 nodes at 1280×720: opens at ${first.toFixed(3)}, zoom out to ${out.toFixed(3)}, zoom in to ${max.toFixed(3)}, «Ajustar la vista» ${fit.toFixed(3)}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // 4. A very large network (600 nodes): «Ajustar la vista» shows every node inside the canvas, and the wheel zooms out further.
+  {
+    const { context, page, errors } = await open(1280, 720, { nodes: HUGE });
+    await page.getByRole('button', { name: 'Ajustar la vista', exact: true }).click();
+    await page.waitForTimeout(600);
+    const fit = await zoomOf(page);
+    const pane = await page.locator('.react-flow').boundingBox();
+    const cards = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    }));
+    assert.equal(cards.length, HUGE.length);
+    const outside = cards.filter((c) => c.x < pane.x - 1 || c.y < pane.y - 1
+      || c.x + c.width > pane.x + pane.width + 1 || c.y + c.height > pane.y + pane.height + 1);
+    assert.equal(outside.length, 0, `${outside.length} nodes left outside the canvas at ${fit}`);
+    assert.ok(fit < 0.2, `the fit button shows the whole network at ${fit}`);
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+    for (let i = 0; i < 15; i++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(50); }
+    await page.waitForTimeout(400);
+    const wheel = await zoomOf(page);
+    assert.ok(wheel < fit - 1e-3 && wheel >= 0.02 - 1e-6, `the wheel zooms out to ${wheel} (fit ${fit})`);
+    console.log(`${HUGE.length} nodes at 1280×720: «Ajustar la vista» ${fit.toFixed(3)} with every node on screen, wheel down to ${wheel.toFixed(3)}`);
     assert.deepEqual(errors, []);
     await context.close();
   }

@@ -108,7 +108,7 @@ test('each connection point is a HANDLE_HIT_SIZE square around a 12px dot', () =
 test('the first fit stops where the smallest node text is still 9px; the handles are 24px on screen there', () => {
   assert.equal(layout.NODE_TEXT_MIN_PX, 12);
   assert.equal(layout.INITIAL_FIT_MIN_ZOOM, 0.75);
-  assert.ok(layout.INITIAL_FIT_MIN_ZOOM > 0.5, 'above React Flow\'s own minimum, so zooming out still goes further');
+  assert.ok(layout.INITIAL_FIT_MIN_ZOOM > layout.CANVAS_DEFAULT_MIN_ZOOM, 'above the canvas\'s minimum, so zooming out still goes further');
   assert.equal(layout.HANDLE_HIT_SIZE, 32);
   assert.ok(layout.HANDLE_HIT_SIZE * layout.INITIAL_FIT_MIN_ZOOM >= 24);
   // Without the palette (paso 2e) there is a single set of fit options.
@@ -118,7 +118,39 @@ test('the first fit stops where the smallest node text is still 9px; the handles
   assert.equal('minZoom' in layout.fitViewOptions(), false, 'the fit button can show a whole large network');
   assert.match(canvas, /fitView\s+fitViewOptions=\{initialFitOptions\}/);
   assert.match(canvas, /<Controls fitViewOptions=\{buttonFitOptions\}/);
-  assert.doesNotMatch(canvas, /\bminZoom=/, 'manual zoom keeps React Flow\'s 0.5');
+  // Manual zoom and the fit button go as low as canvasMinZoom allows (React Flow's 0.5 for a network that fits).
+  assert.match(canvas, /minZoom=\{minZoom\}/);
+  assert.match(canvas, /canvasMinZoom\(diagramBounds\(rects\), \{ width: canvasWidth, height: canvasHeight \}\)/);
+});
+
+test('a network that fits keeps React Flow\'s 0.5 as the minimum zoom; a larger one can zoom out until all of it shows', () => {
+  const canvas = { width: 1200, height: 700 };
+  assert.equal(layout.CANVAS_DEFAULT_MIN_ZOOM, 0.5);
+  // No nodes or a canvas not measured yet: React Flow's own minimum.
+  assert.equal(layout.canvasMinZoom(null, canvas), 0.5);
+  assert.equal(layout.canvasMinZoom({ x: 0, y: 0, width: 500, height: 300 }, { width: 0, height: 0 }), 0.5);
+  // Fits at zoom 1 or more: unchanged.
+  assert.equal(layout.canvasMinZoom({ x: 0, y: 0, width: 800, height: 400 }, canvas), 0.5);
+  // Larger: half the zoom that fits it between the tool rows, so the fit button reaches the whole of it.
+  const huge = { x: -3000, y: 500, width: 12000, height: 6000 };
+  const fitWidth = (canvas.width - 48) / huge.width;
+  const fitHeight = (canvas.height - (layout.topClearance(canvas.width) - layout.FIT_CLEARANCE_TRIM)
+    - (layout.CANVAS_BOTTOM_CLEARANCE - layout.FIT_CLEARANCE_TRIM)) / huge.height;
+  const min = layout.canvasMinZoom(huge, canvas);
+  assert.ok(min < 0.5 && min <= Math.min(fitWidth, fitHeight), String(min));
+  assert.ok(min >= Math.min(fitWidth, fitHeight) * layout.MIN_ZOOM_FIT_SLACK - 0.01, String(min));
+  assert.equal(min, Math.round(min * 100) / 100, 'in hundredths, so a drag does not change it every frame');
+  // Never below the floor, however large.
+  assert.equal(layout.canvasMinZoom({ x: 0, y: 0, width: 1e7, height: 1e7 }, canvas), layout.CANVAS_FLOOR_MIN_ZOOM);
+});
+
+test('the bounds of the diagram cover every node card', () => {
+  assert.equal(layout.diagramBounds([]), null);
+  const { width, height } = layout.NODE_SIZE;
+  assert.deepEqual(
+    layout.diagramBounds([{ x: 100, y: -50, width, height }, { x: -200, y: 300, width, height }]),
+    { x: -200, y: -50, width: 300 + width, height: 350 + height },
+  );
 });
 
 test('new nodes keep the pointer areas of neighbours apart: the gap is wider than two half handles', () => {
