@@ -64,7 +64,7 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
   const clean = analysis !== null && analysis.problems.length === 0;
   const canEditEconomics = access?.canEditEconomicConfiguration === true;
   const economicsHintId = `${fieldId}-economics-template`;
-  // Once a file is ready to confirm, the examples and the column help give their room to the warnings.
+  // Once a file is ready to confirm, the examples and the column help step aside.
   const readyToConfirm = clean && flow.blockers.length === 0;
   const showTemplates = !readyToConfirm && !unresolved;
   const resultWarnings = listedServerWarnings(flow.serverWarnings);
@@ -226,29 +226,6 @@ export function ImportVersionCsvModal({ projectId, version, access, onImported, 
                 </p>
               )}
             </Alert>
-          )}
-
-          {clean && flow.blockers.length === 0 && !unresolved && (
-            <div className="flex flex-col gap-2">
-              <Alert tone="warning">
-                <p className="font-medium">Antes de importar</p>
-                <ul className="mt-1 list-disc pl-5">
-                  {flow.warnings.map((warning) => (
-                    <li key={warning.id}>{warning.text}</li>
-                  ))}
-                </ul>
-              </Alert>
-              <label className="flex items-start gap-2 text-sm text-ink-800">
-                <input
-                  type="checkbox"
-                  checked={flow.confirmed}
-                  disabled={sending || checking || confirming}
-                  onChange={(event) => flow.setConfirmed(event.target.checked)}
-                  className="mt-0.5 h-4 w-4"
-                />
-                <span>Entiendo lo anterior y quiero importar este archivo.</span>
-              </label>
-            </div>
           )}
 
           {sending && (

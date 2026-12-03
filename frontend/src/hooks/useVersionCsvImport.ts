@@ -22,7 +22,6 @@ import {
   classifyImportFailure,
   defaultScenarioName,
   importPermissionBlockers,
-  importWarnings,
   importLanded,
   templateFileName,
   uncertainReloadMessage,
@@ -30,7 +29,6 @@ import {
   type ExistingNodesCheck,
   type ExistingNodesWarning,
   type ImportFailure,
-  type ImportWarning,
   type ServerImportWarning,
   type TemplateKind,
 } from '../utils/versionCsvImport';
@@ -70,9 +68,6 @@ export interface VersionCsvImport {
   readError: string | null;
   analysis: CsvAnalysis | null;
   blockers: string[];
-  warnings: ImportWarning[];
-  confirmed: boolean;
-  setConfirmed: (value: boolean) => void;
   failure: ImportFailure | null;
   /** After an uncertain result: what reading the version again showed. */
   reloadNote: string | null;
@@ -102,7 +97,6 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
   const [file, setFile] = useState<File | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<CsvAnalysis | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
   const [failure, setFailure] = useState<ImportFailure | null>(null);
   const [reloadNote, setReloadNote] = useState<string | null>(null);
   const [existingWarning, setExistingWarning] = useState<ExistingNodesWarning | null>(null);
@@ -139,16 +133,11 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     () => (analysis ? importPermissionBlockers(analysis, access) : []),
     [analysis, access],
   );
-  const warnings = useMemo(
-    () => (analysis ? importWarnings(analysis, versionName, scenarioName) : []),
-    [analysis, versionName, scenarioName],
-  );
 
   const selectFile = useCallback((next: File | null) => {
     setFile(next);
     setReadError(null);
     setAnalysis(null);
-    setConfirmed(false);
     setFailure(null);
     setReloadNote(null);
     setExistingWarning(null);
@@ -179,7 +168,6 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
   const canSubmit = canStartImport({
     analysis,
     blockers,
-    confirmed,
     sending:
       stage === 'sending' || stage === 'checking' || stage === 'confirm' || stage === 'verifying' || stage === 'uncertain',
   });
@@ -261,7 +249,6 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     if (step.stage === 'review') {
       setFailure(step.failure);
       setReloadNote(step.reloadNote);
-      setConfirmed(false);
       setStage('review');
       return;
     }
@@ -269,7 +256,6 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
       // No import button from here on: sending the same file again could add every node twice.
       setFailure(step.failure);
       setReloadNote(step.reloadNote);
-      setConfirmed(false);
       setStage('uncertain');
       // The import may have landed: the list behind this window shows the version as it is now.
       try {
@@ -360,9 +346,6 @@ export function useVersionCsvImport({ projectId, versionId, versionName, access,
     readError,
     analysis,
     blockers,
-    warnings,
-    confirmed,
-    setConfirmed,
     failure,
     reloadNote,
     existingWarning,
