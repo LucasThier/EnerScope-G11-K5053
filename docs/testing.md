@@ -4663,7 +4663,7 @@ failsafe **7 classes, 82 executions**, zero failures/errors/skips. The table abo
 | `anInactiveVersionHidesItsScenarios` | List, read and create answer `404` once the version is inactive. |
 | `theVersionCapabilityIs403BeforeTheNameIsValidatedAndTheNameIs400BeforeAConflict` | Blank name: Ejecutivo and Simulador `403`, administrator `400`; a repeated name is `409`. |
 | `repeatedNamesAndTheLimitAnswer409WithAClearMessage` | Repeated name (different case/accent) `409`; the 21st scenario `409` naming 20; duplicating at the limit `409`. |
-| `createReturnsTheScenarioAndNeverCreatesAVersion` | `201` with name, version id, not default, not configured; the project still has the same versions; the list is oldest first. |
+| `createReturnsTheScenarioAndNeverCreatesAVersion` | Checks the 201 response, unchanged version count and oldest-first order of all three scenarios using distinct creation dates for the two existing fixtures. |
 | `duplicatingGivesTheCopyTheSameConfigurationAndTheSourceStaysTheSame` | The copy's configuration equals the source's; the source is unchanged. |
 | `theLastScenarioCannotBeDeletedAndTheDefaultIsPromotedWhenItIsDeleted` | Deleting the default promotes the remaining one (`defaultScenario: true`); deleting the last is `409`. |
 | `theOldVersionEndpointsFollowTheDefaultScenarioAndTheNewOnesKeepToTheirOwn` | Saving a copy does not change what the old `/versions/{v}/economics/configuration` returns; after the default is deleted it returns the promoted scenario's. |
@@ -6323,7 +6323,7 @@ failsafe **20 classes / 217 executions**, 0 failures, errors and skips. No front
 |---|---|
 | `version.service.VersionQueryServiceTest` | Rewritten for the projection queries (11 cases, was 10): `viewerGetsOnlyActiveVersionsNewestFirst` → `viewerGetsTheVersionsNewestFirst` (filtering inactive versions moved to the query); `anotherProjectDoesNotLeakVersions` removed (now `VersionQueryServiceDatabaseTest`); **+** `theNodesOfAllVersionsAreReadInOneQuery`, `aProjectWithoutVersionsSkipsTheNodeQuery`. |
 | `version.controller.VersionGetJson{OpenInView,WithoutOpenInView}HttpTest` | Golden `version-get.json` regenerated: `parentVersion` (whole object) → `parentVersionId`. |
-| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` migrates to V29 only; **+** `v31AddsOnlyIndexesAndIsRepeatable` (migrates to V30, then applies only V31) (no row changes, 25 new indexes, re-running the script adds none). |
+| `scenario.repository.ScenarioMigrationIT` | `v29MarksEveryExistingComparisonItemAsNotStaleAndIsRepeatable` targets V29. `v31AddsOnlyIndexesAndIsRepeatable` upgrades V30 to V31 explicitly and checks row counts, 25 new indexes and repeatability. The full catalog includes V32 for the retired well maintenance percentage. |
 | `node.migration.MigrationCatalogTest` | 31 migration files (with master's V30). |
 | `economic.service.EconomicServiceTest`, `project.service.ProjectServiceTest`, `scenario.service.ScenarioAccessTest`, `comparison.service.ScenarioComparisonServiceTest` | Stub `findActiveVersion` / `EconomicService.activeVersionOf` from the in-memory project (`ProjectVersions`); no case added or removed. |
 

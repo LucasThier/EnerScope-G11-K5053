@@ -17,7 +17,7 @@ public class Simulator {
     public static final int HOURS_PER_YEAR = 8760;
     public static final String ALGORITHM = "JAVA_RANDOM_V1";
     public static final int CALCULATION_VERSION = 3;
-    private static final String[] METRIC_NAMES = { "input", "output", "exported", "losses", "operatingHours", "events" };
+    private static final String[] METRIC_NAMES = { "input", "output", "exported", "losses", "operatingHours", "events", "capacity" };
     private final List<SimBaseNode> executionOrder;
     private final Map<UUID, BaseNode> physicalNodes = new HashMap<>();
     private final List<AnnualNodeMetrics> annualMetrics = new ArrayList<>();

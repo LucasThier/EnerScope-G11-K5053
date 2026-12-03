@@ -265,6 +265,11 @@ class ScenarioApiHttpTest {
 
     @Test
     void createReturnsTheScenarioAndNeverCreatesAVersion() throws Exception {
+        // The two fixture inserts can fall within the same database clock tick.
+        em.createNativeQuery("UPDATE scenario SET created_at = TIMESTAMP '2020-01-01 00:00:00' WHERE id = :id")
+                .setParameter("id", base.getId()).executeUpdate();
+        em.createNativeQuery("UPDATE scenario SET created_at = TIMESTAMP '2020-01-02 00:00:00' WHERE id = :id")
+                .setParameter("id", second.getId()).executeUpdate();
         User admin = fixture.projectMember(ProjectMemberType.ADMIN);
         long versionsBefore = fixture.project().getVersions().size();
 
@@ -278,7 +283,9 @@ class ScenarioApiHttpTest {
         em.refresh(fixture.project());
         assertEquals(versionsBefore, fixture.project().getVersions().size());
         call(HttpMethod.GET, versionScenarios(), admin, null).andExpect(jsonPath("$.data.length()").value(3))
-                .andExpect(jsonPath("$.data[0].name").value("Escenario base")).andExpect(jsonPath("$.data[0].defaultScenario").value(true));
+                .andExpect(jsonPath("$.data[0].name").value("Escenario base")).andExpect(jsonPath("$.data[0].defaultScenario").value(true))
+                .andExpect(jsonPath("$.data[1].name").value("Ampliación"))
+                .andExpect(jsonPath("$.data[2].name").value("Conservador"));
     }
 
     @Test

@@ -109,6 +109,20 @@ public abstract class  SimBaseNode {
         }
     }
 
+    /**
+     * Whether the node has a real throughput limit, so that what it takes in over {@link #measuredCapacity} is how
+     * much of its capacity it used. True for gathering networks, treatment plants, compressing plants, pipelines,
+     * pipeline connections and liquefaction plants. False for wells (their maximum is their production potential),
+     * carriers (what they loaded), seaport terminals (their storage) and consumptions (what they requested).
+     */
+    public boolean capacityBound() { return false; }
+
+    /** Adds one operating hour's capacity to both accumulators; the float one keeps its exact previous value. */
+    protected void addCapacity(float hourly) {
+        maxPossibleProduced += hourly;
+        measuredCapacity += hourly;
+    }
+
     protected void activeAction(int time){}
     protected void inactiveAction(int time){
         checkInactivity(time);
