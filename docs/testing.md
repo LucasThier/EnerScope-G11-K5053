@@ -745,6 +745,21 @@ Frontend and docs only. **643 tests in 61 files** (was 627 in 59), 0 failures an
   nothing unsaved and a failing request; an expired session ends on the sign-in screen with its notice.
 - `economic`: closing the session with the scenario configuration unsaved.
 
+## Mapa 3D: altura de los modelos y vista inicial — 2026-12-03
+
+Frontend only. `npm test`: **993 tests, 0 failures and skips** (after merging master). `tsc -b` and `eslint` clean. `mapModel.test.mjs` goes
+from 11 to **14 cases** (3 new, the static `MapView` case updated for the new camera call).
+
+| Case | What it verifies |
+| --- | --- |
+| model heights are in the unit the projection reads: metres on the globe, mercator units on the flat map | `shaderHeight`: metres unchanged on the globe (transition 1); `meters × mercator-per-metre` on the flat map (0); in between, the flat and globe parts mixed by the transition land on the true height; never negative or infinite. Regression: zoomed in past ~12 every model became a column thousands of times too tall. |
+| a model stored relative to its own position keeps its shape at deep zoom (translated projection matrix) | `translatedMatrix`: `matrix × (v + origin)` equals the absolute product, the input matrix and its linear part are untouched, and relative offsets survive float32 where absolute coordinates do not. |
+| the 3D view opens tilted and pulled back from the 2D framing, so the globe reads as a whole | `GLOBE_PITCH` 60; `globeEntryZoom` = fit zoom − 1.5, never under zoom 3; `MapView` frames with `cameraForBounds` and the same `fitPadding()` as `fitBounds`. |
+
+Checked by hand in the browser (SwiftShader, the `mapView-browser.mjs` fixture): at zoom 12.5, 14, 17, 20 and 21.5 the
+well keeps its proportions (derrick about 1.25 footprints tall); switching to 3D lands on the whole chain, tilted,
+with the globe's curvature in view.
+
 ## Cadena de valor: versión mapa en 2D y 3D — 2026-12-02
 
 Frontend only. `npm test`: **909 tests in 80 files** (was 892 in 78), 0 failures and skips. `tsc -b`, `eslint .` and `npm run build` clean.

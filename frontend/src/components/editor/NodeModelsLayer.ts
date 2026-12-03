@@ -1,7 +1,7 @@
 import * as maplibregl from 'maplibre-gl';
 import type { NodeType } from '../../types/diagram';
 import { nodeModel, toneColors, type Rgb } from './nodeModels';
-import { MODEL_SELECTED_SCALE, metersPerPixel, modelFootprintPx } from './mapModel';
+import { MODEL_SELECTED_SCALE, metersPerPixel, modelFootprintPx, shaderHeight, translatedMatrix } from './mapModel';
 
 /** A node as the 3D layer draws it. */
 export interface ModelInstance {
@@ -75,6 +75,8 @@ export class NodeModelsLayer implements maplibregl.CustomLayerInterface {
   private buffer: WebGLBuffer | null = null;
   private instances: ModelInstance[] = [];
   private data = new Float32Array(0);
+  /** Where each model's vertices start in `data`, and the mercator position they are relative to (flat map only). */
+  private ranges: { first: number; count: number; x: number; y: number }[] = [];
   private enabled = true;
   private failed = false;
   private readonly onFailure?: () => void;
@@ -120,11 +122,14 @@ export class NodeModelsLayer implements maplibregl.CustomLayerInterface {
       return;
     }
 
-    const count = this.fill(map);
+    const projection = options.defaultProjectionData;
+    // On the flat map every model is stored relative to its own position and drawn with its own matrix (float32 is
+    // too coarse for absolute coordinates when zoomed in far); on the globe the shader needs the absolute position.
+    const relative = options.shaderData.variantName === 'mercator';
+    const count = this.fill(map, projection.projectionTransition, relative);
     if (count === 0) return;
 
     gl.useProgram(program.program);
-    const projection = options.defaultProjectionData;
     const u = program.uniforms;
     gl.uniformMatrix4fv(u.u_projection_matrix, false, new Float32Array(projection.mainMatrix));
     gl.uniformMatrix4fv(u.u_projection_fallback_matrix, false, new Float32Array(projection.fallbackMatrix));
@@ -148,14 +153,25 @@ export class NodeModelsLayer implements maplibregl.CustomLayerInterface {
     gl.depthMask(true);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
+    if (relative) {
+      for (const { first, count: n, x, y } of this.ranges) {
+        gl.uniformMatrix4fv(u.u_projection_matrix, false, translatedMatrix(projection.mainMatrix, x, y));
+        gl.drawArrays(gl.TRIANGLES, first, n);
+      }
+    } else {
+      gl.drawArrays(gl.TRIANGLES, 0, count);
+    }
     gl.disableVertexAttribArray(pos);
     gl.disableVertexAttribArray(normal);
     gl.disableVertexAttribArray(color);
   }
 
-  /** Writes the vertices of every visible model into `data` for the current camera; returns the vertex count. */
-  private fill(map: maplibregl.Map): number {
+  /**
+   * Writes the vertices of every visible model into `data` for the current camera; returns the vertex count.
+   * `transition` is how much of the view is still the globe (1) against the flat map (0): it decides the unit of the
+   * vertex heights (see {@link shaderHeight}).
+   */
+  private fill(map: maplibregl.Map, transition: number, relative: boolean): number {
     const zoom = map.getZoom();
     // At the centre of the view a pixel covers this many metres; the models are sized from it.
     const unitMeters = modelFootprintPx(zoom) * metersPerPixel(zoom, map.getCenter().lat);
@@ -169,22 +185,25 @@ export class NodeModelsLayer implements maplibregl.CustomLayerInterface {
     if (this.data.length < total * STRIDE) this.data = new Float32Array(Math.ceil(total * 1.5) * STRIDE);
     const out = this.data;
 
+    this.ranges = [];
     let v = 0;
     for (const instance of visible) {
+      const first = v;
       const mesh = nodeModel(instance.type);
       const origin = maplibregl.MercatorCoordinate.fromLngLat(instance.lngLat, 0);
       const size = unitMeters * (instance.selected ? MODEL_SELECTED_SCALE : instance.faded ? 0.8 : 1);
       // Horizontal metres to mercator units at the node's latitude; height stays in metres.
-      const horizontal = size * origin.meterInMercatorCoordinateUnits();
+      const mercatorPerMeter = origin.meterInMercatorCoordinateUnits();
+      const horizontal = size * mercatorPerMeter;
       const base = instance.faded ? FADED : instance.selected ? brighten(instance.color) : instance.color;
       const colors = toneColors(base).map((c) => (instance.faded ? grey(c) : c));
       const { positions, normals, tones } = mesh;
       for (let i = 0; i < tones.length; i++) {
         const o = v * STRIDE;
-        out[o] = origin.x + positions[i * 3] * horizontal;
+        out[o] = (relative ? 0 : origin.x) + positions[i * 3] * horizontal;
         // Model y points north; mercator y grows southwards.
-        out[o + 1] = origin.y - positions[i * 3 + 1] * horizontal;
-        out[o + 2] = positions[i * 3 + 2] * size;
+        out[o + 1] = (relative ? 0 : origin.y) - positions[i * 3 + 1] * horizontal;
+        out[o + 2] = shaderHeight(positions[i * 3 + 2] * size, mercatorPerMeter, transition);
         out[o + 3] = normals[i * 3];
         out[o + 4] = normals[i * 3 + 1];
         out[o + 5] = normals[i * 3 + 2];
@@ -194,6 +213,7 @@ export class NodeModelsLayer implements maplibregl.CustomLayerInterface {
         out[o + 8] = c[2];
         v++;
       }
+      this.ranges.push({ first, count: v - first, x: origin.x, y: origin.y });
     }
     return v;
   }
