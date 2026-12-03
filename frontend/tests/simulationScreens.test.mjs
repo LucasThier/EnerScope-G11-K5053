@@ -446,3 +446,18 @@ test('the selector starts on «Última», reads the history and warns only for a
   assert.equal(reads, 2, 'a new latest simulation or status reads the history again');
   screen.unmount();
 });
+
+test('the summary of rounds keeps how to read it in an «i» and highlights its headline figures', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const results = await readFile(resolve(root, 'components/economics/ProbabilisticResults.tsx'), 'utf8');
+  const note = 'P10 es bajo, P50 es la mediana y P90 es alto.';
+  // The note lives only inside the popover, next to the heading of the headline cards.
+  assert.equal(results.split(note).length, 2, 'the note is written once');
+  assert.match(results, /<h2 id="probabilistic-highlights" className=\{blockHeading\}>Resultados principales<\/h2>\s*<InfoPopover title="[^"]+">\s*P10 es bajo/);
+  assert.doesNotMatch(results, /<p className="[^"]*">P10 es bajo/);
+  const visuals = await readFile(resolve(root, 'components/economics/SummaryVisuals.tsx'), 'utf8');
+  const card = visuals.match(/export function SummaryCard[\s\S]*?\n\}/)[0];
+  assert.match(card, /border-t-4 border-t-brand-800/);
+  assert.match(card, /text-3xl font-bold tabular-nums text-brand-800/);
+  assert.match(card, /<h3 /, 'the cards sit under the «Resultados principales» heading');
+});
