@@ -600,8 +600,9 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   **Agregar nodo** creates at the centre of the view, markers are dragged to
   move a node, *Conectar* works from the node panel, and a node with no position
   is chosen under *Referencias* → *Sin ubicación* and placed with a click.
-  *Proyección* switches **2D** (flat, north up) and **3D** (globe, tilted 50°,
-  rotatable). The three kinds of element read apart at a glance
+  *Proyección* switches **2D** (flat, north up) and **3D** (globe, tilted 60°,
+  rotatable; it opens over the placed nodes, pulled back 1.5 zoom levels from the 2D framing so the
+  curvature and the whole chain read at once). The three kinds of element read apart at a glance
   (`mapModel.ts`): a **facility** is a round badge with its type icon; a
   **pipeline-network node** (`PIPELINE`, `PIPELINE_CONECTION`) a diamond; a
   connection that touches the pipeline network is a **gasoducto** — a thick

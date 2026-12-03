@@ -11,6 +11,7 @@ import { CANVAS_CONTROL_SLOTS, areaCenter, revealArea, revealOffset, toolsStacke
 import type { DeletionRequest } from './diagramInteraction';
 import {
   GLOBE_PITCH,
+  globeEntryZoom,
   LABEL_MIN_ZOOM,
   MAP_PALETTE,
   MODEL_MAX_HEIGHT,
@@ -461,12 +462,10 @@ export function MapView({
     syncModels();
   }
 
-  /** On opening, frames every placed node (the map is keyed by version, so once per version). */
-  function fitToNodes() {
-    const map = mapRef.current;
+  /** The padding that keeps every placed node clear of the controls and the docked panel. */
+  function fitPadding(): number | { top: number; bottom: number; left: number; right: number } {
     const container = containerRef.current;
-    const bounds = nodeBounds(diagramRef.current.nodes);
-    if (!map || !container || !bounds) return;
+    if (!container) return 0;
     const area = revealArea({ width: container.clientWidth, height: container.clientHeight }, rightInsetRef.current);
     const padding = {
       top: area.top + MARKER_SIZE.height,
@@ -475,8 +474,29 @@ export function MapView({
       right: container.clientWidth - area.right + MARKER_SIZE.width,
     };
     const fits = container.clientWidth > padding.left + padding.right && container.clientHeight > padding.top + padding.bottom;
-    map.fitBounds(bounds, { padding: fits ? padding : 0, maxZoom: FIT_MAX_ZOOM, duration: 0 });
+    return fits ? padding : 0;
+  }
+
+  /** On opening, frames every placed node (the map is keyed by version, so once per version). */
+  function fitToNodes() {
+    const map = mapRef.current;
+    const bounds = nodeBounds(diagramRef.current.nodes);
+    if (!map || !containerRef.current || !bounds) return;
+    map.fitBounds(bounds, { padding: fitPadding(), maxZoom: FIT_MAX_ZOOM, duration: 0 });
     setZoom(map.getZoom());
+  }
+
+  /**
+   * Where the 3D view opens: over the placed nodes, pulled back from the framing of the 2D view so the globe's
+   * curvature and the whole chain read at once (see `globeEntryZoom`). Without placed nodes the camera stays put.
+   */
+  function globeCamera(): { center?: maplibregl.LngLat; zoom?: number } {
+    const map = mapRef.current;
+    const bounds = nodeBounds(diagramRef.current.nodes);
+    if (!map || !bounds) return {};
+    const camera = map.cameraForBounds(bounds, { padding: fitPadding(), maxZoom: FIT_MAX_ZOOM });
+    if (!camera) return {};
+    return { center: camera.center as maplibregl.LngLat, zoom: globeEntryZoom(camera.zoom ?? map.getZoom()) };
   }
 
   // Projection: the flat 2D map or the tilted globe with the 3D models.
@@ -491,7 +511,7 @@ export function MapView({
       if (globe) {
         map.dragRotate.enable();
         map.touchZoomRotate.enableRotation();
-        map.easeTo({ pitch: GLOBE_PITCH, duration });
+        map.easeTo({ ...globeCamera(), pitch: GLOBE_PITCH, bearing: 0, duration });
       } else {
         map.dragRotate.disable();
         map.touchZoomRotate.disableRotation();
@@ -500,6 +520,7 @@ export function MapView({
     };
     if (loadedRef.current) apply();
     else map.once('load', apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projection]);
 
   // The marker of each node changes shape between the flat badge and the invisible area over a model.
