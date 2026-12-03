@@ -213,6 +213,15 @@ public class EconomicService {
                 .orElseThrow(() -> new EntityNotFoundException("Economic evaluation not found")));
     }
 
+    /**
+     * An evaluation already loaded (a listing reads many at once), as the screens receive it. A failure to read it belongs to
+     * its scenario and must not leave the caller's shared transaction rollback-only.
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public EvaluationDTO evaluationDto(EconomicEvaluation evaluation) {
+        return dto(evaluation);
+    }
+
     //TODO: revisar parametros de entrada
     @Transactional(noRollbackFor = EntityNotFoundException.class)
     public EconomicConfiguration configuration(UUID versionId) {

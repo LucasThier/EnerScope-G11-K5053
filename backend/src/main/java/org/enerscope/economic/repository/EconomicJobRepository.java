@@ -8,6 +8,16 @@ import org.springframework.data.repository.query.Param;
 public interface EconomicJobRepository extends JpaRepository<EconomicJob,UUID> {
     List<EconomicJob> findByScenarioIdOrderByCreatedAtDesc(UUID scenarioId);
     boolean existsByVersionIdIn(Collection<UUID> versionIds);
+
+    /** The newest job of each of these scenarios, without its input (one query, whatever the history). Ties may repeat a scenario. */
+    @Query("select new org.enerscope.economic.repository.LatestJob(j.id, j.scenario.id, j.status, j.completedRounds, j.rounds, "
+            + "j.errorMessage, j.createdAt) from EconomicJob j where j.scenario.id in :ids and j.createdAt = "
+            + "(select max(x.createdAt) from EconomicJob x where x.scenario.id = j.scenario.id)")
+    List<LatestJob> findLatestByScenarioIdIn(@Param("ids") Collection<UUID> ids);
+
+    /** Which of these scenarios have a queued or running job. */
+    @Query("select distinct j.scenario.id from EconomicJob j where j.scenario.id in :ids and j.status in :statuses")
+    List<UUID> scenarioIdsWithJobIn(@Param("ids") Collection<UUID> ids, @Param("statuses") Collection<EconomicJobStatus> statuses);
     boolean existsByScenarioIdAndStatusIn(UUID scenarioId,Collection<EconomicJobStatus> statuses);
     Optional<EconomicJob> findByIdAndScenarioId(UUID id,UUID scenarioId);
     List<EconomicJob> findByVersionIdOrderByCreatedAtDesc(UUID versionId);
