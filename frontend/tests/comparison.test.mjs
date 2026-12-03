@@ -1395,16 +1395,15 @@ test('the evolution chart: one card with its tabs, names at the end of the lines
   assert.doesNotMatch(chart, /text-\[(10|11|13|15|17)px\]|font-size/);
 });
 
-test('«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route', async () => {
-  const { DETAILED_REPORTS, COMING_SOON } = resultApi;
+test('«Reportes detallados»: the four reports of the mockup, informative only: no «Próximamente» chip and no «Ir a Reportes» link while Reportes has no route', async () => {
+  const { DETAILED_REPORTS } = resultApi;
   assert.deepEqual(DETAILED_REPORTS.map(r => r.title), ['Todos los indicadores', 'Flujos por nodo', 'Rondas y semillas', 'Año por año']);
-  assert.ok(DETAILED_REPORTS.every(r => r.to === null && r.text.endsWith('.')));
-  assert.equal(COMING_SOON, 'Próximamente');
+  assert.ok(DETAILED_REPORTS.every(r => r.text.endsWith('.') && !('to' in r)));
+  assert.equal(resultApi.COMING_SOON, undefined);
   const { readFile } = await import('node:fs/promises');
   const reports = await readFile(new URL('../src/components/comparison/DetailedReports.tsx', import.meta.url), 'utf8');
   assert.match(reports, /<h2 id="detailed-reports" className=\{blockHeading\}>Reportes detallados<\/h2>/);
-  assert.match(reports, /report\.to \? <Link to=\{report\.to\}/, 'a link only with a route');
-  assert.match(reports, /<ScenarioStatusChip label=\{COMING_SOON\} tone="neutral"/);
+  assert.doesNotMatch(reports, /Próximamente|COMING_SOON|ScenarioStatusChip|Ir a Reportes|<Link/, 'no chip and no link: Reportes has no route');
   assert.doesNotMatch(reports, /href=|tabIndex|onClick/, 'not clickable, not focusable');
   const nav = await readFile(new URL('../src/components/layout/navItems.tsx', import.meta.url), 'utf8');
   assert.match(nav, /\{ label: 'Reportes', icon: <ReportIcon \/>, availability: 'soon' \}/, 'when Reportes gets a route, give the reports theirs');

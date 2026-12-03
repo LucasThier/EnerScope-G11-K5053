@@ -1048,7 +1048,7 @@ date), *Diferencias contra* (screen state), the conclusion (highest NPV, its lea
 every scenario with its range, *Líder por indicador*, *Ventajas y desventajas*, *Rango de cada indicador*, *Dónde se
 limita la cadena de valor* (one row per scenario, one column per stage, the use of capacity of each node with a 0–100 % bar, «Mayor uso» and «Saturado» from 95 %; the loss of each node in the box's tooltip, and as the main figure only in a scenario without capacity data), *Evolución año por año*
 (tabs, crosshair, names at the end of the lines, table of values), *Más indicadores económicos*, a collapsed *Detalle
-completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* («Próximamente» while
+completo* with only taxes, operating hours and the flows per node, and *Reportes detallados* (four informative cards while
 Reportes has no route). Scenarios are compared with each other — there is no reference. Negative figures use `−`
 (U+2212). Scenario colours are the `series-1…8` tokens in `src/index.css` (used only by Comparaciones), one *slot* per chosen scenario: the first free one when it is chosen, kept until it is removed (`assignSlot`/`releaseSlot` in `utils/comparison.ts`). The selection screen hands its slot map to the result through the navigation state; a result opened without it derives slots by the order of the comparison. Charts and their legends add a stroke pattern and a marker shape per slot; headers, the «Elegido» chip and «Tu comparación» use the colour only.
 

@@ -1668,19 +1668,13 @@ export function bottlenecks(lanes: ChainLane[]): ScenarioBottlenecks[] {
 
 // ---------------------------------------------------------------- detailed reports
 
-/**
- * What each report holds. `to` is the route of the report in the Reportes module: null while that module is «Próximamente»
- * (navItems.tsx), so the card is plain text with a «Próximamente» chip and never a link that leads nowhere. Giving it a route
- * turns its title into a link and drops the chip.
- */
-export const DETAILED_REPORTS: { title: string; text: string; to: string | null }[] = [
-  { title: 'Todos los indicadores', text: 'Los 16, con la posición de cada escenario y su distancia al mejor (incluye impuestos y horas de operación).', to: null },
-  { title: 'Flujos por nodo', text: 'Entrada, salida, pérdidas, horas y paradas de cada nodo, en todos los escenarios.', to: null },
-  { title: 'Rondas y semillas', text: 'El resultado de cada ronda, su semilla y los percentiles por indicador.', to: null },
-  { title: 'Año por año', text: 'Flujo de caja, producción y exportación de cada año, en tabla.', to: null },
+/** What each report holds: informative cards. When Reportes gets a route, add the «Ir a Reportes» link next to the block title (not one link per card). */
+export const DETAILED_REPORTS: { title: string; text: string }[] = [
+  { title: 'Todos los indicadores', text: 'Los 16, con la posición de cada escenario y su distancia al mejor (incluye impuestos y horas de operación).' },
+  { title: 'Flujos por nodo', text: 'Entrada, salida, pérdidas, horas y paradas de cada nodo, en todos los escenarios.' },
+  { title: 'Rondas y semillas', text: 'El resultado de cada ronda, su semilla y los percentiles por indicador.' },
+  { title: 'Año por año', text: 'Flujo de caja, producción y exportación de cada año, en tabla.' },
 ];
-
-export const COMING_SOON = 'Próximamente';
 
 // ---------------------------------------------------------------- selection
 

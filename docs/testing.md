@@ -6110,7 +6110,7 @@ build` clean, `npm run test:browser` 26 of 26 (`routes-live` excluded). Backend 
 | `«Evolución año por año»: four tabs, the cumulative cash flow first, an empty state without yearly data` | `SERIES_FIELDS`, `hasAnnualData`. |
 | `the names at the end of the lines never overlap, stay near their line and inside the chart` | `placeEndLabels` with eight names at the same value; `wrapName`. |
 | `the evolution chart: one card with its tabs, names at the end of the lines in 12px ink, the legend and the table of values` | Static scan of `ComparisonChart.tsx`. |
-| `«Reportes detallados»: the four reports of the mockup, «Próximamente» and no link while Reportes has no route` | `DETAILED_REPORTS`, `DetailedReports.tsx`, Reportes still `availability: 'soon'`. |
+| `«Reportes detallados»: the four reports of the mockup, informative only: no «Próximamente» chip and no «Ir a Reportes» link while Reportes has no route` | `DETAILED_REPORTS` (no `to`), `DetailedReports.tsx` (no chip, no `Link`), Reportes still `availability: 'soon'`. |
 | `a difference and every figure of the screen write negatives with the minus sign, never a hyphen` | `MINUS`, `signedDifference`, `compactMetric`. |
 
 Removed with their helpers: `the distance to the best reads in plain words and in the indicator unit` (`gapText`),
@@ -6125,7 +6125,7 @@ with `−`) and `headline numbers are compact but rates and years keep their ful
   besides colour)` (renamed from `… stroke pattern and bar fill …`): `PATTERNS` and `seriesBarBackground` were removed.
   Phase 1b-2 had renamed `charts and legends carry a stroke pattern and a marker shape; …` (no bar fill).
 - `buttonSystem.test.mjs` (11, count kept): the focus-ring table drops `KeyFindings.tsx` and adds
-  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route).
+  `DetailedReports.tsx` (`Link: 1`, for when Reportes has a route); later dropped, as the cards have no link while Reportes has no route.
 - `scenarioRetouches.test.mjs` (phase 1a, count kept): `a link to the picker names the simulation of each scenario in
   «simulaciones»; broken entries are left out` replaced `«Modificar la selección» takes the scenarios that still exist
   and the simulation of each` (the button and `reselectQuery` left the result screen).
@@ -6146,7 +6146,7 @@ empty stage with a dash, «No hay dato» for an input of 0, exactly one «Mayor 
 note and no capacity. The evolution: four tabs (44px under 768px), the legend, 12px axis text, the names at the end of
 the lines at 1280px without overlapping and inside the chart, none at 320px, a tab changes the description and the
 chart's name, the units «i» on the volumes. «Detalle completo» holds only taxes, operating hours and the flows per node;
-«Reportes detallados» has four 16px cards with «Próximamente» and nothing to click. With `SHOT_DIR`, section shots of
+«Reportes detallados» has four 16px informative cards (no «Próximamente», no «Ir a Reportes») and nothing to click. With `SHOT_DIR`, section shots of
 every section (saved) and of the chain and the evolution (unsaved, 3 and 8 scenarios).
 
 ## Comparación: color del escenario en tarjetas y conclusión (tanda 1e) — 2026-12-02

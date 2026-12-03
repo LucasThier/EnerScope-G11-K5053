@@ -704,9 +704,9 @@ try {
         assert.match(m.detailsText, /OPERATING_HOURS/);
         assert.match(m.detailsText, /Flujos por nodo/);
         assert.doesNotMatch(m.detailsText, /que el mejor|NPV|IRR|CAPEX/, `${at}: an indicator shown elsewhere`);
-        // «Reportes detallados»: four cards, «Próximamente», nothing to click.
+        // «Reportes detallados»: four informative cards: no «Próximamente», no «Ir a Reportes» (Reportes has no route), nothing to click.
         assert.deepEqual(m.reports.map((r) => r.title), [['Todos los indicadores', 16], ['Flujos por nodo', 16], ['Rondas y semillas', 16], ['Año por año', 16]]);
-        assert.ok(m.reports.every((r) => /Próximamente$/.test(r.text) && r.links === 0), `${at}: ${JSON.stringify(m.reports)}`);
+        assert.ok(m.reports.every((r) => !/Próximamente/.test(r.text) && r.links === 0), `${at}: ${JSON.stringify(m.reports)}`);
         console.log(`  ${at}: ${rows.map((r) => r.length).join('+')} tarjetas por fila; cajas de ${m.figures.map((f) => f.width).join('/')}px; controles ${m.controls.map((c) => `${c.name} ${c.height}px`).join(', ') || 'ninguno'}`);
         await shot(page, `resultado-${saved ? 'guardada' : 'sin-guardar'}-${count}-${width}`);
         if (saved) await sectionShots(page, `resultado-${count}-${width}`);

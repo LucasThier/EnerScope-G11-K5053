@@ -235,7 +235,7 @@ and content follow proposal A of the redesign mockup; every style comes from the
     scenario, no position chip) and the node flows. The node table lists the union of the nodes matched by identity;
     each column header adds «Versión: X · N nodos» (`chainNodeCounts`).
 14. **Reportes detallados**: four cards (all the indicators, flows per node, rounds and seeds, year by year) that
-    point to the Reportes module. While it has no route they are plain cards with a «Próximamente» chip and no link.
+    describe the Reportes module. Reportes has no route yet, so they are plain informative cards (no chip, no hover, no link); when it has one, a single «Ir a Reportes» link goes to the right of the block title.
 
 The backend's `findings` sentences are not shown any more: the conclusion, the VAN box, «Líder por indicador»,
 «Ventajas y desventajas» and the chain say the same thing with the screen's own words («No se puede calcular»,
