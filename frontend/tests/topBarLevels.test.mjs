@@ -201,21 +201,15 @@ test('the trail gives way in order: the organization first, then a second line',
   }
 });
 
-test('the magnifier and the bell are decoration: hidden from screen readers, nothing to focus or click, only from md', () => {
+test('the magnifier and the bell are gone: the question mark is the only icon, drawn from md and not shrinking', () => {
   const bar = render('/app');
-  // Changed with the guide link: the question mark left this container, which now holds two icons (it held three).
-  const [, attributes, icons] = bar.match(/<div (aria-hidden="true" data-topbar-decorations="true"[^>]*)>((?:<svg\b.*?<\/svg>){2})<\/div><a /);
-  const classes = attributes.match(/class="([^"]*)"/)[1].split(' ');
-  for (const wanted of ['flex', 'gap-6', 'text-ink-500']) assert.ok(classes.includes(wanted), wanted);
-  assert.doesNotMatch(attributes + icons, /<(?:button|a)\b|role=|tabindex|focusable|<title|aria-label|hover:|cursor-/);
-  // In order: magnifier, bell.
-  assert.deepEqual([...icons.matchAll(/<svg\b.*?<\/svg>/g)].map(([svg]) => ['m20 20-3.5-3.5', 'M10 21h4'].find((d) => svg.includes(d))), ['m20 20-3.5-3.5', 'M10 21h4']);
-  // The row (decorations and guide link) is what hides under md and does not shrink.
+  assert.doesNotMatch(bar, /data-topbar-decorations/);
+  assert.doesNotMatch(bar, /m20 20-3\.5-3\.5|M10 21h4/, 'no magnifier or bell drawn in the bar');
+  // The row (the guide link) is what hides under md and does not shrink.
   const row = bar.match(/<div data-topbar-icons="true" class="([^"]*)">/)[1].split(' ');
   for (const wanted of ['hidden', 'md:flex', 'shrink-0']) assert.ok(row.includes(wanted), wanted);
   const code = readFileSync(resolve(root, 'components/layout/TopBarDecorations.tsx'), 'utf8');
-  assert.doesNotMatch(code, /onClick|onKey|use[A-Z]\w*\(|Api\b|fetch\(/);
-  assert.match(code, /DECORATIVE on purpose[\s\S]*?button with an `aria-label`/);
+  assert.doesNotMatch(code, /SearchIcon|BellIcon|onClick|onKey|use[A-Z]\w*\(|Api\b|fetch\(/);
 });
 
 test('the question mark is a link to the user guide: a new tab, noopener noreferrer, named «Guía de uso»', () => {
@@ -241,14 +235,15 @@ test('the question mark is a link to the user guide: a new tab, noopener norefer
 });
 
 test('the room of the trail is what the icons leave: the same names give way sooner beside them', () => {
-  // Changed with the guide link: two icons of 20px with a 24px gap, 12px, the 44px link, and the 16px to the user menu, outside
-  // the nav that `useTrailFit` measures (it was 3 × 20 + 2 × 24 + 16 when the question mark was a bare icon).
-  const decorations = 2 * 20 + 24 + 12 + 44 + 16;
+  // The 44px guide link and the 16px to the user menu, outside the nav that `useTrailFit` measures (the magnifier and the bell
+  // that used to sit beside it are gone).
+  const decorations = 44 + 16;
   assert.match(render('/app'), /<\/nav><div class="flex shrink-0 items-center gap-4 [^"]*"><div data-topbar-icons="true"/);
   const measure = (fit) => ({ full: 500, compact: 300 })[fit];
   assert.equal(fitTrail(560, measure), 'full');
-  assert.equal(fitTrail(560 - decorations, measure), 'compact');
-  assert.equal(fitTrail(400 - decorations, measure), 'wrap');
+  assert.equal(fitTrail(540, measure), 'full');
+  assert.equal(fitTrail(540 - decorations + 1, measure), 'compact');
+  assert.equal(fitTrail(340 - decorations, measure), 'wrap');
   // The hook measures the list, padding of the pill included, against the nav.
   assert.match(readFileSync(resolve(root, 'hooks/useTrailFit.ts'), 'utf8'), /return list\.offsetWidth;[\s\S]*fitTrail\(nav\.clientWidth, draw\)/);
 });

@@ -4481,3 +4481,14 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   (*Lionel-Messi-Argentina-2022-FIFA-World-Cup (cropped).jpg*, **CC BY 4.0**); la licencia exige atribución, por eso el
   pie de la ventana la nombra: no se quita. *Verificación:* `secretChord.test.mjs` (10 casos) y una prueba a mano en
   Chromium (el acorde abre la ventana, la imagen carga y Esc la cierra).
+
+## Messi enano y íconos de la barra quitados — 2026-12-08
+- 2026-12-08 — **Se elimina el easter egg «Messi enano» (solo front).** Se borraron `MessiEnano.tsx`, `useSecretChord.ts`,
+  `utils/secretChord.ts`, `assets/messi-enano.jpg` (con su atribución CC BY 4.0) y `secretChord.test.mjs`; `App.tsx` ya no
+  monta `<MessiEnano />`. La entrada del 2026-12-03 queda como historia: el atajo Ctrl + Alt + 6 + 9 ya no hace nada.
+- 2026-12-08 — **Se quitan la lupa y la campana hardcodeadas de la barra superior (solo front).** Eran decoración
+  (`aria-hidden`, sin acción). `TopBarDecorations` conserva solo el «?» de la guía de uso; `BellIcon` se borró de
+  `icons.tsx` (`SearchIcon` sigue en `SearchField`). El espacio reservado al lado de la ruta baja de 96 px a 60 px (enlace
+  de 44 px + 16 px hasta el menú de usuario), así que los nombres largos tardan más en pasar de `full` a `compact`/`wrap`.
+  Cuando haya búsqueda o notificaciones reales, deben ser botones con `aria-label`. Tests: `topBarLevels.test.mjs`,
+  `topBarHeadings-browser.mjs` (no corre en `npm test`; no se ejecutó).
