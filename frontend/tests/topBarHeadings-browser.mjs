@@ -4,8 +4,7 @@
 // screen has exactly one h1 inside the screen; and a nested screen has its «volver» as the page's first line. At 768px
 // and 1280px the bar links to the levels above, and the «volver» is gone; 767px is still the narrow side. From 320px to
 // 1920px, with everyday names and with long ones: the organization gives way first, then the trail takes a second line.
-// The switcher is a pill (resting, hover, open, with no project), and, beside the user menu, the magnifier and the bell (decoration, out of the tab order) and the
-// question mark (a link to the user guide, 44px, a stop of the tab order) are drawn from 768px.
+// The switcher is a pill (resting, hover, open, with no project), and, beside the user menu, the question mark (a link to the user guide, 44px, a stop of the tab order) is drawn from 768px.
 // Like every *-browser.mjs it is NOT part of `npm test`; it starts its own Vite (browserHarness.mjs) and mocks the API
 // here:
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs npm run test:browser -- topBarHeadings
@@ -91,13 +90,13 @@ const measureBar = (page) => page.evaluate(() => {
     switcher: box(list.firstElementChild.firstElementChild),
     user: box(header.querySelector('button[aria-label$="Menú de usuario"]')),
     fit: nav.dataset.fit,
-    // The two decorative icons and the guide link (none where they are not drawn), the folder of the switcher and how its pill sits in the bar.
-    icons: [...header.querySelectorAll('[data-topbar-decorations] > svg, [data-topbar-guide]')].filter((el) => el.getClientRects().length).map(box),
+    // The guide link (none where it is not drawn), the folder of the switcher and how its pill sits in the bar.
+    icons: [...header.querySelectorAll('[data-topbar-guide]')].filter((el) => el.getClientRects().length).map(box),
     folder: [...list.querySelectorAll(':scope > li:first-child svg.max-\\[400px\\]\\:group-data-\\[fit\\=wrap\\]\\/trail\\:hidden')].some((el) => el.getClientRects().length > 0),
     offCentre: (() => {
       const middle = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
       const pill = list.firstElementChild.firstElementChild;
-      return [pill, header.querySelector('button[aria-label$="Menú de usuario"]'), ...[...header.querySelectorAll('[data-topbar-decorations] > svg, [data-topbar-guide]')].filter((el) => el.getClientRects().length)]
+      return [pill, header.querySelector('button[aria-label$="Menú de usuario"]'), ...[...header.querySelectorAll('[data-topbar-guide]')].filter((el) => el.getClientRects().length)]
         .map((el) => Math.abs(middle(el) - middle(nav)));
     })(),
     list: { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight },
@@ -122,7 +121,7 @@ async function checkBar(page, width, at) {
   assert.equal(bar.user.height, 44, `${at}: user menu height`);
   assert.ok(bar.user.width >= 44, `${at}: the avatar is not squeezed (${bar.user.width}px)`);
   assert.ok(bar.switcher.right <= bar.user.left && bar.trail.right <= bar.user.left, `${at}: the trail covers the user menu`);
-  assert.equal(bar.icons.length, width >= 768 ? 3 : 0, `${at}: decorative icons`);
+  assert.equal(bar.icons.length, width >= 768 ? 1 : 0, `${at}: the guide link`);
   if (bar.icons.length) {
     const row = [bar.trail, ...bar.icons, bar.user];
     assert.ok(row.every((part, i) => i === 0 || row[i - 1].right <= part.left), `${at}: trail, icons and user menu overlap ${JSON.stringify(row)}`);
@@ -431,7 +430,7 @@ try {
     await context.close();
   }
 
-  // The pill, the two decorative icons and the guide link: not controls, not in the tab order, and the pill's states.
+  // The pill and the guide link: the pill's states and the tab order.
   for (const width of [320, 375, 768, 1280, 1440, 1920]) {
     const { context, page, errors } = await open(width, demo);
     const at = `${width}px, pastilla e íconos`;
@@ -459,13 +458,8 @@ try {
     await page.keyboard.press('Shift+Tab');
     assert.ok(await trigger.evaluate((el) => el === document.activeElement), `${at}: and back`);
     assert.match(await trigger.evaluate((el) => getComputedStyle(el).boxShadow), /0px 0px 0px 2px/, `${at}: focus ring`);
-    const decorations = await header.locator('[data-topbar-decorations]').evaluate((el) => ({
-      hidden: el.getAttribute('aria-hidden'),
-      controls: el.querySelectorAll('button, a, input, [role], [tabindex], [onclick], [title]').length,
-      cursors: [...new Set([el, ...el.querySelectorAll('*')].map((node) => getComputedStyle(node).cursor))],
-    }));
-    assert.deepEqual(decorations, { hidden: 'true', controls: 0, cursors: ['auto'] }, `${at}: decoration only`);
-    // The question mark is the one real control among the icons: a link to the guide, 44px, in the DOM at every width but
+    assert.equal(await header.locator('[data-topbar-decorations]').count(), 0, `${at}: the magnifier and the bell are gone`);
+    // The question mark is the only icon left: a link to the guide, 44px, in the DOM at every width but
     // drawn only from 768px, where the bar has room for it (under it the trail keeps the room).
     assert.deepEqual(await guide.evaluate((el) => ({ href: el.getAttribute('href'), target: el.target, rel: el.rel.split(' ').sort(), name: el.getAttribute('aria-label') })),
       { href: '/guia/index.html', target: '_blank', rel: ['noopener', 'noreferrer'], name: 'Guía de uso' }, `${at}: the guide link`);

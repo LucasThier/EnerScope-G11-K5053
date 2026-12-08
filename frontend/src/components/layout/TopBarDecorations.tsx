@@ -1,5 +1,5 @@
 import { iconButtonClasses } from '../ui/iconButtonClasses';
-import { BellIcon, HelpIcon, SearchIcon } from '../ui/icons';
+import { HelpIcon } from '../ui/icons';
 
 /** The user guide, a static file of `public/guia/`. The file is named so that the router never takes the address. */
 export const GUIDE_HREF = '/guia/index.html';
@@ -8,21 +8,15 @@ export const GUIDE_HREF = '/guia/index.html';
 const LINK_HOVER = 'hover:bg-nav-hover hover:text-ink-800';
 
 /**
- * Search and notifications, DECORATIVE on purpose: neither does anything yet, so they are drawings in a container hidden
- * from screen readers, with nothing to focus, hover or click. When one gains a function it must become a
- * button with an `aria-label`, outside this hidden container. The question mark is the exception: it is a real link to the user guide,
- * named «Guía de uso», which opens in a new tab and has the 44px area and focus ring of an icon button. Under `md` all
- * three give their room to the trail.
+ * The top bar's one icon: the question mark, a real link to the user guide, named «Guía de uso», which opens in a new tab
+ * and has the 44px area and focus ring of an icon button. It is drawn from `md` up; under `md` it gives its room to the trail.
+ * (The component keeps its old name: the search and notification drawings that were decoration beside it are gone.)
  *
  * The container does not shrink, so the trail's nav, which `useTrailFit` measures, is what is left beside it.
  */
 export function TopBarDecorations() {
   return (
-    <div data-topbar-icons className="hidden shrink-0 items-center gap-3 md:flex">
-      <div aria-hidden="true" data-topbar-decorations className="flex items-center gap-6 text-ink-500">
-        <SearchIcon className="h-5 w-5" />
-        <BellIcon className="h-5 w-5" />
-      </div>
+    <div data-topbar-icons className="hidden shrink-0 items-center md:flex">
       <a
         href={GUIDE_HREF}
         target="_blank"

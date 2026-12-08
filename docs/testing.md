@@ -2,7 +2,7 @@
 
 The simulation v2 cases appear in [Hourly flows and distributed income](#hourly-flows-and-distributed-income).
 
-Frontend, latest (2026-12-03, [*secretChord.test.mjs*](#secretchordtestmjs--unit--static-10)): **1007 tests in 83 files** (`npm test`), 0 failures and skips; backend unchanged, not run.
+Frontend, latest (2026-12-08, [*topBarLevels.test.mjs*](#pastilla-del-selector-e-íconos-decorativos-tanda-h5b--2026-11-30)): **997 tests in 82 files** (`npm test`), 0 failures and skips; backend unchanged, not run. The "Messi enano" easter egg and the top bar's magnifier and bell were removed: `secretChord.test.mjs` (10 cases) is gone and `topBarLevels.test.mjs` keeps its count.
 
 A registry of the automated tests: what each test class covers and what every
 case verifies. **Keep this in sync with the code** — whenever you add, remove or
@@ -64,24 +64,6 @@ Playwright scripts `frontend/tests/*-browser.mjs` (`npm run test:browser`, not p
 Frontend **502 tests in 51 files** (`npm test`), 502 pass, 0 fail, 0 skipped (was 479 in 49; these figures supersede
 the frontend total above). 23 new cases; `pageHeader.test.mjs` keeps its 10, and its static scan now allows
 `EditorPage` exactly one `<h1 className="sr-only">`.
-
-### `secretChord.test.mjs` — unit / static (10)
-
-Ctrl + Alt + 6 + 9 (the "Messi enano" easter egg, see `docs/considerations.md`). `createChordDetector` is fed fake key
-events and a fake clock; no DOM.
-
-| Case | What it verifies |
-| --- | --- |
-| `chordFiresWhenSixThenNineArePressedWithCtrlAlt` | 6 then 9 with Ctrl + Alt completes the chord. |
-| `chordFiresWhenNineThenSixArePressedWithCtrlAlt` | The order does not matter. |
-| `chordAcceptsTheNumericKeypad` | `Numpad6` + `Numpad9` count too. |
-| `chordIgnoresModifierKeysPressedBetweenTheDigits` | Pressing Alt/Ctrl between the digits does not break it. |
-| `chordNeedsBothCtrlAndAlt` | Without Ctrl, without Alt or without both, it never fires. |
-| `chordIsBrokenByAnotherKeyBetweenTheDigits` | Any other key between the digits resets it. |
-| `chordIsBrokenWhenCtrlOrAltIsReleasedBetweenTheDigits` | A key without Ctrl/Alt resets it. |
-| `chordExpiresAfterTheWindow` | A 9 more than 1.5 s after the 6 does not complete it. |
-| `chordIgnoresKeyAutoRepeatAndCanFireAgain` | Held-key repeats are ignored; the chord can fire again afterwards. |
-| `chordIsMountedAtTheRootOfTheApp` | `App.tsx` renders `<MessiEnano />`. |
 
 ### `valueChainEditor.test.mjs` — unit / component / static (19; 14 since paso 2a, see below)
 
@@ -5840,8 +5822,8 @@ Not covered: the dark theme, and how the bar looks (hover, spacing, contrast of 
 | --- | --- |
 | `canvasTools.test.mjs`, *the trigger is a quiet pill…* | Classes of the trigger (fill, hover, radius, padding, focus ring; no brand fill, border or width cap); folder, grey *organization /*, bold project, chevron; open: darker fill and chevron turned. The accessible name with a project is in *the trigger names the organization and the project*. |
 | `canvasTools.test.mjs`, *with no project the pill invites to pick one…* | *Elegí un proyecto* as text and accessible name, folder and chevron, no organization. |
-| `topBarLevels.test.mjs`, *the three icons are decoration…* | Order; `aria-hidden`; no button, link, role, tabindex, title, hover or cursor; `hidden md:flex`; no handler, hook or request in the component. |
-| `topBarLevels.test.mjs`, *the room of the trail is what the icons leave…* | The icons sit outside the nav; with the room they take, `fitTrail` goes to `compact` and then `wrap` sooner; the hook measures the list against the nav. |
+| `topBarLevels.test.mjs`, *the magnifier and the bell are gone…* (was *the three icons are decoration…*; changed 2026-12-08) | No `data-topbar-decorations` container, no magnifier or bell drawn; the remaining row is `hidden md:flex shrink-0`; no `SearchIcon`/`BellIcon`, handler, hook or request in the component. |
+| `topBarLevels.test.mjs`, *the room of the trail is what the icons leave…* | The guide link (44px + 16px) sits outside the nav; with the room they take, `fitTrail` goes to `compact` and then `wrap` sooner; the hook measures the list against the nav. |
 
 ### Browser (`topBarHeadings-browser.mjs`, mocked API)
 

@@ -720,11 +720,12 @@ inside the `MyOrganizationsProvider` and the sidebar provider.
   stay plain text. With the sidebar fixed the pill's edge is at x=264. The order
   in which names give way is `useTrailFit`'s; the pill's padding is part of the
   width it measures.
-- **Three decorative icons** (`TopBarDecorations`): search, notifications and
-  help, left of the user menu, from `md` up. They **do nothing on purpose**: an
-  `aria-hidden` container, not focusable, no hover, cursor or click. When one
-  gains a function it must become a button with an `aria-label`, outside that
-  container. The container does not shrink, so the trail's nav is what is left.
+- **Guide link** (`TopBarDecorations`): the question mark, a real link to the
+  user guide named *Guía de uso* (new tab, 44px, focus ring), left of the user
+  menu, from `md` up. The decorative search and notification icons that used to
+  sit beside it were removed (2026-12-08); a future search or notification
+  control must be a real button with an `aria-label`. The container does not
+  shrink, so the trail's nav is what is left.
 - **Top bar on narrow screens** (320px, or 200% zoom). The menu button, the
   brand and the user menu keep their size; the switcher takes the rest and wraps
   its project name. The folder is dropped only under 400px and only when the
