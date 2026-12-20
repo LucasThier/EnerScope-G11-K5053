@@ -2,7 +2,7 @@ import { LoadingState } from '../components/ui/LoadingState';
 import { disclosureClasses } from '../components/ui/disclosureClasses';
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { chain, money, outcome, quantity, scenarios } from './caseData';
-import { container, eyebrow, heading, lead, link, section, subheading } from './styles';
+import { container, disclosureMotion, eyebrow, heading, lead, link, section, subheading } from './styles';
 import { track } from './contact';
 
 const CaseBoard = lazy(() => import('./CaseBoard'));
@@ -86,7 +86,6 @@ export function InvestmentCase() {
             </div>
           </div>
         </div>
-        <a className={link + ' text-sm'} href="/landing/base-model.png" target="_blank" rel="noopener">Ver captura del modelo base ↗</a>
         <div className="mt-9 overflow-x-auto" tabIndex={0} role="region" aria-label="Comparación de los tres escenarios">
           <table className="w-full min-w-[534px] text-right text-sm tabular-nums sm:text-base [&_td]:p-2 [&_th]:p-2 [&_th:first-child]:text-left md:[&_td]:p-4 md:[&_th]:p-4">
             <caption className="pb-3 text-left font-bold">Resultados de la simulación · Año operativo 2031</caption>
@@ -104,7 +103,7 @@ export function InvestmentCase() {
           </table>
         </div>
         <p className="my-6 max-w-[72ch] text-xl">Ampliar el pozo deja el mismo volumen en el buque. Ampliar el gasoducto permite exportar <strong>350.000 unidades más</strong> en el año y eleva el VAN en <strong>USD 175.454,55</strong> frente al caso base.</p>
-        <details className="max-w-[80ch] space-y-3 [--color-ink-800:var(--color-auth-panel-ink)]">
+        <details className={disclosureMotion + ' max-w-[80ch] space-y-3 [--color-ink-800:var(--color-auth-panel-ink)]'}>
           <summary className={disclosureClasses}>Ver supuestos de la comparación</summary>
           <p>Inversión base de USD 100.000 al cierre de 2030. Cada ampliación lleva el desembolso total a USD 150.000. El modelo evalúa un año operativo de 8.760 horas, con una tasa de descuento del 10 %, un precio de USD 1 por unidad exportada y un impuesto ilustrativo del 30 %. El volumen cuenta cargas despachadas por el buque, de 1.000 unidades cada una.</p>
           <p>Las unidades son propias del simulador. Los importes y capacidades corresponden a un ejercicio simplificado con supuestos constantes y sin gastos operativos. El VAN corresponde al escenario completo. La demo muestra resultados de simulaciones ya ejecutadas.</p>

@@ -42,7 +42,7 @@ function Canvas({ columns, selected, onSelect }: Props & { columns: number }) {
         onNodeClick={(_, node) => onSelect(node.id)}
         onNodeDragStart={(_, node) => onSelect(node.id)}
         nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
-        multiSelectionKeyCode={null} selectionKeyCode={null}
+        multiSelectionKeyCode={null} selectionKeyCode={null} panActivationKeyCode={null}
         panOnDrag={!window.matchMedia('(pointer: coarse)').matches} zoomOnScroll={false} preventScrolling={false} zoomOnDoubleClick={false}
         fitView fitViewOptions={fit} minZoom={0.25} maxZoom={2}
         proOptions={{ hideAttribution: true }}

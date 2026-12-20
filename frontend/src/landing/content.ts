@@ -82,12 +82,12 @@ export const plans = [
     description: "Particulares, estudiantes y profesionales independientes",
     features: [
       ["Usuarios", "1"],
-      ["Proyectos activos", "3"],
-      ["Escenarios por comparación", "Hasta 2"],
+      ["Proyectos activos", "5"],
+      ["Escenarios por comparación", "Hasta 3"],
       ["Importación masiva de nodos", "No incluido"],
       ["Permisos y versiones en equipo", "No incluido"],
       ["Múltiples organizaciones", "No incluido"],
-      ["Capacitación personalizada", "No incluido"],
+      ["Capacitación personalizada", "No incluida"],
       ["Soporte", "Estándar"]
     ],
     location: "plan_individual",
@@ -103,7 +103,7 @@ export const plans = [
       ["Importación masiva de nodos", "Incluida"],
       ["Permisos y versiones en equipo", "Incluidos"],
       ["Múltiples organizaciones", "No incluido"],
-      ["Capacitación personalizada", "Opcional"],
+      ["Capacitación personalizada", "No incluida"],
       ["Soporte", "Prioritario"]
     ],
     location: "plan_profesional",

@@ -9,3 +9,12 @@ export const lead = 'mt-5 max-w-[65ch] text-[1.08rem] leading-relaxed text-[#505
 export const link = 'mt-5 inline-block font-bold text-[#126840] underline-offset-4 hover:opacity-80';
 export const pill = 'inline-flex items-center justify-center rounded-full px-6 py-3 font-bold transition-colors';
 export const primary = pill + ' bg-[#16794a] text-auth-action-text hover:bg-[#105734]';
+
+// Native disclosures still toggle immediately on browsers without ::details-content.
+export const disclosureMotion =
+  'motion-safe:[interpolate-size:allow-keywords] motion-safe:[&::details-content]:overflow-clip ' +
+  'motion-safe:[&::details-content]:h-0 motion-safe:open:[&::details-content]:h-auto ' +
+  'motion-safe:[&::details-content]:opacity-0 motion-safe:open:[&::details-content]:opacity-100 ' +
+  'motion-safe:[&::details-content]:transition-[height,opacity,content-visibility] ' +
+  'motion-safe:[&::details-content]:transition-discrete motion-safe:[&::details-content]:duration-300 ' +
+  'motion-safe:[&::details-content]:ease-out';

@@ -36,7 +36,7 @@ function Navigation() {
         <button ref={toggle} className="size-11 text-2xl lg:hidden" aria-expanded={open} aria-controls="nav-links"
           aria-label={open ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setOpen(!open)}>{open ? '×' : '☰'}</button>
         <nav id="nav-links" aria-label="Navegación principal"
-          className={(open ? 'flex' : 'hidden') + ' items-center gap-5 text-sm font-bold max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:flex-col max-lg:bg-[#fbf8f1] max-lg:p-6 max-lg:shadow-lg lg:flex xl:gap-7'}>
+          className={(open ? 'flex' : 'hidden') + ' items-center gap-5 text-sm font-bold max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:flex-col max-lg:bg-[#fbf8f1] max-lg:p-6 max-lg:shadow-lg max-lg:motion-safe:transition-[opacity,translate] max-lg:motion-safe:duration-200 max-lg:motion-safe:starting:-translate-y-2 max-lg:motion-safe:starting:opacity-0 lg:flex xl:gap-7'}>
           {navigation.map(([id, label]) => <a className="underline-offset-4 hover:opacity-80" key={id} href={'#' + id}>{label}</a>)}
           <a className="underline-offset-4 hover:opacity-80" href="/login">Ingresar</a>
           <a className={primary} href="#contacto" onClick={() => track('demo_cta_click', 'navegacion')}>Solicitar demo</a>
@@ -51,15 +51,40 @@ export default function LandingPage() {
     enableAnalytics(import.meta.env.VITE_GA4_MEASUREMENT_ID?.trim() ?? '');
     // Hash links may arrive before the lazy entry has mounted.
     const target = document.getElementById(window.location.hash.slice(1));
-    target?.scrollIntoView();
+    target?.scrollIntoView({ behavior: 'instant' });
     if (!target) return;
     const initialScroll = window.scrollY;
     let active = true;
     void document.fonts.ready.then(() => {
-      if (active && window.scrollY === initialScroll) target.scrollIntoView();
+      if (active && window.scrollY === initialScroll) target.scrollIntoView({ behavior: 'instant' });
     });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!('IntersectionObserver' in window) || !Element.prototype.animate) return;
+    const root = document.documentElement;
+    root.classList.add('motion-safe:scroll-smooth');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // Animate once on entry. Content remains visible without an observer or JS animation support.
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        if (!reduced.matches && !target.matches(':focus-within')) {
+          target.animate(
+            [{ opacity: 0.15, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
+            { duration: 460, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
+          );
+        }
+      }
+    });
+    document.querySelectorAll('#contenido :is(h2, article, #solucion li, #nosotros li)').forEach(item => observer.observe(item));
+    return () => {
+      observer.disconnect();
+      root.classList.remove('motion-safe:scroll-smooth');
+    };
+  }, []);
+
   return (
     <div className="bg-[#fbf8f1] font-['DM_Sans','Segoe_UI',sans-serif] leading-relaxed text-[#17211a] [color-scheme:light] [&_:is(h1,h2,h3,h4)]:font-['League_Spartan','Segoe_UI',sans-serif] [&_button]:cursor-pointer [&_summary]:cursor-pointer [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2">
       <link rel="canonical" href="https://enerscope.org/" />

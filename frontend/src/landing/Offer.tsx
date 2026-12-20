@@ -4,7 +4,7 @@ import { textLinkClasses } from '../components/ui/linkClasses';
 import { useState, type FormEvent } from 'react';
 import { plans, questions, team } from './content';
 import { draft, track } from './contact';
-import { container, eyebrow, heading, lead, link, pill, primary, section, split, subheading } from './styles';
+import { container, disclosureMotion, eyebrow, heading, lead, link, pill, primary, section, split, subheading } from './styles';
 
 function HelpAndTeam() {
   return <>
@@ -17,9 +17,9 @@ function HelpAndTeam() {
           <a className={link} href="#contacto">Hablar con el equipo →</a>
         </header>
         <div>{questions.map(([question, answer]) =>
-          <details key={question} className="border-t border-[#c8cbbd] py-2 last:border-b [--color-ink-800:var(--color-auth-panel-ink)] [&_summary]:text-lg">
+          <details key={question} className={disclosureMotion + ' border-t border-[#c8cbbd] py-2 last:border-b [--color-ink-800:var(--color-auth-panel-ink)] [&_summary]:text-lg'}>
             <summary className={disclosureClasses}>{question}</summary>
-            <p className="mt-3">{answer}</p>
+            <p className="pt-3">{answer}</p>
           </details>
         )}</div>
       </div>
@@ -76,17 +76,21 @@ export function Offer() {
       <p className="mt-3 text-sm">Propuesta comercial orientativa. Consultá precios, cupos y condiciones de soporte antes de contratar.</p>
       <div className="mt-10 grid gap-5 lg:grid-cols-3">
         {plans.map(item =>
-          <article key={item.name} className={'flex flex-col rounded-3xl border bg-auth-panel p-6 ' +
-            (item.name === 'Profesional' ? 'border-[#16794a] shadow-lg' : 'border-[#dfdfd5]')}>
+          <article key={item.name} className={'flex flex-col rounded-3xl border p-6 ' +
+            (item.name === 'Profesional'
+              ? 'border-[#0f4429] bg-[#0f4429] text-[#fbf8f1] shadow-lg [&_dl>div]:border-[#fbf8f1]/25'
+              : 'border-[#dfdfd5] bg-auth-panel [&_p]:text-[#505c55] [&_dd]:text-[#0f4429] [&_dl>div]:border-[#dedfd5]')}>
             <h3 className={subheading}>{item.name}</h3>
-            <p className="mb-5 text-[#505c55] lg:min-h-20">{item.description}</p>
+            <p className="mb-5 lg:min-h-20">{item.description}</p>
             <dl className="mb-6 flex-1 text-sm">{item.features.map(([label, value]) =>
-              <div key={label} className="flex justify-between gap-3 border-t border-[#dedfd5] py-3 lg:min-h-16">
-                <dt>{label}</dt><dd className="text-right font-bold text-[#0f4429]">{value}</dd>
+              <div key={label} className="flex justify-between gap-3 border-t py-3 lg:min-h-16">
+                <dt>{label}</dt><dd className="text-right font-bold">{value}</dd>
               </div>
             )}</dl>
             <a href="#contacto" aria-label={item.cta + ' · ' + item.name}
-              className={item.name === 'Profesional' ? primary : pill + ' border border-[#16794a] text-[#126840] hover:bg-[#e1edd8]'}
+              className={pill + (item.name === 'Profesional'
+                ? ' bg-[#c6e48c] text-[#0a2f1c] hover:bg-[#fbf8f1]'
+                : ' border border-[#16794a] text-[#126840] hover:bg-[#e1edd8]')}
               onClick={() => { setPlan(item.name); setPrepared(false); track('demo_cta_click', item.location); }}>{item.cta}</a>
           </article>
         )}

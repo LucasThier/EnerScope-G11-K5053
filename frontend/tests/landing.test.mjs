@@ -12,6 +12,7 @@ const load = createLoader();
 const { diagram, scenarios, outcome } = load(file('landing/caseData.ts'));
 const { boardColumns, boardEdges, boardNodes } = load(file('landing/caseLayout.ts'));
 const { draft, track } = load(file('landing/contact.ts'));
+const { Offer } = load(file('landing/Offer.tsx'));
 const { InvestmentCase } = load(file('landing/InvestmentCase.tsx'));
 
 test('only root loads the public entry and sign-in leads to the workspace', () => {
@@ -84,6 +85,17 @@ test('the initial case renders the base metrics, all comparison rows and a diagr
   assert.match(html, /id="node-detail" aria-live="polite"/);
   assert.match(html, /aria-pressed="true">Diagrama/);
   assert.match(html, /Mapa 3D/);
+  assert.doesNotMatch(html, /base-model\.png|Ver captura del modelo base/);
+});
+
+test('the landing shows the agreed project and comparison limits and training by plan', () => {
+  const html = renderToStaticMarkup(createElement(Offer));
+  const [individual, professional, corporate] = Array.from(html.matchAll(/<article.*?<\/article>/gs), match => match[0]);
+  assert.match(individual, /Proyectos activos<\/dt><dd[^>]*>5<\/dd>/);
+  assert.match(individual, /Escenarios por comparación<\/dt><dd[^>]*>Hasta 3<\/dd>/);
+  assert.match(professional, /Capacitación personalizada<\/dt><dd[^>]*>No incluida<\/dd>/);
+  assert.match(corporate, /Capacitación personalizada<\/dt><dd[^>]*>Incluida<\/dd>/);
+  assert.equal((html.match(/<details /g) ?? []).length, 10);
 });
 
 test('invalid or blank fields stop the draft at the first error', () => {
