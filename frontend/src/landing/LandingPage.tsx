@@ -97,7 +97,7 @@ export default function LandingPage() {
           <img src="/landing/hero-well.jpeg" alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover object-[42%_center]" />
           <div className="absolute inset-0 -z-10 bg-linear-to-b from-[#063120]/65 via-[#06281d]/55 to-[#071c15]/85" />
           <div className="flex flex-col items-center gap-6">
-            <img src="/landing/logo.png" alt="EnerScope" className="size-24 rounded-full bg-[#fbf8f1] p-3 shadow-xl sm:size-28" />
+            <img src="/landing/logo-white.png" alt="EnerScope" width="1752" height="897" className="h-auto w-36 sm:w-48" />
             <h1 className="max-w-[21ch] text-[clamp(2.6rem,6.8vw,5.7rem)] leading-[1.01] font-bold tracking-tight text-balance">Descubrí dónde invertir para generar más valor.</h1>
             <p className="max-w-[55ch] text-[clamp(1.04rem,2vw,1.36rem)] text-pretty">Modelá la cadena de valor del GNL, anticipá cuellos de botella y compará la rentabilidad de tus inversiones antes de comprometer capital.</p>
             <div className="mt-2 flex gap-3 max-sm:w-full max-sm:flex-col">
