@@ -12,6 +12,7 @@ const load = createLoader();
 const { diagram, scenarios, outcome } = load(file('landing/caseData.ts'));
 const { boardColumns, boardEdges, boardNodes } = load(file('landing/caseLayout.ts'));
 const { draft, track } = load(file('landing/contact.ts'));
+const { Product } = load(file('landing/Product.tsx'));
 const { Offer } = load(file('landing/Offer.tsx'));
 const { InvestmentCase } = load(file('landing/InvestmentCase.tsx'));
 
@@ -86,6 +87,24 @@ test('the initial case renders the base metrics, all comparison rows and a diagr
   assert.match(html, /aria-pressed="true">Diagrama/);
   assert.match(html, /Mapa 3D/);
   assert.doesNotMatch(html, /base-model\.png|Ver captura del modelo base/);
+});
+
+test('each profile tab controls its own panel and only the current one is accessible', () => {
+  const html = renderToStaticMarkup(createElement(Product));
+  const tabs = [...html.matchAll(/<button [^>]*role="tab"[^>]*>/g)];
+  const panels = [...html.matchAll(/<div [^>]*role="tabpanel"[^>]*>/g)];
+  assert.equal(tabs.length, 4);
+  assert.equal(panels.length, tabs.length);
+  for (const [index, id] of ['tecnico', 'finanzas', 'gerencia', 'direccion'].entries()) {
+    const tab = tabs[index][0];
+    const panel = panels[index][0];
+    assert.ok(tab.includes('aria-controls="profile-' + id + '"'));
+    assert.ok(panel.includes('id="profile-' + id + '"'));
+    assert.ok(panel.includes('aria-labelledby="tab-' + id + '"'));
+    assert.equal(tab.includes('aria-selected="true"'), index === 0);
+    assert.equal(panel.includes('aria-hidden="true"'), index !== 0);
+    assert.equal(panel.includes('inert='), index !== 0);
+  }
 });
 
 test('the landing shows the agreed project and comparison limits and training by plan', () => {

@@ -18,16 +18,15 @@ const illustrations = [
 
 function Profiles() {
   const [active, setActive] = useState(0);
-  const profile = profiles[active];
   return (
     <section id="para-quien" className={section + " bg-[#0f4429] bg-[linear-gradient(100deg,#072b1edb,#072b1e99,#071c158a),url('/landing/audience-flng.jpeg')] bg-cover bg-position-[center_62%] text-auth-action-text"}>
       <div className={container}>
         <p className="mb-4 text-xs font-bold tracking-[0.17em] text-[#c6e48c] uppercase">Para quién es</p>
         <h2 className={heading}>Del análisis técnico a la decisión ejecutiva.</h2>
         <div role="tablist" aria-label="Perfiles de trabajo" className="mt-9 mb-5 flex flex-wrap gap-2">
-          {profiles.map(({ id, tab }, i) => <button key={id} role="tab" id={'tab-' + id} aria-controls="profile" aria-selected={active === i}
+          {profiles.map(({ id, tab }, i) => <button key={id} role="tab" id={'tab-' + id} aria-controls={'profile-' + id} aria-selected={active === i}
             tabIndex={active === i ? 0 : -1} onClick={() => setActive(i)}
-            className="rounded-full border border-auth-panel/50 bg-[#082b1e]/80 px-4 py-2 text-sm font-bold aria-selected:bg-auth-panel aria-selected:text-[#0f4429]"
+            className="rounded-full border border-auth-panel/50 bg-[#082b1e]/80 px-4 py-2 text-sm font-bold motion-safe:transition-colors motion-safe:duration-200 aria-selected:bg-auth-panel aria-selected:text-[#0f4429]"
             onKeyDown={event => {
               const next = ({ ArrowRight: (i + 1) % profiles.length, ArrowLeft: (i + profiles.length - 1) % profiles.length,
                 Home: 0, End: profiles.length - 1 } as Record<string, number>)[event.key];
@@ -37,15 +36,25 @@ function Profiles() {
               document.getElementById('tab-' + profiles[next].id)?.focus();
             }}>{tab}</button>)}
         </div>
-        <article role="tabpanel" id="profile" aria-labelledby={'tab-' + profile.id} tabIndex={0} className="grid gap-6 rounded-3xl bg-[#082b1e]/90 p-5 sm:p-9 md:grid-cols-2 md:gap-12">
-          <div><h3 className={subheading}>{profile.title}</h3><p>{profile.text}</p></div>
-          <div className="rounded-2xl bg-auth-panel/10 p-4">
-            <h4 className="mb-3 font-bold text-[#c6e48c]">{profile.label}</h4>
-            {profile.values.map(([key, value]) => <div key={key}>
-              <p className="flex flex-wrap justify-between gap-2 py-1">{key}<strong>{value}</strong></p>
-              {active === 0 && <meter className="w-full" aria-label={key} max={120} value={Number(value)} />}
-            </div>)}
-          </div>
+        {/* Sharing a grid cell reserves the tallest panel at the current width, including wrapped text. */}
+        <article id="profile" className="grid grid-cols-1 rounded-3xl bg-[#082b1e]/90 p-5 sm:p-9">
+          {profiles.map((profile, i) => (
+            <div key={profile.id} role="tabpanel" id={'profile-' + profile.id} aria-labelledby={'tab-' + profile.id}
+              inert={active !== i} aria-hidden={active !== i} tabIndex={active === i ? 0 : -1}
+              className={'col-start-1 row-start-1 grid min-w-0 content-center items-center gap-6 md:grid-cols-2 md:gap-12 ' +
+                (active === i
+                  ? 'motion-safe:transition-[opacity,translate] motion-safe:duration-300 motion-safe:ease-out'
+                  : 'invisible opacity-0 motion-safe:translate-y-2')}>
+              <div><h3 className={subheading}>{profile.title}</h3><p>{profile.text}</p></div>
+              <div className="rounded-2xl bg-auth-panel/10 p-4">
+                <h4 className="mb-3 font-bold text-[#c6e48c]">{profile.label}</h4>
+                {profile.values.map(([key, value]) => <div key={key}>
+                  <p className="flex flex-wrap justify-between gap-2 py-1">{key}<strong>{value}</strong></p>
+                  {profile.id === 'tecnico' && <meter className="w-full" aria-label={key} max={120} value={Number(value)} />}
+                </div>)}
+              </div>
+            </div>
+          ))}
         </article>
         <a className="mt-6 inline-block font-bold hover:opacity-80" href="#caso">Volver al caso ilustrativo ↑</a>
       </div>
