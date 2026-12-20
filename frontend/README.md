@@ -1147,7 +1147,8 @@ The public example in `src/landing/caseData.ts` contains illustrative coordinate
 and three previously evaluated alternatives for 2031. Selecting a node or scenario
 is local to the page. The 2D/3D views load the existing MapLibre editor map on
 demand. They use OpenStreetMap tiles and require WebGL. The diagram works without
-either. No project API or sign-in is required.
+either. Drag nodes or move them with the arrow keys. Hover, tap or focus a node
+to inspect its role. Reset restores the layout and keeps the selected scenario. No project API or sign-in is required.
 
 The contact form opens an email draft to consultas@enerscope.org. The visitor
 sends it from their mail app. Set `VITE_GA4_MEASUREMENT_ID` at build time to

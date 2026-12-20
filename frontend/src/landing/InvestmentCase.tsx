@@ -1,11 +1,11 @@
 import { LoadingState } from '../components/ui/LoadingState';
 import { disclosureClasses } from '../components/ui/disclosureClasses';
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
-import { NodeIcon } from '../components/editor/nodeIcons';
 import { chain, money, outcome, quantity, scenarios } from './caseData';
 import { container, eyebrow, heading, lead, link, section, subheading } from './styles';
 import { track } from './contact';
 
+const CaseBoard = lazy(() => import('./CaseBoard'));
 const CaseMap = lazy(() => import('./CaseMap'));
 const views = { diagram: 'Diagrama', mercator: 'Mapa 2D', globe: 'Mapa 3D' } as const;
 type View = keyof typeof views;
@@ -58,20 +58,18 @@ export function InvestmentCase() {
             </div>
             <p className="px-5 py-3 text-sm text-[#505c55]">Ubicaciones ilustrativas. Seleccioná un marcador para conocer su función.</p>
           </>}
-          {view === 'diagram' && <ol className="grid grid-cols-2 gap-x-5 gap-y-3 px-4 py-5 sm:grid-cols-3 sm:px-6 lg:grid-cols-6" aria-label="Flujo del gas">
-            {chain.map((item, i) =>
-              <li key={item.id} className="relative flex">
-                <button aria-pressed={item.id === selected} aria-controls="node-detail" onClick={() => setSelected(item.id)}
-                  className="flex w-full flex-col items-center justify-center gap-1 rounded-xl border border-[#becdbb] bg-[#f6f9f4] px-1 py-3 text-sm font-bold text-[#0f4429] transition-colors hover:bg-[#dfebd6] aria-pressed:bg-[#0f4429] aria-pressed:text-auth-action-text">
-                  <NodeIcon type={item.type.nodeType} className="size-7" />
-                  {item.name}
-                  {capacity(item.id) && <span className="text-xs font-medium">{capacity(item.id)} u/h</span>}
-                </button>
-                {i < chain.length - 1 && <span aria-hidden="true" className="absolute top-1/2 left-full hidden w-5 -translate-y-1/2 text-center text-[#16794a] lg:block">→</span>}
-              </li>
-            )}
-          </ol>}
-          <p id="node-detail" aria-live="polite" className="px-5 pb-5 sm:px-6"><strong>{node.name}. </strong>{node.description} {capacity(node.id) && <>Capacidad de {capacity(node.id)} unidades por hora.</>}</p>
+          <div hidden={view !== 'diagram'}>
+            <Suspense fallback={<div className="h-[364px]"><LoadingState what="diagrama" /></div>}>
+              <CaseBoard selected={selected} onSelect={setSelected} />
+            </Suspense>
+          </div>
+          <div id="node-detail" aria-live="polite" aria-atomic="true" className="px-5 py-5 sm:px-6">
+            <div className="mb-1 flex flex-wrap items-center gap-3">
+              <strong className="text-lg text-[#0f4429]">{node.name}</strong>
+              {capacity(node.id) && <span className="rounded-full bg-[#edf3e8] px-3 py-1 text-sm font-bold text-[#0f4429]">{capacity(node.id)} unidades/h</span>}
+            </div>
+            <p className="text-[#405347]">{node.description}</p>
+          </div>
           <div className="rounded-b-3xl bg-[#edf3e8] p-5 sm:p-6">
             <div role="group" aria-label="Escenario de inversión" className="flex flex-wrap items-center gap-2">
               <strong className="mr-2 max-sm:w-full">Elegí un escenario</strong>

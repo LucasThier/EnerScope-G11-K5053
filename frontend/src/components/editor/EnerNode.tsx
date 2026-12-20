@@ -38,7 +38,10 @@ function HandleDot({ color }: { color: string }) {
 }
 
 /** Custom diagram node: category icon, the name on up to two lines, then type and state. */
-export function EnerNode({ data, selected }: NodeProps) {
+export function EnerNode({
+  data, selected, draggable, isConnectable = true,
+  sourcePosition = Position.Right, targetPosition = Position.Left,
+}: NodeProps) {
   const d = data as EnerNodeData;
   const { resolved } = useTheme();
   const color = verticalColor(resolved, d.vertical);
@@ -59,18 +62,18 @@ export function EnerNode({ data, selected }: NodeProps) {
         borderStyle: st.border,
         boxShadow: selected ? `0 0 0 3px ${color}55` : undefined,
         opacity: d.state === 'REMOVED' ? 0.5 : 1,
-        // Selected → drag to move; otherwise the body is a connection source.
-        cursor: selected ? 'grab' : 'crosshair',
+        // The public board allows dragging unselected nodes without starting a connection.
+        cursor: draggable || selected ? 'grab' : isConnectable ? 'crosshair' : 'default',
       }}
     >
       {/* Under the body handle (no z-index): the half inside the card starts a
           connection from this node, as the rest of the body does. */}
-      <Handle id="in" type="target" position={Position.Left} style={HANDLE_AREA}>
+      <Handle id="in" type="target" position={targetPosition} style={HANDLE_AREA}>
         <HandleDot color={color} />
       </Handle>
       {/* When not selected, the whole node is a connection source: drag from
           anywhere on it to connect. When selected, it is dragged to move. */}
-      {!selected && (
+      {isConnectable && !selected && (
         <Handle
           id="body"
           type="source"
@@ -110,7 +113,7 @@ export function EnerNode({ data, selected }: NodeProps) {
           </span>
         </div>
       </div>
-      <Handle id="out" type="source" position={Position.Right} style={{ ...HANDLE_AREA, zIndex: 3 }}>
+      <Handle id="out" type="source" position={sourcePosition} style={{ ...HANDLE_AREA, zIndex: 3 }}>
         <HandleDot color={color} />
       </Handle>
     </div>

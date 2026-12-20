@@ -4498,3 +4498,4 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
 - Reserve `/` for the public site, including visitors who already have a session. Use `/app` for workspace redirects. Navigation across the two entry points uses regular links.
 - The example uses saved simulation results, illustrative positions and the editor node catalog. Keep the six locations and capacities separate from customer data. Embedded map gestures and framing are opt-in so the editor keeps its original behavior.
 - Plan descriptions are indicative and do not enforce entitlements. Forms prepare a draft only. Analytics stays disabled without a measurement ID.
+- The public diagram reuses React Flow and EnerNode with fixed edges. Positions stay in component state across scenario and view changes. Reset, a layout breakpoint change or reload restores the initial positions. The editable workspace retains its own connection behavior.

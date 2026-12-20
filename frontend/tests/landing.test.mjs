@@ -10,6 +10,7 @@ const file = name => fileURLToPath(new URL('../src/' + name, import.meta.url));
 const source = name => readFileSync(file(name), 'utf8');
 const load = createLoader();
 const { diagram, scenarios, outcome } = load(file('landing/caseData.ts'));
+const { boardColumns, boardEdges, boardNodes } = load(file('landing/caseLayout.ts'));
 const { draft, track } = load(file('landing/contact.ts'));
 const { InvestmentCase } = load(file('landing/InvestmentCase.tsx'));
 
@@ -44,11 +45,43 @@ test('the three saved results and their changes against base match the simulatio
   assert.match(outcome(scenarios[2]), /350\.000 unidades más.*175\.454,55/);
 });
 
+test('the board fits six unique nodes in connected rows across screen sizes', () => {
+  for (const [width, columns] of [[320, 1], [550, 2], [1120, 3]]) {
+    assert.equal(boardColumns(width), columns);
+    const nodes = boardNodes(columns);
+    assert.deepEqual(nodes.map(n => n.id), diagram.nodes.map(n => n.id));
+    assert.equal(new Set(nodes.map(n => JSON.stringify(n.position))).size, 6);
+    for (const [index, node] of nodes.entries()) {
+      assert.equal(node.domAttributes['aria-controls'], 'node-detail');
+      assert.equal(node.deletable, false);
+      if (!index) continue;
+      const previous = nodes[index - 1];
+      const ports = node.position.y > previous.position.y ? ['bottom', 'top']
+        : node.position.x > previous.position.x ? ['right', 'left'] : ['left', 'right'];
+      assert.deepEqual([previous.sourcePosition, node.targetPosition], ports);
+    }
+  }
+});
+
+test('moving a board node leaves the example, reset layout and five fixed arrows intact', () => {
+  const nodes = boardNodes(3);
+  nodes[0].position.x += 100;
+  assert.equal(boardNodes(3)[0].position.x, 0);
+  assert.equal(diagram.nodes[0].graphData.graphPosition, null);
+  const edges = boardEdges('light');
+  assert.equal(edges.length, 5);
+  for (const [index, edge] of edges.entries()) {
+    assert.deepEqual([edge.source, edge.target], [nodes[index].id, nodes[index + 1].id]);
+    assert.equal(edge.deletable, false);
+    assert.equal(edge.markerEnd.type, 'arrowclosed');
+  }
+});
+
 test('the initial case renders the base metrics, all comparison rows and a diagram without WebGL', () => {
   const html = renderToStaticMarkup(createElement(InvestmentCase));
   assert.match(html, /<dd>700\.000<\/dd>.*<dd>350\.909,09<\/dd>/);
   assert.equal((html.match(/scope="row"/g) ?? []).length, 3);
-  assert.equal((html.match(/aria-controls="node-detail"/g) ?? []).length, 6);
+  assert.match(html, /id="node-detail" aria-live="polite"/);
   assert.match(html, /aria-pressed="true">Diagrama/);
   assert.match(html, /Mapa 3D/);
 });
