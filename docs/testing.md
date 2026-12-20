@@ -2,7 +2,9 @@
 
 The simulation v2 cases appear in [Hourly flows and distributed income](#hourly-flows-and-distributed-income).
 
-Frontend, latest (2026-12-08, [*topBarLevels.test.mjs*](#pastilla-del-selector-e-íconos-decorativos-tanda-h5b--2026-11-30)): **997 tests in 82 files** (`npm test`), 0 failures and skips; backend unchanged, not run. The "Messi enano" easter egg and the top bar's magnifier and bell were removed: `secretChord.test.mjs` (10 cases) is gone and `topBarLevels.test.mjs` keeps its count.
+Frontend, latest (2026-12-20, [public landing](#public-landing)): **1004 tests in 83 files** (`npm test`).
+
+Frontend, previous (2026-12-08, [*topBarLevels.test.mjs*](#pastilla-del-selector-e-íconos-decorativos-tanda-h5b--2026-11-30)): **997 tests in 82 files** (`npm test`), 0 failures and skips; backend unchanged, not run. The "Messi enano" easter egg and the top bar's magnifier and bell were removed: `secretChord.test.mjs` (10 cases) is gone and `topBarLevels.test.mjs` keeps its count.
 
 A registry of the automated tests: what each test class covers and what every
 case verifies. **Keep this in sync with the code** — whenever you add, remove or
@@ -6472,3 +6474,19 @@ M escenarios» stays, and the tooltip still names who has it.
   a saturated bar differs from an unsaturated one and two saturated ones match. Not run on this machine (Playwright is
   not installed).
 - `npm test` passes (997); `tsc -b` and `eslint` clean.
+
+## Public landing
+
+`frontend/tests/landing.test.mjs` — seven Node tests (source contracts, unit and server-rendered markup).
+
+1. Root loads the public entry. Ingresar uses the same-origin login and both successful sign-in paths open the workspace.
+2. The public map connects the six geolocated nodes in order with editing disabled.
+3. Capacities, investment, exports, NPV and changes from base match the three saved evaluations.
+4. The initial diagram, base metrics and three table rows render without WebGL.
+5. The draft stops at the first blank or invalid input.
+6. The email draft preserves the selected plan, subject and encoded message.
+7. A local analytics receiver sees only action and CTA location.
+
+Existing cases updated without changing their counts: `permissionsCharacterization.test.mjs` checks the role mismatch destination (`/app`), `pageHeader.test.mjs` and `headingHierarchy.test.mjs` recognize the public page's separate heading scale, and `linkAndMenuSystem.test.mjs` includes the FAQ and case disclosures.
+
+Browser check: open `/#caso` on desktop and mobile. Switch between diagram, 2D and 3D, activate markers by pointer and keyboard, and compare each scenario against the highlighted row. Check plan preselection, contact validation, and navigation through login and a protected deep link.

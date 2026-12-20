@@ -142,14 +142,14 @@ test('a long title and a custom class are kept', () => {
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-test('every page title is a PageHeader: no screen writes its own h1 (sign-in is the one exception)', () => {
+test('every page title is a PageHeader: no screen writes its own h1 (except sign-in and the public landing)', () => {
   const walk = (directory) =>
     readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
       const full = path.join(directory, entry.name);
       if (entry.isDirectory()) return walk(full);
       return entry.name.endsWith('.tsx') ? [full] : [];
     });
-  const allowed = new Set(['components/ui/PageHeader.tsx', 'pages/LoginPage.tsx']);
+  const allowed = new Set(['components/ui/PageHeader.tsx', 'pages/LoginPage.tsx', 'landing/LandingPage.tsx']);
   const offenders = walk(root)
     .map((file) => ({ name: path.relative(root, file).split(path.sep).join('/'), source: readFileSync(file, 'utf8') }))
     .filter((file) => !allowed.has(file.name) && /<h1\b/.test(file.source))

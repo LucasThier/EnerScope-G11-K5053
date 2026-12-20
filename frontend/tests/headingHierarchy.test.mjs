@@ -33,6 +33,10 @@ const shared = ({ name, level, classes }) => {
 
 /** Headings with a look of their own, as an exact count per file. */
 const OWN_STYLE = {
+  // The public landing has its own marketing scale, as does sign-in.
+  'landing/InvestmentCase.tsx': 2,
+  'landing/Product.tsx': 9,
+  'landing/Offer.tsx': 6,
   'components/dashboard/RecentProjectHero.tsx': 1, // the project's name, the hero of Inicio
   'components/economics/OperationalResults.tsx': 1, // the label of a figure card
   'components/economics/SummaryVisuals.tsx': 1, // the label of a figure card

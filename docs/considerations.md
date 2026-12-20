@@ -4492,3 +4492,9 @@ points at the dated entry of the [Log](#log) (2026-11-22, *Version / Scenario wo
   de 44 px + 16 px hasta el menú de usuario), así que los nombres largos tardan más en pasar de `full` a `compact`/`wrap`.
   Cuando haya búsqueda o notificaciones reales, deben ser botones con `aria-label`. Tests: `topBarLevels.test.mjs`,
   `topBarHeadings-browser.mjs` (no corre en `npm test`; no se ejecutó).
+
+## Public landing and read-only case — 2026-12-20
+
+- Reserve `/` for the public site, including visitors who already have a session. Use `/app` for workspace redirects. Navigation across the two entry points uses regular links.
+- The example uses saved simulation results, illustrative positions and the editor node catalog. Keep the six locations and capacities separate from customer data. Embedded map gestures and framing are opt-in so the editor keeps its original behavior.
+- Plan descriptions are indicative and do not enforce entitlements. Forms prepare a draft only. Analytics stays disabled without a measurement ID.

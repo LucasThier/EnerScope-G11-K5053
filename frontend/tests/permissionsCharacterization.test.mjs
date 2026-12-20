@@ -75,14 +75,14 @@ test('canAddOrganizationMembers: requires an active organization on top of the m
   assert.equal(canAddOrganizationMembers(null, manager, { active: true }), false);
 });
 
-test('RoleRoute: redirects logged-out to /login, role mismatch to /, match renders the outlet', () => {
+test('RoleRoute: redirects logged-out to /login, role mismatch to /app, match renders the outlet', () => {
   state.loggedOut = true;
   assert.deepEqual(RoleRoute({ role: 'ADMIN' }), { navigate: '/login' });
   state.loggedOut = false;
   Object.assign(state, { user: { platformRole: 'ADMIN' } });
   assert.equal(RoleRoute({ role: 'ADMIN' }), 'outlet');
   Object.assign(state, { user: { platformRole: 'USER' } });
-  assert.deepEqual(RoleRoute({ role: 'ADMIN' }), { navigate: '/' });
+  assert.deepEqual(RoleRoute({ role: 'ADMIN' }), { navigate: '/app' });
   assert.equal(RoleRoute({ role: 'USER' }), 'outlet');
   state.user = null;
 });

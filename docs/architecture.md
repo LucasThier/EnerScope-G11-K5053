@@ -105,6 +105,8 @@ and examples, see the [CSV node import guide](importador-csv-nodos.md).
 
 ## Frontend
 
+- The root document loads the public landing and skips session initialization. A full navigation to `/login` loads the application router. Other direct routes load the same router with its existing guards. The landing imports the read-only editor map only when a visitor selects a map view.
+
 - **React 19 + Vite + TypeScript**, styled exclusively with **Tailwind CSS**
   (no hand-written CSS files beyond the single Tailwind import). The design
   tokens live as `@theme` custom properties in `src/index.css` and are the only

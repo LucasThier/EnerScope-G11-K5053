@@ -1135,3 +1135,22 @@ scenario is `OUTDATED`; it is re-read with the rest when a run ends (`onJobSettl
 - **Every page explanation is a `helpText`.** Inicio, Proyectos, Versionado, Mis organizaciones, Gestión de organizaciones and Equipo del proyecto joined the screens of S15/S17; data under a title (the project's name, dates) and notices stay visible (`pageHelp-browser.mjs`).
 - **Versionado and Configuración de escenarios** now carry a `helpText` «i» box too (the project's name stays under the title in Versionado); `pageHelp-browser.mjs` covers both.
 - **Configuración de escenario** has its `helpText` «i» box next to the title; the page's Guardar / Descartar cambios portal buttons stay in the header, after it in Tab order (`pageHelp-browser.mjs`).
+
+## Public landing
+
+Run `npm run dev` and open the root URL. The public page, including `/#caso`,
+`/#planes` and `/#nosotros`, uses the same production build as the app.
+Keep the SPA fallback to `index.html` for deep links and the existing API proxy.
+**Ingresar** loads `/login`. The app takes authenticated users to `/app`.
+
+The public example in `src/landing/caseData.ts` contains illustrative coordinates
+and three previously evaluated alternatives for 2031. Selecting a node or scenario
+is local to the page. The 2D/3D views load the existing MapLibre editor map on
+demand. They use OpenStreetMap tiles and require WebGL. The diagram works without
+either. No project API or sign-in is required.
+
+The contact form opens an email draft to consultas@enerscope.org. The visitor
+sends it from their mail app. Set `VITE_GA4_MEASUREMENT_ID` at build time to
+enable the optional GA4 tag. The three events (`demo_cta_click`,
+`investment_case_click`, `demo_email_draft`) pass only `cta_location`.
+Count inquiries from incoming mail and completed demos from actual meetings.
