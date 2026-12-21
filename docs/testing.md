@@ -1,11 +1,4 @@
 # Test catalog
-
-The simulation v2 cases appear in [Hourly flows and distributed income](#hourly-flows-and-distributed-income).
-
-Frontend, latest (2026-12-20, [public landing](#public-landing)): **1008 tests in 83 files** (`npm test`).
-
-Frontend, previous (2026-12-08, [*topBarLevels.test.mjs*](#pastilla-del-selector-e-íconos-decorativos-tanda-h5b--2026-11-30)): **997 tests in 82 files** (`npm test`), 0 failures and skips; backend unchanged, not run. The "Messi enano" easter egg and the top bar's magnifier and bell were removed: `secretChord.test.mjs` (10 cases) is gone and `topBarLevels.test.mjs` keeps its count.
-
 A registry of the automated tests: what each test class covers and what every
 case verifies. **Keep this in sync with the code** — whenever you add, remove or
 change a test, update the matching entry here (see `AGENTS.md` → Definition of

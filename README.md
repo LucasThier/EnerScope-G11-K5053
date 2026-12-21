@@ -19,8 +19,6 @@ management** (JWT based), **organizations and projects** with scoped roles,
 **versions** of a project's value-chain model (with per-version roles, branches,
 merge and conflicts), and the **economic evaluation** of scenarios.
 
-The frontend serves the public landing at `/`. **Ingresar** opens `/login`, and successful sign-in opens `/app`. The [interactive case](frontend/README.md#public-landing) works without a running API.
-
 ### Vocabulary: Versión and Escenario
 
 Two different concepts, used the same way in the code, the docs and the screens:
