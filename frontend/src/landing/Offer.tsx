@@ -106,15 +106,14 @@ export function Offer() {
           <a className={textLinkClasses('inherit', true)} href="mailto:consultas@enerscope.org">consultas@enerscope.org</a>
         </header>
         <form id="contact-form" noValidate className="grid gap-4 [--color-ink-800:var(--color-auth-panel-ink)] [--color-surface:var(--color-auth-panel)]" onSubmit={submit}
-          onInput={() => { setInvalid(''); setPrepared(false); }} aria-describedby="contact-help">
-          <p id="contact-help">Al preparar el correo se abre tu aplicación de email. Enviá el mensaje desde allí para completar la consulta.</p>
+          onInput={() => { setInvalid(''); setPrepared(false); }}>
           <label>Nombre<input className={field} id="name" name="name" autoComplete="name" required aria-invalid={invalid === 'name'} /></label>
           <label>Email<input className={field} id="email" name="email" type="email" autoComplete="email" required aria-invalid={invalid === 'email'} /></label>
           <label>Plan de interés<select id="plan" name="plan" className={field} value={plan} onChange={e => setPlan(e.target.value)}>
             <option value="">Quiero orientación</option>{plans.map(item => <option key={item.name}>{item.name}</option>)}
           </select></label>
           <label>Mensaje<textarea className={'mt-1 w-full ' + controlTextArea} id="message" name="message" required rows={4} aria-invalid={invalid === 'message'} /></label>
-          <button type="submit" className={primary}>Preparar correo</button>
+          <button type="submit" className={primary}>Enviar Correo</button>
           <p role="status">{invalid ? 'Revisá el campo marcado antes de continuar.' : prepared && 'Enviá el mensaje desde tu aplicación de correo. Si no se abrió, escribí a consultas@enerscope.org.'}</p>
         </form>
       </div>
