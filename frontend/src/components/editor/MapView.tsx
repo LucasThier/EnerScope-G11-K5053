@@ -33,6 +33,8 @@ import { MapMarker } from './MapMarker';
 import { MapLegend } from './MapLegend';
 
 interface MapViewProps {
+  /** Let visitors scroll the surrounding page without zooming the embedded map. */
+  embedded?: boolean;
   diagram: Diagram;
   projection: MapProjection;
   selectedNodeId: string | null;
@@ -75,6 +77,9 @@ const LAYER = {
 const ARROW_IMAGE: Record<MapConnectionKind, string> = { pipeline: 'flow-arrow-pipe', link: 'flow-arrow-link' };
 
 const MAP_LOCALE: Record<string, string> = {
+  'CooperativeGesturesHandler.WindowsHelpText': 'Usá Ctrl + rueda para acercar o alejar el mapa',
+  'CooperativeGesturesHandler.MacHelpText': 'Usá ⌘ + rueda para acercar o alejar el mapa',
+  'CooperativeGesturesHandler.MobileHelpText': 'Usá dos dedos para mover el mapa',
   'Map.Title': 'Mapa',
   'Marker.Title': 'Marcador del mapa',
   'NavigationControl.ResetBearing': 'Arrastrá para rotar el mapa; hacé clic para volver al norte',
@@ -175,6 +180,7 @@ interface MarkerEntry {
  */
 export function MapView({
   diagram,
+  embedded = false,
   projection,
   selectedNodeId,
   onSelectNode,
@@ -243,6 +249,7 @@ export function MapView({
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLE,
+      cooperativeGestures: embedded,
       center: INITIAL_CENTER,
       zoom: INITIAL_ZOOM,
       locale: MAP_LOCALE,
@@ -466,6 +473,8 @@ export function MapView({
   function fitPadding(): number | { top: number; bottom: number; left: number; right: number } {
     const container = containerRef.current;
     if (!container) return 0;
+    // The embedded example has no editor toolbar above or below the map.
+    if (embedded) return { top: 64, bottom: 92, left: 42, right: 42 };
     const area = revealArea({ width: container.clientWidth, height: container.clientHeight }, rightInsetRef.current);
     const padding = {
       top: area.top + MARKER_SIZE.height,
@@ -496,7 +505,7 @@ export function MapView({
     if (!map || !bounds) return {};
     const camera = map.cameraForBounds(bounds, { padding: fitPadding(), maxZoom: FIT_MAX_ZOOM });
     if (!camera) return {};
-    return { center: camera.center as maplibregl.LngLat, zoom: globeEntryZoom(camera.zoom ?? map.getZoom()) };
+    return { center: camera.center as maplibregl.LngLat, zoom: embedded ? (camera.zoom ?? map.getZoom()) - 0.12 : globeEntryZoom(camera.zoom ?? map.getZoom()) };
   }
 
   // Projection: the flat 2D map or the tilted globe with the 3D models.
@@ -511,11 +520,13 @@ export function MapView({
       if (globe) {
         map.dragRotate.enable();
         map.touchZoomRotate.enableRotation();
-        map.easeTo({ ...globeCamera(), pitch: GLOBE_PITCH, bearing: 0, duration });
+        if (embedded) map.easeTo({ ...globeCamera(), pitch: 42, bearing: 0, duration });
+        else map.easeTo({ ...globeCamera(), pitch: GLOBE_PITCH, bearing: 0, duration });
       } else {
         map.dragRotate.disable();
         map.touchZoomRotate.disableRotation();
         map.easeTo({ pitch: 0, bearing: 0, duration });
+        if (embedded) fitToNodes();
       }
     };
     if (loadedRef.current) apply();

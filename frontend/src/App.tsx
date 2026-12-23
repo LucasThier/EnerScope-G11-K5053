@@ -1,3 +1,5 @@
+import '@xyflow/react/dist/style.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './hooks/AuthProvider';
 import { ThemeProvider } from './hooks/ThemeProvider';
@@ -39,7 +41,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
                 <Route path="/editor" element={<EditorPage />} />
                 {/* Regular padded pages */}
                 <Route element={<PaddedMain />}>
-                  <Route path="/" element={<DashboardRedirect />} />
+                  <Route path="*" element={<DashboardRedirect />} />
                   <Route path="/app" element={<WorkspacePage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route element={<ProjectRouteGuard />}>
@@ -80,7 +82,6 @@ const router = createBrowserRouter(createRoutesFromElements(<>
                 </Route>
               </Route>
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
 </>));
 
 export default function App() {

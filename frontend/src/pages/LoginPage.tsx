@@ -15,7 +15,7 @@ export function LoginPage() {
   useDocumentTitle('Ingresar');
 
   if (isLoading) return <LoadingState what="sesión" fullScreen />;
-  if (isAuthenticated) return <Navigate to="/" replace />;
+  if (isAuthenticated) return <Navigate to="/app" replace />;
 
   return (
     <div className="relative isolate min-h-dvh overflow-x-clip bg-auth-page font-sans text-auth-heading">
@@ -44,7 +44,7 @@ export function LoginPage() {
                 Tu sesión venció. Volvé a iniciar sesión.
               </p>
             )}
-            <LoginForm className="mt-[clamp(1rem,3vh,2.5rem)]" onSuccess={() => navigate('/', { replace: true })} />
+            <LoginForm className="mt-[clamp(1rem,3vh,2.5rem)]" onSuccess={() => navigate('/app', { replace: true })} />
             {/* The footer's grey is legible on the opaque phone panel but not on the
                 glass one, where the photograph shows through behind 14px type, so
                 from `sm` up — exactly where the panel turns to glass — both lines

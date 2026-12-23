@@ -1,14 +1,16 @@
-import { StrictMode } from 'react'
+import { LoadingState } from './components/ui/LoadingState'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-// Library stylesheets for the editor. These are package CSS imports (not
-// hand-written CSS), required for React Flow and MapLibre to render correctly.
-import '@xyflow/react/dist/style.css'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import App from './App.tsx'
+
+// The public entry has no session bootstrap and does not download the workspace.
+// Ingresar is a document navigation to /login, where the application router takes over.
+const Entry = lazy(() => window.location.pathname === '/' ? import('./landing/LandingPage') : import('./App'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Suspense fallback={<LoadingState what="página" fullScreen />}>
+      <Entry />
+    </Suspense>
   </StrictMode>,
 )

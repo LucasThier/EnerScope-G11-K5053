@@ -31,7 +31,7 @@ export function LegacyEconomicsRedirect() {
     return () => { cancelled = true; };
   }, [pathname]);
 
-  if (!route) return <Navigate replace to="/" />;
+  if (!route) return <Navigate replace to="/app" />;
   const current = resolved?.path === pathname ? resolved : null;
   if (current?.target) return <Navigate replace to={current.target} />;
   if (current?.error) {

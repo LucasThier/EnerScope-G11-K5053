@@ -15,7 +15,7 @@ export function RoleRoute({ role }: RoleRouteProps) {
     return <Navigate to="/login" replace />;
   }
   if (!hasPlatformRole(user, role)) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/app" replace />;
   }
   return <Outlet />;
 }
